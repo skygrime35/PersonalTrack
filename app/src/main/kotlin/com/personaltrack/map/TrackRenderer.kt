@@ -20,6 +20,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property.LINE_CAP_ROUND
 import org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND
 import org.maplibre.android.style.layers.PropertyFactory.heatmapColor
+import org.maplibre.android.style.layers.PropertyFactory.heatmapIntensity
 import org.maplibre.android.style.layers.PropertyFactory.heatmapRadius
 import org.maplibre.android.style.layers.PropertyFactory.heatmapWeight
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
@@ -64,6 +65,13 @@ object TrackRenderer {
     private const val OVERLAY_LAYER_ID = "track-overlay-layer"
     private const val HEATMAP_SOURCE_ID = "track-heatmap-source"
     private const val HEATMAP_LAYER_ID = "track-heatmap-layer"
+
+// Intensity compensates density pile-up when zooming out — ratios track the inverse ground-radius
+// ratio between the radius stops; z16 stays at 1 so the zoomed-in look is unchanged.
+    private const val HEATMAP_INTENSITY_Z0 = 0.03f
+    private const val HEATMAP_INTENSITY_Z9 = 0.06f
+    private const val HEATMAP_INTENSITY_Z13 = 0.35f
+    private const val HEATMAP_INTENSITY_Z16 = 1f
 
     private const val TRIP_ID_PROPERTY = "tripId"
 
@@ -237,6 +245,19 @@ object TrackRenderer {
                         stop(0.5, rgba(0, 220, 0, 200)),
                         stop(0.75, rgba(255, 220, 0, 220)),
                         stop(1.0, rgba(255, 0, 0, 255)),
+                    ),
+                ),
+                // Intensity compensates density pile-up when zooming out — ratios track the inverse
+                // ground-radius ratio between the radius stops; z16 stays at 1 so the zoomed-in look
+                // is unchanged.
+                heatmapIntensity(
+                    interpolate(
+                        exponential(1.5f),
+                        zoom(),
+                        stop(0, literal(HEATMAP_INTENSITY_Z0)),
+                        stop(9, literal(HEATMAP_INTENSITY_Z9)),
+                        stop(13, literal(HEATMAP_INTENSITY_Z13)),
+                        stop(16, literal(HEATMAP_INTENSITY_Z16)),
                     ),
                 ),
             )
