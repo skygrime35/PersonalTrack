@@ -21,3 +21,4 @@ captures/
 # Claude run artifacts
 .claude/new-project/host-snapshot/
 .keystore-pass.txt
+deploy/public/personaltrack.apk
