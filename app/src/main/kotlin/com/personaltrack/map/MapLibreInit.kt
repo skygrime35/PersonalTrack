@@ -11,7 +11,11 @@ import org.maplibre.android.MapLibre
 object MapLibreInit {
     fun ensure(context: Context) {
         if (!MapLibre.hasInstance()) {
-            MapLibre.getInstance(context.applicationContext)
+            try {
+                MapLibre.getInstance(context.applicationContext)
+            } catch (_: UnsatisfiedLinkError) {
+                // JVM unit tests (Robolectric) ship no native MapLibre library; on a device this never fires.
+            }
         }
     }
 }
