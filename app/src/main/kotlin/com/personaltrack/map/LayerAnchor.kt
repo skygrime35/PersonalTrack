@@ -41,4 +41,15 @@ object LayerAnchor {
         val firstSymbol = layers.firstOrNull { (_, kind) -> kind == Kind.SYMBOL }
         return firstSymbol?.let { Anchor.Below(it.first) } ?: Anchor.OnTop
     }
+
+    /**
+     * Anchor for a base-map decoration layer (currently: the 3D hillshade) that must sit above
+     * the background/landcover fills but below roads and labels — unlike [choose], which anchors
+     * *tracks* and treats "above roads" as the top of the whole stack. Below the first line or
+     * symbol layer found, in stack order; [Anchor.OnTop] if the style has neither.
+     */
+    fun chooseBase(layers: List<Pair<String, Kind>>): Anchor {
+        val firstLineOrSymbol = layers.firstOrNull { (_, kind) -> kind == Kind.LINE || kind == Kind.SYMBOL }
+        return firstLineOrSymbol?.let { Anchor.Below(it.first) } ?: Anchor.OnTop
+    }
 }

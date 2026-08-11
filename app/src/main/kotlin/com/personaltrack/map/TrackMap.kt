@@ -37,6 +37,7 @@ private val ATTRIBUTION_BOTTOM_MARGIN = 32.dp
 fun TrackMap(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = LocalAppDarkTheme.current,
+    gestures3d: Boolean? = null,
     onMapReady: (MapLibreMap, Style) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -97,6 +98,19 @@ fun TrackMap(
             map.uiSettings.isLogoEnabled = true
             map.uiSettings.setLogoMargins(0, 0, 0, attributionBottomMarginPx)
             map.setStyle(styleUrl) { style -> onMapReady(map, style) }
+        }
+        onDispose { }
+    }
+
+    // Deliberately its own DisposableEffect, keyed only on gestures3d — not folded into the style
+    // effect above, whose key list must never include it: adding it there would reload the whole
+    // style (and every layer this composable's caller drew on it) on each 3D toggle.
+    DisposableEffect(gestures3d) {
+        if (gestures3d != null) {
+            mapView.getMapAsync { map ->
+                map.uiSettings.setTiltGesturesEnabled(gestures3d)
+                map.uiSettings.setRotateGesturesEnabled(gestures3d)
+            }
         }
         onDispose { }
     }

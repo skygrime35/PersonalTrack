@@ -113,4 +113,49 @@ class LayerAnchorTest {
 
         assertEquals(LayerAnchor.Anchor.OnTop, anchor)
     }
+
+    @Test
+    fun `chooseBase anchors below the first line layer`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "landcover" to Kind.OTHER,
+                "highway-motorway" to Kind.LINE,
+                "place-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.chooseBase(layers)
+
+        assertEquals(LayerAnchor.Anchor.Below("highway-motorway"), anchor)
+    }
+
+    @Test
+    fun `chooseBase anchors below a symbol layer that precedes any line layer`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "road-shield" to Kind.SYMBOL,
+                "highway-motorway" to Kind.LINE,
+            )
+
+        val anchor = LayerAnchor.chooseBase(layers)
+
+        assertEquals(LayerAnchor.Anchor.Below("road-shield"), anchor)
+    }
+
+    @Test
+    fun `chooseBase falls back to on top when only other layers are present`() {
+        val layers = listOf("background" to Kind.OTHER, "landcover" to Kind.OTHER)
+
+        val anchor = LayerAnchor.chooseBase(layers)
+
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
+    }
+
+    @Test
+    fun `chooseBase falls back to on top on an empty layer list`() {
+        val anchor = LayerAnchor.chooseBase(emptyList())
+
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
+    }
 }

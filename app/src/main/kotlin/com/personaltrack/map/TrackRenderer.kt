@@ -1,5 +1,6 @@
 package com.personaltrack.map
 
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -113,21 +114,45 @@ object TrackRenderer {
         style.removeSource(TRIP_SOURCE_ID)
     }
 
-    /** Fits the camera to every point, with [paddingPx] on all sides. No-op on an empty list. */
+    /**
+     * Fits the camera to every point, with [paddingPx] on all sides. No-op on an empty list.
+     * [bearing]/[tilt] are only applied when both are non-null (the 3D mode entry case); leaving
+     * either null keeps every existing call site's flat, unrotated behavior unchanged.
+     */
     fun cameraToBounds(
         map: MapLibreMap,
         points: List<TrackPoint>,
         paddingPx: Int = 64,
+        bearing: Double? = null,
+        tilt: Double? = null,
     ) {
         if (points.isEmpty()) return
         if (points.size == 1) {
             val p = points.first()
-            map.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), DEFAULT_SINGLE_POINT_ZOOM))
+            if (bearing != null && tilt != null) {
+                val position =
+                    CameraPosition.Builder()
+                        .target(LatLng(p.lat, p.lon))
+                        .zoom(DEFAULT_SINGLE_POINT_ZOOM)
+                        .bearing(bearing)
+                        .tilt(tilt)
+                        .build()
+                map.easeCamera(CameraUpdateFactory.newCameraPosition(position))
+            } else {
+                map.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), DEFAULT_SINGLE_POINT_ZOOM))
+            }
             return
         }
         val builder = LatLngBounds.Builder()
         points.forEach { builder.include(LatLng(it.lat, it.lon)) }
-        map.easeCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), paddingPx))
+        val bounds = builder.build()
+        val update =
+            if (bearing != null && tilt != null) {
+                CameraUpdateFactory.newLatLngBounds(bounds, bearing, tilt, paddingPx)
+            } else {
+                CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
+            }
+        map.easeCamera(update)
     }
 
     // --- global map: overlaid traces mode ---
