@@ -1,11 +1,13 @@
 package com.personaltrack
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
@@ -15,14 +17,12 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -31,16 +31,36 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.personaltrack.data.AppContainer
+import com.personaltrack.ui.history.HistoryScreen
+import com.personaltrack.ui.map.GlobalMapScreen
+import com.personaltrack.ui.offline.OfflineMapsScreen
+import com.personaltrack.ui.record.RecordScreen
+import com.personaltrack.ui.settings.SettingsScreen
+import com.personaltrack.ui.stats.StatsScreen
 import com.personaltrack.ui.theme.PersonalTrackTheme
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestNotificationPermissionIfNeeded()
+        val container = (application as PersonalTrackApp).container
         setContent {
             PersonalTrackTheme {
-                AppShell()
+                AppShell(container)
             }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }
@@ -56,7 +76,7 @@ enum class Destination(val route: String, val labelRes: Int, val icon: ImageVect
 }
 
 @Composable
-fun AppShell() {
+fun AppShell(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -86,16 +106,12 @@ fun AppShell() {
             startDestination = Destination.Record.route,
             modifier = Modifier.padding(padding),
         ) {
-            Destination.entries.forEach { dest ->
-                composable(dest.route) { PlaceholderScreen(stringResource(dest.labelRes)) }
-            }
+            composable(Destination.Record.route) { RecordScreen(container) }
+            composable(Destination.History.route) { HistoryScreen(container) }
+            composable(Destination.Map.route) { GlobalMapScreen(container) }
+            composable(Destination.Stats.route) { StatsScreen(container) }
+            composable(Destination.OfflineMaps.route) { OfflineMapsScreen(container) }
+            composable(Destination.Settings.route) { SettingsScreen(container) }
         }
-    }
-}
-
-@Composable
-private fun PlaceholderScreen(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
     }
 }

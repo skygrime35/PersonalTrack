@@ -1,0 +1,11 @@
+services:
+  web:
+    image: nginx:alpine
+    container_name: personaltrack-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6401:80"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+    mem_limit: 64m
+    cpus: 0.25
