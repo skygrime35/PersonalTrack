@@ -1,0 +1,288 @@
+package com.personaltrack.ui.map
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Whatshot
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.data.settings.HeatmapMode
+import com.personaltrack.map.TrackMap
+import com.personaltrack.map.TrackRenderer
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+
+/** Fallback camera when nothing is displayed yet: roughly the center of continental Europe. */
+private val EUROPE_FALLBACK = LatLng(50.0, 10.0)
+private const val EUROPE_FALLBACK_ZOOM = 3.5
+
+/**
+ * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
+ * a density HALO, with a period filter chip row applying to both modes.
+ */
+@Composable
+fun GlobalMapScreen(container: AppContainer) {
+    val viewModel: GlobalMapViewModel = viewModel(factory = GlobalMapViewModel.factory(container))
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    var showCustomRangePicker by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        TrackMap(
+            modifier = Modifier.fillMaxSize(),
+            onMapReady = { readyMap, readyStyle ->
+                map = readyMap
+                style = readyStyle
+            },
+        )
+
+        // Re-render whenever the loaded data or the toggled modes change.
+        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode) {
+            val currentStyle = style ?: return@LaunchedEffect
+            TrackRenderer.clear(currentStyle)
+            when (uiState.heatmapMode) {
+                HeatmapMode.TRACES -> TrackRenderer.addAllTracksOverlay(currentStyle, uiState.tracksByTrip)
+                HeatmapMode.HALO -> TrackRenderer.addHeatmapHalo(currentStyle, uiState.allPoints)
+            }
+        }
+
+        LaunchedEffect(style, uiState.waypoints, uiState.showWaypoints) {
+            val currentStyle = style ?: return@LaunchedEffect
+            WaypointMarkerRenderer.addOrUpdate(currentStyle, uiState.waypoints, uiState.showWaypoints)
+        }
+
+        // Initial + per-filter camera fit: bounds of what is displayed, Europe fallback when empty.
+        LaunchedEffect(style, uiState.allPoints) {
+            val currentMap = map ?: return@LaunchedEffect
+            if (style == null) return@LaunchedEffect
+            if (uiState.allPoints.isEmpty()) {
+                currentMap.easeCamera(CameraUpdateFactory.newLatLngZoom(EUROPE_FALLBACK, EUROPE_FALLBACK_ZOOM))
+            } else {
+                TrackRenderer.cameraToBounds(currentMap, uiState.allPoints)
+            }
+        }
+
+        PeriodFilterRow(
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 8.dp),
+            selected = uiState.periodFilter,
+            onSelect = { filter ->
+                if (filter is PeriodFilter.Custom) {
+                    showCustomRangePicker = true
+                } else {
+                    viewModel.setPeriodFilter(filter)
+                }
+            },
+        )
+
+        if (uiState.isLoading) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else if (!uiState.hasAnyTripEver) {
+            EmptyOverlay(
+                title = stringResource(R.string.global_map_empty_no_trips_title),
+                body = stringResource(R.string.global_map_empty_no_trips_body),
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else if (uiState.allPoints.isEmpty()) {
+            EmptyOverlay(
+                title = stringResource(R.string.global_map_empty_no_points_in_period_title),
+                body = stringResource(R.string.global_map_empty_no_points_in_period_body),
+                modifier = Modifier.align(Alignment.Center),
+                actionLabel = stringResource(R.string.global_map_reset_filter),
+                onAction = viewModel::resetPeriodFilter,
+            )
+        }
+
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SmallFloatingActionButton(onClick = viewModel::toggleWaypoints) {
+                Icon(
+                    imageVector = if (uiState.showWaypoints) Icons.Filled.LocationOn else Icons.Outlined.LocationOn,
+                    contentDescription = stringResource(R.string.global_map_toggle_waypoints),
+                )
+            }
+            ExtendedFloatingActionButton(onClick = viewModel::toggleHeatmapMode) {
+                Icon(
+                    imageVector = if (uiState.heatmapMode == HeatmapMode.HALO) Icons.Filled.Whatshot else Icons.Outlined.Whatshot,
+                    contentDescription = null,
+                )
+                Text(
+                    modifier = Modifier.padding(start = 8.dp),
+                    text =
+                        stringResource(
+                            if (uiState.heatmapMode == HeatmapMode.HALO) {
+                                R.string.global_map_mode_halo
+                            } else {
+                                R.string.global_map_mode_traces
+                            },
+                        ),
+                )
+            }
+        }
+    }
+
+    if (showCustomRangePicker) {
+        CustomRangePickerDialog(
+            onDismiss = { showCustomRangePicker = false },
+            onConfirm = { fromTs, toTs ->
+                viewModel.setPeriodFilter(PeriodFilter.Custom(fromTs, toTs))
+                showCustomRangePicker = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun PeriodFilterRow(
+    selected: PeriodFilter,
+    onSelect: (PeriodFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chips =
+        listOf(
+            PeriodFilter.AllTime to stringResource(R.string.global_map_filter_all_time),
+            PeriodFilter.ThisYear to stringResource(R.string.global_map_filter_this_year),
+            PeriodFilter.ThisMonth to stringResource(R.string.global_map_filter_this_month),
+            PeriodFilter.ThisWeek to stringResource(R.string.global_map_filter_this_week),
+        )
+    val customLabel = stringResource(R.string.global_map_filter_custom)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+    ) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chips.forEach { (filter, label) ->
+                FilterChip(
+                    selected = selected == filter,
+                    onClick = { onSelect(filter) },
+                    label = { Text(label) },
+                )
+            }
+            FilterChip(
+                selected = selected is PeriodFilter.Custom,
+                onClick = { onSelect(PeriodFilter.Custom(0L, 0L)) },
+                label = { Text(customLabel) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyOverlay(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier.padding(32.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium)
+            if (actionLabel != null && onAction != null) {
+                Button(onClick = onAction) { Text(actionLabel) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomRangePickerDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (fromTs: Long, toTs: Long) -> Unit,
+) {
+    val state = rememberDateRangePickerState()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).windowInsetsPadding(WindowInsets.safeDrawing),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Column {
+                DateRangePicker(state = state, modifier = Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.global_map_date_range_cancel)) }
+                    TextButton(
+                        modifier = Modifier.padding(start = 8.dp),
+                        onClick = {
+                            val from = state.selectedStartDateMillis
+                            val to = state.selectedEndDateMillis
+                            if (from != null && to != null) onConfirm(from, to)
+                        },
+                        enabled = state.selectedStartDateMillis != null && state.selectedEndDateMillis != null,
+                    ) { Text(stringResource(R.string.global_map_date_range_confirm)) }
+                }
+            }
+        }
+    }
+}

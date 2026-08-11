@@ -1,0 +1,20 @@
+<resources>
+    <string name="global_map_filter_all_time">All time</string>
+    <string name="global_map_filter_this_year">This year</string>
+    <string name="global_map_filter_this_month">This month</string>
+    <string name="global_map_filter_this_week">This week</string>
+    <string name="global_map_filter_custom">Custom</string>
+
+    <string name="global_map_mode_traces">Traces</string>
+    <string name="global_map_mode_halo">Heatmap</string>
+    <string name="global_map_toggle_waypoints">Toggle waypoints</string>
+
+    <string name="global_map_empty_no_trips_title">Your map is waiting for its first trip</string>
+    <string name="global_map_empty_no_trips_body">Start a recording from the Quick Settings tile to see it appear here.</string>
+    <string name="global_map_empty_no_points_in_period_title">No trips in this period</string>
+    <string name="global_map_empty_no_points_in_period_body">Try a wider range, or reset the filter to see everything.</string>
+    <string name="global_map_reset_filter">Reset filter</string>
+
+    <string name="global_map_date_range_confirm">Apply</string>
+    <string name="global_map_date_range_cancel">Cancel</string>
+</resources>
