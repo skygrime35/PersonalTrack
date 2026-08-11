@@ -1,0 +1,75 @@
+package com.personaltrack.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personaltrack.data.backup.BackupManager
+import com.personaltrack.data.backup.RestoreResult
+import com.personaltrack.data.settings.SettingsRepository
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+/** One-off outcomes of a backup export/restore, consumed once by [SettingsScreen] (snackbar / restart dialog). */
+sealed interface SettingsEvent {
+    data object ExportSuccess : SettingsEvent
+
+    data class ExportFailure(val reason: String) : SettingsEvent
+
+    data class RestoreInvalid(val reason: String) : SettingsEvent
+
+    data object RestoreRestartRequired : SettingsEvent
+}
+
+/** Backs [SettingsScreen] (must-have #2 GPS interval/auto-pause, #11 backup, About). */
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val backupManager: BackupManager,
+) : ViewModel() {
+    val intervalSeconds =
+        settingsRepository.intervalSeconds.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SettingsRepository.DEFAULT_INTERVAL_SECONDS,
+        )
+
+    val autoPauseEnabled =
+        settingsRepository.autoPauseEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
+    val events = eventChannel.receiveAsFlow()
+
+    /** Applies immediately to the running recording service — it reads this repository directly. */
+    fun setIntervalSeconds(seconds: Int) {
+        viewModelScope.launch { settingsRepository.setIntervalSeconds(seconds) }
+    }
+
+    fun setAutoPauseEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
+    }
+
+    fun exportBackup(out: OutputStream) {
+        viewModelScope.launch {
+            try {
+                out.use { backupManager.exportAll(it) }
+                eventChannel.send(SettingsEvent.ExportSuccess)
+            } catch (e: IOException) {
+                eventChannel.send(SettingsEvent.ExportFailure(e.message ?: "I/O error"))
+            }
+        }
+    }
+
+    fun restoreBackup(input: InputStream) {
+        viewModelScope.launch {
+            val result = input.use { backupManager.restore(it) }
+            when (result) {
+                RestoreResult.RestartRequired -> eventChannel.send(SettingsEvent.RestoreRestartRequired)
+                is RestoreResult.Failure -> eventChannel.send(SettingsEvent.RestoreInvalid(result.reason))
+            }
+        }
+    }
+}

@@ -1,0 +1,253 @@
+package com.personaltrack.ui.offline
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.OfflineAreaEntity
+import com.personaltrack.data.db.OfflineAreaKind
+import com.personaltrack.data.db.OfflineAreaState
+import com.personaltrack.map.MapStyles
+import com.personaltrack.map.OfflineAreaManager
+
+/** Local, in-screen navigation (must-have #4): no destination here needs a back-stack entry of its own. */
+private sealed interface OfflineRoute {
+    data object AreaList : OfflineRoute
+
+    data object AddChoice : OfflineRoute
+
+    data object AddPacks : OfflineRoute
+
+    data object AddCustom : OfflineRoute
+}
+
+@Composable
+fun OfflineMapsScreen(container: AppContainer) {
+    val context = LocalContext.current
+    val viewModel: OfflineMapsViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        OfflineMapsViewModel(
+                            OfflineAreaManager(context.applicationContext, container.offlineAreaDao),
+                            container.offlineAreaDao,
+                        )
+                    }
+                },
+        )
+    val styleUrl = MapStyles.forTheme(isSystemInDarkTheme())
+    var route by remember { mutableStateOf<OfflineRoute>(OfflineRoute.AreaList) }
+
+    when (route) {
+        OfflineRoute.AreaList ->
+            OfflineAreaListScreen(
+                viewModel = viewModel,
+                styleUrl = styleUrl,
+                onAdd = { route = OfflineRoute.AddChoice },
+            )
+        OfflineRoute.AddChoice ->
+            AddOfflineAreaChoiceScreen(
+                onBack = { route = OfflineRoute.AreaList },
+                onPickPacks = { route = OfflineRoute.AddPacks },
+                onPickCustom = { route = OfflineRoute.AddCustom },
+            )
+        OfflineRoute.AddPacks ->
+            AddPacksScreen(
+                styleUrl = styleUrl,
+                onBack = { route = OfflineRoute.AddChoice },
+                onDownload = { name, kind, bounds, minZoom, maxZoom ->
+                    viewModel.startDownload(name, kind, bounds, minZoom, maxZoom, styleUrl)
+                    route = OfflineRoute.AreaList
+                },
+            )
+        OfflineRoute.AddCustom ->
+            AddCustomAreaScreen(
+                onBack = { route = OfflineRoute.AddChoice },
+                onDownload = { name, bounds, minZoom, maxZoom ->
+                    viewModel.startDownload(name, OfflineAreaKind.CUSTOM, bounds, minZoom, maxZoom, styleUrl)
+                    route = OfflineRoute.AreaList
+                },
+            )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineAreaListScreen(
+    viewModel: OfflineMapsViewModel,
+    styleUrl: String,
+    onAdd: () -> Unit,
+) {
+    val areas by viewModel.areas.collectAsStateWithLifecycle()
+    var pendingDelete by remember { mutableStateOf<OfflineAreaEntity?>(null) }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.offline_title)) }) },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAdd) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.offline_add))
+            }
+        },
+    ) { padding ->
+        if (areas.isEmpty()) {
+            EmptyOfflineAreas(Modifier.padding(padding))
+        } else {
+            LazyColumn(
+                modifier = Modifier.padding(padding).fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(areas, key = { it.entity.id }) { area ->
+                    OfflineAreaCard(
+                        area = area,
+                        onRetry = { viewModel.retry(area.entity, styleUrl) },
+                        onDelete = { pendingDelete = area.entity },
+                    )
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { entity ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.offline_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.offline_delete_confirm_body, entity.name, formatBytes(entity.sizeBytes))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(entity.id)
+                    pendingDelete = null
+                }) { Text(stringResource(R.string.offline_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.offline_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun EmptyOfflineAreas(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.Public,
+                contentDescription = null,
+                modifier = Modifier.height(48.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.offline_empty_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.offline_empty_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineAreaCard(
+    area: OfflineAreaUi,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val entity = area.entity
+    Card(colors = CardDefaults.cardColors()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    Text(entity.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(
+                            if (entity.kind == OfflineAreaKind.PACK) R.string.offline_kind_pack else R.string.offline_kind_custom,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.offline_delete))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            when (entity.state) {
+                OfflineAreaState.DOWNLOADING -> {
+                    Text(stringResource(R.string.offline_state_downloading), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(4.dp))
+                    val fraction = area.progressFraction
+                    if (fraction != null) {
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                OfflineAreaState.READY ->
+                    Text(
+                        "${stringResource(R.string.offline_state_ready)} · ${formatBytes(entity.sizeBytes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                OfflineAreaState.FAILED ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(R.string.offline_state_failed),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.offline_retry)) }
+                    }
+            }
+        }
+    }
+}

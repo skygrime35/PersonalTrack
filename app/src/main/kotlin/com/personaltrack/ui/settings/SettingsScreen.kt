@@ -1,0 +1,253 @@
+package com.personaltrack.ui.settings
+
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.data.backup.BackupManager
+import com.personaltrack.data.settings.SettingsRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(container: AppContainer) {
+    val context = LocalContext.current
+    val viewModel: SettingsViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        SettingsViewModel(container.settings, BackupManager(context.applicationContext, container.database))
+                    }
+                },
+        )
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showRestartRequired by remember { mutableStateOf(false) }
+
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            val stream = uri?.let { context.contentResolver.openOutputStream(it) }
+            if (stream != null) viewModel.exportBackup(stream)
+        }
+    val restoreLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val stream = uri?.let { context.contentResolver.openInputStream(it) }
+            if (stream != null) viewModel.restoreBackup(stream)
+        }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                SettingsEvent.ExportSuccess -> snackbarHostState.showSnackbar(context.getString(R.string.settings_export_success))
+                is SettingsEvent.ExportFailure ->
+                    snackbarHostState.showSnackbar(context.getString(R.string.settings_export_failure, event.reason))
+                is SettingsEvent.RestoreInvalid -> snackbarHostState.showSnackbar(event.reason)
+                SettingsEvent.RestoreRestartRequired -> showRestartRequired = true
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) },
+        snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            RecordingSection(viewModel)
+            HorizontalDivider()
+            BackupSection(
+                onExport = { exportLauncher.launch(defaultBackupFileName()) },
+                onRestore = { showRestoreConfirm = true },
+            )
+            HorizontalDivider()
+            AboutSection(context = context)
+        }
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_restore_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRestoreConfirm = false
+                    restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                }) { Text(stringResource(R.string.settings_restore_confirm_action)) }
+            },
+            dismissButton = { TextButton(onClick = { showRestoreConfirm = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+
+    if (showRestartRequired) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text(stringResource(R.string.settings_restart_required_title)) },
+            text = { Text(stringResource(R.string.settings_restart_required_body)) },
+            confirmButton = {
+                TextButton(onClick = { restartApp(context) }) { Text(stringResource(R.string.settings_restart_now)) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecordingSection(viewModel: SettingsViewModel) {
+    val intervalSeconds by viewModel.intervalSeconds.collectAsStateWithLifecycle()
+    val autoPauseEnabled by viewModel.autoPauseEnabled.collectAsStateWithLifecycle()
+
+    Column {
+        Text(stringResource(R.string.settings_section_recording), style = MaterialTheme.typography.titleMedium)
+
+        Text(
+            stringResource(R.string.settings_gps_interval_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            stringResource(R.string.settings_gps_interval_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.selectableGroup().padding(top = 4.dp)) {
+            SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = seconds == intervalSeconds,
+                            onClick = { viewModel.setIntervalSeconds(seconds) },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = seconds == intervalSeconds, onClick = { viewModel.setIntervalSeconds(seconds) })
+                    Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_auto_pause_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_auto_pause_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = autoPauseEnabled, onCheckedChange = { viewModel.setAutoPauseEnabled(it) })
+        }
+    }
+}
+
+@Composable
+private fun BackupSection(
+    onExport: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    Column {
+        Text(stringResource(R.string.settings_section_backup), style = MaterialTheme.typography.titleMedium)
+
+        Text(
+            stringResource(R.string.settings_export_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(stringResource(R.string.settings_export))
+        }
+
+        Text(
+            stringResource(R.string.settings_restore_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(stringResource(R.string.settings_restore))
+        }
+    }
+}
+
+@Composable
+private fun AboutSection(context: Context) {
+    val versionName =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+
+    Column {
+        Text(stringResource(R.string.settings_section_about), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.settings_about_version, versionName),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            stringResource(R.string.settings_about_privacy),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(
+            stringResource(R.string.settings_about_attribution),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+private fun defaultBackupFileName(): String = "personaltrack-backup-${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.zip"

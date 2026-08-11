@@ -1,0 +1,35 @@
+<resources>
+    <string name="offline_title">Offline maps</string>
+    <string name="offline_add">Add</string>
+    <string name="offline_empty_title">No offline maps yet</string>
+    <string name="offline_empty_body">Download a map to use PersonalTrack without any network</string>
+    <string name="offline_state_downloading">Downloading…</string>
+    <string name="offline_state_ready">Ready</string>
+    <string name="offline_state_failed">Download failed</string>
+    <string name="offline_retry">Retry</string>
+    <string name="offline_delete">Delete</string>
+    <string name="offline_delete_confirm_title">Delete offline area?</string>
+    <string name="offline_delete_confirm_body">This removes \"%1$s\" (%2$s) and frees the space it used.</string>
+    <string name="offline_cancel">Cancel</string>
+    <string name="offline_kind_pack">Pack</string>
+    <string name="offline_kind_custom">Custom</string>
+    <string name="offline_add_choice_title">Add offline map</string>
+    <string name="offline_add_packs">Packs</string>
+    <string name="offline_add_packs_desc">Pick a country or region</string>
+    <string name="offline_add_custom">Custom area</string>
+    <string name="offline_add_custom_desc">Frame any area on the map</string>
+    <string name="offline_packs_title">Map packs</string>
+    <string name="offline_packs_group_france">France</string>
+    <string name="offline_packs_group_europe">Europe</string>
+    <string name="offline_packs_group_world">World</string>
+    <string name="offline_packs_too_large">Too large to download</string>
+    <string name="offline_custom_title">Custom area</string>
+    <string name="offline_custom_instructions">Pan and zoom the map to frame the area you want offline</string>
+    <string name="offline_custom_detail_label">Max detail level: %1$d</string>
+    <string name="offline_custom_estimate">%1$s tiles · %2$s</string>
+    <string name="offline_custom_too_large">Too large: %1$s tiles (limit %2$s). Zoom in or pick a smaller area.</string>
+    <string name="offline_custom_name_label">Area name</string>
+    <string name="offline_custom_download">Download</string>
+    <string name="offline_not_on_wifi">Not on Wi-Fi — this download may use mobile data</string>
+    <string name="offline_back">Back</string>
+</resources>

@@ -1,0 +1,190 @@
+package com.personaltrack.ui.offline
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.personaltrack.R
+import com.personaltrack.map.GeoBounds
+import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.map.TileEstimate
+import com.personaltrack.map.TrackMap
+import org.maplibre.android.maps.MapLibreMap
+
+private const val CUSTOM_MIN_ZOOM = 0
+private const val CUSTOM_MAX_ZOOM_FLOOR = 12
+private const val CUSTOM_MAX_ZOOM_CEILING = 16
+
+/**
+ * Custom-area picker (must-have #4): the user frames a live [TrackMap], the visible bounds and a
+ * detail-level slider (z12-z16) drive a live [OfflineAreaManager.estimate], recomputed on every
+ * camera-idle event and slider change.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddCustomAreaScreen(
+    onBack: () -> Unit,
+    onDownload: (name: String, bounds: GeoBounds, minZoom: Int, maxZoom: Int) -> Unit,
+) {
+    val context = LocalContext.current
+    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
+    var visibleBounds by remember { mutableStateOf<GeoBounds?>(null) }
+    var maxZoom by remember { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
+    var areaName by remember { mutableStateOf("") }
+
+    DisposableEffect(mapLibreMap) {
+        val map = mapLibreMap
+        val listener =
+            MapLibreMap.OnCameraIdleListener {
+                val region = map?.projection?.visibleRegion ?: return@OnCameraIdleListener
+                visibleBounds =
+                    GeoBounds(
+                        minLat = region.latLngBounds.latitudeSouth,
+                        minLon = region.latLngBounds.longitudeWest,
+                        maxLat = region.latLngBounds.latitudeNorth,
+                        maxLon = region.latLngBounds.longitudeEast,
+                    )
+            }
+        map?.addOnCameraIdleListener(listener)
+        onDispose { map?.removeOnCameraIdleListener(listener) }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.offline_custom_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.offline_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                TrackMap(
+                    modifier = Modifier.fillMaxSize(),
+                    onMapReady = { map, _ ->
+                        mapLibreMap = map
+                        val region = map.projection.visibleRegion
+                        visibleBounds =
+                            GeoBounds(
+                                region.latLngBounds.latitudeSouth,
+                                region.latLngBounds.longitudeWest,
+                                region.latLngBounds.latitudeNorth,
+                                region.latLngBounds.longitudeEast,
+                            )
+                    },
+                )
+            }
+            CustomAreaControls(
+                bounds = visibleBounds,
+                maxZoom = maxZoom,
+                onMaxZoomChange = { maxZoom = it },
+                areaName = areaName,
+                onAreaNameChange = { areaName = it },
+                notOnWifi = !isOnWifi(context),
+                onDownload = { bounds ->
+                    val name = areaName.ifBlank { context.getString(R.string.offline_add_custom) }
+                    onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt())
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomAreaControls(
+    bounds: GeoBounds?,
+    maxZoom: Float,
+    onMaxZoomChange: (Float) -> Unit,
+    areaName: String,
+    onAreaNameChange: (String) -> Unit,
+    notOnWifi: Boolean,
+    onDownload: (GeoBounds) -> Unit,
+) {
+    val estimate = bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) }
+
+    Card(Modifier.padding(16.dp).fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.offline_custom_instructions), style = MaterialTheme.typography.bodyMedium)
+
+            OutlinedTextField(
+                value = areaName,
+                onValueChange = onAreaNameChange,
+                label = { Text(stringResource(R.string.offline_custom_name_label)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                singleLine = true,
+            )
+
+            Text(
+                stringResource(R.string.offline_custom_detail_label, maxZoom.toInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Slider(
+                value = maxZoom,
+                onValueChange = onMaxZoomChange,
+                valueRange = CUSTOM_MAX_ZOOM_FLOOR.toFloat()..CUSTOM_MAX_ZOOM_CEILING.toFloat(),
+                steps = CUSTOM_MAX_ZOOM_CEILING - CUSTOM_MAX_ZOOM_FLOOR - 1,
+            )
+
+            when (estimate) {
+                is TileEstimate.Ok ->
+                    Text(
+                        stringResource(R.string.offline_custom_estimate, estimate.tileCount.toString(), formatBytes(estimate.sizeBytes)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                is TileEstimate.TooLarge ->
+                    Text(
+                        stringResource(R.string.offline_custom_too_large, estimate.tileCount.toString(), estimate.limit.toString()),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                null -> Unit
+            }
+
+            if (notOnWifi) {
+                Text(
+                    stringResource(R.string.offline_not_on_wifi),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            Button(
+                onClick = { bounds?.let(onDownload) },
+                enabled = bounds != null && estimate is TileEstimate.Ok,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) {
+                Text(stringResource(R.string.offline_custom_download))
+            }
+        }
+    }
+}
