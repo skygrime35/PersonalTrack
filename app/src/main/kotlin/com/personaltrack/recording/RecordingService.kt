@@ -42,6 +42,7 @@ class RecordingService : LifecycleService() {
 
     private val processor = TrackPointProcessor()
     private val autoPause = AutoPauseDetector()
+    private val displayPositionGate = DisplayPositionGate()
     private var autoPauseEnabled = true
     private var userIntervalMillis = SettingsRepositoryDefaults.DEFAULT_INTERVAL_MILLIS
     private var ultraPrecisionEnabled = false
@@ -193,11 +194,20 @@ class RecordingService : LifecycleService() {
         if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) return
 
         val paused = if (autoPauseEnabled) autoPause.onFix(location.latitude, location.longitude, location.time) else false
+        // Cosmetic only: the displayed dot anchors while jittering in place, but everything stored
+        // (below) keeps working off the raw fix, untouched by this gate.
+        val displayPosition =
+            displayPositionGate.update(
+                lat = location.latitude,
+                lon = location.longitude,
+                accuracyMeters = accuracy,
+                speedMps = if (location.hasSpeed()) location.speed else null,
+            )
         val snapshot = RecordingState.snapshot.value
         RecordingState.snapshot.value =
             snapshot.copy(
-                lastLat = location.latitude,
-                lastLon = location.longitude,
+                lastLat = displayPosition.lat,
+                lastLon = displayPosition.lon,
                 autoPaused = paused,
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
             )
