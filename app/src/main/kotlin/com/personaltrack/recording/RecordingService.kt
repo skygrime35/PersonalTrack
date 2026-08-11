@@ -93,7 +93,9 @@ class RecordingService : LifecycleService() {
             )
 
         observeSettings()
-        startLocationUpdates()
+        // Only the true cold-start request waits for an accurate fix: worth the latency once, but not
+        // on every restart triggered by an interval-setting change mid-recording.
+        startLocationUpdates(waitForAccurateLocation = true)
     }
 
     private fun observeSettings() {
@@ -109,7 +111,7 @@ class RecordingService : LifecycleService() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun startLocationUpdates() {
+    private fun startLocationUpdates(waitForAccurateLocation: Boolean = false) {
         locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         if (!PermissionsState.from(this).fineLocationGranted) {
             handlePermissionRevoked()
@@ -119,6 +121,10 @@ class RecordingService : LifecycleService() {
             LocationRequest.Builder(intervalMillis)
                 .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
                 .setMinUpdateIntervalMillis(intervalMillis)
+                // No batching: a grouped delivery would blur fix timestamps against wall-clock arrival,
+                // which the warm-up/segment/speed logic below all depend on being accurate.
+                .setMaxUpdateDelayMillis(0)
+                .setWaitForAccurateLocation(waitForAccurateLocation)
                 .build()
         val callback =
             object : LocationCallback() {
