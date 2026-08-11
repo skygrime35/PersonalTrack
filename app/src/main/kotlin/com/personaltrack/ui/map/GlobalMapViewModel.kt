@@ -52,6 +52,7 @@ class GlobalMapViewModel(
 ) : ViewModel() {
     private val periodFilter = MutableStateFlow<PeriodFilter>(PeriodFilter.AllTime)
     private val showWaypoints = MutableStateFlow(false)
+    private var hasLoadedOnce = false
     private val _uiState = MutableStateFlow(GlobalMapUiState())
     val uiState: StateFlow<GlobalMapUiState> = _uiState.asStateFlow()
 
@@ -114,7 +115,9 @@ class GlobalMapViewModel(
         hasAnyTripEver: Boolean,
         active: ActiveTrip,
     ) {
-        _uiState.update { it.copy(isLoading = true, periodFilter = filter, hasAnyTripEver = hasAnyTripEver) }
+        // Spinner only before the very first data lands: live-recording refreshes re-enter here on
+        // every GPS fix, and flashing the centered loader each time reads as a blinking green dot.
+        _uiState.update { it.copy(isLoading = !hasLoadedOnce, periodFilter = filter, hasAnyTripEver = hasAnyTripEver) }
         val range = filter.range()
         val points =
             withContext(Dispatchers.IO) {
@@ -140,6 +143,7 @@ class GlobalMapViewModel(
                         completed
                     }
                 }
+        hasLoadedOnce = true
         _uiState.update {
             it.copy(
                 isLoading = false,
