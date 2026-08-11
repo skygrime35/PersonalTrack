@@ -61,6 +61,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.settings.ThemeMode
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.rememberFeedbackHintState
@@ -123,6 +124,8 @@ fun SettingsScreen(container: AppContainer) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+                AppearanceSection(viewModel, feedbackHints)
+                HorizontalDivider()
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
                 MapSection(viewModel, feedbackHints)
@@ -185,6 +188,61 @@ fun SettingsScreen(container: AppContainer) {
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppearanceSection(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+
+    Column {
+        Text(stringResource(R.string.settings_section_appearance), style = MaterialTheme.typography.titleMedium)
+
+        Text(
+            stringResource(R.string.settings_theme_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            stringResource(R.string.settings_theme_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            THEME_MODE_CHOICES.forEachIndexed { index, choice ->
+                SegmentedButton(
+                    selected = choice == themeMode,
+                    onClick = {
+                        viewModel.setThemeMode(choice)
+                        feedbackHints.show(context.getString(themeModeHintRes(choice)))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, THEME_MODE_CHOICES.size),
+                ) {
+                    Text(stringResource(themeModeLabelRes(choice)))
+                }
+            }
+        }
+    }
+}
+
+private val THEME_MODE_CHOICES = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
+
+private fun themeModeLabelRes(mode: ThemeMode): Int =
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.settings_theme_system
+        ThemeMode.LIGHT -> R.string.settings_theme_light
+        ThemeMode.DARK -> R.string.settings_theme_dark
+    }
+
+private fun themeModeHintRes(mode: ThemeMode): Int =
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.settings_hint_theme_system
+        ThemeMode.LIGHT -> R.string.settings_hint_theme_light
+        ThemeMode.DARK -> R.string.settings_hint_theme_dark
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

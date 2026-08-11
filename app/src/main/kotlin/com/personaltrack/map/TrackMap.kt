@@ -2,7 +2,6 @@ package com.personaltrack.map
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +14,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -36,7 +36,7 @@ private val ATTRIBUTION_BOTTOM_MARGIN = 32.dp
 @Composable
 fun TrackMap(
     modifier: Modifier = Modifier,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = LocalAppDarkTheme.current,
     onMapReady: (MapLibreMap, Style) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current

@@ -5,9 +5,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -26,16 +28,19 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.settings.ThemeMode
 import com.personaltrack.ui.history.HistoryScreen
 import com.personaltrack.ui.map.GlobalMapScreen
 import com.personaltrack.ui.offline.OfflineMapsScreen
@@ -43,6 +48,7 @@ import com.personaltrack.ui.record.RecordScreen
 import com.personaltrack.ui.settings.SettingsScreen
 import com.personaltrack.ui.stats.StatsScreen
 import com.personaltrack.ui.theme.PersonalTrackTheme
+import android.graphics.Color as AndroidColor
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
@@ -54,7 +60,26 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
         val container = (application as PersonalTrackApp).container
         setContent {
-            PersonalTrackTheme {
+            val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val darkTheme =
+                when (themeMode) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+            // enableEdgeToEdge() at onCreate only knows the *system* theme; once the user's own
+            // choice resolves (possibly overriding it), re-apply so status/nav bar icon contrast
+            // follows the forced mode instead of staying keyed to the device setting.
+            LaunchedEffect(darkTheme) {
+                val style =
+                    if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            PersonalTrackTheme(darkTheme = darkTheme) {
                 AppShell(container)
             }
         }

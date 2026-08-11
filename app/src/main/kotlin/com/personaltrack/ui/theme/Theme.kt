@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Design tokens — trail-green accent over neutral slate, light & dark.
@@ -55,13 +57,23 @@ private val DarkColors =
         error = Color(0xFFF87171),
     )
 
+/**
+ * Whether the app is currently rendering in dark mode, as resolved by [PersonalTrackTheme] from
+ * the user's theme setting (system / light / dark — see [com.personaltrack.data.settings.ThemeMode]).
+ * Map screens read this instead of [isSystemInDarkTheme] directly, so a forced light/dark choice in
+ * Settings also drives which OpenFreeMap style ([com.personaltrack.map.MapStyles]) they load.
+ */
+val LocalAppDarkTheme = compositionLocalOf { false }
+
 @Composable
 fun PersonalTrackTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
-    )
+    CompositionLocalProvider(LocalAppDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            content = content,
+        )
+    }
 }

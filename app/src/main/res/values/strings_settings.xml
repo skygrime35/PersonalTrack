@@ -1,5 +1,14 @@
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_desc">Choose the app\'s colour scheme, or follow the device setting.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_hint_theme_system">Theme: system</string>
+    <string name="settings_hint_theme_light">Theme: light</string>
+    <string name="settings_hint_theme_dark">Theme: dark</string>
     <string name="settings_section_recording">Recording</string>
     <string name="settings_gps_interval_label">GPS interval</string>
     <string name="settings_gps_interval_desc">Shorter intervals give a more detailed trace but use more battery.</string>

@@ -6,6 +6,7 @@ import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.settings.ThemeMode
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -53,6 +54,9 @@ class SettingsViewModel(
     val directionDisplay =
         settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DirectionDisplay.OFF)
 
+    val themeMode =
+        settingsRepository.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -79,6 +83,10 @@ class SettingsViewModel(
 
     fun setDirectionDisplay(mode: DirectionDisplay) {
         viewModelScope.launch { settingsRepository.setDirectionDisplay(mode) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
     fun exportBackup(out: OutputStream) {

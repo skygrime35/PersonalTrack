@@ -17,6 +17,9 @@ enum class HeatmapMode { TRACES, HALO }
 /** Direction-of-travel rendering on track lines: chevron arrows, animated flow, or both. */
 enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }
 
+/** App-wide colour scheme: follow the system setting, or force light/dark regardless of it. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 class SettingsRepository(private val context: Context) {
     private object Keys {
         val intervalSeconds = intPreferencesKey("interval_seconds")
@@ -26,6 +29,7 @@ class SettingsRepository(private val context: Context) {
         val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
         val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
         val directionDisplay = stringPreferencesKey("direction_display")
+        val themeMode = stringPreferencesKey("theme_mode")
     }
 
     companion object {
@@ -90,5 +94,16 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDirectionDisplay(mode: DirectionDisplay) {
         context.dataStore.edit { it[Keys.directionDisplay] = mode.name }
+    }
+
+    /** App colour scheme. SYSTEM (default) follows the device setting. */
+    val themeMode: Flow<ThemeMode> =
+        context.dataStore.data.map {
+            it[Keys.themeMode]?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
+                ?: ThemeMode.SYSTEM
+        }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.themeMode] = mode.name }
     }
 }

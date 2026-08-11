@@ -1,7 +1,6 @@
 package com.personaltrack.ui.offline
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +57,7 @@ import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
 import com.personaltrack.map.MapStyles
 import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.ui.theme.LocalAppDarkTheme
 
 /** Local, in-screen navigation (must-have #4): no destination here needs a back-stack entry of its own. */
 private sealed interface OfflineRoute {
@@ -106,7 +106,7 @@ fun OfflineMapsScreen(container: AppContainer) {
                     }
                 },
         )
-    val styleUrl = MapStyles.forTheme(isSystemInDarkTheme())
+    val styleUrl = MapStyles.forTheme(LocalAppDarkTheme.current)
     var route by rememberSaveable(stateSaver = OfflineRouteSaver) { mutableStateOf<OfflineRoute>(OfflineRoute.AreaList) }
 
     BackHandler(enabled = route != OfflineRoute.AreaList) {
