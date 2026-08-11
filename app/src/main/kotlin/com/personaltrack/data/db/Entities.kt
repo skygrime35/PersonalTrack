@@ -1,0 +1,83 @@
+package com.personaltrack.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * One trip = everything between tile ON and tile OFF (splittable afterwards).
+ * All timestamps are epoch millis (UTC). Distances in meters.
+ */
+@Entity(tableName = "trips")
+data class TripEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String? = null,
+    val startTs: Long,
+    val endTs: Long? = null,
+    val distanceMeters: Double = 0.0,
+    val movingTimeMillis: Long = 0,
+    /** RECORDING while the session is live; COMPLETED once the tile is toggled off. */
+    val state: TripState = TripState.RECORDING,
+)
+
+enum class TripState { RECORDING, COMPLETED }
+
+/**
+ * A recorded GPS fix. `segment` increments after every auto-pause or GPS gap so
+ * the UI draws disconnected polylines instead of straight lines across gaps.
+ */
+@Entity(
+    tableName = "track_points",
+    indices = [Index("tripId"), Index("ts")],
+)
+data class TrackPointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val ts: Long,
+    val lat: Double,
+    val lon: Double,
+    val altitude: Double? = null,
+    val accuracyMeters: Float? = null,
+    val speedMps: Float? = null,
+    val segment: Int = 0,
+)
+
+/** A user-marked point of interest: name + note + optional photo, taken mid-trip or standalone. */
+@Entity(
+    tableName = "waypoints",
+    indices = [Index("tripId"), Index("ts")],
+)
+data class WaypointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long? = null,
+    val ts: Long,
+    val lat: Double,
+    val lon: Double,
+    val name: String = "",
+    val note: String = "",
+    /** Path relative to the app's files dir (photos/...), null when no photo. */
+    val photoPath: String? = null,
+)
+
+/** A downloaded offline map area — either a predefined pack or a custom framed bbox. */
+@Entity(tableName = "offline_areas")
+data class OfflineAreaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: OfflineAreaKind,
+    val minLat: Double,
+    val minLon: Double,
+    val maxLat: Double,
+    val maxLon: Double,
+    val minZoom: Int,
+    val maxZoom: Int,
+    val sizeBytes: Long = 0,
+    /** Path (relative to files dir) of the map data file, or region identifier. */
+    val filePath: String? = null,
+    val state: OfflineAreaState = OfflineAreaState.DOWNLOADING,
+    val createdTs: Long,
+)
+
+enum class OfflineAreaKind { PACK, CUSTOM }
+
+enum class OfflineAreaState { DOWNLOADING, READY, FAILED }

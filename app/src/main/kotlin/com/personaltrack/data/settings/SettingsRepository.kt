@@ -1,0 +1,52 @@
+package com.personaltrack.data.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+/** Heatmap rendering mode on the global map (switchable, must-have #8). */
+enum class HeatmapMode { TRACES, HALO }
+
+class SettingsRepository(private val context: Context) {
+    private object Keys {
+        val intervalSeconds = intPreferencesKey("interval_seconds")
+        val autoPauseEnabled = booleanPreferencesKey("auto_pause_enabled")
+        val heatmapMode = stringPreferencesKey("heatmap_mode")
+    }
+
+    companion object {
+        const val DEFAULT_INTERVAL_SECONDS = 7
+        val INTERVAL_CHOICES = listOf(1, 3, 7, 15, 30, 60)
+    }
+
+    val intervalSeconds: Flow<Int> =
+        context.dataStore.data.map { it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS }
+
+    val autoPauseEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }
+
+    val heatmapMode: Flow<HeatmapMode> =
+        context.dataStore.data.map {
+            it[Keys.heatmapMode]?.let { raw -> runCatching { HeatmapMode.valueOf(raw) }.getOrNull() }
+                ?: HeatmapMode.TRACES
+        }
+
+    suspend fun setIntervalSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.intervalSeconds] = seconds }
+    }
+
+    suspend fun setAutoPauseEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.autoPauseEnabled] = enabled }
+    }
+
+    suspend fun setHeatmapMode(mode: HeatmapMode) {
+        context.dataStore.edit { it[Keys.heatmapMode] = mode.name }
+    }
+}

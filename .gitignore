@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Local config — never in git
+local.properties
+*.keystore
+*.jks
+keystore.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Logs & captures locales
+captures/
+*.log
+
+# Claude run artifacts
+.claude/new-project/host-snapshot/
