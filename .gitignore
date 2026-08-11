@@ -20,3 +20,4 @@ captures/
 
 # Claude run artifacts
 .claude/new-project/host-snapshot/
+.keystore-pass.txt
