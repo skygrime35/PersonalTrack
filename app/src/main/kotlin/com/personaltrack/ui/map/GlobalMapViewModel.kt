@@ -75,6 +75,16 @@ class GlobalMapViewModel(
         viewModelScope.launch { settings.setHeatmapMode(next) }
     }
 
+    /**
+     * Fallback for the "center on me" action when a fresh GPS fix isn't available: the most
+     * recent point ever recorded, regardless of the active period filter. Null when the device
+     * has no track point at all yet.
+     */
+    suspend fun lastKnownTrackPoint(): TrackRenderer.TrackPoint? =
+        withContext(Dispatchers.IO) {
+            tripDao.getAllPoints().maxByOrNull { it.ts }?.let { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) }
+        }
+
     private suspend fun loadData(
         filter: PeriodFilter,
         hasAnyTripEver: Boolean,

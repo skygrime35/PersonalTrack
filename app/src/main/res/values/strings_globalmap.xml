@@ -7,7 +7,10 @@
 
     <string name="global_map_mode_traces">Traces</string>
     <string name="global_map_mode_halo">Heatmap</string>
-    <string name="global_map_toggle_waypoints">Toggle waypoints</string>
+    <string name="global_map_toggle_waypoints">Show or hide waypoint pins</string>
+    <string name="global_map_center_on_me">Center on my location</string>
+    <string name="global_map_location_permission_denied">Location permission not granted. Enable it in system settings to center on your position.</string>
+    <string name="global_map_no_known_position">No known position yet</string>
 
     <string name="global_map_empty_no_trips_title">Your map is waiting for its first trip</string>
     <string name="global_map_empty_no_trips_body">Start a recording from the Quick Settings tile to see it appear here.</string>

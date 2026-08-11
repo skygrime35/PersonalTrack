@@ -1,0 +1,158 @@
+package com.personaltrack.ui.map
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personaltrack.data.db.PersonalTrackDatabase
+import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.TripState
+import com.personaltrack.data.settings.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Exercises [GlobalMapViewModel]'s reactivity: the map must reflect the database continuously,
+ * not just at first load, since a trip can complete while the screen is already open. Also covers
+ * [GlobalMapViewModel.lastKnownTrackPoint], the fallback used by the "center on me" action when no
+ * fresh GPS fix is available.
+ */
+@RunWith(RobolectricTestRunner::class)
+class GlobalMapViewModelTest {
+    private lateinit var db: PersonalTrackDatabase
+    private lateinit var viewModel: GlobalMapViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        db =
+            Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application))
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun completeTrip(
+        startTs: Long,
+        points: List<TrackPointEntity>,
+    ): Long {
+        val tripId = db.tripDao().insertTrip(TripEntity(startTs = startTs, state = TripState.RECORDING))
+        db.tripDao().insertPoints(points.map { it.copy(tripId = tripId) })
+        db.tripDao().updateTrip(db.tripDao().getTrip(tripId)!!.copy(state = TripState.COMPLETED, endTs = startTs + 1))
+        return tripId
+    }
+
+    @Test
+    fun `reloads automatically when a trip completes after the screen is already open, without touching the filter`() =
+        runBlocking {
+            // Nothing recorded yet: the screen is empty.
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertTrue(viewModel.uiState.value.allPoints.isEmpty())
+            assertEquals(false, viewModel.uiState.value.hasAnyTripEver)
+
+            // A trip completes while the ViewModel (and, in production, the screen) is alive.
+            completeTrip(
+                startTs = 0L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0),
+                        TrackPointEntity(tripId = 0, ts = 1_000L, lat = 45.01, lon = 5.01),
+                    ),
+            )
+
+            awaitCondition { viewModel.uiState.value.allPoints.isNotEmpty() }
+            assertEquals(2, viewModel.uiState.value.allPoints.size)
+            assertTrue(viewModel.uiState.value.hasAnyTripEver)
+
+            // A second trip completes: the map must pick it up too, still without any filter change.
+            completeTrip(
+                startTs = 2_000L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 2_000L, lat = 46.0, lon = 6.0),
+                        TrackPointEntity(tripId = 0, ts = 3_000L, lat = 46.01, lon = 6.01),
+                    ),
+            )
+
+            awaitCondition { viewModel.uiState.value.allPoints.size == 4 }
+            assertEquals(4, viewModel.uiState.value.allPoints.size)
+            assertEquals(2, viewModel.uiState.value.tracksByTrip.size)
+        }
+
+    @Test
+    fun `lastKnownTrackPoint returns null when nothing was ever recorded`() =
+        runBlocking {
+            assertNull(viewModel.lastKnownTrackPoint())
+        }
+
+    @Test
+    fun `lastKnownTrackPoint returns the most recent fix across all trips`() =
+        runBlocking {
+            completeTrip(
+                startTs = 0L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0),
+                        TrackPointEntity(tripId = 0, ts = 1_000L, lat = 45.01, lon = 5.01),
+                    ),
+            )
+            completeTrip(
+                startTs = 2_000L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 2_000L, lat = 46.0, lon = 6.0),
+                        TrackPointEntity(tripId = 0, ts = 5_000L, lat = 47.0, lon = 7.0),
+                    ),
+            )
+
+            val last = viewModel.lastKnownTrackPoint()
+            assertEquals(47.0, last?.lat)
+            assertEquals(7.0, last?.lon)
+        }
+
+    @Test
+    fun `toggleWaypoints flips the visibility flag`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertEquals(false, viewModel.uiState.value.showWaypoints)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.uiState.value.showWaypoints }
+            assertTrue(viewModel.uiState.value.showWaypoints)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { !viewModel.uiState.value.showWaypoints }
+            assertTrue(!viewModel.uiState.value.showWaypoints)
+        }
+
+    private suspend fun awaitCondition(
+        timeoutMs: Long = 5_000,
+        check: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (check()) return
+            delay(10)
+        }
+        assertTrue("condition never became true within ${timeoutMs}ms", check())
+    }
+}

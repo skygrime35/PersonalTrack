@@ -1,5 +1,7 @@
 package com.personaltrack.ui.map
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +16,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +30,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,20 +42,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -58,6 +69,9 @@ import org.maplibre.android.maps.Style
 /** Fallback camera when nothing is displayed yet: roughly the center of continental Europe. */
 private val EUROPE_FALLBACK = LatLng(50.0, 10.0)
 private const val EUROPE_FALLBACK_ZOOM = 3.5
+
+/** Zoom applied when centering the camera on the user's own position. */
+private const val CENTER_ON_ME_ZOOM = 15.0
 
 /**
  * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
@@ -69,9 +83,51 @@ fun GlobalMapScreen(container: AppContainer) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
+
+    fun centerOn(
+        lat: Double,
+        lon: Double,
+    ) {
+        map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), CENTER_ON_ME_ZOOM))
+    }
+
+    suspend fun centerOnLastKnownPointOrWarn() {
+        val last = viewModel.lastKnownTrackPoint()
+        if (last != null) {
+            centerOn(last.lat, last.lon)
+        } else {
+            snackbarHostState.showSnackbar(context.getString(R.string.global_map_no_known_position))
+        }
+    }
+
+    fun centerOnMe() {
+        val hasFineLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!hasFineLocation) {
+            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.global_map_location_permission_denied)) }
+            return
+        }
+        fusedClient.lastLocation
+            .addOnSuccessListener { location ->
+                if (location != null) {
+                    centerOn(location.latitude, location.longitude)
+                } else {
+                    scope.launch { centerOnLastKnownPointOrWarn() }
+                }
+            }
+            .addOnFailureListener {
+                scope.launch { centerOnLastKnownPointOrWarn() }
+            }
+    }
 
     Box(Modifier.fillMaxSize()) {
         TrackMap(
@@ -151,9 +207,15 @@ fun GlobalMapScreen(container: AppContainer) {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SmallFloatingActionButton(onClick = { centerOnMe() }) {
+                Icon(
+                    imageVector = Icons.Filled.MyLocation,
+                    contentDescription = stringResource(R.string.global_map_center_on_me),
+                )
+            }
             SmallFloatingActionButton(onClick = viewModel::toggleWaypoints) {
                 Icon(
-                    imageVector = if (uiState.showWaypoints) Icons.Filled.LocationOn else Icons.Outlined.LocationOn,
+                    imageVector = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                     contentDescription = stringResource(R.string.global_map_toggle_waypoints),
                 )
             }
@@ -175,6 +237,11 @@ fun GlobalMapScreen(container: AppContainer) {
                 )
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 96.dp),
+        ) { data -> Snackbar(data) }
     }
 
     if (showCustomRangePicker) {
