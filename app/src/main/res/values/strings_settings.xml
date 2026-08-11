@@ -9,6 +9,16 @@
     <string name="settings_section_map">Map</string>
     <string name="settings_tracks_over_roads_label">Tracks on top</string>
     <string name="settings_tracks_over_roads_desc">Tracks and heatmap draw above roads and buildings. Turn off to keep the road network readable above them.</string>
+    <string name="settings_section_hints">Hints</string>
+    <string name="settings_confirmation_hints_label">Confirmation hints</string>
+    <string name="settings_confirmation_hints_desc">Brief popups confirm your changes; tap to dismiss.</string>
+    <string name="settings_hint_auto_pause_on">Auto-pause enabled</string>
+    <string name="settings_hint_auto_pause_off">Auto-pause disabled</string>
+    <string name="settings_hint_interval_set">Interval set to %1$d s</string>
+    <string name="settings_hint_tracks_on_top_on">Tracks on top enabled</string>
+    <string name="settings_hint_tracks_on_top_off">Tracks on top disabled</string>
+    <string name="settings_hint_hints_on">Hints enabled</string>
+    <string name="settings_hint_hints_off">Hints disabled</string>
     <string name="settings_section_backup">Backup</string>
     <string name="settings_export">Export backup</string>
     <string name="settings_export_desc">Save the whole database and photos to a file you choose.</string>

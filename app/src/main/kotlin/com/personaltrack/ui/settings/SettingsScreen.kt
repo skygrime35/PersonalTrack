@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -46,6 +49,9 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.FeedbackHintState
+import com.personaltrack.ui.common.rememberFeedbackHintState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +71,7 @@ fun SettingsScreen(container: AppContainer) {
         )
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val feedbackHints = rememberFeedbackHintState(container.settings)
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showRestartRequired by remember { mutableStateOf(false) }
 
@@ -91,28 +98,37 @@ fun SettingsScreen(container: AppContainer) {
         }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) },
-        snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
-    ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            RecordingSection(viewModel)
-            HorizontalDivider()
-            MapSection(viewModel)
-            HorizontalDivider()
-            BackupSection(
-                onExport = { exportLauncher.launch(defaultBackupFileName()) },
-                onRestore = { showRestoreConfirm = true },
-            )
-            HorizontalDivider()
-            AboutSection(context = context)
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) },
+            snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
+        ) { padding ->
+            Column(
+                Modifier
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                RecordingSection(viewModel, feedbackHints)
+                HorizontalDivider()
+                MapSection(viewModel, feedbackHints)
+                HorizontalDivider()
+                HintsSection(viewModel, feedbackHints)
+                HorizontalDivider()
+                BackupSection(
+                    onExport = { exportLauncher.launch(defaultBackupFileName()) },
+                    onRestore = { showRestoreConfirm = true },
+                )
+                HorizontalDivider()
+                AboutSection(context = context)
+            }
         }
+
+        FeedbackHintHost(
+            state = feedbackHints,
+            modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 24.dp),
+        )
     }
 
     if (showRestoreConfirm) {
@@ -144,7 +160,11 @@ fun SettingsScreen(container: AppContainer) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RecordingSection(viewModel: SettingsViewModel) {
+private fun RecordingSection(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
     val intervalSeconds by viewModel.intervalSeconds.collectAsStateWithLifecycle()
     val autoPauseEnabled by viewModel.autoPauseEnabled.collectAsStateWithLifecycle()
 
@@ -168,11 +188,20 @@ private fun RecordingSection(viewModel: SettingsViewModel) {
                         .fillMaxWidth()
                         .selectable(
                             selected = seconds == intervalSeconds,
-                            onClick = { viewModel.setIntervalSeconds(seconds) },
+                            onClick = {
+                                viewModel.setIntervalSeconds(seconds)
+                                feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
+                            },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = seconds == intervalSeconds, onClick = { viewModel.setIntervalSeconds(seconds) })
+                    RadioButton(
+                        selected = seconds == intervalSeconds,
+                        onClick = {
+                            viewModel.setIntervalSeconds(seconds)
+                            feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
+                        },
+                    )
                     Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
                 }
             }
@@ -191,13 +220,25 @@ private fun RecordingSection(viewModel: SettingsViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = autoPauseEnabled, onCheckedChange = { viewModel.setAutoPauseEnabled(it) })
+            Switch(
+                checked = autoPauseEnabled,
+                onCheckedChange = { checked ->
+                    viewModel.setAutoPauseEnabled(checked)
+                    feedbackHints.show(
+                        context.getString(if (checked) R.string.settings_hint_auto_pause_on else R.string.settings_hint_auto_pause_off),
+                    )
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun MapSection(viewModel: SettingsViewModel) {
+private fun MapSection(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
 
     Column {
@@ -216,7 +257,61 @@ private fun MapSection(viewModel: SettingsViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = tracesAboveRoads, onCheckedChange = { viewModel.setTracesAboveRoads(it) })
+            Switch(
+                checked = tracesAboveRoads,
+                onCheckedChange = { checked ->
+                    viewModel.setTracesAboveRoads(checked)
+                    feedbackHints.show(
+                        context.getString(
+                            if (checked) R.string.settings_hint_tracks_on_top_on else R.string.settings_hint_tracks_on_top_off,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HintsSection(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
+    val feedbackHintsEnabled by viewModel.feedbackHintsEnabled.collectAsStateWithLifecycle()
+
+    Column {
+        Text(stringResource(R.string.settings_section_hints), style = MaterialTheme.typography.titleMedium)
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_confirmation_hints_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_confirmation_hints_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = feedbackHintsEnabled,
+                onCheckedChange = { checked ->
+                    // force=true: the gate's `enabled` snapshot hasn't recomposed from this same click
+                    // yet (DataStore write is async), so a plain show() would be dropped either way —
+                    // this switch's own confirmation is the one deliberate exception to "hints off means
+                    // silent," including the final "Hints disabled" wink on the way out.
+                    if (checked) {
+                        viewModel.setFeedbackHintsEnabled(true)
+                        feedbackHints.show(context.getString(R.string.settings_hint_hints_on), force = true)
+                    } else {
+                        feedbackHints.show(context.getString(R.string.settings_hint_hints_off), force = true)
+                        viewModel.setFeedbackHintsEnabled(false)
+                    }
+                },
+            )
         }
     }
 }

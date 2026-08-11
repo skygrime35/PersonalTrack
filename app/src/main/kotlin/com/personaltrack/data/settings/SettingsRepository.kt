@@ -20,6 +20,7 @@ class SettingsRepository(private val context: Context) {
         val autoPauseEnabled = booleanPreferencesKey("auto_pause_enabled")
         val heatmapMode = stringPreferencesKey("heatmap_mode")
         val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
+        val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
     }
 
     companion object {
@@ -57,5 +58,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setTracesAboveRoads(above: Boolean) {
         context.dataStore.edit { it[Keys.tracesAboveRoads] = above }
+    }
+
+    /** True (default): toggling things shows a transient confirmation hint at the bottom of the screen. */
+    val feedbackHintsEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.feedbackHintsEnabled] ?: true }
+
+    suspend fun setFeedbackHintsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.feedbackHintsEnabled] = enabled }
     }
 }

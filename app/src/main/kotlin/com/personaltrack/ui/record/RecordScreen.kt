@@ -67,6 +67,9 @@ import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
+import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.FeedbackHintState
+import com.personaltrack.ui.common.rememberFeedbackHintState
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -93,6 +96,7 @@ fun RecordScreen(container: AppContainer) {
     val points by viewModel.tripPoints.collectAsStateWithLifecycle()
     val lastTrip by viewModel.lastCompletedTrip.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
+    val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
     var backgroundRationaleShown by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +189,7 @@ fun RecordScreen(container: AppContainer) {
                 snapshot = snapshot,
                 points = points,
                 tracesAboveRoads = tracesAboveRoads,
+                feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
             )
@@ -249,6 +254,7 @@ private fun RecordingContent(
     snapshot: RecordingSnapshot,
     points: List<TrackPointEntity>,
     tracesAboveRoads: Boolean,
+    feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
 ) {
@@ -268,6 +274,7 @@ private fun RecordingContent(
         lat: Double,
         lon: Double,
     ) {
+        if (!followEnabled) feedbackHints.show(context.getString(R.string.record_hint_follow_resumed))
         followEnabled = true
         map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
     }
@@ -306,8 +313,9 @@ private fun RecordingContent(
                 map = readyMap
                 style = readyStyle
                 readyMap.addOnCameraMoveStartedListener { reason ->
-                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && followEnabled) {
                         followEnabled = false
+                        feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
                     }
                 }
             },
@@ -363,6 +371,11 @@ private fun RecordingContent(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
         ) { data -> Snackbar(data) }
+
+        FeedbackHintHost(
+            state = feedbackHints,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
+        )
     }
 }
 

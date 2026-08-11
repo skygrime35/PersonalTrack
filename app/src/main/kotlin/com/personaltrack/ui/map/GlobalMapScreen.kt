@@ -60,6 +60,8 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.rememberFeedbackHintState
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -87,6 +89,7 @@ fun GlobalMapScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -213,13 +216,31 @@ fun GlobalMapScreen(container: AppContainer) {
                     contentDescription = stringResource(R.string.global_map_center_on_me),
                 )
             }
-            FloatingActionButton(onClick = viewModel::toggleWaypoints) {
+            FloatingActionButton(
+                onClick = {
+                    viewModel.toggleWaypoints()
+                    val hint =
+                        if (uiState.showWaypoints) R.string.global_map_hint_waypoints_hidden else R.string.global_map_hint_waypoints_shown
+                    feedbackHints.show(context.getString(hint))
+                },
+            ) {
                 Icon(
                     imageVector = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                     contentDescription = stringResource(R.string.global_map_toggle_waypoints),
                 )
             }
-            ExtendedFloatingActionButton(onClick = viewModel::toggleHeatmapMode) {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    viewModel.toggleHeatmapMode()
+                    val hint =
+                        if (uiState.heatmapMode == HeatmapMode.HALO) {
+                            R.string.global_map_hint_mode_traces
+                        } else {
+                            R.string.global_map_hint_mode_halo
+                        }
+                    feedbackHints.show(context.getString(hint))
+                },
+            ) {
                 Icon(
                     imageVector = if (uiState.heatmapMode == HeatmapMode.HALO) Icons.Filled.Whatshot else Icons.Outlined.Whatshot,
                     contentDescription = null,
@@ -242,6 +263,11 @@ fun GlobalMapScreen(container: AppContainer) {
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 96.dp),
         ) { data -> Snackbar(data) }
+
+        FeedbackHintHost(
+            state = feedbackHints,
+            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 96.dp),
+        )
     }
 
     if (showCustomRangePicker) {

@@ -43,6 +43,9 @@ class SettingsViewModel(
     val tracesAboveRoads =
         settingsRepository.tracesAboveRoads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val feedbackHintsEnabled =
+        settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -57,6 +60,10 @@ class SettingsViewModel(
 
     fun setTracesAboveRoads(above: Boolean) {
         viewModelScope.launch { settingsRepository.setTracesAboveRoads(above) }
+    }
+
+    fun setFeedbackHintsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setFeedbackHintsEnabled(enabled) }
     }
 
     fun exportBackup(out: OutputStream) {

@@ -7,6 +7,10 @@
 
     <string name="global_map_mode_traces">Traces</string>
     <string name="global_map_mode_halo">Heatmap</string>
+    <string name="global_map_hint_mode_traces">Traces mode</string>
+    <string name="global_map_hint_mode_halo">Heatmap mode</string>
+    <string name="global_map_hint_waypoints_shown">Waypoints shown</string>
+    <string name="global_map_hint_waypoints_hidden">Waypoints hidden</string>
     <string name="global_map_toggle_waypoints">Show or hide waypoint pins</string>
     <string name="global_map_center_on_me">Center on my location</string>
     <string name="global_map_location_permission_denied">Location permission not granted. Enable it in system settings to center on your position.</string>
