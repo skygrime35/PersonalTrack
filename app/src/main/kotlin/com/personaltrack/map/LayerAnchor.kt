@@ -18,21 +18,26 @@ object LayerAnchor {
     private val ROAD_ID_HINTS = listOf("road", "highway", "bridge", "tunnel", "transportation")
 
     /**
-     * [aboveRoads] true (default): below the first label (symbol) layer, i.e. on top of roads.
-     * [aboveRoads] false: below the first road-looking line layer, i.e. under the road network —
-     * falling back to the `true` behavior when no such layer is found in the loaded style.
+     * [aboveRoads] true (default, "tracks on top"): added at the very top of the style's layer
+     * stack — above roads, buildings (fill/fill-extrusion) and labels alike. Anchoring below the
+     * first symbol layer used to be the "above roads" behavior, but OpenFreeMap's liberty/dark
+     * styles interleave early symbol layers (e.g. road shields) *before* building fill layers, so
+     * that anchor actually placed tracks under buildings — not what "on top" should mean.
+     *
+     * [aboveRoads] false ("below roads"): below the first road-looking line layer, i.e. under the
+     * road network — falling back to below the first label (symbol) layer, then to on-top, when no
+     * such layer is found in the loaded style.
      */
     fun choose(
         layers: List<Pair<String, Kind>>,
         aboveRoads: Boolean,
     ): Anchor {
-        if (!aboveRoads) {
-            val firstRoadLine =
-                layers.firstOrNull { (id, kind) ->
-                    kind == Kind.LINE && ROAD_ID_HINTS.any { hint -> id.contains(hint, ignoreCase = true) }
-                }
-            if (firstRoadLine != null) return Anchor.Below(firstRoadLine.first)
-        }
+        if (aboveRoads) return Anchor.OnTop
+        val firstRoadLine =
+            layers.firstOrNull { (id, kind) ->
+                kind == Kind.LINE && ROAD_ID_HINTS.any { hint -> id.contains(hint, ignoreCase = true) }
+            }
+        if (firstRoadLine != null) return Anchor.Below(firstRoadLine.first)
         val firstSymbol = layers.firstOrNull { (_, kind) -> kind == Kind.SYMBOL }
         return firstSymbol?.let { Anchor.Below(it.first) } ?: Anchor.OnTop
     }

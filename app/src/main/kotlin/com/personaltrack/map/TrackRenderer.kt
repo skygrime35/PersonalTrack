@@ -234,9 +234,9 @@ object TrackRenderer {
     }
 
     /**
-     * Inserts [layer] either above the road network (below the first label layer, so text stays
-     * legible — the default) or below the road network entirely, per [aboveRoads]. See
-     * [LayerAnchor] for the pure anchor-selection logic.
+     * Inserts [layer] either at the very top of the style (above roads, buildings and labels — the
+     * default) or below the road network entirely, per [aboveRoads]. See [LayerAnchor] for the pure
+     * anchor-selection logic.
      */
     private fun addAnchored(
         style: Style,

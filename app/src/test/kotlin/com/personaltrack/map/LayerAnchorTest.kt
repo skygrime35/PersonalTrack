@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LayerAnchorTest {
     @Test
-    fun `above roads anchors below first symbol layer`() {
+    fun `above roads (tracks on top) always adds on top regardless of layers`() {
         val layers =
             listOf(
                 "background" to Kind.OTHER,
@@ -18,12 +18,30 @@ class LayerAnchorTest {
 
         val anchor = LayerAnchor.choose(layers, aboveRoads = true)
 
-        assertEquals(LayerAnchor.Anchor.Below("place-label"), anchor)
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
     }
 
     @Test
-    fun `above roads with no symbol layer adds on top`() {
+    fun `above roads with no symbol layer still adds on top`() {
         val layers = listOf("background" to Kind.OTHER, "water" to Kind.OTHER)
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = true)
+
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
+    }
+
+    @Test
+    fun `above roads adds on top even above building fill layers that precede early symbols`() {
+        // Regression: OpenFreeMap liberty/dark styles interleave early symbol layers (road
+        // shields) before building fill layers; anchoring below the first symbol used to place
+        // tracks under buildings. "Tracks on top" must ignore layer order entirely.
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "road-shield" to Kind.SYMBOL,
+                "building-fill" to Kind.OTHER,
+                "place-label" to Kind.SYMBOL,
+            )
 
         val anchor = LayerAnchor.choose(layers, aboveRoads = true)
 
