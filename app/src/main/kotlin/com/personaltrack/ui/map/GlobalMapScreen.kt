@@ -2,6 +2,7 @@ package com.personaltrack.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,13 +12,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Whatshot
@@ -46,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -59,9 +64,13 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.map.CurrentPositionLayer
+import com.personaltrack.map.SpeedColorScale
+import com.personaltrack.map.SpeedTrackCalculator
+import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -69,6 +78,7 @@ import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
 import com.personaltrack.ui.theme.SlateSurfaceDark
 import com.personaltrack.ui.theme.SlateSurfaceLight
+import com.personaltrack.ui.theme.hexToComposeColor
 import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -169,6 +179,13 @@ fun GlobalMapScreen(container: AppContainer) {
         // cheap instead of a full source rebuild on every GPS fix.
         var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
         var lastRenderAboveRoads by remember { mutableStateOf<Boolean?>(null) }
+        var lastSpeedRampMaxMps by remember { mutableStateOf<Double?>(null) }
+
+        // Pure math (no MapLibre types), safe to recompute on every recomposition: SPEED mode's
+        // per-pair segments and the legend/ramp bounds derived from them (single source of truth
+        // shared with SpeedTrackRenderer's color expression — see SpeedColorScale's doc).
+        val speedSegments = remember(uiState.tracksByTrip) { SpeedTrackCalculator.speedSegments(uiState.tracksByTrip) }
+        val speedBounds = remember(speedSegments) { SpeedColorScale.bounds(speedSegments.map { it.speedMps }) }
 
         // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build
         // their FeatureCollection and mutate the MapLibre Style (addSource/addLayer/setGeoJson) in
@@ -177,18 +194,28 @@ fun GlobalMapScreen(container: AppContainer) {
         // offloading the whole call to Dispatchers.Default would touch them off Main — unsafe.
         // Splitting geometry-prep from style-mutation would require changing TrackRenderer's
         // contract, which is out of scope here.
-        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads) {
+        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads, speedBounds) {
             val currentStyle = style ?: return@LaunchedEffect
-            if (lastRenderMode != uiState.heatmapMode || (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads)) {
+            // The SPEED layer's color ramp is baked into the layer at creation time (MapLibre has no
+            // "update just the paint expression" call exposed here), so a full clear+rebuild is also
+            // needed whenever the adaptive upper bound itself moves — not only on a mode/anchor switch.
+            val speedRampChanged = uiState.heatmapMode == HeatmapMode.SPEED && lastSpeedRampMaxMps != speedBounds.maxMps
+            if (lastRenderMode != uiState.heatmapMode ||
+                (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads) ||
+                speedRampChanged
+            ) {
                 TrackRenderer.clear(currentStyle)
             }
             lastRenderMode = uiState.heatmapMode
             lastRenderAboveRoads = tracesAboveRoads
+            if (uiState.heatmapMode == HeatmapMode.SPEED) lastSpeedRampMaxMps = speedBounds.maxMps
             when (uiState.heatmapMode) {
                 HeatmapMode.TRACES ->
                     TrackRenderer.updateAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
                 HeatmapMode.HALO ->
                     TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
+                HeatmapMode.SPEED ->
+                    SpeedTrackRenderer.updateSpeedTracks(currentStyle, uiState.tracksByTrip, speedBounds, aboveRoads = tracesAboveRoads)
             }
         }
 
@@ -317,31 +344,26 @@ fun GlobalMapScreen(container: AppContainer) {
             ExtendedFloatingActionButton(
                 onClick = {
                     viewModel.toggleHeatmapMode()
-                    val hint =
-                        if (uiState.heatmapMode == HeatmapMode.HALO) {
-                            R.string.global_map_hint_mode_traces
-                        } else {
-                            R.string.global_map_hint_mode_halo
-                        }
-                    feedbackHints.show(context.getString(hint))
+                    feedbackHints.show(context.getString(heatmapModeHintRes(nextHeatmapMode(uiState.heatmapMode))))
                 },
             ) {
-                Icon(
-                    imageVector = if (uiState.heatmapMode == HeatmapMode.HALO) Icons.Filled.Whatshot else Icons.Outlined.Whatshot,
-                    contentDescription = null,
-                )
+                Icon(imageVector = heatmapModeIcon(uiState.heatmapMode), contentDescription = null)
                 Text(
                     modifier = Modifier.padding(start = 8.dp),
-                    text =
-                        stringResource(
-                            if (uiState.heatmapMode == HeatmapMode.HALO) {
-                                R.string.global_map_mode_halo
-                            } else {
-                                R.string.global_map_mode_traces
-                            },
-                        ),
+                    text = stringResource(heatmapModeLabelRes(uiState.heatmapMode)),
                 )
             }
+        }
+
+        if (uiState.heatmapMode == HeatmapMode.SPEED) {
+            SpeedLegend(
+                bounds = speedBounds,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(start = 16.dp, bottom = 40.dp),
+            )
         }
 
         SnackbarHost(
@@ -365,6 +387,73 @@ fun GlobalMapScreen(container: AppContainer) {
         )
     }
 }
+
+/** The mode the FAB switches *to* on the next tap — cycle mirrors [GlobalMapViewModel.toggleHeatmapMode]. */
+private fun nextHeatmapMode(mode: HeatmapMode): HeatmapMode =
+    when (mode) {
+        HeatmapMode.TRACES -> HeatmapMode.HALO
+        HeatmapMode.HALO -> HeatmapMode.SPEED
+        HeatmapMode.SPEED -> HeatmapMode.TRACES
+    }
+
+private fun heatmapModeHintRes(mode: HeatmapMode): Int =
+    when (mode) {
+        HeatmapMode.TRACES -> R.string.global_map_hint_mode_traces
+        HeatmapMode.HALO -> R.string.global_map_hint_mode_halo
+        HeatmapMode.SPEED -> R.string.global_map_hint_mode_speed
+    }
+
+private fun heatmapModeLabelRes(mode: HeatmapMode): Int =
+    when (mode) {
+        HeatmapMode.TRACES -> R.string.global_map_mode_traces
+        HeatmapMode.HALO -> R.string.global_map_mode_halo
+        HeatmapMode.SPEED -> R.string.global_map_mode_speed
+    }
+
+private fun heatmapModeIcon(mode: HeatmapMode) =
+    when (mode) {
+        HeatmapMode.TRACES -> Icons.Outlined.Whatshot
+        HeatmapMode.HALO -> Icons.Filled.Whatshot
+        HeatmapMode.SPEED -> Icons.Filled.Speed
+    }
+
+/**
+ * SPEED mode's on-screen legend: a gradient bar plus min/mid/max labels, built from the exact same
+ * [SpeedColorScale.STOPS]/[bounds] the MapLibre ramp uses (see [SpeedTrackRenderer]) — a color on
+ * the map always matches the same speed range shown here.
+ */
+@Composable
+private fun SpeedLegend(
+    bounds: SpeedColorScale.Bounds,
+    modifier: Modifier = Modifier,
+) {
+    val gradientColors = remember { SpeedColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(SPEED_LEGEND_WIDTH)
+                        .height(8.dp)
+                        .background(Brush.horizontalGradient(gradientColors), shape = MaterialTheme.shapes.small),
+            )
+            Row(
+                modifier = Modifier.width(SPEED_LEGEND_WIDTH).padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(formatSpeed(bounds.minMps), style = MaterialTheme.typography.labelSmall)
+                Text(formatSpeed((bounds.minMps + bounds.maxMps) / 2.0), style = MaterialTheme.typography.labelSmall)
+                Text(formatSpeed(bounds.maxMps), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+private val SPEED_LEGEND_WIDTH = 140.dp
 
 @Composable
 private fun PeriodFilterRow(

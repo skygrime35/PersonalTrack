@@ -43,8 +43,18 @@ import org.maplibre.geojson.Point
  * it is exercised by the emulator E2E pass (wave 10), not by JVM unit tests.
  */
 object TrackRenderer {
-    /** A single fix as the renderer needs it: no DB/entity coupling. */
-    data class TrackPoint(val lat: Double, val lon: Double, val segment: Int = 0)
+    /**
+     * A single fix as the renderer needs it: no DB/entity coupling. [ts]/[speedMps] are optional —
+     * only [SpeedTrackRenderer] (SPEED heatmap mode) needs them, to derive a per-pair speed via
+     * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; every other mode ignores them.
+     */
+    data class TrackPoint(
+        val lat: Double,
+        val lon: Double,
+        val segment: Int = 0,
+        val ts: Long? = null,
+        val speedMps: Float? = null,
+    )
 
     /** Shared with [DirectionRenderer], which draws chevrons/flow on this same source — never its own geometry. */
     const val TRIP_SOURCE_ID = "track-trip-source"
@@ -235,6 +245,7 @@ object TrackRenderer {
         removeTripTrack(style)
         removeAllTracksOverlay(style)
         removeHeatmapHalo(style)
+        SpeedTrackRenderer.remove(style)
     }
 
     // --- shared helpers ---
@@ -279,9 +290,9 @@ object TrackRenderer {
     /**
      * Inserts [layer] either at the very top of the style (above roads, buildings and labels — the
      * default) or below the road network entirely, per [aboveRoads]. See [LayerAnchor] for the pure
-     * anchor-selection logic.
+     * anchor-selection logic. Internal (not private): [SpeedTrackRenderer] reuses it for its own layer.
      */
-    private fun addAnchored(
+    internal fun addAnchored(
         style: Style,
         layer: Layer,
         aboveRoads: Boolean,

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 /** Heatmap rendering mode on the global map (switchable, must-have #8). */
-enum class HeatmapMode { TRACES, HALO }
+enum class HeatmapMode { TRACES, HALO, SPEED }
 
 /** Direction-of-travel rendering on track lines: chevron arrows, animated flow, or both. */
 enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }

@@ -90,7 +90,12 @@ class GlobalMapViewModel(
     }
 
     fun toggleHeatmapMode() {
-        val next = if (_uiState.value.heatmapMode == HeatmapMode.TRACES) HeatmapMode.HALO else HeatmapMode.TRACES
+        val next =
+            when (_uiState.value.heatmapMode) {
+                HeatmapMode.TRACES -> HeatmapMode.HALO
+                HeatmapMode.HALO -> HeatmapMode.SPEED
+                HeatmapMode.SPEED -> HeatmapMode.TRACES
+            }
         viewModelScope.launch { settings.setHeatmapMode(next) }
     }
 
@@ -125,12 +130,12 @@ class GlobalMapViewModel(
             }
         val tracksByTrip =
             points
-                .groupBy({ it.tripId }, { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) })
+                .groupBy({ it.tripId }, { it.toTrackPoint() })
                 .let { completed ->
                     // The active trip is never period-filtered — it's "now" by definition — and is
-                    // merged in unconditionally so it shows in both TRACES and HALO modes.
+                    // merged in unconditionally so it shows in every mode (TRACES/HALO/SPEED).
                     if (active.tripId != null && active.points.isNotEmpty()) {
-                        completed + (active.tripId to active.points.map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) })
+                        completed + (active.tripId to active.points.map { it.toTrackPoint() })
                     } else {
                         completed
                     }
@@ -153,3 +158,6 @@ class GlobalMapViewModel(
             }
     }
 }
+
+/** [ts]/[speedMps] are only consumed by SPEED heatmap mode — see [TrackRenderer.TrackPoint]'s doc. */
+private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps)

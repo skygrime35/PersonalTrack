@@ -7,8 +7,10 @@
 
     <string name="global_map_mode_traces">Traces</string>
     <string name="global_map_mode_halo">Heatmap</string>
+    <string name="global_map_mode_speed">Speed</string>
     <string name="global_map_hint_mode_traces">Traces mode</string>
     <string name="global_map_hint_mode_halo">Heatmap mode</string>
+    <string name="global_map_hint_mode_speed">Speed mode</string>
     <string name="global_map_hint_waypoints_shown">Waypoints shown</string>
     <string name="global_map_hint_waypoints_hidden">Waypoints hidden</string>
     <string name="global_map_toggle_waypoints">Show or hide waypoint pins</string>

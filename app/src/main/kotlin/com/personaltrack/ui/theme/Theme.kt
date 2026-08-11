@@ -37,6 +37,9 @@ fun Color.toMapLibreHex(): String {
     return "#%02X%02X%02X".format(r, g, b)
 }
 
+/** Inverse of [toMapLibreHex]: parses a "#RRGGBB" string into a Compose [Color]. */
+fun String.hexToComposeColor(): Color = Color(android.graphics.Color.parseColor(this))
+
 private val LightColors =
     lightColorScheme(
         primary = TrailGreen,
