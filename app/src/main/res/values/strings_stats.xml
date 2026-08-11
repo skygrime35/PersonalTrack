@@ -2,6 +2,7 @@
     <string name="stats_loading">Loading stats…</string>
     <string name="stats_section_totals">Totals</string>
     <string name="stats_section_records">Records</string>
+    <string name="stats_section_speed">Speed</string>
     <string name="stats_section_rhythms">Rhythms</string>
     <string name="stats_section_exploration">Exploration</string>
     <string name="stats_tile_distance">Total distance</string>
@@ -18,6 +19,12 @@
     <string name="stats_record_empty_duration">Longer trips will show up here.</string>
     <string name="stats_record_empty_day">Big days will show up here.</string>
     <string name="stats_record_empty_streak">Ride two days in a row to start a streak.</string>
+    <string name="stats_tile_avg_speed">Average moving speed</string>
+    <string name="stats_chart_speed_title">Speed over time</string>
+    <string name="stats_record_fastest_trip">Fastest trip</string>
+    <string name="stats_record_top_speed">Top speed</string>
+    <string name="stats_record_empty_fastest_trip">A trip over 200 m will show up here.</string>
+    <string name="stats_record_empty_top_speed">Your top speed will show up here.</string>
     <string name="stats_rhythm_hourly_title">By hour of day</string>
     <string name="stats_rhythm_weekday_title">By day of week</string>
     <string name="stats_rhythm_peak_hour">Most active around %1$s</string>

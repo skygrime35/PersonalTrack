@@ -32,9 +32,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.stats.Granularity
+import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
+import com.personaltrack.stats.SpeedEngine
+import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
+import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.stats.charts.ExplorationTrendChart
 import com.personaltrack.ui.stats.charts.HourlyProfileChart
 import com.personaltrack.ui.stats.charts.PeriodBarChart
@@ -75,6 +79,11 @@ private fun StatsContent(
             onGranularitySelected = onGranularitySelected,
         )
         RecordsSection(state.records)
+        SpeedSection(
+            speedRecords = state.speedRecords,
+            granularity = state.granularity,
+            periodSeries = state.periodSeries,
+        )
         RhythmsSection(state.hourlyProfile, state.weekdayProfile)
         ExplorationSection(state.exploration)
     }
@@ -150,6 +159,46 @@ private fun RecordsSection(records: Records) {
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun SpeedSection(
+    speedRecords: SpeedRecords,
+    granularity: Granularity,
+    periodSeries: List<PeriodBucket>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.stats_section_speed))
+        StatTile(
+            stringResource(R.string.stats_tile_avg_speed),
+            formatSpeed(speedRecords.globalAvgMovingSpeedMps),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            RecordCard(
+                label = stringResource(R.string.stats_record_fastest_trip),
+                value = speedRecords.fastestTrip?.let { formatSpeed(speedRecords.fastestTripAvgSpeedMps) },
+                emptyHint = stringResource(R.string.stats_record_empty_fastest_trip),
+                modifier = Modifier.weight(1f),
+            )
+            RecordCard(
+                label = stringResource(R.string.stats_record_top_speed),
+                value =
+                    speedRecords.topSpeedDate?.let { date ->
+                        "${formatSpeed(speedRecords.topSpeedMps)} · $date"
+                    },
+                emptyHint = stringResource(R.string.stats_record_empty_top_speed),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Text(stringResource(R.string.stats_chart_speed_title), style = MaterialTheme.typography.titleSmall)
+        PeriodBarChart(
+            buckets = periodSeries,
+            granularity = granularity,
+            emptyLabel = stringResource(R.string.stats_empty_chart),
+            valueOf = { SpeedEngine.bucketAvgSpeedMps(it) },
+            valueLabel = { formatSpeed(it) },
+        )
     }
 }
 

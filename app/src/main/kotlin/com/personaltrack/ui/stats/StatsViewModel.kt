@@ -8,6 +8,7 @@ import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.stats.ExplorationEngine
 import com.personaltrack.stats.Granularity
+import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.StatsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ class StatsViewModel(private val tripDao: TripDao) : ViewModel() {
                             hourlyProfile = StatsEngine.hourlyProfile(loadedTrips, points),
                             weekdayProfile = StatsEngine.weekdayProfile(loadedTrips),
                             exploration = ExplorationEngine.explorationStats(points),
+                            speedRecords = SpeedEngine.speedRecords(loadedTrips, points),
                         )
                     }
                 _state.value = loaded

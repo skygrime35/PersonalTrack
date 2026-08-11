@@ -4,6 +4,7 @@ import com.personaltrack.stats.ExplorationStats
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
+import com.personaltrack.stats.SpeedRecords
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.YearMonth
@@ -21,6 +22,7 @@ sealed interface StatsUiState {
         val hourlyProfile: DoubleArray,
         val weekdayProfile: DoubleArray,
         val exploration: ExplorationStats,
+        val speedRecords: SpeedRecords,
     ) : StatsUiState
 }
 
