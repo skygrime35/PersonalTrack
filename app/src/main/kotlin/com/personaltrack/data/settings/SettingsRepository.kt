@@ -19,6 +19,7 @@ class SettingsRepository(private val context: Context) {
         val intervalSeconds = intPreferencesKey("interval_seconds")
         val autoPauseEnabled = booleanPreferencesKey("auto_pause_enabled")
         val heatmapMode = stringPreferencesKey("heatmap_mode")
+        val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
     }
 
     companion object {
@@ -48,5 +49,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHeatmapMode(mode: HeatmapMode) {
         context.dataStore.edit { it[Keys.heatmapMode] = mode.name }
+    }
+
+    /** True (default): tracks render on top of roads (below labels). False: below the road network. */
+    val tracesAboveRoads: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.tracesAboveRoads] ?: true }
+
+    suspend fun setTracesAboveRoads(above: Boolean) {
+        context.dataStore.edit { it[Keys.tracesAboveRoads] = above }
     }
 }

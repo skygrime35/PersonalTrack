@@ -1,0 +1,98 @@
+package com.personaltrack.map
+
+import com.personaltrack.map.LayerAnchor.Kind
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LayerAnchorTest {
+    @Test
+    fun `above roads anchors below first symbol layer`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "water" to Kind.OTHER,
+                "highway-motorway" to Kind.LINE,
+                "place-label" to Kind.SYMBOL,
+                "poi-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = true)
+
+        assertEquals(LayerAnchor.Anchor.Below("place-label"), anchor)
+    }
+
+    @Test
+    fun `above roads with no symbol layer adds on top`() {
+        val layers = listOf("background" to Kind.OTHER, "water" to Kind.OTHER)
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = true)
+
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
+    }
+
+    @Test
+    fun `below roads anchors below first road-looking line layer`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "water" to Kind.OTHER,
+                "highway-motorway" to Kind.LINE,
+                "highway-secondary" to Kind.LINE,
+                "place-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.Below("highway-motorway"), anchor)
+    }
+
+    @Test
+    fun `below roads matches road id hints case-insensitively and by substring`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "Bridge-Major-Rail" to Kind.LINE,
+                "place-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.Below("Bridge-Major-Rail"), anchor)
+    }
+
+    @Test
+    fun `below roads ignores non-line layers even if their id looks road-related`() {
+        val layers =
+            listOf(
+                "road-label" to Kind.SYMBOL,
+                "highway-motorway" to Kind.LINE,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.Below("highway-motorway"), anchor)
+    }
+
+    @Test
+    fun `below roads falls back to above-roads behavior when no road line layer matches`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "building" to Kind.LINE,
+                "place-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.Below("place-label"), anchor)
+    }
+
+    @Test
+    fun `below roads falls back to on top when nothing matches at all`() {
+        val layers = listOf("background" to Kind.OTHER, "building" to Kind.LINE)
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.OnTop, anchor)
+    }
+}

@@ -104,6 +104,8 @@ fun SettingsScreen(container: AppContainer) {
         ) {
             RecordingSection(viewModel)
             HorizontalDivider()
+            MapSection(viewModel)
+            HorizontalDivider()
             BackupSection(
                 onExport = { exportLauncher.launch(defaultBackupFileName()) },
                 onRestore = { showRestoreConfirm = true },
@@ -190,6 +192,31 @@ private fun RecordingSection(viewModel: SettingsViewModel) {
                 )
             }
             Switch(checked = autoPauseEnabled, onCheckedChange = { viewModel.setAutoPauseEnabled(it) })
+        }
+    }
+}
+
+@Composable
+private fun MapSection(viewModel: SettingsViewModel) {
+    val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
+
+    Column {
+        Text(stringResource(R.string.settings_section_map), style = MaterialTheme.typography.titleMedium)
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_tracks_over_roads_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_tracks_over_roads_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = tracesAboveRoads, onCheckedChange = { viewModel.setTracesAboveRoads(it) })
         }
     }
 }

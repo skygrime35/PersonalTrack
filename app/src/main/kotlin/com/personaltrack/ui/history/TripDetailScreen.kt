@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.personaltrack.R
+import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointEntity
@@ -70,6 +71,7 @@ private enum class EditMode { NONE, SPLIT, CROP }
 fun TripDetailScreen(
     tripId: Long,
     viewModel: HistoryViewModel,
+    container: AppContainer,
     onBack: () -> Unit,
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,6 +79,7 @@ fun TripDetailScreen(
     val trip by viewModel.observeTrip(tripId).collectAsStateWithLifecycle(initialValue = null)
     val points by viewModel.observePoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
     val waypoints by viewModel.observeWaypoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -106,7 +109,7 @@ fun TripDetailScreen(
         if (m != null && points.isNotEmpty()) TrackRenderer.cameraToBounds(m, points.toTrackPoints())
     }
 
-    LaunchedEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex) {
+    LaunchedEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
         val s = style ?: return@LaunchedEffect
         TrackRenderer.clear(s)
         SplitPreviewRenderer.clear(s)
@@ -117,11 +120,17 @@ fun TripDetailScreen(
                         s,
                         points.toTrackPoints(),
                         TrackRenderer.DEFAULT_OVERLAY_COLOR,
+                        aboveRoads = tracesAboveRoads,
                     )
                 }
             EditMode.SPLIT -> {
                 val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
-                SplitPreviewRenderer.show(s, points.take(idx).toTrackPoints(), points.drop(idx).toTrackPoints())
+                SplitPreviewRenderer.show(
+                    s,
+                    points.take(idx).toTrackPoints(),
+                    points.drop(idx).toTrackPoints(),
+                    aboveRoads = tracesAboveRoads,
+                )
             }
             EditMode.CROP -> {
                 val kept =
@@ -134,7 +143,7 @@ fun TripDetailScreen(
                         )
                     }
                 val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
-                SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints())
+                SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
             }
         }
     }

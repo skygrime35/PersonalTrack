@@ -67,6 +67,7 @@ private const val EUROPE_FALLBACK_ZOOM = 3.5
 fun GlobalMapScreen(container: AppContainer) {
     val viewModel: GlobalMapViewModel = viewModel(factory = GlobalMapViewModel.factory(container))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -82,12 +83,12 @@ fun GlobalMapScreen(container: AppContainer) {
         )
 
         // Re-render whenever the loaded data or the toggled modes change.
-        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode) {
+        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads) {
             val currentStyle = style ?: return@LaunchedEffect
             TrackRenderer.clear(currentStyle)
             when (uiState.heatmapMode) {
-                HeatmapMode.TRACES -> TrackRenderer.addAllTracksOverlay(currentStyle, uiState.tracksByTrip)
-                HeatmapMode.HALO -> TrackRenderer.addHeatmapHalo(currentStyle, uiState.allPoints)
+                HeatmapMode.TRACES -> TrackRenderer.addAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
+                HeatmapMode.HALO -> TrackRenderer.addHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
             }
         }
 

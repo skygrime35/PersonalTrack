@@ -68,6 +68,7 @@ object TrackRenderer {
         style: Style,
         points: List<TrackPoint>,
         accentColorHex: String,
+        aboveRoads: Boolean = true,
     ) {
         val source = GeoJsonSource(TRIP_SOURCE_ID, tripFeatureCollection(points))
         style.addSource(source)
@@ -78,7 +79,7 @@ object TrackRenderer {
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
             )
-        addBelowLabelsOrOnTop(style, layer)
+        addAnchored(style, layer, aboveRoads)
     }
 
     /** Incrementally refreshes the live trip source (called as new fixes arrive); adds it first if missing. */
@@ -86,12 +87,13 @@ object TrackRenderer {
         style: Style,
         points: List<TrackPoint>,
         accentColorHex: String = DEFAULT_OVERLAY_COLOR,
+        aboveRoads: Boolean = true,
     ) {
         val existing = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
         if (existing != null) {
             existing.setGeoJson(tripFeatureCollection(points))
         } else {
-            addTripTrack(style, points, accentColorHex)
+            addTripTrack(style, points, accentColorHex, aboveRoads)
         }
     }
 
@@ -124,6 +126,7 @@ object TrackRenderer {
         style: Style,
         tracksByTrip: Map<Long, List<TrackPoint>>,
         overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
+        aboveRoads: Boolean = true,
     ) {
         val features =
             tracksByTrip.mapNotNull { (tripId, points) ->
@@ -141,7 +144,7 @@ object TrackRenderer {
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
             )
-        addBelowLabelsOrOnTop(style, layer)
+        addAnchored(style, layer, aboveRoads)
     }
 
     fun removeAllTracksOverlay(style: Style) {
@@ -159,6 +162,7 @@ object TrackRenderer {
     fun addHeatmapHalo(
         style: Style,
         allPoints: List<TrackPoint>,
+        aboveRoads: Boolean = true,
     ) {
         val features = allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
         val source = GeoJsonSource(HEATMAP_SOURCE_ID, FeatureCollection.fromFeatures(features))
@@ -188,7 +192,7 @@ object TrackRenderer {
                     ),
                 ),
             )
-        addBelowLabelsOrOnTop(style, layer)
+        addAnchored(style, layer, aboveRoads)
     }
 
     fun removeHeatmapHalo(style: Style) {
@@ -229,18 +233,29 @@ object TrackRenderer {
         return if (lineStrings.isEmpty()) null else MultiLineString.fromLineStrings(lineStrings)
     }
 
-    /** Keeps track layers under place/road labels when the style exposes a symbol layer, so text stays legible. */
-    private fun addBelowLabelsOrOnTop(
+    /**
+     * Inserts [layer] either above the road network (below the first label layer, so text stays
+     * legible — the default) or below the road network entirely, per [aboveRoads]. See
+     * [LayerAnchor] for the pure anchor-selection logic.
+     */
+    private fun addAnchored(
         style: Style,
         layer: Layer,
+        aboveRoads: Boolean,
     ) {
-        val firstSymbolLayerId = style.layers.firstOrNull { it is SymbolLayer }?.id
-        if (firstSymbolLayerId != null) {
-            style.addLayerBelow(layer, firstSymbolLayerId)
-        } else {
-            style.addLayer(layer)
+        val layerInfos = style.layers.map { it.id to it.kind() }
+        when (val anchor = LayerAnchor.choose(layerInfos, aboveRoads)) {
+            is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
+            LayerAnchor.Anchor.OnTop -> style.addLayer(layer)
         }
     }
+
+    private fun Layer.kind(): LayerAnchor.Kind =
+        when (this) {
+            is SymbolLayer -> LayerAnchor.Kind.SYMBOL
+            is LineLayer -> LayerAnchor.Kind.LINE
+            else -> LayerAnchor.Kind.OTHER
+        }
 
     private const val DEFAULT_SINGLE_POINT_ZOOM = 15.0
 }

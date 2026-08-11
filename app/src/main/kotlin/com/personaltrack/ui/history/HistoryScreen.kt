@@ -83,6 +83,7 @@ fun HistoryScreen(container: AppContainer) {
             TripDetailScreen(
                 tripId = currentTripId,
                 viewModel = viewModel,
+                container = container,
                 onBack = { selectedTripId = null },
                 onDeleted = { selectedTripId = null },
                 modifier = Modifier.padding(padding),

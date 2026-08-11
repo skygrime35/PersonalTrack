@@ -40,6 +40,9 @@ class SettingsViewModel(
     val autoPauseEnabled =
         settingsRepository.autoPauseEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val tracesAboveRoads =
+        settingsRepository.tracesAboveRoads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -50,6 +53,10 @@ class SettingsViewModel(
 
     fun setAutoPauseEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
+    }
+
+    fun setTracesAboveRoads(above: Boolean) {
+        viewModelScope.launch { settingsRepository.setTracesAboveRoads(above) }
     }
 
     fun exportBackup(out: OutputStream) {

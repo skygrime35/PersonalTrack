@@ -84,6 +84,7 @@ fun RecordScreen(container: AppContainer) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val points by viewModel.tripPoints.collectAsStateWithLifecycle()
     val lastTrip by viewModel.lastCompletedTrip.collectAsStateWithLifecycle()
+    val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
     var backgroundRationaleShown by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +176,7 @@ fun RecordScreen(container: AppContainer) {
             RecordingContent(
                 snapshot = snapshot,
                 points = points,
+                tracesAboveRoads = tracesAboveRoads,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
             )
@@ -238,11 +240,13 @@ private fun IdleContent(
 private fun RecordingContent(
     snapshot: RecordingSnapshot,
     points: List<TrackPointEntity>,
+    tracesAboveRoads: Boolean,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
 ) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    var lastAboveRoads by remember { mutableStateOf<Boolean?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         TrackMap(
@@ -253,9 +257,19 @@ private fun RecordingContent(
             },
         )
 
-        LaunchedEffect(style, points) {
+        // Re-adds the layer (instead of the usual incremental setGeoJson) whenever the setting flips,
+        // so the anchor point picks up the new aboveRoads value.
+        LaunchedEffect(style, points, tracesAboveRoads) {
             style?.let { s ->
-                TrackRenderer.updateTripTrack(s, points.map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) })
+                if (lastAboveRoads != null && lastAboveRoads != tracesAboveRoads) {
+                    TrackRenderer.removeTripTrack(s)
+                }
+                lastAboveRoads = tracesAboveRoads
+                TrackRenderer.updateTripTrack(
+                    s,
+                    points.map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) },
+                    aboveRoads = tracesAboveRoads,
+                )
             }
         }
 
