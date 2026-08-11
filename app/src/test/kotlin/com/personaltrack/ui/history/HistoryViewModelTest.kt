@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -49,7 +50,7 @@ class HistoryViewModelTest {
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao())
+        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao(), SettingsRepository(application))
     }
 
     @After

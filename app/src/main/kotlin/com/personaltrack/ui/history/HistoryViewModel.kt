@@ -16,6 +16,7 @@ import com.personaltrack.data.gpx.GpxImporter
 import com.personaltrack.data.gpx.GpxParseOutcome
 import com.personaltrack.data.gpx.GpxParser
 import com.personaltrack.data.gpx.GpxWriter
+import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.data.trips.TripOperations
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ class HistoryViewModel(
     application: Application,
     private val tripDao: TripDao,
     private val waypointDao: WaypointDao,
+    private val settings: SettingsRepository,
 ) : AndroidViewModel(application) {
     private val operations = TripOperations(tripDao, waypointDao, application)
     private val gpxImporter = GpxImporter(tripDao)
@@ -51,6 +53,15 @@ class HistoryViewModel(
     val trips =
         tripDao.observeCompletedTrips()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Mirrors [SettingsRepository.map3dEnabled] for [TripDetailScreen], which has no ViewModel of its own. */
+    val map3dEnabled =
+        settings.map3dEnabled
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun toggleMap3d() {
+        viewModelScope.launch { settings.setMap3dEnabled(!map3dEnabled.value) }
+    }
 
     fun observeTrip(tripId: Long) = tripDao.observeTrip(tripId)
 
@@ -176,7 +187,7 @@ class HistoryViewModel(
         ) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                HistoryViewModel(application, container.tripDao, container.waypointDao) as T
+                HistoryViewModel(application, container.tripDao, container.waypointDao, container.settings) as T
         }
     }
 }

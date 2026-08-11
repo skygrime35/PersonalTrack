@@ -32,6 +32,7 @@ data class GlobalMapUiState(
     val heatmapMode: HeatmapMode = HeatmapMode.TRACES,
     val periodFilter: PeriodFilter = PeriodFilter.AllTime,
     val showWaypoints: Boolean = false,
+    val map3dEnabled: Boolean = false,
     /** Present only in TRACES mode: one line per trip. Includes the active trip, if any, growing live. */
     val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>> = emptyMap(),
     /** Present in both modes: every displayed fix, flattened (used by HALO and for camera bounds). */
@@ -78,6 +79,9 @@ class GlobalMapViewModel(
         viewModelScope.launch {
             showWaypoints.collect { show -> _uiState.update { it.copy(showWaypoints = show) } }
         }
+        viewModelScope.launch {
+            settings.map3dEnabled.collect { enabled -> _uiState.update { it.copy(map3dEnabled = enabled) } }
+        }
     }
 
     fun setPeriodFilter(filter: PeriodFilter) {
@@ -98,6 +102,11 @@ class GlobalMapViewModel(
                 HeatmapMode.SPEED -> HeatmapMode.TRACES
             }
         viewModelScope.launch { settings.setHeatmapMode(next) }
+    }
+
+    fun toggleMap3d() {
+        val next = !_uiState.value.map3dEnabled
+        viewModelScope.launch { settings.setMap3dEnabled(next) }
     }
 
     /**

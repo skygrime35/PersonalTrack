@@ -195,6 +195,21 @@ class GlobalMapViewModelTest {
         }
 
     @Test
+    fun `map3dEnabled defaults to false and toggleMap3d flips it via the settings flow`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertEquals(false, viewModel.uiState.value.map3dEnabled)
+
+            viewModel.toggleMap3d()
+            awaitCondition { viewModel.uiState.value.map3dEnabled }
+            assertTrue(viewModel.uiState.value.map3dEnabled)
+
+            viewModel.toggleMap3d()
+            awaitCondition { !viewModel.uiState.value.map3dEnabled }
+            assertTrue(!viewModel.uiState.value.map3dEnabled)
+        }
+
+    @Test
     fun `toggleWaypoints flips the visibility flag`() =
         runBlocking {
             awaitCondition { !viewModel.uiState.value.isLoading }

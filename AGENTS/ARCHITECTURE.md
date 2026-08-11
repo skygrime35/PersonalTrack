@@ -8,6 +8,7 @@
 | `data/db/` | Room schema: trips, track_points, waypoints, offline_areas | `PersonalTrackDatabase`, `Daos.kt` |
 | `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
 | `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
+| `map/` (3D) | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
 | `stats/` | Pure engines: periods, records, rhythms, exploration grid | `StatsEngine`, `ExplorationEngine` |
 | `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
 
@@ -37,3 +38,12 @@ region metadata JSON). `reconcile()` runs at offline-screen init: promotes regio
 MapLibre finished while unobserved, resumes interrupted ones, fails rows whose region
 vanished, deletes orphan regions. MapLibre must be bootstrapped before ANY map or
 OfflineManager use — done once in `PersonalTrackApp.onCreate`.
+
+## 3D mode
+
+Toggle persisted as `map_3d_enabled` (`SettingsRepository.map3dEnabled`), surfaced on
+the GlobalMap and TripDetail screens. When on: the camera eases to `Map3dSpec.DEFAULT_PITCH`
+and `HillshadeRenderer` adds a Terrarium (Mapzen/Tilezen) DEM raster-hillshade layer,
+themed light/dark, below the track layers. The DEM tile set is not covered by this
+app's offline area download (that only caches OpenFreeMap vector tiles), so 3D mode
+offline degrades gracefully to a flat, relief-less map rather than a broken one.

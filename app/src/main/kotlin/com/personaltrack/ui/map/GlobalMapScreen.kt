@@ -21,9 +21,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +67,8 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.map.CurrentPositionLayer
+import com.personaltrack.map.HillshadeRenderer
+import com.personaltrack.map.Map3dSpec
 import com.personaltrack.map.SpeedColorScale
 import com.personaltrack.map.SpeedTrackCalculator
 import com.personaltrack.map.SpeedTrackRenderer
@@ -80,6 +85,7 @@ import com.personaltrack.ui.theme.SlateSurfaceLight
 import com.personaltrack.ui.theme.hexToComposeColor
 import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -165,11 +171,23 @@ fun GlobalMapScreen(container: AppContainer) {
     Box(Modifier.fillMaxSize()) {
         TrackMap(
             modifier = Modifier.fillMaxSize(),
+            gestures3d = uiState.map3dEnabled,
             onMapReady = { readyMap, readyStyle ->
                 map = readyMap
                 style = readyStyle
             },
         )
+
+        // Hillshade relief: added/removed before the track layers below so tracks always render on
+        // top of it, regardless of which order these effects happen to run in on a given frame.
+        LaunchedEffect(style, uiState.map3dEnabled, darkTheme) {
+            val currentStyle = style ?: return@LaunchedEffect
+            if (uiState.map3dEnabled) {
+                HillshadeRenderer.ensure(currentStyle, darkTheme)
+            } else {
+                HillshadeRenderer.remove(currentStyle)
+            }
+        }
 
         // Tracks the inputs that force a full clear + re-add (switching mode, or the anchor setting
         // flipping — both change which layer/kind is on the style, which a plain setGeoJson can't
@@ -180,6 +198,9 @@ fun GlobalMapScreen(container: AppContainer) {
         var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
         var lastRenderAboveRoads by remember { mutableStateOf<Boolean?>(null) }
         var lastSpeedRampMaxMps by remember { mutableStateOf<Double?>(null) }
+        // Forces a clear + re-add on a 3D toggle: the hillshade layer above adds/removes itself on
+        // the same style, and the track layers must be re-added afterwards to stay on top of it.
+        var lastRender3d by remember { mutableStateOf<Boolean?>(null) }
 
         // Pure math (no MapLibre types), safe to recompute on every recomposition: SPEED mode's
         // per-pair segments and the legend/ramp bounds derived from them (single source of truth
@@ -194,7 +215,15 @@ fun GlobalMapScreen(container: AppContainer) {
         // offloading the whole call to Dispatchers.Default would touch them off Main — unsafe.
         // Splitting geometry-prep from style-mutation would require changing TrackRenderer's
         // contract, which is out of scope here.
-        LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads, speedBounds) {
+        LaunchedEffect(
+            style,
+            uiState.tracksByTrip,
+            uiState.allPoints,
+            uiState.heatmapMode,
+            tracesAboveRoads,
+            speedBounds,
+            uiState.map3dEnabled,
+        ) {
             val currentStyle = style ?: return@LaunchedEffect
             // The SPEED layer's color ramp is baked into the layer at creation time (MapLibre has no
             // "update just the paint expression" call exposed here), so a full clear+rebuild is also
@@ -202,12 +231,14 @@ fun GlobalMapScreen(container: AppContainer) {
             val speedRampChanged = uiState.heatmapMode == HeatmapMode.SPEED && lastSpeedRampMaxMps != speedBounds.maxMps
             if (lastRenderMode != uiState.heatmapMode ||
                 (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads) ||
-                speedRampChanged
+                speedRampChanged ||
+                (lastRender3d != null && lastRender3d != uiState.map3dEnabled)
             ) {
                 TrackRenderer.clear(currentStyle)
             }
             lastRenderMode = uiState.heatmapMode
             lastRenderAboveRoads = tracesAboveRoads
+            lastRender3d = uiState.map3dEnabled
             if (uiState.heatmapMode == HeatmapMode.SPEED) lastSpeedRampMaxMps = speedBounds.maxMps
             when (uiState.heatmapMode) {
                 HeatmapMode.TRACES ->
@@ -274,8 +305,33 @@ fun GlobalMapScreen(container: AppContainer) {
             if (style == null) return@LaunchedEffect
             if (uiState.allPoints.isEmpty()) {
                 currentMap.easeCamera(CameraUpdateFactory.newLatLngZoom(EUROPE_FALLBACK, EUROPE_FALLBACK_ZOOM))
+            } else if (uiState.map3dEnabled) {
+                // Preserves the user's current orientation instead of snapping back to north-up/flat,
+                // which a plain cameraToBounds() call would otherwise do on every filter/trip change.
+                TrackRenderer.cameraToBounds(
+                    currentMap,
+                    uiState.allPoints,
+                    bearing = currentMap.cameraPosition.bearing,
+                    tilt = currentMap.cameraPosition.tilt,
+                )
             } else {
                 TrackRenderer.cameraToBounds(currentMap, uiState.allPoints)
+            }
+        }
+
+        // 3D entry/exit camera motion: eases to the default pitch when 3D turns on, and back to a
+        // flat north-up view when it turns off. lastApplied3d starts null so the very first
+        // composition (3D already on from a restored setting) also gets its pitch applied.
+        var lastApplied3d by remember { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(map, uiState.map3dEnabled) {
+            val currentMap = map ?: return@LaunchedEffect
+            if (lastApplied3d == uiState.map3dEnabled) return@LaunchedEffect
+            lastApplied3d = uiState.map3dEnabled
+            if (uiState.map3dEnabled) {
+                currentMap.easeCamera(CameraUpdateFactory.tiltTo(Map3dSpec.DEFAULT_PITCH), 600)
+            } else {
+                val flat = CameraPosition.Builder(currentMap.cameraPosition).tilt(0.0).bearing(0.0).build()
+                currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat), 600)
             }
         }
 
@@ -322,10 +378,50 @@ fun GlobalMapScreen(container: AppContainer) {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (uiState.map3dEnabled) {
+                FloatingActionButton(
+                    onClick = {
+                        val currentMap = map
+                        if (currentMap == null) {
+                            return@FloatingActionButton
+                        }
+                        if (uiState.allPoints.isEmpty()) {
+                            val flat =
+                                CameraPosition.Builder()
+                                    .target(EUROPE_FALLBACK)
+                                    .zoom(EUROPE_FALLBACK_ZOOM)
+                                    .bearing(0.0)
+                                    .tilt(Map3dSpec.DEFAULT_PITCH)
+                                    .build()
+                            currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat))
+                        } else {
+                            TrackRenderer.cameraToBounds(currentMap, uiState.allPoints, bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = stringResource(R.string.map3d_reset_view),
+                    )
+                }
+            }
             FloatingActionButton(onClick = { centerOnMe() }) {
                 Icon(
                     imageVector = Icons.Filled.MyLocation,
                     contentDescription = stringResource(R.string.global_map_center_on_me),
+                )
+            }
+            FloatingActionButton(
+                onClick = {
+                    viewModel.toggleMap3d()
+                    val hint = if (uiState.map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
+                    feedbackHints.show(context.getString(hint))
+                },
+            ) {
+                Icon(
+                    imageVector = if (uiState.map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                    contentDescription =
+                        stringResource(if (uiState.map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
                 )
             }
             FloatingActionButton(

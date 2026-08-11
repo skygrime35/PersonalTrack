@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,12 +62,17 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.DirectionRenderer
+import com.personaltrack.map.HillshadeRenderer
+import com.personaltrack.map.Map3dSpec
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
+import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
@@ -99,6 +108,8 @@ fun TripDetailScreen(
     val waypoints by viewModel.observeWaypoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
+    val map3dEnabled by viewModel.map3dEnabled.collectAsStateWithLifecycle()
+    val darkTheme = LocalAppDarkTheme.current
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -130,10 +141,49 @@ fun TripDetailScreen(
             uri?.let { viewModel.exportGpx(tripId, it) }
         }
 
+    // Hillshade relief: added/removed before the track effects below so tracks always render on top
+    // of it, regardless of which order these effects happen to run in on a given frame.
+    LaunchedEffect(style, map3dEnabled, darkTheme) {
+        val s = style ?: return@LaunchedEffect
+        if (map3dEnabled) {
+            HillshadeRenderer.ensure(s, darkTheme)
+        } else {
+            HillshadeRenderer.remove(s)
+        }
+    }
+
     // Camera framing: fit once per data load, not on every slider drag during split/crop preview.
-    LaunchedEffect(style, points) {
+    // Preserves the user's current orientation while in 3D instead of snapping back to north-up/flat.
+    LaunchedEffect(style, points, map3dEnabled) {
         val m = map
-        if (m != null && points.isNotEmpty()) TrackRenderer.cameraToBounds(m, points.toTrackPoints())
+        if (m != null && points.isNotEmpty()) {
+            if (map3dEnabled) {
+                TrackRenderer.cameraToBounds(
+                    m,
+                    points.toTrackPoints(),
+                    bearing = m.cameraPosition.bearing,
+                    tilt = m.cameraPosition.tilt,
+                )
+            } else {
+                TrackRenderer.cameraToBounds(m, points.toTrackPoints())
+            }
+        }
+    }
+
+    // 3D entry/exit camera motion: eases to the default pitch when 3D turns on, and back to a flat
+    // north-up view when it turns off. lastApplied3d starts null so the very first composition (3D
+    // already on from a restored setting) also gets its pitch applied.
+    var lastApplied3d by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(map, map3dEnabled) {
+        val m = map ?: return@LaunchedEffect
+        if (lastApplied3d == map3dEnabled) return@LaunchedEffect
+        lastApplied3d = map3dEnabled
+        if (map3dEnabled) {
+            m.easeCamera(CameraUpdateFactory.tiltTo(Map3dSpec.DEFAULT_PITCH), 600)
+        } else {
+            val flat = CameraPosition.Builder(m.cameraPosition).tilt(0.0).bearing(0.0).build()
+            m.easeCamera(CameraUpdateFactory.newCameraPosition(flat), 600)
+        }
     }
 
     // Synchronous (not LaunchedEffect): the direction overlay below runs synchronously in the same
@@ -141,7 +191,7 @@ fun TripDetailScreen(
     // on splitFraction/cropStartIndex/cropEndIndex: those change continuously while dragging the
     // split/crop slider, and a full source/layer teardown+rebuild on every drag frame is expensive.
     // Their live updates are instead pushed incrementally by the LaunchedEffect below.
-    DisposableEffect(style, points, editMode, tracesAboveRoads) {
+    DisposableEffect(style, points, editMode, tracesAboveRoads, map3dEnabled) {
         val s = style ?: return@DisposableEffect onDispose {}
         TrackRenderer.clear(s)
         SplitPreviewRenderer.clear(s)
@@ -264,10 +314,41 @@ fun TripDetailScreen(
         )
 
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
-            TrackMap(onMapReady = { m, s ->
-                map = m
-                style = s
-            })
+            TrackMap(
+                gestures3d = map3dEnabled,
+                onMapReady = { m, s ->
+                    map = m
+                    style = s
+                },
+            )
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (map3dEnabled) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            val m = map
+                            if (m != null && points.isNotEmpty()) {
+                                TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = stringResource(R.string.map3d_reset_view),
+                        )
+                    }
+                }
+                SmallFloatingActionButton(onClick = { viewModel.toggleMap3d() }) {
+                    Icon(
+                        imageVector = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                        contentDescription = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
+                    )
+                }
+            }
         }
 
         trip?.let { TripStatsRow(it) }
