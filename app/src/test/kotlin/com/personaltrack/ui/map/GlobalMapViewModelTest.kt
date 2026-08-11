@@ -130,6 +130,71 @@ class GlobalMapViewModelTest {
         }
 
     @Test
+    fun `an active recording trip appears live on the map, growing as points are inserted`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertTrue(viewModel.uiState.value.allPoints.isEmpty())
+
+            val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            // Recording is "now": it must show up even though it never completes in this test, and
+            // it must count towards hasAnyTripEver so the "no trips" empty state doesn't flash.
+            db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = 0L, lat = 48.0, lon = 2.0))
+
+            awaitCondition { viewModel.uiState.value.allPoints.isNotEmpty() }
+            assertEquals(1, viewModel.uiState.value.allPoints.size)
+            assertTrue(viewModel.uiState.value.hasAnyTripEver)
+            assertEquals(setOf(tripId), viewModel.uiState.value.tracksByTrip.keys)
+
+            db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = 1_000L, lat = 48.001, lon = 2.001))
+
+            awaitCondition { viewModel.uiState.value.allPoints.size == 2 }
+            assertEquals(2, viewModel.uiState.value.allPoints.size)
+        }
+
+    @Test
+    fun `the active trip is merged alongside completed trips, both shown together`() =
+        runBlocking {
+            completeTrip(
+                startTs = 0L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0),
+                        TrackPointEntity(tripId = 0, ts = 1_000L, lat = 45.01, lon = 5.01),
+                    ),
+            )
+            awaitCondition { viewModel.uiState.value.allPoints.size == 2 }
+
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 5_000L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 5_000L, lat = 46.0, lon = 6.0))
+
+            awaitCondition { viewModel.uiState.value.tracksByTrip.size == 2 }
+            assertEquals(3, viewModel.uiState.value.allPoints.size)
+        }
+
+    @Test
+    fun `the active trip is never excluded by the period filter, unlike completed trips`() =
+        runBlocking {
+            // A completed trip far in the past: excluded once the filter narrows to "this week".
+            completeTrip(
+                startTs = 1L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 1L, lat = 45.0, lon = 5.0),
+                        TrackPointEntity(tripId = 0, ts = 2L, lat = 45.01, lon = 5.01),
+                    ),
+            )
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 3L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 3L, lat = 46.0, lon = 6.0))
+            awaitCondition { viewModel.uiState.value.allPoints.size == 3 }
+
+            viewModel.setPeriodFilter(PeriodFilter.Custom(fromTs = 9_000_000_000_000L, toTs = 9_999_999_999_999L))
+
+            // The old completed trip drops out of range, but the active trip's single fix remains.
+            awaitCondition { viewModel.uiState.value.allPoints.size == 1 }
+            assertEquals(activeTripId, viewModel.uiState.value.tracksByTrip.keys.single())
+        }
+
+    @Test
     fun `toggleWaypoints flips the visibility flag`() =
         runBlocking {
             awaitCondition { !viewModel.uiState.value.isLoading }

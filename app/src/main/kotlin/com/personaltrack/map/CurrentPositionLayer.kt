@@ -1,4 +1,4 @@
-package com.personaltrack.ui.record
+package com.personaltrack.map
 
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -11,13 +11,13 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.Point
 
 /**
- * Small dot marking the current GPS fix while recording. Kept local to ui/record (rather than
- * added to [com.personaltrack.map.TrackRenderer]) so that shared map-rendering object stays owned
- * by its own wave and free of screen-specific concerns.
+ * Small dot marking the current GPS fix. Shared by the Record screen (continuous, from
+ * [com.personaltrack.recording.RecordingController]) and the Global Map screen (a one-shot fix
+ * while idle, live from the recording controller while a trip is active).
  */
 object CurrentPositionLayer {
-    private const val SOURCE_ID = "record-current-position-source"
-    private const val LAYER_ID = "record-current-position-layer"
+    private const val SOURCE_ID = "current-position-source"
+    private const val LAYER_ID = "current-position-layer"
 
     fun update(
         style: Style,

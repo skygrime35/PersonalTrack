@@ -58,10 +58,18 @@ import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
+import com.personaltrack.map.CurrentPositionLayer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.theme.LocalAppDarkTheme
+import com.personaltrack.ui.theme.LocationPuckDark
+import com.personaltrack.ui.theme.LocationPuckLight
+import com.personaltrack.ui.theme.SlateSurfaceDark
+import com.personaltrack.ui.theme.SlateSurfaceLight
+import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -84,12 +92,16 @@ fun GlobalMapScreen(container: AppContainer) {
     val viewModel: GlobalMapViewModel = viewModel(factory = GlobalMapViewModel.factory(container))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
+    val recordingSnapshot by container.recordingController.state.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val feedbackHints = rememberFeedbackHintState(container.settings)
+    val darkTheme = LocalAppDarkTheme.current
+    val currentPositionColor = if (darkTheme) LocationPuckDark.toMapLibreHex() else LocationPuckLight.toMapLibreHex()
+    val currentPositionStrokeColor = if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex()
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -112,6 +124,14 @@ fun GlobalMapScreen(container: AppContainer) {
     }
 
     fun centerOnMe() {
+        // While recording, the live anchored fix from RecordingController is more current than a
+        // fresh one-shot fused-location call would be, and avoids a redundant lookup.
+        val liveLat = recordingSnapshot.lastLat
+        val liveLon = recordingSnapshot.lastLon
+        if (recordingSnapshot.status == RecordingStatus.RECORDING && liveLat != null && liveLon != null) {
+            centerOn(liveLat, liveLon)
+            return
+        }
         val hasFineLocation =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
@@ -141,23 +161,67 @@ fun GlobalMapScreen(container: AppContainer) {
             },
         )
 
-        // Re-render whenever the loaded data or the toggled modes change. Keys are exactly the
-        // renderer's inputs (no broader than necessary) so this doesn't re-run on unrelated
-        // recompositions.
-        //
-        // Not wrapped in withContext(Dispatchers.Default): TrackRenderer.addAllTracksOverlay/
-        // addHeatmapHalo build their FeatureCollection and mutate the MapLibre Style (addSource/
-        // addLayer) in the same call, with no split point exposed by that API. MapLibre's Style/
-        // GeoJsonSource objects are main-thread-bound (native JNI handles, not documented as
-        // thread-safe), so offloading the whole call to Dispatchers.Default would touch them off
-        // Main — unsafe. Splitting geometry-prep from style-mutation would require changing
-        // TrackRenderer's contract, which is out of scope here.
+        // Tracks the inputs that force a full clear + re-add (switching mode, or the anchor setting
+        // flipping — both change which layer/kind is on the style, which a plain setGeoJson can't
+        // express). A pure data change (the active trip growing, the period filter narrowing/widening,
+        // a trip completing) instead goes through TrackRenderer.updateAllTracksOverlay/updateHeatmapHalo,
+        // which reuse the existing source via setGeoJson — this is what keeps the live trip's growth
+        // cheap instead of a full source rebuild on every GPS fix.
+        var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
+        var lastRenderAboveRoads by remember { mutableStateOf<Boolean?>(null) }
+
+        // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build
+        // their FeatureCollection and mutate the MapLibre Style (addSource/addLayer/setGeoJson) in
+        // the same call, with no split point exposed by that API. MapLibre's Style/GeoJsonSource
+        // objects are main-thread-bound (native JNI handles, not documented as thread-safe), so
+        // offloading the whole call to Dispatchers.Default would touch them off Main — unsafe.
+        // Splitting geometry-prep from style-mutation would require changing TrackRenderer's
+        // contract, which is out of scope here.
         LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads) {
             val currentStyle = style ?: return@LaunchedEffect
-            TrackRenderer.clear(currentStyle)
+            if (lastRenderMode != uiState.heatmapMode || (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads)) {
+                TrackRenderer.clear(currentStyle)
+            }
+            lastRenderMode = uiState.heatmapMode
+            lastRenderAboveRoads = tracesAboveRoads
             when (uiState.heatmapMode) {
-                HeatmapMode.TRACES -> TrackRenderer.addAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
-                HeatmapMode.HALO -> TrackRenderer.addHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
+                HeatmapMode.TRACES ->
+                    TrackRenderer.updateAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
+                HeatmapMode.HALO ->
+                    TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
+            }
+        }
+
+        // Current-position puck: while recording, follows RecordingController's live (anti-jitter
+        // anchored) fix continuously — same rendering as the Record screen. Otherwise a silent,
+        // static one-shot fused-location fix; no permission request happens here, and the puck is
+        // simply absent if location isn't available.
+        LaunchedEffect(style, recordingSnapshot.status, recordingSnapshot.lastLat, recordingSnapshot.lastLon) {
+            val currentStyle = style ?: return@LaunchedEffect
+            if (recordingSnapshot.status == RecordingStatus.RECORDING) {
+                val lat = recordingSnapshot.lastLat
+                val lon = recordingSnapshot.lastLon
+                if (lat != null && lon != null) {
+                    CurrentPositionLayer.update(currentStyle, lat, lon, currentPositionColor, currentPositionStrokeColor)
+                }
+            } else {
+                val hasFineLocation =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        PackageManager.PERMISSION_GRANTED
+                if (hasFineLocation) {
+                    fusedClient.lastLocation.addOnSuccessListener { location ->
+                        val currentStyleForCallback = style ?: return@addOnSuccessListener
+                        if (location != null) {
+                            CurrentPositionLayer.update(
+                                currentStyleForCallback,
+                                location.latitude,
+                                location.longitude,
+                                currentPositionColor,
+                                currentPositionStrokeColor,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -174,7 +238,11 @@ fun GlobalMapScreen(container: AppContainer) {
         }
 
         // Initial + per-filter camera fit: bounds of what is displayed, Europe fallback when empty.
-        LaunchedEffect(style, uiState.allPoints) {
+        // Keyed on the set of trip ids shown (not on uiState.allPoints itself): a trip's own growth
+        // — the active trip gaining fixes every few seconds — must not keep yanking the camera back
+        // to a full re-fit, only a trip appearing/disappearing (period filter change, a trip
+        // completing, recording starting) should.
+        LaunchedEffect(style, uiState.periodFilter, uiState.tracksByTrip.keys) {
             val currentMap = map ?: return@LaunchedEffect
             if (style == null) return@LaunchedEffect
             if (uiState.allPoints.isEmpty()) {

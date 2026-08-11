@@ -129,13 +129,7 @@ object TrackRenderer {
         overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
         aboveRoads: Boolean = true,
     ) {
-        val features =
-            tracksByTrip.mapNotNull { (tripId, points) ->
-                multiLineStringOf(points)?.let { geometry ->
-                    Feature.fromGeometry(geometry).also { it.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
-                }
-            }
-        val source = GeoJsonSource(OVERLAY_SOURCE_ID, FeatureCollection.fromFeatures(features))
+        val source = GeoJsonSource(OVERLAY_SOURCE_ID, overlayFeatureCollection(tracksByTrip))
         style.addSource(source)
         val layer =
             LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
@@ -146,6 +140,25 @@ object TrackRenderer {
                 lineJoin(LINE_JOIN_ROUND),
             )
         addAnchored(style, layer, aboveRoads)
+    }
+
+    /**
+     * Incrementally refreshes the traces overlay (called as the active trip grows, or the period
+     * filter/completed trips change); adds it first if missing. Avoids the clear+rebuild every
+     * screen using this data would otherwise pay on every live fix.
+     */
+    fun updateAllTracksOverlay(
+        style: Style,
+        tracksByTrip: Map<Long, List<TrackPoint>>,
+        overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
+        aboveRoads: Boolean = true,
+    ) {
+        val existing = style.getSourceAs<GeoJsonSource>(OVERLAY_SOURCE_ID)
+        if (existing != null) {
+            existing.setGeoJson(overlayFeatureCollection(tracksByTrip))
+        } else {
+            addAllTracksOverlay(style, tracksByTrip, overlayColorHex, aboveRoads)
+        }
     }
 
     fun removeAllTracksOverlay(style: Style) {
@@ -165,8 +178,7 @@ object TrackRenderer {
         allPoints: List<TrackPoint>,
         aboveRoads: Boolean = true,
     ) {
-        val features = allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
-        val source = GeoJsonSource(HEATMAP_SOURCE_ID, FeatureCollection.fromFeatures(features))
+        val source = GeoJsonSource(HEATMAP_SOURCE_ID, heatmapFeatureCollection(allPoints))
         style.addSource(source)
         val layer =
             HeatmapLayer(HEATMAP_LAYER_ID, HEATMAP_SOURCE_ID).withProperties(
@@ -196,6 +208,23 @@ object TrackRenderer {
         addAnchored(style, layer, aboveRoads)
     }
 
+    /**
+     * Incrementally refreshes the heatmap source (called as the active trip grows); adds it first
+     * if missing. Same rationale as [updateAllTracksOverlay].
+     */
+    fun updateHeatmapHalo(
+        style: Style,
+        allPoints: List<TrackPoint>,
+        aboveRoads: Boolean = true,
+    ) {
+        val existing = style.getSourceAs<GeoJsonSource>(HEATMAP_SOURCE_ID)
+        if (existing != null) {
+            existing.setGeoJson(heatmapFeatureCollection(allPoints))
+        } else {
+            addHeatmapHalo(style, allPoints, aboveRoads)
+        }
+    }
+
     fun removeHeatmapHalo(style: Style) {
         style.removeLayer(HEATMAP_LAYER_ID)
         style.removeSource(HEATMAP_SOURCE_ID)
@@ -214,6 +243,19 @@ object TrackRenderer {
         val geometry = multiLineStringOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
         return FeatureCollection.fromFeature(Feature.fromGeometry(geometry))
     }
+
+    private fun overlayFeatureCollection(tracksByTrip: Map<Long, List<TrackPoint>>): FeatureCollection {
+        val features =
+            tracksByTrip.mapNotNull { (tripId, points) ->
+                multiLineStringOf(points)?.let { geometry ->
+                    Feature.fromGeometry(geometry).also { it.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
+                }
+            }
+        return FeatureCollection.fromFeatures(features)
+    }
+
+    private fun heatmapFeatureCollection(allPoints: List<TrackPoint>): FeatureCollection =
+        FeatureCollection.fromFeatures(allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
 
     /** Groups consecutive same-`segment` points into their own LineString; segments with <2 points are dropped. */
     private fun multiLineStringOf(points: List<TrackPoint>): MultiLineString? {

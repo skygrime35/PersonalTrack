@@ -72,6 +72,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.map.CurrentPositionLayer
 import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
