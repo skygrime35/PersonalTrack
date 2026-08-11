@@ -65,6 +65,13 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     val currentMaxAccuracyMeters: Float
         get() = thresholds.maxAccuracyMeters
 
+    /** Current cumulative distance, i.e. what the next [ProcessedPoint] would report; exposed so a
+     *  caller that retroactively [seed]s from a cleaned-up point list (e.g. after deleting stationary
+     *  jitter) can re-sync a live snapshot to the exact same number, rather than recomputing it
+     *  separately and risking it drifting from this class's own state. */
+    val currentDistanceMeters: Double
+        get() = totalDistanceMeters
+
     private val thresholds: Thresholds
         get() =
             when (precisionMode) {

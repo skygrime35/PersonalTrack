@@ -59,6 +59,10 @@ class RecordingService : LifecycleService() {
     private var lastNotificationUpdateTs = 0L
     private var stopping = false
 
+    /** Tracks the false->true edge of auto-pause so the stationary-jitter cleanup runs exactly once
+     *  per pause, not on every fix while already paused. */
+    private var wasAutoPaused = false
+
     override fun onCreate() {
         super.onCreate()
         app = application as PersonalTrackApp
@@ -192,8 +196,20 @@ class RecordingService : LifecycleService() {
 
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
         if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) return
+        val speedMps = if (location.hasSpeed()) location.speed else null
 
-        val paused = if (autoPauseEnabled) autoPause.onFix(location.latitude, location.longitude, location.time) else false
+        val paused =
+            if (autoPauseEnabled) {
+                autoPause.onFix(location.latitude, location.longitude, location.time, accuracy, speedMps)
+            } else {
+                false
+            }
+        // The exact fix where auto-pause engages: the 2-minute candidate window just ended, clean up
+        // whatever jitter got stored during it (see cleanUpStationaryJitter). Edge-triggered so this
+        // runs once per pause, not on every subsequent fix while already paused.
+        val justPaused = paused && !wasAutoPaused
+        wasAutoPaused = paused
+
         // Cosmetic only: the displayed dot anchors while jittering in place, but everything stored
         // (below) keeps working off the raw fix, untouched by this gate.
         val displayPosition =
@@ -201,7 +217,7 @@ class RecordingService : LifecycleService() {
                 lat = location.latitude,
                 lon = location.longitude,
                 accuracyMeters = accuracy,
-                speedMps = if (location.hasSpeed()) location.speed else null,
+                speedMps = speedMps,
             )
         val snapshot = RecordingState.snapshot.value
         RecordingState.snapshot.value =
@@ -212,7 +228,14 @@ class RecordingService : LifecycleService() {
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
             )
         updateNotificationThrottled(paused)
+        if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
         if (paused) return
+
+        // Still candidate-stationary (not yet paused) and this fix is an obvious micro-jump from the
+        // anchor: skip storing it. It would get deleted retroactively once the pause actually
+        // triggers anyway (see cleanUpStationaryJitter) — this just avoids the extra writes/segment
+        // churn while waiting out pauseAfterMillis.
+        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(location.latitude, location.longitude, accuracy)) return
 
         val rawFix =
             TrackPointProcessor.RawFix(
@@ -221,7 +244,7 @@ class RecordingService : LifecycleService() {
                 ts = location.time,
                 accuracyMeters = accuracy,
                 altitude = if (location.hasAltitude()) location.altitude else null,
-                speedMps = if (location.hasSpeed()) location.speed else null,
+                speedMps = speedMps,
             )
         val processed = processor.process(rawFix, effectiveIntervalMillis) ?: return
 
@@ -244,6 +267,30 @@ class RecordingService : LifecycleService() {
                 distanceMeters = processed.cumulativeDistanceMeters,
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
             )
+    }
+
+    /**
+     * Auto-pause just engaged: everything stored since the stationary anchor was pure jitter that
+     * slipped past the per-fix escape hatch (a run of small jumps each individually just over its
+     * threshold, or auto-pause disabled/re-enabled mid-window). Delete it from the trip (keeping the
+     * anchor point itself — [TripDao.deletePointsAfter] is strictly `ts > afterTs`), then re-seed
+     * [processor] from what remains so its running distance/segment/last-point state matches the
+     * cleaned database exactly, the same reconstruction already used for a service restart mid-trip.
+     * [TripFinalizer] reads fresh from the database at `stop()` time, so moving-time correctness for
+     * the finished trip follows from the deletion alone — no separate snapshot field to patch there.
+     *
+     * Deliberately not dispatched on [Dispatchers.IO]: it mutates [processor] after the suspend point,
+     * and Room's suspend DAO calls are already main-safe, so staying on the (single-threaded) default
+     * lifecycleScope dispatcher is what keeps this serialized against [handleFix]'s own later calls
+     * into `processor.process()` — no separate lock needed.
+     */
+    private fun cleanUpStationaryJitter(anchorTs: Long) {
+        lifecycleScope.launch {
+            app.container.tripDao.deletePointsAfter(tripId, anchorTs)
+            val remaining = app.container.tripDao.getPoints(tripId)
+            processor.seed(remaining)
+            RecordingState.snapshot.value = RecordingState.snapshot.value.copy(distanceMeters = processor.currentDistanceMeters)
+        }
     }
 
     private fun updateNotificationThrottled(paused: Boolean) {

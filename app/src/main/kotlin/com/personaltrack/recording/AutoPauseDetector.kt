@@ -4,8 +4,26 @@ import com.personaltrack.core.Geo
 
 /**
  * Pure, stateful auto-pause detector: fed one GPS fix at a time, decides whether the user is
- * stationary (drift below [driftThresholdMeters] for at least [pauseAfterMillis]). Movement past
- * the threshold resets the anchor and resumes immediately, matching the "resume on movement" spec.
+ * stationary (drift below an accuracy-adaptive radius for at least [pauseAfterMillis]). Movement past
+ * that radius resumes immediately, matching the "resume on movement" spec.
+ *
+ * Indoor/urban fixes routinely carry 20-40m accuracy, which used to blow past the flat
+ * [driftThresholdMeters] on almost every fix, continually re-anchoring and never letting the pause
+ * timer accumulate — the "traces indoors while not moving" bug. Two independent signals now decide
+ * whether a fix still counts as jitter around the anchor (either is enough, see [onFix]):
+ *  - **adaptive drift radius**: `max(driftThresholdMeters, [ADAPTIVE_ACCURACY_MULTIPLIER] * accuracy)`
+ *    — a poor fix earns a wider tolerance instead of being read as movement;
+ *  - **Doppler median**: the median of the last [SPEED_WINDOW_SIZE] non-null reported speeds (nulls
+ *    simply are not added to the window) under [DOPPLER_STATIONARY_MPS] — the chip's own velocity
+ *    estimate, independent of position noise, overrides a jumpy position outright.
+ *
+ * Resuming movement stays reactive: a drift past the adaptive radius resumes immediately UNLESS the
+ * Doppler median contradicts it (still reads as jitter), and — independently — two consecutive fixes
+ * reporting real Doppler speed (> [DOPPLER_RESUME_MPS]) resume on their own even if the position
+ * itself has not visibly drifted yet (GPS position lagging behind a real velocity reading). Because
+ * drift is always measured from the fixed anchor (not fix-to-fix), any sustained real movement — even
+ * slow walking — accumulates drift past the radius well within [pauseAfterMillis], so genuine motion
+ * is never permanently mistaken for standing still; see [AutoPauseDetectorTest] for the worked cases.
  */
 class AutoPauseDetector(
     private val driftThresholdMeters: Double = DEFAULT_DRIFT_THRESHOLD_METERS,
@@ -14,32 +32,79 @@ class AutoPauseDetector(
     private var anchorLat: Double? = null
     private var anchorLon: Double? = null
     private var anchorTs: Long = 0L
+    private var isCandidateStationary: Boolean = false
+    private var highSpeedStreak: Int = 0
+    private val recentSpeedsMps = ArrayDeque<Double>()
 
     var isPaused: Boolean = false
         private set
 
-    /** Feeds one fix and returns the updated paused state. */
+    /** Timestamp of the current stationary anchor — the point storage should be truncated back to
+     *  once a pause actually triggers (see the class doc and the caller's cleanup on the pause edge). */
+    val anchorTimestampMillis: Long
+        get() = anchorTs
+
+    /** Feeds one fix and returns the updated paused state. [accuracyMeters]/[speedMps] are optional so
+     *  existing callers that only have lat/lon/ts keep the original flat-radius, position-only behavior. */
     fun onFix(
         lat: Double,
         lon: Double,
         ts: Long,
+        accuracyMeters: Float? = null,
+        speedMps: Float? = null,
     ): Boolean {
+        recordSpeedSample(speedMps)
+
         val lastLat = anchorLat
         val lastLon = anchorLon
         if (lastLat == null || lastLon == null) {
             anchor(lat, lon, ts)
+            isCandidateStationary = false
+            highSpeedStreak = 0
             isPaused = false
             return isPaused
         }
 
         val drift = Geo.haversineMeters(lastLat, lastLon, lat, lon)
-        if (drift > driftThresholdMeters) {
+        val adaptiveDriftThreshold = maxOf(driftThresholdMeters, ADAPTIVE_ACCURACY_MULTIPLIER * (accuracyMeters?.toDouble() ?: 0.0))
+        val dopplerMedian = medianSpeedMps()
+        val stationaryByDoppler = dopplerMedian != null && dopplerMedian < DOPPLER_STATIONARY_MPS
+
+        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS) highSpeedStreak + 1 else 0
+        val resumesByDrift = drift > adaptiveDriftThreshold && !stationaryByDoppler
+        val resumesByDoppler = highSpeedStreak >= DOPPLER_RESUME_STREAK
+
+        if (resumesByDrift || resumesByDoppler) {
             anchor(lat, lon, ts)
+            isCandidateStationary = false
+            highSpeedStreak = 0
             isPaused = false
-        } else if (ts - anchorTs >= pauseAfterMillis) {
-            isPaused = true
+        } else {
+            isCandidateStationary = true
+            if (ts - anchorTs >= pauseAfterMillis) isPaused = true
         }
         return isPaused
+    }
+
+    /**
+     * True when [lat]/[lon] is an obvious micro-jitter relative to the current anchor — still within
+     * `max(driftThresholdMeters, [ADAPTIVE_ACCURACY_MULTIPLIER] * accuracy)` of it — AND this fix was
+     * itself just classified candidate-stationary by [onFix] (call this only after [onFix] for the
+     * same fix). Meant for a caller to skip *storing* such fixes while waiting out [pauseAfterMillis]:
+     * they get deleted retroactively once the pause actually triggers anyway, this only avoids the
+     * extra writes/segment churn in the meantime. Purely advisory — never mutates state.
+     */
+    fun isWithinStationaryEscapeHatch(
+        lat: Double,
+        lon: Double,
+        accuracyMeters: Float?,
+    ): Boolean {
+        if (!isCandidateStationary) return false
+        val la = anchorLat ?: return false
+        val lo = anchorLon ?: return false
+        val distance = Geo.haversineMeters(la, lo, lat, lon)
+        val threshold = maxOf(driftThresholdMeters, ADAPTIVE_ACCURACY_MULTIPLIER * (accuracyMeters?.toDouble() ?: 0.0))
+        return distance <= threshold
     }
 
     fun reset() {
@@ -47,6 +112,9 @@ class AutoPauseDetector(
         anchorLon = null
         anchorTs = 0L
         isPaused = false
+        isCandidateStationary = false
+        highSpeedStreak = 0
+        recentSpeedsMps.clear()
     }
 
     private fun anchor(
@@ -59,8 +127,29 @@ class AutoPauseDetector(
         anchorTs = ts
     }
 
+    private fun recordSpeedSample(speedMps: Float?) {
+        if (speedMps == null) return
+        recentSpeedsMps.addLast(speedMps.toDouble())
+        if (recentSpeedsMps.size > SPEED_WINDOW_SIZE) recentSpeedsMps.removeFirst()
+    }
+
+    private fun medianSpeedMps(): Double? {
+        if (recentSpeedsMps.isEmpty()) return null
+        val sorted = recentSpeedsMps.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 0) (sorted[mid - 1] + sorted[mid]) / 2.0 else sorted[mid]
+    }
+
     companion object {
         const val DEFAULT_DRIFT_THRESHOLD_METERS = 15.0
         const val DEFAULT_PAUSE_AFTER_MILLIS = 120_000L
+
+        /** Widens the drift radius under poor accuracy instead of reading GPS noise as movement. */
+        const val ADAPTIVE_ACCURACY_MULTIPLIER = 1.5
+
+        const val DOPPLER_STATIONARY_MPS = 0.5
+        const val DOPPLER_RESUME_MPS = 1.0
+        const val DOPPLER_RESUME_STREAK = 2
+        const val SPEED_WINDOW_SIZE = 5
     }
 }
