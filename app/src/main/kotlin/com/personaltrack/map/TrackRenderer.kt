@@ -1,0 +1,246 @@
+package com.personaltrack.map
+
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.exponential
+import org.maplibre.android.style.expressions.Expression.heatmapDensity
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
+import org.maplibre.android.style.expressions.Expression.literal
+import org.maplibre.android.style.expressions.Expression.rgba
+import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.expressions.Expression.zoom
+import org.maplibre.android.style.layers.HeatmapLayer
+import org.maplibre.android.style.layers.Layer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property.LINE_CAP_ROUND
+import org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND
+import org.maplibre.android.style.layers.PropertyFactory.heatmapColor
+import org.maplibre.android.style.layers.PropertyFactory.heatmapRadius
+import org.maplibre.android.style.layers.PropertyFactory.heatmapWeight
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
+import org.maplibre.geojson.Point
+
+/**
+ * Draws track data on a loaded [Style]. Pure rendering: callers (record/history/global-map
+ * screens) already know which trips/points/period to show — this object never touches Room.
+ *
+ * Every function here allocates real MapLibre native objects (Source/Layer), so — unlike
+ * [OfflineAreaManager]'s pure math — none of it is unit-testable outside a real MapLibre engine;
+ * it is exercised by the emulator E2E pass (wave 10), not by JVM unit tests.
+ */
+object TrackRenderer {
+    /** A single fix as the renderer needs it: no DB/entity coupling. */
+    data class TrackPoint(val lat: Double, val lon: Double, val segment: Int = 0)
+
+    private const val TRIP_SOURCE_ID = "track-trip-source"
+    private const val TRIP_LAYER_ID = "track-trip-layer"
+    private const val OVERLAY_SOURCE_ID = "track-overlay-source"
+    private const val OVERLAY_LAYER_ID = "track-overlay-layer"
+    private const val HEATMAP_SOURCE_ID = "track-heatmap-source"
+    private const val HEATMAP_LAYER_ID = "track-heatmap-layer"
+
+    private const val TRIP_ID_PROPERTY = "tripId"
+
+    /** Vivid, semi-transparent overlay color: repeated passes over the same street compound visually (Strava-style). */
+    const val DEFAULT_OVERLAY_COLOR = "#FF6B00"
+    private const val OVERLAY_LINE_OPACITY = 0.25f
+    private const val TRIP_LINE_WIDTH_DP = 4f
+    private const val OVERLAY_LINE_WIDTH_DP = 3f
+
+    // --- single trip (live or history detail) ---
+
+    /** Adds the trip polyline: one LineString per `segment` value, so a GPS/auto-pause gap never draws a straight line. */
+    fun addTripTrack(
+        style: Style,
+        points: List<TrackPoint>,
+        accentColorHex: String,
+    ) {
+        val source = GeoJsonSource(TRIP_SOURCE_ID, tripFeatureCollection(points))
+        style.addSource(source)
+        val layer =
+            LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID).withProperties(
+                lineColor(accentColorHex),
+                lineWidth(TRIP_LINE_WIDTH_DP),
+                lineCap(LINE_CAP_ROUND),
+                lineJoin(LINE_JOIN_ROUND),
+            )
+        addBelowLabelsOrOnTop(style, layer)
+    }
+
+    /** Incrementally refreshes the live trip source (called as new fixes arrive); adds it first if missing. */
+    fun updateTripTrack(
+        style: Style,
+        points: List<TrackPoint>,
+        accentColorHex: String = DEFAULT_OVERLAY_COLOR,
+    ) {
+        val existing = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
+        if (existing != null) {
+            existing.setGeoJson(tripFeatureCollection(points))
+        } else {
+            addTripTrack(style, points, accentColorHex)
+        }
+    }
+
+    fun removeTripTrack(style: Style) {
+        style.removeLayer(TRIP_LAYER_ID)
+        style.removeSource(TRIP_SOURCE_ID)
+    }
+
+    /** Fits the camera to every point, with [paddingPx] on all sides. No-op on an empty list. */
+    fun cameraToBounds(
+        map: MapLibreMap,
+        points: List<TrackPoint>,
+        paddingPx: Int = 64,
+    ) {
+        if (points.isEmpty()) return
+        if (points.size == 1) {
+            val p = points.first()
+            map.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), DEFAULT_SINGLE_POINT_ZOOM))
+            return
+        }
+        val builder = LatLngBounds.Builder()
+        points.forEach { builder.include(LatLng(it.lat, it.lon)) }
+        map.easeCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), paddingPx))
+    }
+
+    // --- global map: overlaid traces mode ---
+
+    /** Semi-transparent line per trip; overlapping trips visually reinforce each other (Strava "all activities" look). */
+    fun addAllTracksOverlay(
+        style: Style,
+        tracksByTrip: Map<Long, List<TrackPoint>>,
+        overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
+    ) {
+        val features =
+            tracksByTrip.mapNotNull { (tripId, points) ->
+                multiLineStringOf(points)?.let { geometry ->
+                    Feature.fromGeometry(geometry).also { it.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
+                }
+            }
+        val source = GeoJsonSource(OVERLAY_SOURCE_ID, FeatureCollection.fromFeatures(features))
+        style.addSource(source)
+        val layer =
+            LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
+                lineColor(overlayColorHex),
+                lineWidth(OVERLAY_LINE_WIDTH_DP),
+                lineOpacity(OVERLAY_LINE_OPACITY),
+                lineCap(LINE_CAP_ROUND),
+                lineJoin(LINE_JOIN_ROUND),
+            )
+        addBelowLabelsOrOnTop(style, layer)
+    }
+
+    fun removeAllTracksOverlay(style: Style) {
+        style.removeLayer(OVERLAY_LAYER_ID)
+        style.removeSource(OVERLAY_SOURCE_ID)
+    }
+
+    // --- global map: heatmap halo mode ---
+
+    /**
+     * Density halo over every recorded fix. Weight is left uniform per point on purpose: density
+     * already comes from how many fixes overlap in an area (frequently visited streets accumulate
+     * more points than a passed-through-once alley), which is exactly what a heatmap layer sums.
+     */
+    fun addHeatmapHalo(
+        style: Style,
+        allPoints: List<TrackPoint>,
+    ) {
+        val features = allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
+        val source = GeoJsonSource(HEATMAP_SOURCE_ID, FeatureCollection.fromFeatures(features))
+        style.addSource(source)
+        val layer =
+            HeatmapLayer(HEATMAP_LAYER_ID, HEATMAP_SOURCE_ID).withProperties(
+                heatmapWeight(literal(1f)),
+                heatmapRadius(
+                    interpolate(
+                        exponential(1.5f),
+                        zoom(),
+                        stop(0, literal(2f)),
+                        stop(9, literal(4f)),
+                        stop(13, literal(12f)),
+                        stop(16, literal(24f)),
+                    ),
+                ),
+                heatmapColor(
+                    interpolate(
+                        linear(),
+                        heatmapDensity(),
+                        stop(0.0, rgba(0, 0, 255, 0)),
+                        stop(0.25, rgba(0, 0, 255, 200)),
+                        stop(0.5, rgba(0, 220, 0, 200)),
+                        stop(0.75, rgba(255, 220, 0, 220)),
+                        stop(1.0, rgba(255, 0, 0, 255)),
+                    ),
+                ),
+            )
+        addBelowLabelsOrOnTop(style, layer)
+    }
+
+    fun removeHeatmapHalo(style: Style) {
+        style.removeLayer(HEATMAP_LAYER_ID)
+        style.removeSource(HEATMAP_SOURCE_ID)
+    }
+
+    /** Removes every layer/source this object may have added, regardless of which modes were active. */
+    fun clear(style: Style) {
+        removeTripTrack(style)
+        removeAllTracksOverlay(style)
+        removeHeatmapHalo(style)
+    }
+
+    // --- shared helpers ---
+
+    private fun tripFeatureCollection(points: List<TrackPoint>): FeatureCollection {
+        val geometry = multiLineStringOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
+        return FeatureCollection.fromFeature(Feature.fromGeometry(geometry))
+    }
+
+    /** Groups consecutive same-`segment` points into their own LineString; segments with <2 points are dropped. */
+    private fun multiLineStringOf(points: List<TrackPoint>): MultiLineString? {
+        if (points.size < 2) return null
+        val lineStrings = mutableListOf<LineString>()
+        var currentSegment = points.first().segment
+        var buffer = mutableListOf(points.first())
+        for (p in points.drop(1)) {
+            if (p.segment != currentSegment) {
+                if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
+                buffer = mutableListOf(p)
+                currentSegment = p.segment
+            } else {
+                buffer.add(p)
+            }
+        }
+        if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
+        return if (lineStrings.isEmpty()) null else MultiLineString.fromLineStrings(lineStrings)
+    }
+
+    /** Keeps track layers under place/road labels when the style exposes a symbol layer, so text stays legible. */
+    private fun addBelowLabelsOrOnTop(
+        style: Style,
+        layer: Layer,
+    ) {
+        val firstSymbolLayerId = style.layers.firstOrNull { it is SymbolLayer }?.id
+        if (firstSymbolLayerId != null) {
+            style.addLayerBelow(layer, firstSymbolLayerId)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+
+    private const val DEFAULT_SINGLE_POINT_ZOOM = 15.0
+}
