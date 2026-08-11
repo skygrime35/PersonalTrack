@@ -13,6 +13,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -44,7 +45,10 @@ object SpeedTrackRenderer {
         bounds: SpeedColorScale.Bounds,
         aboveRoads: Boolean = true,
     ) {
-        val source = GeoJsonSource(SPEED_SOURCE_ID, speedFeatureCollection(tracksByTrip))
+        // Tolerance 0: the default per-tile simplification (0.375) collapses these tiny two-point
+        // features at low zoom levels, making the whole speed track vanish when zooming out.
+        val options = GeoJsonOptions().withTolerance(0f)
+        val source = GeoJsonSource(SPEED_SOURCE_ID, speedFeatureCollection(tracksByTrip), options)
         style.addSource(source)
         val layer =
             LineLayer(SPEED_LAYER_ID, SPEED_SOURCE_ID).withProperties(

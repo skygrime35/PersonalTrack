@@ -70,7 +70,6 @@ import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
-import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -85,6 +84,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import kotlin.math.roundToInt
 
 /** Fallback camera when nothing is displayed yet: roughly the center of continental Europe. */
 private val EUROPE_FALLBACK = LatLng(50.0, 10.0)
@@ -445,15 +445,18 @@ private fun SpeedLegend(
                 modifier = Modifier.width(SPEED_LEGEND_WIDTH).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatSpeed(bounds.minMps), style = MaterialTheme.typography.labelSmall)
-                Text(formatSpeed((bounds.minMps + bounds.maxMps) / 2.0), style = MaterialTheme.typography.labelSmall)
-                Text(formatSpeed(bounds.maxMps), style = MaterialTheme.typography.labelSmall)
+                // Compact integer labels: three full "12.4 km/h" strings overlap on a narrow bar.
+                Text(compactKmh(bounds.minMps), style = MaterialTheme.typography.labelSmall)
+                Text(compactKmh((bounds.minMps + bounds.maxMps) / 2.0), style = MaterialTheme.typography.labelSmall)
+                Text(compactKmh(bounds.maxMps) + " km/h", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
 }
 
-private val SPEED_LEGEND_WIDTH = 140.dp
+private fun compactKmh(mps: Double): String = (mps * 3.6).roundToInt().toString()
+
+private val SPEED_LEGEND_WIDTH = 172.dp
 
 @Composable
 private fun PeriodFilterRow(
