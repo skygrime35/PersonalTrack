@@ -7,6 +7,8 @@
     <string name="record_stat_distance">Distance</string>
     <string name="record_auto_paused_badge">Auto-paused</string>
     <string name="record_waiting_for_fix">Waiting for a GPS fix…</string>
+    <string name="record_recenter">Center on me</string>
+    <string name="record_no_fix_yet">No GPS fix yet — try again in a moment.</string>
     <string name="record_last_trip_title">Last trip</string>
     <string name="record_last_trip_summary">%1$s · %2$s</string>
     <string name="record_permission_hint">Location permission is needed to start recording.</string>

@@ -2,6 +2,7 @@ package com.personaltrack.ui.record
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,14 +22,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditLocation
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,9 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
@@ -244,9 +252,52 @@ private fun RecordingContent(
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var lastAboveRoads by remember { mutableStateOf<Boolean?>(null) }
+    // Auto-follow is on by default; a manual pan/zoom (REASON_API_GESTURE) suspends it so the user's
+    // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
+    var followEnabled by remember { mutableStateOf(true) }
+
+    fun centerOn(
+        lat: Double,
+        lon: Double,
+    ) {
+        followEnabled = true
+        map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
+    }
+
+    fun recenterOnMe() {
+        val lat = snapshot.lastLat
+        val lon = snapshot.lastLon
+        if (lat != null && lon != null) {
+            centerOn(lat, lon)
+            return
+        }
+        val hasFineLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!hasFineLocation) {
+            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.record_no_fix_yet)) }
+            return
+        }
+        fusedClient.lastLocation
+            .addOnSuccessListener { location ->
+                if (location != null) {
+                    centerOn(location.latitude, location.longitude)
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.record_no_fix_yet)) }
+                }
+            }
+            .addOnFailureListener {
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.record_no_fix_yet)) }
+            }
+    }
 
     Box(Modifier.fillMaxSize()) {
         TrackMap(
@@ -254,6 +305,11 @@ private fun RecordingContent(
             onMapReady = { readyMap, readyStyle ->
                 map = readyMap
                 style = readyStyle
+                readyMap.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        followEnabled = false
+                    }
+                }
             },
         )
 
@@ -279,7 +335,9 @@ private fun RecordingContent(
             val lon = snapshot.lastLon
             if (s != null && lat != null && lon != null) {
                 CurrentPositionLayer.update(s, lat, lon, CURRENT_POSITION_COLOR)
-                map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
+                if (followEnabled) {
+                    map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
+                }
             }
         }
 
@@ -288,11 +346,51 @@ private fun RecordingContent(
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp),
         )
 
+        RecenterFab(
+            followEnabled = followEnabled,
+            onClick = { recenterOnMe() },
+            modifier = Modifier.align(Alignment.BottomEnd).systemBarsPadding().padding(24.dp),
+        )
+
         RecordingActions(
             hasFix = snapshot.lastLat != null && snapshot.lastLon != null,
             onStop = onStop,
             onMarkPoint = onMarkPoint,
             modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp),
+        )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
+        ) { data -> Snackbar(data) }
+    }
+}
+
+@Composable
+private fun RecenterFab(
+    followEnabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor =
+            if (followEnabled) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        contentColor =
+            if (followEnabled) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+    ) {
+        Icon(
+            Icons.Filled.MyLocation,
+            contentDescription = stringResource(R.string.record_recenter),
         )
     }
 }
