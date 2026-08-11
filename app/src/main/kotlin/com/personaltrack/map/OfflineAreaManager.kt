@@ -6,6 +6,7 @@ import com.personaltrack.data.db.OfflineAreaDao
 import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -118,7 +119,9 @@ class OfflineAreaManager(
                                         ),
                                     )
                                     if (status.isComplete) {
-                                        launch {
+                                        // NonCancellable: close() below cancels this scope's children —
+                                        // the READY write must survive it or the row stays DOWNLOADING forever.
+                                        launch(NonCancellable) {
                                             offlineAreaDao.update(
                                                 OfflineAreaEntity(
                                                     id = areaId,
@@ -142,12 +145,12 @@ class OfflineAreaManager(
                                 }
 
                                 override fun onError(error: OfflineRegionError) {
-                                    launch { markFailed(areaId) }
+                                    launch(NonCancellable) { markFailed(areaId) }
                                     close()
                                 }
 
                                 override fun mapboxTileCountLimitExceeded(limit: Long) {
-                                    launch { markFailed(areaId) }
+                                    launch(NonCancellable) { markFailed(areaId) }
                                     close()
                                 }
                             },
@@ -156,7 +159,7 @@ class OfflineAreaManager(
                     }
 
                     override fun onError(error: String) {
-                        launch { markFailed(areaId) }
+                        launch(NonCancellable) { markFailed(areaId) }
                         close()
                     }
                 },
@@ -193,9 +196,26 @@ class OfflineAreaManager(
 
         var staleFixed = 0
         for (entity in entities) {
-            if (entity.state != OfflineAreaState.FAILED && regionByAreaId[entity.id] == null) {
+            val region = regionByAreaId[entity.id]
+            if (entity.state != OfflineAreaState.FAILED && region == null) {
                 offlineAreaDao.update(entity.copy(state = OfflineAreaState.FAILED))
                 staleFixed++
+            } else if (entity.state == OfflineAreaState.DOWNLOADING && region != null) {
+                // A DOWNLOADING row with a live region: the app died (or the observer was lost)
+                // mid-download. Promote to READY if MapLibre finished on its own, resume otherwise.
+                val status = getRegionStatus(region)
+                if (status != null && status.isComplete) {
+                    offlineAreaDao.update(
+                        entity.copy(
+                            state = OfflineAreaState.READY,
+                            sizeBytes = status.completedResourceSize,
+                            filePath = region.id.toString(),
+                        ),
+                    )
+                    staleFixed++
+                } else {
+                    region.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                }
             }
         }
 
@@ -210,6 +230,17 @@ class OfflineAreaManager(
 
         return ReconciliationResult(staleFixed, orphansDeleted)
     }
+
+    private suspend fun getRegionStatus(region: OfflineRegion): OfflineRegionStatus? =
+        suspendCancellableCoroutine { cont ->
+            region.getStatus(
+                object : OfflineRegion.OfflineRegionStatusCallback {
+                    override fun onStatus(status: OfflineRegionStatus?) = cont.resume(status)
+
+                    override fun onError(error: String?) = cont.resume(null)
+                },
+            )
+        }
 
     private suspend fun listMapLibreRegions(): List<OfflineRegion> =
         suspendCancellableCoroutine { cont ->

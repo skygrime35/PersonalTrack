@@ -17,9 +17,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Loads trips/points off the main thread once, then runs [StatsEngine]/[ExplorationEngine] off the
- * main thread too. Switching the period-chart granularity only re-derives [StatsEngine.periodSeries]
- * from the already-loaded trips (cheap, pure) instead of hitting the database again.
+ * Observes completed trips so the screen refreshes whenever a new trip lands, running
+ * [StatsEngine]/[ExplorationEngine] off the main thread. Switching the period-chart granularity only
+ * re-derives [StatsEngine.periodSeries] from the already-loaded trips (cheap, pure) instead of
+ * hitting the database again.
  */
 class StatsViewModel(private val tripDao: TripDao) : ViewModel() {
     private var trips: List<TripEntity> = emptyList()
@@ -29,28 +30,23 @@ class StatsViewModel(private val tripDao: TripDao) : ViewModel() {
     val state: StateFlow<StatsUiState> = _state.asStateFlow()
 
     init {
-        load()
-    }
-
-    private fun load() {
         viewModelScope.launch {
-            val (loadedTrips, points) =
-                withContext(Dispatchers.IO) {
-                    tripDao.getCompletedTrips() to tripDao.getAllPoints()
-                }
-            trips = loadedTrips
-            val loaded =
-                withContext(Dispatchers.Default) {
-                    StatsUiState.Loaded(
-                        granularity = granularity,
-                        periodSeries = StatsEngine.periodSeries(loadedTrips, granularity),
-                        records = StatsEngine.records(loadedTrips),
-                        hourlyProfile = StatsEngine.hourlyProfile(loadedTrips, points),
-                        weekdayProfile = StatsEngine.weekdayProfile(loadedTrips),
-                        exploration = ExplorationEngine.explorationStats(points),
-                    )
-                }
-            _state.value = loaded
+            tripDao.observeCompletedTrips().collect { loadedTrips ->
+                val points = withContext(Dispatchers.IO) { tripDao.getAllPoints() }
+                trips = loadedTrips
+                val loaded =
+                    withContext(Dispatchers.Default) {
+                        StatsUiState.Loaded(
+                            granularity = granularity,
+                            periodSeries = StatsEngine.periodSeries(loadedTrips, granularity),
+                            records = StatsEngine.records(loadedTrips),
+                            hourlyProfile = StatsEngine.hourlyProfile(loadedTrips, points),
+                            weekdayProfile = StatsEngine.weekdayProfile(loadedTrips),
+                            exploration = ExplorationEngine.explorationStats(points),
+                        )
+                    }
+                _state.value = loaded
+            }
         }
     }
 
