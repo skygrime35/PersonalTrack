@@ -119,8 +119,10 @@ fun TripDetailScreen(
         if (m != null && points.isNotEmpty()) TrackRenderer.cameraToBounds(m, points.toTrackPoints())
     }
 
-    LaunchedEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
-        val s = style ?: return@LaunchedEffect
+    // Synchronous (not LaunchedEffect): the direction overlay below runs synchronously in the same
+    // commit and must find the trip source already created, whatever the effect ordering.
+    DisposableEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
+        val s = style ?: return@DisposableEffect onDispose {}
         TrackRenderer.clear(s)
         SplitPreviewRenderer.clear(s)
         when (editMode) {
@@ -156,6 +158,7 @@ fun TripDetailScreen(
                 SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
             }
         }
+        onDispose {}
     }
 
     // Direction-of-travel overlay: only in the plain view (not during split/crop preview, where the

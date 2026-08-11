@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.animation.LinearInterpolator
-import androidx.core.graphics.toColorInt
 import com.personaltrack.data.settings.DirectionDisplay
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.Layer
@@ -69,6 +68,9 @@ object DirectionRenderer {
     ): ValueAnimator? {
         clear(style)
         if (mode == DirectionDisplay.OFF) return null
+        // The trip source may not exist yet (track layers are added from a coroutine that can run
+        // after this synchronous effect) — a layer bound to a missing source stays dead forever.
+        if (style.getSource(TrackRenderer.TRIP_SOURCE_ID) == null) return null
         if (DirectionAnimation.showsChevrons(mode)) addChevronLayer(context, style, accentColorHex, aboveRoads)
         if (DirectionAnimation.showsAnimatedLayer(mode)) return addAnimatedLayer(context, style, mode, accentColorHex, aboveRoads)
         return null
@@ -111,7 +113,8 @@ object DirectionRenderer {
         val phases = DirectionAnimation.dashPhases(ANIMATION_PHASE_STEPS, DASH_LENGTH, GAP_LENGTH)
         val layer =
             LineLayer(ANIMATED_LAYER_ID, TrackRenderer.TRIP_SOURCE_ID).withProperties(
-                lineColor(accentColorHex),
+                // White flow over the accent-colored base line — same color would be invisible.
+                lineColor("#FFFFFF"),
                 lineWidth(ANIMATED_LINE_WIDTH_DP),
                 lineOpacity(ANIMATED_LINE_OPACITY),
                 lineCap(LINE_CAP_BUTT),
@@ -155,13 +158,15 @@ object DirectionRenderer {
                 lineTo(midX, top)
                 lineTo(midX + spread, bottom)
             }
+        // White glyph on a dark halo: the chevron sits ON the accent-colored line, so drawing it
+        // in the accent color (as the API's accentColorHex suggests) makes it invisible.
         val halo =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 this.strokeWidth = strokeWidth * 1.8f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-                color = Color.argb(160, 255, 255, 255)
+                color = Color.argb(140, 0, 0, 0)
             }
         val chevron =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -169,7 +174,7 @@ object DirectionRenderer {
                 this.strokeWidth = strokeWidth
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-                color = accentColorHex.toColorInt()
+                color = Color.WHITE
             }
         canvas.drawPath(path, halo)
         canvas.drawPath(path, chevron)
