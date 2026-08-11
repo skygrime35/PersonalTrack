@@ -14,6 +14,9 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 /** Heatmap rendering mode on the global map (switchable, must-have #8). */
 enum class HeatmapMode { TRACES, HALO }
 
+/** Direction-of-travel rendering on track lines: chevron arrows, animated flow, or both. */
+enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }
+
 class SettingsRepository(private val context: Context) {
     private object Keys {
         val intervalSeconds = intPreferencesKey("interval_seconds")
@@ -21,6 +24,8 @@ class SettingsRepository(private val context: Context) {
         val heatmapMode = stringPreferencesKey("heatmap_mode")
         val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
         val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
+        val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
+        val directionDisplay = stringPreferencesKey("direction_display")
     }
 
     companion object {
@@ -66,5 +71,24 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFeedbackHintsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.feedbackHintsEnabled] = enabled }
+    }
+
+    /** False (default). True: record at maximum GPS fidelity regardless of battery cost. */
+    val ultraPrecisionEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.ultraPrecisionEnabled] ?: false }
+
+    suspend fun setUltraPrecisionEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ultraPrecisionEnabled] = enabled }
+    }
+
+    /** How the direction of travel is rendered on track lines. OFF by default. */
+    val directionDisplay: Flow<DirectionDisplay> =
+        context.dataStore.data.map {
+            it[Keys.directionDisplay]?.let { raw -> runCatching { DirectionDisplay.valueOf(raw) }.getOrNull() }
+                ?: DirectionDisplay.OFF
+        }
+
+    suspend fun setDirectionDisplay(mode: DirectionDisplay) {
+        context.dataStore.edit { it[Keys.directionDisplay] = mode.name }
     }
 }
