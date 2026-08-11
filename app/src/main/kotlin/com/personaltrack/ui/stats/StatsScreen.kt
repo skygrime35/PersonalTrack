@@ -1,0 +1,238 @@
+package com.personaltrack.ui.stats
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.stats.Granularity
+import com.personaltrack.stats.Records
+import com.personaltrack.stats.formatDistance
+import com.personaltrack.stats.formatDuration
+import com.personaltrack.ui.stats.charts.ExplorationTrendChart
+import com.personaltrack.ui.stats.charts.HourlyProfileChart
+import com.personaltrack.ui.stats.charts.PeriodBarChart
+import com.personaltrack.ui.stats.charts.WeekdayProfileChart
+import com.personaltrack.ui.stats.components.RecordCard
+import com.personaltrack.ui.stats.components.StatTile
+
+@Composable
+fun StatsScreen(container: AppContainer) {
+    val viewModel: StatsViewModel = viewModel(factory = StatsViewModel.factory(container))
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    when (val current = state) {
+        is StatsUiState.Loading -> StatsLoadingSkeleton(Modifier.fillMaxSize())
+        is StatsUiState.Loaded ->
+            StatsContent(
+                state = current,
+                onGranularitySelected = viewModel::selectGranularity,
+                modifier = Modifier.fillMaxSize(),
+            )
+    }
+}
+
+@Composable
+private fun StatsContent(
+    state: StatsUiState.Loaded,
+    onGranularitySelected: (Granularity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        TotalsSection(
+            records = state.records,
+            granularity = state.granularity,
+            periodSeries = state.periodSeries,
+            onGranularitySelected = onGranularitySelected,
+        )
+        RecordsSection(state.records)
+        RhythmsSection(state.hourlyProfile, state.weekdayProfile)
+        ExplorationSection(state.exploration)
+    }
+}
+
+@Composable
+private fun TotalsSection(
+    records: Records,
+    granularity: Granularity,
+    periodSeries: List<com.personaltrack.stats.PeriodBucket>,
+    onGranularitySelected: (Granularity) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.stats_section_totals))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            StatTile(stringResource(R.string.stats_tile_distance), formatDistance(records.totalDistanceMeters), Modifier.weight(1f))
+            StatTile(stringResource(R.string.stats_tile_time), formatDuration(records.totalMovingTimeMillis), Modifier.weight(1f))
+            StatTile(stringResource(R.string.stats_tile_trips), records.totalTrips.toString(), Modifier.weight(1f))
+        }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            STATS_GRANULARITIES.forEachIndexed { index, candidate ->
+                SegmentedButton(
+                    selected = candidate == granularity,
+                    onClick = { onGranularitySelected(candidate) },
+                    shape = SegmentedButtonDefaults.itemShape(index, STATS_GRANULARITIES.size),
+                ) {
+                    Text(granularityLabel(candidate))
+                }
+            }
+        }
+        Text(stringResource(R.string.stats_chart_distance_title), style = MaterialTheme.typography.titleSmall)
+        PeriodBarChart(
+            buckets = periodSeries,
+            granularity = granularity,
+            emptyLabel = stringResource(R.string.stats_empty_chart),
+            valueOf = { it.distanceMeters },
+            valueLabel = { formatDistance(it) },
+        )
+    }
+}
+
+@Composable
+private fun RecordsSection(records: Records) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.stats_section_records))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            RecordCard(
+                label = stringResource(R.string.stats_record_longest_distance),
+                value = records.longestTripByDistance?.let { formatDistance(it.distanceMeters) },
+                emptyHint = stringResource(R.string.stats_record_empty_distance),
+                modifier = Modifier.weight(1f),
+            )
+            RecordCard(
+                label = stringResource(R.string.stats_record_longest_duration),
+                value = records.longestTripByDuration?.let { formatDuration(it.movingTimeMillis) },
+                emptyHint = stringResource(R.string.stats_record_empty_duration),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            RecordCard(
+                label = stringResource(R.string.stats_record_biggest_day),
+                value = records.biggestDayByDistance?.let { "${formatDistance(it.distanceMeters)} · ${it.date}" },
+                emptyHint = stringResource(R.string.stats_record_empty_day),
+                modifier = Modifier.weight(1f),
+            )
+            RecordCard(
+                label = stringResource(R.string.stats_record_streak),
+                value =
+                    records.longestActiveDayStreak.takeIf { it > 0 }
+                        ?.let { stringResource(R.string.stats_record_streak_value, it) },
+                emptyHint = stringResource(R.string.stats_record_empty_streak),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RhythmsSection(
+    hourlyProfile: DoubleArray,
+    weekdayProfile: DoubleArray,
+) {
+    val peakHour = peakIndex(hourlyProfile)
+    val peakDay = peakIndex(weekdayProfile)
+    val emptyLabel = stringResource(R.string.stats_rhythm_empty)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.stats_section_rhythms))
+        Text(stringResource(R.string.stats_rhythm_hourly_title), style = MaterialTheme.typography.titleSmall)
+        HourlyProfileChart(hourlyProfile, peakHour, emptyLabel)
+        if (peakHour != null) {
+            Text(
+                text = stringResource(R.string.stats_rhythm_peak_hour, formatHour(peakHour)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.stats_rhythm_weekday_title), style = MaterialTheme.typography.titleSmall)
+        WeekdayProfileChart(weekdayProfile, peakDay, emptyLabel)
+        if (peakDay != null) {
+            Text(
+                text = stringResource(R.string.stats_rhythm_peak_weekday, weekdayFullName(peakDay)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExplorationSection(exploration: com.personaltrack.stats.ExplorationStats) {
+    val ratio = currentMonthNoveltyRatio(exploration)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.stats_section_exploration))
+        StatTile(stringResource(R.string.stats_exploration_cells), exploration.uniqueCellCount.toString())
+        Text(stringResource(R.string.stats_exploration_chart_title), style = MaterialTheme.typography.titleSmall)
+        ExplorationTrendChart(exploration.monthly, stringResource(R.string.stats_empty_chart))
+        Text(
+            text =
+                if (ratio != null) {
+                    stringResource(R.string.stats_exploration_novelty, formatPercent(ratio))
+                } else {
+                    stringResource(R.string.stats_exploration_empty)
+                },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text = text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+}
+
+/** A light, subtly pulsing skeleton — no layout jump once the real content lands. */
+@Composable
+private fun StatsLoadingSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "stats-skeleton")
+    val alpha by
+        transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.8f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "stats-skeleton-alpha",
+        )
+    val skeletonColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(R.string.stats_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            repeat(3) {
+                Column(modifier = Modifier.weight(1f).height(56.dp).background(skeletonColor, RoundedCornerShape(12.dp))) {}
+            }
+        }
+        Column(modifier = Modifier.fillMaxWidth().height(140.dp).background(skeletonColor, RoundedCornerShape(12.dp))) {}
+        Column(modifier = Modifier.fillMaxWidth().height(100.dp).background(skeletonColor, RoundedCornerShape(12.dp))) {}
+    }
+}

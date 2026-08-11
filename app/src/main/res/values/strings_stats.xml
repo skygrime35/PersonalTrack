@@ -1,0 +1,30 @@
+<resources>
+    <string name="stats_loading">Loading stats…</string>
+    <string name="stats_section_totals">Totals</string>
+    <string name="stats_section_records">Records</string>
+    <string name="stats_section_rhythms">Rhythms</string>
+    <string name="stats_section_exploration">Exploration</string>
+    <string name="stats_tile_distance">Total distance</string>
+    <string name="stats_tile_time">Total time</string>
+    <string name="stats_tile_trips">Trips</string>
+    <string name="stats_chart_distance_title">Distance over time</string>
+    <string name="stats_empty_chart">Record a trip to see it here.</string>
+    <string name="stats_record_longest_distance">Longest trip</string>
+    <string name="stats_record_longest_duration">Longest duration</string>
+    <string name="stats_record_biggest_day">Biggest day</string>
+    <string name="stats_record_streak">Longest streak</string>
+    <string name="stats_record_streak_value">%1$d days in a row</string>
+    <string name="stats_record_empty_distance">Your first trip will show up here.</string>
+    <string name="stats_record_empty_duration">Longer trips will show up here.</string>
+    <string name="stats_record_empty_day">Big days will show up here.</string>
+    <string name="stats_record_empty_streak">Ride two days in a row to start a streak.</string>
+    <string name="stats_rhythm_hourly_title">By hour of day</string>
+    <string name="stats_rhythm_weekday_title">By day of week</string>
+    <string name="stats_rhythm_peak_hour">Most active around %1$s</string>
+    <string name="stats_rhythm_peak_weekday">Most active on %1$s</string>
+    <string name="stats_rhythm_empty">No rhythm yet — it will appear after a few trips.</string>
+    <string name="stats_exploration_cells">Cells discovered</string>
+    <string name="stats_exploration_chart_title">New ground per month</string>
+    <string name="stats_exploration_novelty">%1$s of this month\'s ground was new</string>
+    <string name="stats_exploration_empty">Explore a bit — new ground will show up here.</string>
+</resources>
