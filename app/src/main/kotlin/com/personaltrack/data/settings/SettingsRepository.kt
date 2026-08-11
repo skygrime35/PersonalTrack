@@ -26,6 +26,7 @@ class SettingsRepository(private val context: Context) {
         val autoPauseEnabled = booleanPreferencesKey("auto_pause_enabled")
         val heatmapMode = stringPreferencesKey("heatmap_mode")
         val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
+        val map3dEnabled = booleanPreferencesKey("map_3d_enabled")
         val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
         val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
         val directionDisplay = stringPreferencesKey("direction_display")
@@ -67,6 +68,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setTracesAboveRoads(above: Boolean) {
         context.dataStore.edit { it[Keys.tracesAboveRoads] = above }
+    }
+
+    /** False (default). True: render the map in 3D mode. */
+    val map3dEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.map3dEnabled] ?: false }
+
+    suspend fun setMap3dEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.map3dEnabled] = enabled }
     }
 
     /** True (default): toggling things shows a transient confirmation hint at the bottom of the screen. */
