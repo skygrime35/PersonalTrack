@@ -38,7 +38,10 @@ interface TripDao {
     suspend fun deleteTrip(id: Long)
 
     @Query("UPDATE trips SET name = :name WHERE id = :id")
-    suspend fun renameTrip(id: Long, name: String?)
+    suspend fun renameTrip(
+        id: Long,
+        name: String?,
+    )
 
     @Insert
     suspend fun insertPoint(point: TrackPointEntity): Long
@@ -56,19 +59,32 @@ interface TripDao {
     suspend fun getAllPoints(): List<TrackPointEntity>
 
     @Query("SELECT * FROM track_points WHERE ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
-    suspend fun getPointsBetween(fromTs: Long, toTs: Long): List<TrackPointEntity>
+    suspend fun getPointsBetween(
+        fromTs: Long,
+        toTs: Long,
+    ): List<TrackPointEntity>
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId")
     suspend fun deletePointsOfTrip(tripId: Long)
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId AND ts < :beforeTs")
-    suspend fun deletePointsBefore(tripId: Long, beforeTs: Long)
+    suspend fun deletePointsBefore(
+        tripId: Long,
+        beforeTs: Long,
+    )
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId AND ts > :afterTs")
-    suspend fun deletePointsAfter(tripId: Long, afterTs: Long)
+    suspend fun deletePointsAfter(
+        tripId: Long,
+        afterTs: Long,
+    )
 
     @Query("UPDATE track_points SET tripId = :newTripId WHERE tripId = :tripId AND ts >= :fromTs")
-    suspend fun reassignPointsFrom(tripId: Long, fromTs: Long, newTripId: Long)
+    suspend fun reassignPointsFrom(
+        tripId: Long,
+        fromTs: Long,
+        newTripId: Long,
+    )
 
     @Query("SELECT COUNT(*) FROM track_points WHERE tripId = :tripId")
     suspend fun countPoints(tripId: Long): Int
