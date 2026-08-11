@@ -19,8 +19,13 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-/** Clears a typical gesture/navigation bar so OSM/ODbL attribution and the MapLibre logo stay visible. */
+/** Clears a typical gesture/navigation bar so OSM/ODbL attribution stays visible. */
 private val ATTRIBUTION_BOTTOM_MARGIN = 32.dp
+
+// MapLibre's default (20°) demands near-perfectly horizontal fingers for a two-finger tilt; 45°
+// gives the forgiving margin of a Google Maps-style tilt gesture without eating into the angular
+// range rotate/scale gestures rely on.
+private const val SHOVE_MAX_ANGLE_DEGREES = 45f
 
 /**
  * MapLibre map surface wrapping [MapView] via [AndroidView], wired to the light/dark OpenFreeMap
@@ -43,11 +48,11 @@ fun TrackMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val styleUrl = MapStyles.forTheme(darkTheme)
-    // OSM/ODbL attribution is a legal requirement (see AGENTS.md), not decoration: keep both the
-    // attribution text and the MapLibre logo clear of the system navigation/gesture bar, which the
-    // edge-to-edge MapView would otherwise draw underneath. A fixed margin is used rather than a
-    // live WindowInsets value: this composable has no easy access to the Compose insets tree from
-    // inside the plain-Android getMapAsync callback below.
+    // OSM/ODbL attribution is a legal requirement (see AGENTS.md), not decoration: keep the
+    // attribution text clear of the system navigation/gesture bar, which the edge-to-edge MapView
+    // would otherwise draw underneath. A fixed margin is used rather than a live WindowInsets
+    // value: this composable has no easy access to the Compose insets tree from inside the
+    // plain-Android getMapAsync callback below.
     val attributionBottomMarginPx = with(LocalDensity.current) { ATTRIBUTION_BOTTOM_MARGIN.roundToPx() }
 
     val mapView =
@@ -95,9 +100,12 @@ fun TrackMap(
         mapView.getMapAsync { map ->
             map.uiSettings.isAttributionEnabled = true
             map.uiSettings.setAttributionMargins(0, 0, 0, attributionBottomMarginPx)
-            map.uiSettings.isLogoEnabled = true
-            map.uiSettings.setLogoMargins(0, 0, 0, attributionBottomMarginPx)
-            map.setStyle(styleUrl) { style -> onMapReady(map, style) }
+            map.uiSettings.isLogoEnabled = false
+            map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
+            map.setStyle(styleUrl) { style ->
+                if (darkTheme) DarkStyleLightener.apply(style)
+                onMapReady(map, style)
+            }
         }
         onDispose { }
     }
