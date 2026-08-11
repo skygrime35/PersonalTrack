@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.location.LocationServices
@@ -60,6 +64,8 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.PermissionsState
@@ -96,6 +102,7 @@ fun RecordScreen(container: AppContainer) {
     val points by viewModel.tripPoints.collectAsStateWithLifecycle()
     val lastTrip by viewModel.lastCompletedTrip.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
+    val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -189,6 +196,7 @@ fun RecordScreen(container: AppContainer) {
                 snapshot = snapshot,
                 points = points,
                 tracesAboveRoads = tracesAboveRoads,
+                directionDisplay = directionDisplay,
                 feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
@@ -254,11 +262,13 @@ private fun RecordingContent(
     snapshot: RecordingSnapshot,
     points: List<TrackPointEntity>,
     tracesAboveRoads: Boolean,
+    directionDisplay: DirectionDisplay,
     feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -334,6 +344,39 @@ private fun RecordingContent(
                     points.map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) },
                     aboveRoads = tracesAboveRoads,
                 )
+            }
+        }
+
+        // Direction-of-travel overlay: shares TrackRenderer's live source, so it redraws itself
+        // whenever that source's geojson changes — no separate points sync needed here.
+        DisposableEffect(style, points, tracesAboveRoads, directionDisplay) {
+            val s = style
+            val animator =
+                if (s != null && points.isNotEmpty()) {
+                    DirectionRenderer.apply(
+                        context,
+                        s,
+                        directionDisplay,
+                        TrackRenderer.DEFAULT_OVERLAY_COLOR,
+                        aboveRoads = tracesAboveRoads,
+                    )
+                } else {
+                    s?.let { DirectionRenderer.clear(it) }
+                    null
+                }
+            val observer =
+                LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_PAUSE -> animator?.pause()
+                        Lifecycle.Event.ON_RESUME -> animator?.resume()
+                        else -> Unit
+                    }
+                }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                animator?.cancel()
+                s?.let { DirectionRenderer.clear(it) }
             }
         }
 

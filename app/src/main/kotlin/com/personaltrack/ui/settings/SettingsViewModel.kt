@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreResult
+import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +47,9 @@ class SettingsViewModel(
     val feedbackHintsEnabled =
         settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val directionDisplay =
+        settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DirectionDisplay.OFF)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -64,6 +68,10 @@ class SettingsViewModel(
 
     fun setFeedbackHintsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setFeedbackHintsEnabled(enabled) }
+    }
+
+    fun setDirectionDisplay(mode: DirectionDisplay) {
+        viewModelScope.launch { settingsRepository.setDirectionDisplay(mode) }
     }
 
     fun exportBackup(out: OutputStream) {

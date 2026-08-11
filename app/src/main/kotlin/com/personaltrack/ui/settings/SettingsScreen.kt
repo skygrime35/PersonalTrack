@@ -23,6 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +51,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
+import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
@@ -233,6 +237,7 @@ private fun RecordingSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MapSection(
     viewModel: SettingsViewModel,
@@ -240,6 +245,7 @@ private fun MapSection(
 ) {
     val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
+    val directionDisplay by viewModel.directionDisplay.collectAsStateWithLifecycle()
 
     Column {
         Text(stringResource(R.string.settings_section_map), style = MaterialTheme.typography.titleMedium)
@@ -269,8 +275,52 @@ private fun MapSection(
                 },
             )
         }
+
+        Text(
+            stringResource(R.string.settings_direction_display_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            stringResource(R.string.settings_direction_display_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            DIRECTION_DISPLAY_CHOICES.forEachIndexed { index, choice ->
+                SegmentedButton(
+                    selected = choice == directionDisplay,
+                    onClick = {
+                        viewModel.setDirectionDisplay(choice)
+                        feedbackHints.show(context.getString(directionDisplayHintRes(choice)))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, DIRECTION_DISPLAY_CHOICES.size),
+                ) {
+                    Text(stringResource(directionDisplayLabelRes(choice)))
+                }
+            }
+        }
     }
 }
+
+private val DIRECTION_DISPLAY_CHOICES =
+    listOf(DirectionDisplay.OFF, DirectionDisplay.CHEVRONS, DirectionDisplay.ANIMATED, DirectionDisplay.BOTH)
+
+private fun directionDisplayLabelRes(mode: DirectionDisplay): Int =
+    when (mode) {
+        DirectionDisplay.OFF -> R.string.settings_direction_display_off
+        DirectionDisplay.CHEVRONS -> R.string.settings_direction_display_chevrons
+        DirectionDisplay.ANIMATED -> R.string.settings_direction_display_animated
+        DirectionDisplay.BOTH -> R.string.settings_direction_display_both
+    }
+
+private fun directionDisplayHintRes(mode: DirectionDisplay): Int =
+    when (mode) {
+        DirectionDisplay.OFF -> R.string.settings_hint_direction_display_off
+        DirectionDisplay.CHEVRONS -> R.string.settings_hint_direction_display_chevrons
+        DirectionDisplay.ANIMATED -> R.string.settings_hint_direction_display_animated
+        DirectionDisplay.BOTH -> R.string.settings_hint_direction_display_both
+    }
 
 @Composable
 private fun HintsSection(

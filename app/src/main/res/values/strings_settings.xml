@@ -9,6 +9,16 @@
     <string name="settings_section_map">Map</string>
     <string name="settings_tracks_over_roads_label">Tracks on top</string>
     <string name="settings_tracks_over_roads_desc">Tracks and heatmap draw above roads and buildings. Turn off to keep the road network readable above them.</string>
+    <string name="settings_direction_display_label">Direction of travel</string>
+    <string name="settings_direction_display_desc">Shows which way a track was travelled, on the live map and trip detail.</string>
+    <string name="settings_direction_display_off">Off</string>
+    <string name="settings_direction_display_chevrons">Chevrons</string>
+    <string name="settings_direction_display_animated">Animated</string>
+    <string name="settings_direction_display_both">Both</string>
+    <string name="settings_hint_direction_display_off">Direction: off</string>
+    <string name="settings_hint_direction_display_chevrons">Direction: chevrons</string>
+    <string name="settings_hint_direction_display_animated">Direction: animated</string>
+    <string name="settings_hint_direction_display_both">Direction: both</string>
     <string name="settings_section_hints">Hints</string>
     <string name="settings_confirmation_hints_label">Confirmation hints</string>
     <string name="settings_confirmation_hints_desc">Brief popups confirm your changes; tap to dismiss.</string>

@@ -28,6 +28,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +43,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.personaltrack.R
@@ -49,7 +53,9 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.trips.TripNaming
+import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.stats.formatDistance
@@ -77,10 +83,13 @@ fun TripDetailScreen(
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val trip by viewModel.observeTrip(tripId).collectAsStateWithLifecycle(initialValue = null)
     val points by viewModel.observePoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
     val waypoints by viewModel.observeWaypoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
+    val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -146,6 +155,33 @@ fun TripDetailScreen(
                 val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
                 SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
             }
+        }
+    }
+
+    // Direction-of-travel overlay: only in the plain view (not during split/crop preview, where the
+    // trip source is cleared above); shares TrackRenderer's source, so no separate points sync.
+    DisposableEffect(style, points, tracesAboveRoads, directionDisplay, editMode) {
+        val s = style
+        val animator =
+            if (s != null && editMode == EditMode.NONE && points.isNotEmpty()) {
+                DirectionRenderer.apply(context, s, directionDisplay, TrackRenderer.DEFAULT_OVERLAY_COLOR, aboveRoads = tracesAboveRoads)
+            } else {
+                s?.let { DirectionRenderer.clear(it) }
+                null
+            }
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> animator?.pause()
+                    Lifecycle.Event.ON_RESUME -> animator?.resume()
+                    else -> Unit
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            animator?.cancel()
+            s?.let { DirectionRenderer.clear(it) }
         }
     }
 

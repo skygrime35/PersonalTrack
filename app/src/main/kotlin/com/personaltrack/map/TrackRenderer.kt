@@ -46,7 +46,8 @@ object TrackRenderer {
     /** A single fix as the renderer needs it: no DB/entity coupling. */
     data class TrackPoint(val lat: Double, val lon: Double, val segment: Int = 0)
 
-    private const val TRIP_SOURCE_ID = "track-trip-source"
+    /** Shared with [DirectionRenderer], which draws chevrons/flow on this same source — never its own geometry. */
+    const val TRIP_SOURCE_ID = "track-trip-source"
     private const val TRIP_LAYER_ID = "track-trip-layer"
     private const val OVERLAY_SOURCE_ID = "track-overlay-source"
     private const val OVERLAY_LAYER_ID = "track-overlay-layer"
