@@ -1,0 +1,60 @@
+# .claude/orchestration.yml - owned by the /orchestration skill.
+# Secrets policy: never store secret values here. Env-var NAMES only.
+# Machine-specific facts live under `local:` (gitignore candidate).
+# `quirks:` is human-authored: detection never rewrites it.
+
+version: 1
+detected_at:
+  sha: 6653532820e87c646937b0ea22947856db4ea6d1
+  date: 2026-08-11
+
+base_doc:
+  file: AGENTS.md
+  pointer: CLAUDE.md
+  section_heading: "## Multi-agent orchestration"
+  section_span: {start: 16, end: 92}
+  language: en
+  evidence: "CLAUDE.md contains @AGENTS.md"
+
+agents_md:
+  config: .claude/agents-md.yml
+  budget:
+    total: 29
+    orchestration_share: 10
+    threshold: "150-200 minus ~50 harness"
+
+agents:
+  location: global
+  path: ~/.claude/agents/
+  fallback_documented: true
+  types:
+    - {name: sonnet-quick,    model: sonnet, effort: low,    color: green,  verified: true}
+    - {name: sonnet-standard, model: sonnet, effort: medium, color: blue,   verified: true}
+    - {name: sonnet-deep,     model: sonnet, effort: high,   color: yellow, verified: true}
+    - {name: opus-deep,       model: opus,   effort: xhigh,  color: red,    verified: true}
+
+doctrine:
+  blocks: [ladder, delegation, parallelism-isolation, ask-before-dispatch, session-naming, reporting]
+  prohibition_markers: ["git stash", "git add -A", "git checkout", "git reset", "mandatory", "never"]
+  prohibitions: 6
+
+checks:
+  - {name: check_agent_refs, path: .claude/orchestration/check_agent_refs.py, wired: false}
+
+policy:
+  cost_posture: cheapest-capable
+  delegation_threshold: exploration-iteration-or-multi-file
+  delegation_fallback: do-it-yourself-and-say-so
+  parallelism: default-on
+  isolation: escalating
+  ask_before_dispatch: freely
+  session_naming: badge-with-fallback
+  language_resolution: null
+
+quirks: []                          # HUMAN-AUTHORED. Never rewritten by detection.
+
+local:                              # machine-specific, gitignore candidate
+  models_available: [sonnet, opus]
+  statusline: true
+  global_types_present: [sonnet-quick, sonnet-standard, sonnet-deep, opus-deep]
+  delegation_capable: true
