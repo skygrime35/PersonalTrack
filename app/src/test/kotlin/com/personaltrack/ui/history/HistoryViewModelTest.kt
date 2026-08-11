@@ -1,0 +1,180 @@
+package com.personaltrack.ui.history
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personaltrack.data.db.PersonalTrackDatabase
+import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.data.db.TripEntity
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Exercises [HistoryViewModel]'s delegation to [com.personaltrack.data.trips.TripOperations] —
+ * rename/delete/split/crop — plus the refusal messages it pushes through [HistoryViewModel.events].
+ * [UnconfinedTestDispatcher] as the Main dispatcher lets the `withContext(Dispatchers.IO)` inside
+ * each call resume its continuation (and any onDone callback) on the real IO thread that finished
+ * the work, so a [CountDownLatch] on that callback is enough to synchronize — no Robolectric main
+ * looper idling needed.
+ */
+@OptIn(DelicateCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class HistoryViewModelTest {
+    private lateinit var db: PersonalTrackDatabase
+    private lateinit var viewModel: HistoryViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        db =
+            Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao())
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun seedTrip(): Long {
+        val tripId = db.tripDao().insertTrip(TripEntity(name = "Ride", startTs = 0L))
+        db.tripDao().insertPoints(
+            listOf(
+                TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0),
+                TrackPointEntity(tripId = tripId, ts = 10_000L, lat = 45.01, lon = 5.01),
+                TrackPointEntity(tripId = tripId, ts = 20_000L, lat = 45.02, lon = 5.02),
+                TrackPointEntity(tripId = tripId, ts = 30_000L, lat = 45.03, lon = 5.03),
+            ),
+        )
+        return tripId
+    }
+
+    @Test
+    fun `rename updates the trip name`() =
+        runBlocking {
+            val tripId = seedTrip()
+
+            viewModel.rename(tripId, "New name")
+            awaitCondition { db.tripDao().getTrip(tripId)?.name == "New name" }
+
+            assertEquals("New name", db.tripDao().getTrip(tripId)?.name)
+        }
+
+    @Test
+    fun `rename with a blank name clears it`() =
+        runBlocking {
+            val tripId = seedTrip()
+
+            viewModel.rename(tripId, "   ")
+            awaitCondition { db.tripDao().getTrip(tripId)?.name == null }
+
+            assertNull(db.tripDao().getTrip(tripId)?.name)
+        }
+
+    @Test
+    fun `delete removes the trip and calls back on the main thread`() {
+        val latch = CountDownLatch(1)
+        var deleted = false
+        runBlocking {
+            val tripId = seedTrip()
+            viewModel.delete(tripId) {
+                deleted = true
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertTrue(deleted)
+            assertNull(db.tripDao().getTrip(tripId))
+        }
+    }
+
+    @Test
+    fun `split creates a second trip on a valid cut point`() {
+        val latch = CountDownLatch(1)
+        var success = false
+        runBlocking {
+            val tripId = seedTrip()
+            viewModel.split(tripId, atTs = 20_000L) { result ->
+                success = result
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertTrue(success)
+            assertEquals(2, db.tripDao().getPoints(tripId).size)
+        }
+    }
+
+    @Test
+    fun `split refuses a cut point that leaves one side empty and reports it via events`() {
+        val doneLatch = CountDownLatch(1)
+        val eventLatch = CountDownLatch(1)
+        var success = true
+        var message: String? = null
+        runBlocking {
+            val tripId = seedTrip()
+            val job =
+                GlobalScope.launch {
+                    message = viewModel.events.first()
+                    eventLatch.countDown()
+                }
+            viewModel.split(tripId, atTs = 0L) { result ->
+                success = result
+                doneLatch.countDown()
+            }
+            assertTrue(doneLatch.await(5, TimeUnit.SECONDS))
+            assertTrue(eventLatch.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            assertTrue(!success)
+            assertTrue(message.orEmpty().contains("Split point"))
+        }
+    }
+
+    @Test
+    fun `cropRange refuses when fewer than 2 points would remain`() {
+        val latch = CountDownLatch(1)
+        var success = true
+        runBlocking {
+            val tripId = seedTrip()
+            viewModel.cropRange(tripId, startTs = 25_000L, endTs = 30_000L) { result ->
+                success = result
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertTrue(!success)
+            assertEquals(4, db.tripDao().getPoints(tripId).size)
+        }
+    }
+
+    private suspend fun awaitCondition(
+        timeoutMs: Long = 5_000,
+        check: suspend () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (check()) return
+            delay(10)
+        }
+        assertTrue("condition never became true within ${timeoutMs}ms", check())
+    }
+}

@@ -1,0 +1,26 @@
+<resources>
+    <string name="history_title">History</string>
+    <string name="history_import_gpx">Import GPX</string>
+    <string name="history_empty">No trips yet — toggle the PersonalTrack tile to start recording.</string>
+    <string name="history_back">Back</string>
+    <string name="history_rename">Rename</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_export_gpx">Export GPX</string>
+    <string name="history_split">Split</string>
+    <string name="history_crop">Crop</string>
+    <string name="history_cancel">Cancel</string>
+    <string name="history_confirm">Confirm</string>
+    <string name="history_rename_dialog_title">Rename trip</string>
+    <string name="history_rename_dialog_label">Trip name</string>
+    <string name="history_delete_dialog_title">Delete trip?</string>
+    <string name="history_delete_dialog_text">This permanently deletes the trip, its track and its waypoints. This cannot be undone.</string>
+    <string name="history_split_instructions">Drag to choose where to cut. Everything after the marker becomes a new trip.</string>
+    <string name="history_crop_instructions">Drag the handles to trim the start and end of the trip.</string>
+    <string name="history_distance_label">Distance</string>
+    <string name="history_duration_label">Duration</string>
+    <string name="history_moving_time_label">Moving time</string>
+    <string name="history_avg_speed_label">Average speed</string>
+    <string name="history_waypoint_no_note">No note</string>
+    <string name="history_close">Close</string>
+    <string name="history_too_few_points">This trip has too few points to split or crop.</string>
+</resources>

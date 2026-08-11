@@ -1,0 +1,410 @@
+package com.personaltrack.ui.history
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.personaltrack.R
+import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.trips.TripNaming
+import com.personaltrack.map.TrackMap
+import com.personaltrack.map.TrackRenderer
+import com.personaltrack.stats.formatDistance
+import com.personaltrack.stats.formatDuration
+import com.personaltrack.stats.formatSpeed
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import java.io.File
+
+private enum class EditMode { NONE, SPLIT, CROP }
+
+/**
+ * Trip detail: track map (+ waypoint markers), stats and the rename/delete/export/split/crop
+ * actions (must-haves #3-split, #7). [tripId] and [viewModel] come from [HistoryScreen]; this
+ * composable owns none of the data itself, only the edit-mode UI state.
+ */
+@Composable
+fun TripDetailScreen(
+    tripId: Long,
+    viewModel: HistoryViewModel,
+    onBack: () -> Unit,
+    onDeleted: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trip by viewModel.observeTrip(tripId).collectAsStateWithLifecycle(initialValue = null)
+    val points by viewModel.observePoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val waypoints by viewModel.observeWaypoints(tripId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    var markerIndex by remember { mutableStateOf<Map<Long, WaypointEntity>>(emptyMap()) }
+    var selectedWaypoint by remember { mutableStateOf<WaypointEntity?>(null) }
+
+    var editMode by remember { mutableStateOf(EditMode.NONE) }
+    var splitFraction by remember { mutableFloatStateOf(0.5f) }
+    var cropStartIndex by remember { mutableIntStateOf(0) }
+    var cropEndIndex by remember { mutableIntStateOf(0) }
+    var showRenameDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(points) {
+        cropStartIndex = 0
+        cropEndIndex = (points.size - 1).coerceAtLeast(0)
+    }
+
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
+            uri?.let { viewModel.exportGpx(tripId, it) }
+        }
+
+    // Camera framing: fit once per data load, not on every slider drag during split/crop preview.
+    LaunchedEffect(style, points) {
+        val m = map
+        if (m != null && points.isNotEmpty()) TrackRenderer.cameraToBounds(m, points.toTrackPoints())
+    }
+
+    LaunchedEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex) {
+        val s = style ?: return@LaunchedEffect
+        TrackRenderer.clear(s)
+        SplitPreviewRenderer.clear(s)
+        when (editMode) {
+            EditMode.NONE ->
+                if (points.isNotEmpty()) {
+                    TrackRenderer.addTripTrack(
+                        s,
+                        points.toTrackPoints(),
+                        TrackRenderer.DEFAULT_OVERLAY_COLOR,
+                    )
+                }
+            EditMode.SPLIT -> {
+                val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
+                SplitPreviewRenderer.show(s, points.take(idx).toTrackPoints(), points.drop(idx).toTrackPoints())
+            }
+            EditMode.CROP -> {
+                val kept =
+                    if (points.isEmpty()) {
+                        emptyList()
+                    } else {
+                        points.subList(
+                            cropStartIndex,
+                            (cropEndIndex + 1).coerceAtMost(points.size),
+                        )
+                    }
+                val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
+                SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints())
+            }
+        }
+    }
+
+    LaunchedEffect(map, waypoints) {
+        val m = map ?: return@LaunchedEffect
+        m.markers.toList().forEach { m.removeMarker(it) }
+        val index = mutableMapOf<Long, WaypointEntity>()
+        waypoints.forEach { waypoint ->
+            val marker =
+                m.addMarker(
+                    MarkerOptions()
+                        .position(LatLng(waypoint.lat, waypoint.lon))
+                        .title(waypoint.name.ifBlank { null }),
+                )
+            index[marker.id] = waypoint
+        }
+        markerIndex = index
+        m.setOnMarkerClickListener { marker ->
+            selectedWaypoint = markerIndex[marker.id]
+            selectedWaypoint != null
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        DetailTopBar(
+            title = trip?.name ?: trip?.let { TripNaming.defaultName(it.startTs) } ?: "",
+            onBack = onBack,
+            onRename = { showRenameDialog = true },
+            onDelete = { showDeleteDialog = true },
+            onExport = { trip?.let { exportLauncher.launch(viewModel.suggestedFileName(it)) } },
+        )
+
+        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
+            TrackMap(onMapReady = { m, s ->
+                map = m
+                style = s
+            })
+        }
+
+        trip?.let { TripStatsRow(it) }
+
+        EditActionsRow(
+            editMode = editMode,
+            canEdit = points.size >= 2,
+            onSelectMode = { mode -> editMode = if (editMode == mode) EditMode.NONE else mode },
+        )
+
+        when (editMode) {
+            EditMode.SPLIT ->
+                SplitControls(
+                    fraction = splitFraction,
+                    onFractionChange = { splitFraction = it },
+                    onCancel = { editMode = EditMode.NONE },
+                    onConfirm = {
+                        val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
+                        val atTs = points.getOrNull(idx)?.ts
+                        if (atTs != null) {
+                            viewModel.split(tripId, atTs) { success -> if (success) editMode = EditMode.NONE }
+                        }
+                    },
+                )
+            EditMode.CROP ->
+                CropControls(
+                    range = cropStartIndex.toFloat()..cropEndIndex.toFloat(),
+                    valueRange = 0f..(points.size - 1).coerceAtLeast(0).toFloat(),
+                    onRangeChange = { range ->
+                        cropStartIndex = TripEditMath.clampCropStart(range.start.toInt(), cropEndIndex)
+                        cropEndIndex = TripEditMath.clampCropEnd(range.endInclusive.toInt(), cropStartIndex, points.size)
+                    },
+                    onCancel = { editMode = EditMode.NONE },
+                    onConfirm = {
+                        val startTs = points.getOrNull(cropStartIndex)?.ts
+                        val endTs = points.getOrNull(cropEndIndex)?.ts
+                        if (startTs != null && endTs != null) {
+                            viewModel.cropRange(tripId, startTs, endTs) { success -> if (success) editMode = EditMode.NONE }
+                        }
+                    },
+                )
+            EditMode.NONE -> Unit
+        }
+    }
+
+    if (showRenameDialog) {
+        RenameDialog(
+            initialName = trip?.name ?: "",
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { newName ->
+                viewModel.rename(tripId, newName)
+                showRenameDialog = false
+            },
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(stringResource(R.string.history_delete_dialog_title)) },
+            text = { Text(stringResource(R.string.history_delete_dialog_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    viewModel.delete(tripId, onDeleted)
+                }) { Text(stringResource(R.string.history_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.history_cancel)) }
+            },
+        )
+    }
+
+    selectedWaypoint?.let { waypoint ->
+        WaypointDialog(waypoint = waypoint, onDismiss = { selectedWaypoint = null })
+    }
+}
+
+@Composable
+private fun DetailTopBar(
+    title: String,
+    onBack: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(4.dp)) {
+        IconButton(
+            onClick = onBack,
+        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back)) }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).padding(top = 12.dp),
+        )
+        IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.history_rename)) }
+        IconButton(onClick = onExport) { Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.history_export_gpx)) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete)) }
+    }
+}
+
+@Composable
+private fun TripStatsRow(trip: TripEntity) {
+    val totalDuration = (trip.endTs ?: trip.startTs) - trip.startTs
+    val avgSpeed = if (trip.movingTimeMillis > 0) trip.distanceMeters / (trip.movingTimeMillis / 1000.0) else 0.0
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        StatItem(stringResource(R.string.history_distance_label), formatDistance(trip.distanceMeters))
+        StatItem(stringResource(R.string.history_duration_label), formatDuration(totalDuration))
+        StatItem(stringResource(R.string.history_moving_time_label), formatDuration(trip.movingTimeMillis))
+        StatItem(stringResource(R.string.history_avg_speed_label), formatSpeed(avgSpeed))
+    }
+}
+
+@Composable
+private fun StatItem(
+    label: String,
+    value: String,
+) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun EditActionsRow(
+    editMode: EditMode,
+    canEdit: Boolean,
+    onSelectMode: (EditMode) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { onSelectMode(EditMode.SPLIT) }, enabled = canEdit) {
+            Icon(Icons.Filled.ContentCut, contentDescription = null)
+            Text(stringResource(if (editMode == EditMode.SPLIT) R.string.history_cancel else R.string.history_split))
+        }
+        TextButton(onClick = { onSelectMode(EditMode.CROP) }, enabled = canEdit) {
+            Icon(Icons.Filled.Crop, contentDescription = null)
+            Text(stringResource(if (editMode == EditMode.CROP) R.string.history_cancel else R.string.history_crop))
+        }
+    }
+}
+
+@Composable
+private fun SplitControls(
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(stringResource(R.string.history_split_instructions), style = MaterialTheme.typography.bodySmall)
+        Slider(value = fraction, onValueChange = onFractionChange)
+        ConfirmCancelRow(onCancel = onCancel, onConfirm = onConfirm)
+    }
+}
+
+@Composable
+private fun CropControls(
+    range: ClosedFloatingPointRange<Float>,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(stringResource(R.string.history_crop_instructions), style = MaterialTheme.typography.bodySmall)
+        RangeSlider(value = range, onValueChange = onRangeChange, valueRange = valueRange)
+        ConfirmCancelRow(onCancel = onCancel, onConfirm = onConfirm)
+    }
+}
+
+@Composable
+private fun ConfirmCancelRow(
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.history_cancel)) }
+        TextButton(onClick = onConfirm) { Text(stringResource(R.string.history_confirm)) }
+    }
+}
+
+@Composable
+private fun RenameDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.history_rename_dialog_title)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(stringResource(R.string.history_rename_dialog_label)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.history_confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_cancel)) } },
+    )
+}
+
+@Composable
+private fun WaypointDialog(
+    waypoint: WaypointEntity,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(waypoint.name.ifBlank { stringResource(R.string.history_title) }) },
+        text = {
+            Column {
+                Text(waypoint.note.ifBlank { stringResource(R.string.history_waypoint_no_note) })
+                waypoint.photoPath?.let { path ->
+                    AsyncImage(
+                        model = File(context.filesDir, path),
+                        contentDescription = waypoint.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_close)) } },
+    )
+}
+
+private fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> =
+    map {
+        TrackRenderer.TrackPoint(it.lat, it.lon, it.segment)
+    }
