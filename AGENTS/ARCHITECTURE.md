@@ -1,0 +1,39 @@
+# Architecture — living map
+
+## Packages (app/src/main/kotlin/com/personaltrack/)
+
+| Package | Role | Key entry points |
+|---|---|---|
+| `recording/` | Foreground GPS service, Quick Settings tile, auto-pause | `RecordingService`, `TrackingTileService`, `RecordingControllerImpl` |
+| `data/db/` | Room schema: trips, track_points, waypoints, offline_areas | `PersonalTrackDatabase`, `Daos.kt` |
+| `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
+| `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
+| `stats/` | Pure engines: periods, records, rhythms, exploration grid | `StatsEngine`, `ExplorationEngine` |
+| `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
+
+## Data flow
+
+Tile tap → `RecordingControllerImpl.start()` → inserts a `RECORDING` trip → starts
+`RecordingService` (foreground, type location) → fused-location fixes pass through
+`TrackPointProcessor` (accuracy filter, segment increments on gaps) and
+`AutoPauseDetector` → points land in Room. UI screens observe DAO Flows; nothing
+polls. `stop()` finalizes via `TripFinalizer` (distance, moving time, `COMPLETED`).
+
+`segment` on each point increments after every auto-pause or GPS gap: renderers draw a
+MultiLineString per segment and never a straight line across a hole.
+
+## Process-death model
+
+If the app process dies mid-recording, the trip stays `RECORDING` in Room with all
+points already persisted. On next `AppContainer` init, `recoverOrphanTripIfAny()`
+finalizes it from disk (validated live in the emulator proof session). Corollary: a
+process death *ends* the session — recording does not resume by itself.
+
+## Offline maps
+
+`OfflineAreaManager` wraps MapLibre `OfflineManager` (SDK-managed tile store in
+`files/mbgl-offline.db`). Room's `offline_areas` mirrors the regions (mapping via
+region metadata JSON). `reconcile()` runs at offline-screen init: promotes regions
+MapLibre finished while unobserved, resumes interrupted ones, fails rows whose region
+vanished, deletes orphan regions. MapLibre must be bootstrapped before ANY map or
+OfflineManager use — done once in `PersonalTrackApp.onCreate`.

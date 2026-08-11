@@ -1,0 +1,20 @@
+version: 1
+tier: 2
+language: en
+structure:
+  root: AGENTS.md
+  pointer: CLAUDE.md
+  knowledge_dir: AGENTS
+  adr_dir: AGENTS/adr
+verified:
+  date: 2026-08-11
+  commands_executed:
+    - "./gradlew ktlintCheck lintDebug"
+    - "./gradlew testDebugUnitTest"
+    - "./gradlew assembleDebug"
+    - "./gradlew assembleRelease"
+    - "./gradlew ktlintFormat"
+notes: >
+  Built by /new-project phase 6 via agents-md init. Single-module Android app;
+  no per-domain AGENTS.md needed at this size. Guardrail scripts not installed
+  (CI runs the same lint/test commands; nothing project-specific to mechanize yet).
