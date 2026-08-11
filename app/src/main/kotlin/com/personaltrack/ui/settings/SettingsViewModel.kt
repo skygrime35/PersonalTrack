@@ -47,6 +47,9 @@ class SettingsViewModel(
     val feedbackHintsEnabled =
         settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val ultraPrecisionEnabled =
+        settingsRepository.ultraPrecisionEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val directionDisplay =
         settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DirectionDisplay.OFF)
 
@@ -68,6 +71,10 @@ class SettingsViewModel(
 
     fun setFeedbackHintsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setFeedbackHintsEnabled(enabled) }
+    }
+
+    fun setUltraPrecisionEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setUltraPrecisionEnabled(enabled) }
     }
 
     fun setDirectionDisplay(mode: DirectionDisplay) {

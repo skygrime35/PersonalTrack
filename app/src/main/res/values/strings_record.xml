@@ -14,6 +14,8 @@
     <string name="record_last_trip_title">Last trip</string>
     <string name="record_last_trip_summary">%1$s · %2$s</string>
     <string name="record_permission_hint">Location permission is needed to start recording.</string>
+    <string name="record_approximate_location_warning">Precise location is off — tracks will be inaccurate.</string>
+    <string name="record_battery_optimization_reminder">Battery optimization may interrupt recording.</string>
 
     <string name="record_background_rationale_title">Keep recording in the background?</string>
     <string name="record_background_rationale_body">PersonalTrack records your position even when the app is in the background or the screen is off, so the track stays continuous. Android asks you to confirm this separately from the initial location permission.</string>

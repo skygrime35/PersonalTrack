@@ -13,6 +13,9 @@
     <!-- Ultra-precision recording mode: PARTIAL_WAKE_LOCK held only while that mode is active, see
          RecordingService.updateWakeLock(). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Lets Settings offer an "Exempt" shortcut into the system battery-optimization dialog.
+         App is distributed outside Play Store, so no store policy restricts this permission. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".PersonalTrackApp"

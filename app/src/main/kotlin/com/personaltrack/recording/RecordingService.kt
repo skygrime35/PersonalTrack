@@ -293,8 +293,12 @@ class RecordingService : LifecycleService() {
             } else {
                 getString(R.string.notification_recording_title)
             }
-        // Plain literal suffix rather than a new string resource: this task's zone is recording/** only.
-        val title = if (ultraPrecisionEnabled) "$baseTitle · Ultra" else baseTitle
+        val title =
+            if (ultraPrecisionEnabled) {
+                getString(R.string.notification_recording_title_ultra_suffix, baseTitle)
+            } else {
+                baseTitle
+            }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tile_track)
             .setContentTitle(title)

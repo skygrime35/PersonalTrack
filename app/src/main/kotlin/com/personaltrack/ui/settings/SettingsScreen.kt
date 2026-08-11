@@ -1,6 +1,8 @@
 package com.personaltrack.ui.settings
 
 import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.getSystemService
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -59,6 +67,7 @@ import com.personaltrack.ui.common.rememberFeedbackHintState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.provider.Settings as SystemSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,6 +180,7 @@ private fun RecordingSection(
     val context = LocalContext.current
     val intervalSeconds by viewModel.intervalSeconds.collectAsStateWithLifecycle()
     val autoPauseEnabled by viewModel.autoPauseEnabled.collectAsStateWithLifecycle()
+    val ultraPrecisionEnabled by viewModel.ultraPrecisionEnabled.collectAsStateWithLifecycle()
 
     Column {
         Text(stringResource(R.string.settings_section_recording), style = MaterialTheme.typography.titleMedium)
@@ -233,6 +243,91 @@ private fun RecordingSection(
                     )
                 },
             )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_ultra_precision_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_ultra_precision_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = ultraPrecisionEnabled,
+                onCheckedChange = { checked ->
+                    viewModel.setUltraPrecisionEnabled(checked)
+                    feedbackHints.show(
+                        context.getString(
+                            if (checked) R.string.settings_hint_ultra_precision_on else R.string.settings_hint_ultra_precision_off,
+                        ),
+                    )
+                },
+            )
+        }
+
+        BatteryOptimizationRow()
+    }
+}
+
+/** Reflects [PowerManager.isIgnoringBatteryOptimizations]; re-checked on ON_RESUME since the exemption
+ *  is granted (or refused) from a system dialog this row navigates away to. */
+@Composable
+private fun BatteryOptimizationRow() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = remember { context.getSystemService<PowerManager>() }
+
+    fun currentlyExempted() = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    var isExempted by remember { mutableStateOf(currentlyExempted()) }
+
+    val exemptLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            isExempted = currentlyExempted()
+        }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) isExempted = currentlyExempted()
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_battery_optimization_label), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(
+                    if (isExempted) {
+                        R.string.settings_battery_optimization_exempted
+                    } else {
+                        R.string.settings_battery_optimization_not_exempted
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!isExempted) {
+            OutlinedButton(onClick = {
+                exemptLauncher.launch(
+                    Intent(SystemSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()),
+                )
+            }) {
+                Text(stringResource(R.string.settings_battery_optimization_exempt_action))
+            }
         }
     }
 }

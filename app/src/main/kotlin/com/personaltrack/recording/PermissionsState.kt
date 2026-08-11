@@ -11,9 +11,13 @@ data class PermissionsState(
     val fineLocationGranted: Boolean,
     val backgroundLocationGranted: Boolean,
     val notificationsGranted: Boolean,
+    val coarseLocationGranted: Boolean = true,
 ) {
     /** Minimum required to start a recording session; background/notifications are best-effort. */
     val canRecord: Boolean get() = fineLocationGranted
+
+    /** Android 12+ "Approximate location only" case: the user granted coarse but declined fine. */
+    val approximateLocationOnly: Boolean get() = !fineLocationGranted && coarseLocationGranted
 
     companion object {
         fun from(context: Context): PermissionsState {
@@ -35,6 +39,7 @@ data class PermissionsState(
                 fineLocationGranted = granted(Manifest.permission.ACCESS_FINE_LOCATION),
                 backgroundLocationGranted = background,
                 notificationsGranted = notifications,
+                coarseLocationGranted = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             )
         }
     }

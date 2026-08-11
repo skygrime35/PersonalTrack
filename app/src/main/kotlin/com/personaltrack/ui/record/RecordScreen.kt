@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -217,6 +218,26 @@ private fun IdleContent(
     permissions: PermissionsState,
     onStart: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = remember { context.getSystemService(PowerManager::class.java) }
+
+    fun currentlyExemptedFromBatteryOptimization() = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    var batteryExempted by remember { mutableStateOf(currentlyExemptedFromBatteryOptimization()) }
+    val batteryExemptLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            batteryExempted = currentlyExemptedFromBatteryOptimization()
+        }
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) batteryExempted = currentlyExemptedFromBatteryOptimization()
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -230,11 +251,21 @@ private fun IdleContent(
         ) {
             Text(stringResource(R.string.record_start), style = MaterialTheme.typography.headlineSmall)
         }
-        if (!permissions.fineLocationGranted) {
+        if (!permissions.fineLocationGranted && !permissions.coarseLocationGranted) {
             Text(
                 stringResource(R.string.record_permission_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        } else if (permissions.approximateLocationOnly) {
+            // Not a blocker (canRecord only requires coarse+fine attempt via the usual Start flow) —
+            // purely informational so the user knows why the track may be coarse before they tap Start.
+            ApproximateLocationWarning(
+                onOpenSettings = {
+                    val uri = "package:${context.packageName}".toUri()
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                },
                 modifier = Modifier.padding(top = 16.dp),
             )
         }
@@ -252,6 +283,48 @@ private fun IdleContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+        }
+        if (!batteryExempted) {
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.record_battery_optimization_reminder),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = {
+                    // Requests the exemption directly rather than routing to the in-app Settings tab:
+                    // RecordScreen has no NavController (AppShell owns navigation), and this is the same
+                    // system dialog the Settings screen's own "Exempt" button opens.
+                    batteryExemptLauncher.launch(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()),
+                    )
+                }) {
+                    Text(stringResource(R.string.settings_battery_optimization_exempt_action))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApproximateLocationWarning(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(R.string.record_approximate_location_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.record_open_settings))
             }
         }
     }
