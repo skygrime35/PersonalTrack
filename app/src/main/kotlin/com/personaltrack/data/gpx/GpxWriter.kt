@@ -1,0 +1,123 @@
+package com.personaltrack.data.gpx
+
+import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.trips.TripNaming
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Writes GPX 1.1 files. Pure Kotlin/JVM — no Android SDK dependency, plain-JUnit testable.
+ * One <trk> per trip, one <trkseg> per value of [TrackPointEntity.segment] so GPS gaps stay gaps.
+ */
+object GpxWriter {
+    private val ISO_FORMAT =
+        ThreadLocal.withInitial {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+        }
+
+    fun writeTrip(
+        trip: TripEntity,
+        points: List<TrackPointEntity>,
+        waypoints: List<WaypointEntity>,
+        out: OutputStream,
+    ) = writeAll(listOf(trip to points), waypoints, out)
+
+    fun writeAll(
+        trips: List<Pair<TripEntity, List<TrackPointEntity>>>,
+        waypoints: List<WaypointEntity>,
+        out: OutputStream,
+    ) {
+        val writer = OutputStreamWriter(out, Charsets.UTF_8)
+        writeAll(trips, waypoints, writer)
+        writer.flush()
+    }
+
+    fun writeAll(
+        trips: List<Pair<TripEntity, List<TrackPointEntity>>>,
+        waypoints: List<WaypointEntity>,
+        out: Appendable,
+    ) {
+        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        out.append("<gpx version=\"1.1\" creator=\"PersonalTrack\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        waypoints.forEach { waypoint -> writeWaypoint(waypoint, out) }
+        trips.forEach { (trip, points) -> writeTrack(trip, points, out) }
+        out.append("</gpx>\n")
+    }
+
+    private fun writeWaypoint(
+        waypoint: WaypointEntity,
+        out: Appendable,
+    ) {
+        out.append("  <wpt lat=\"").append(waypoint.lat.toString()).append("\" lon=\"")
+            .append(waypoint.lon.toString()).append("\">\n")
+        if (waypoint.name.isNotBlank()) {
+            out.append("    <name>").append(escape(waypoint.name)).append("</name>\n")
+        }
+        if (waypoint.note.isNotBlank()) {
+            out.append("    <desc>").append(escape(waypoint.note)).append("</desc>\n")
+        }
+        out.append("    <time>").append(formatIso(waypoint.ts)).append("</time>\n")
+        out.append("  </wpt>\n")
+    }
+
+    private fun writeTrack(
+        trip: TripEntity,
+        points: List<TrackPointEntity>,
+        out: Appendable,
+    ) {
+        out.append("  <trk>\n")
+        out.append("    <name>").append(escape(trip.name ?: TripNaming.defaultName(trip.startTs))).append("</name>\n")
+        groupConsecutiveBySegment(points).forEach { segmentPoints ->
+            out.append("    <trkseg>\n")
+            segmentPoints.forEach { point -> writeTrkpt(point, out) }
+            out.append("    </trkseg>\n")
+        }
+        out.append("  </trk>\n")
+    }
+
+    private fun writeTrkpt(
+        point: TrackPointEntity,
+        out: Appendable,
+    ) {
+        out.append("      <trkpt lat=\"").append(point.lat.toString()).append("\" lon=\"")
+            .append(point.lon.toString()).append("\">\n")
+        val ele = point.altitude
+        if (ele != null && ele != 0.0) {
+            out.append("        <ele>").append(ele.toString()).append("</ele>\n")
+        }
+        out.append("        <time>").append(formatIso(point.ts)).append("</time>\n")
+        out.append("      </trkpt>\n")
+    }
+
+    /** One group per contiguous run of equal `segment` — matches how points are stored (ts ascending). */
+    private fun groupConsecutiveBySegment(points: List<TrackPointEntity>): List<List<TrackPointEntity>> {
+        val groups = mutableListOf<MutableList<TrackPointEntity>>()
+        for (point in points) {
+            val current = groups.lastOrNull()
+            if (current != null && current.last().segment == point.segment) {
+                current.add(point)
+            } else {
+                groups.add(mutableListOf(point))
+            }
+        }
+        return groups
+    }
+
+    private fun formatIso(ts: Long): String = ISO_FORMAT.get()!!.format(Date(ts))
+
+    private fun escape(text: String): String =
+        text
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+}
