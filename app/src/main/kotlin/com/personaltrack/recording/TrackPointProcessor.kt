@@ -24,6 +24,11 @@ import com.personaltrack.data.db.TrackPointEntity
  *    speed when available, since differencing two still-noisy positions is exactly the least reliable
  *    signal at low speed — using it to gate accuracy would be circular.
  *
+ * The hard ceiling and dynamic caps (not the warm-up cap, nor the jump-speed limit) come from
+ * [precisionMode], mutable at runtime so toggling ultra-precision mid-session ([PrecisionMode.ULTRA])
+ * only swaps which thresholds the *same* single code path above applies — it never resets
+ * [lastPoint]/[currentSegment]/the outlier streak.
+ *
  * None of these rejections mutate [lastPoint] / [currentSegment]: a rejected fix is invisible to the
  * segment/distance state machine, so it can never fabricate a spurious segment break.
  *
@@ -32,7 +37,10 @@ import com.personaltrack.data.db.TrackPointEntity
  * stored pair (segment gaps included); moving time only accumulates within the same segment, since
  * a segment break is exactly where "hors pauses" time must not be counted.
  */
-class TrackPointProcessor {
+class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD) {
+    /** Swappable mid-session (ultra-precision toggle); never touches any other field. */
+    var precisionMode: PrecisionMode = precisionMode
+
     private var lastPoint: StoredFix? = null
     private var currentSegment: Int = 0
     private var totalDistanceMeters: Double = 0.0
@@ -51,13 +59,28 @@ class TrackPointProcessor {
             points.zipWithNext().sumOf { (a, b) -> if (a.segment == b.segment) (b.ts - a.ts) else 0L }
     }
 
+    /** The active hard ceiling for the current [precisionMode] (see [Thresholds]); exposed so callers
+     *  doing their own coarse pre-filtering (e.g. before auto-pause) reuse the same numbers instead of
+     *  hard-coding a mode-unaware constant. */
+    val currentMaxAccuracyMeters: Float
+        get() = thresholds.maxAccuracyMeters
+
+    private val thresholds: Thresholds
+        get() =
+            when (precisionMode) {
+                PrecisionMode.STANDARD -> Thresholds(MAX_ACCURACY_METERS, MOVING_MAX_ACCURACY_METERS, STATIONARY_MAX_ACCURACY_METERS)
+                PrecisionMode.ULTRA ->
+                    Thresholds(ULTRA_MAX_ACCURACY_METERS, ULTRA_MOVING_MAX_ACCURACY_METERS, ULTRA_STATIONARY_MAX_ACCURACY_METERS)
+            }
+
     /** Returns the processed point to store, or null when the fix is rejected. */
     fun process(
         fix: RawFix,
         intervalMillis: Long,
     ): ProcessedPoint? {
+        val active = thresholds
         // Absolute ceiling: never store a fix worse than this, in any state.
-        if (fix.accuracyMeters != null && fix.accuracyMeters > MAX_ACCURACY_METERS) return null
+        if (fix.accuracyMeters != null && fix.accuracyMeters > active.maxAccuracyMeters) return null
 
         val previous = lastPoint
         if (previous == null) {
@@ -75,9 +98,9 @@ class TrackPointProcessor {
                 val referenceSpeedMps = fix.speedMps?.toDouble() ?: impliedSpeedMps
                 val accuracyCap =
                     if (referenceSpeedMps < STATIONARY_SPEED_THRESHOLD_MPS) {
-                        STATIONARY_MAX_ACCURACY_METERS
+                        active.stationaryMaxAccuracyMeters
                     } else {
-                        MOVING_MAX_ACCURACY_METERS
+                        active.movingMaxAccuracyMeters
                     }
                 if (fix.accuracyMeters != null && fix.accuracyMeters > accuracyCap) return null
             }
@@ -144,6 +167,15 @@ class TrackPointProcessor {
 
     private data class StoredFix(val lat: Double, val lon: Double, val ts: Long)
 
+    private data class Thresholds(
+        val maxAccuracyMeters: Float,
+        val movingMaxAccuracyMeters: Float,
+        val stationaryMaxAccuracyMeters: Float,
+    )
+
+    /** Selects which accuracy threshold set [process] applies; see the class doc for what stays fixed. */
+    enum class PrecisionMode { STANDARD, ULTRA }
+
     data class RawFix(
         val lat: Double,
         val lon: Double,
@@ -173,6 +205,11 @@ class TrackPointProcessor {
         const val MOVING_MAX_ACCURACY_METERS = 35f
         const val STATIONARY_MAX_ACCURACY_METERS = 20f
         const val STATIONARY_SPEED_THRESHOLD_MPS = 0.5
+
+        /** [PrecisionMode.ULTRA] variants: precision above all else, battery cost accepted (user opt-in). */
+        const val ULTRA_MAX_ACCURACY_METERS = 30f
+        const val ULTRA_MOVING_MAX_ACCURACY_METERS = 25f
+        const val ULTRA_STATIONARY_MAX_ACCURACY_METERS = 15f
 
         /** First-ever fix of a trip: stricter cap, bounded by [WARMUP_WINDOW_MILLIS] so it never blanks the trace. */
         const val WARMUP_MAX_ACCURACY_METERS = 25f

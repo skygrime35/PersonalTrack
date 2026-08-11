@@ -221,6 +221,94 @@ class TrackPointProcessorTest {
         assertNull(processor.process(fix(45.0, 5.05, 14_000L), intervalMillis))
     }
 
+    // --- Ultra-precision mode (PrecisionMode) --------------------------------------------------------
+    // Warm-up (25m/30s) and the implausible-jump speed limit (70 m/s) are mode-independent by design;
+    // only the hard ceiling and the moving/stationary dynamic caps change with PrecisionMode.
+
+    @Test
+    fun `ultra mode applies its own, tighter hard ceiling instead of the standard one`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        ultra.process(fix(45.0, 5.0, 0L, accuracy = 25f), intervalMillis)
+        // 32m clears the standard hard ceiling (50m) but not ultra's (30m).
+        assertNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 32f), intervalMillis))
+    }
+
+    @Test
+    fun `ultra mode applies its own moving accuracy cap`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // 25m: exactly the ultra moving cap, accepted.
+        assertNotNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 25f), intervalMillis))
+    }
+
+    @Test
+    fun `ultra mode rejects a moving fix beyond its moving cap even though under its own hard ceiling`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // 30m clears ultra's hard ceiling (30m, boundary) but fails its moving cap (25m).
+        assertNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 30f), intervalMillis))
+    }
+
+    @Test
+    fun `ultra mode applies its own, tighter stationary accuracy cap`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Same spot (stationary): 15m accepted, 20m rejected even though it would pass standard's 20m cap.
+        assertNotNull(ultra.process(fix(45.0, 5.0, 7_000L, accuracy = 15f), intervalMillis))
+    }
+
+    @Test
+    fun `ultra mode rejects a near-stationary fix beyond its stationary cap`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
+        assertNull(ultra.process(fix(45.0, 5.0, 7_000L, accuracy = 20f), intervalMillis))
+    }
+
+    @Test
+    fun `switching to ultra mid-session tightens caps without resetting lastPoint or the segment`() {
+        val first = processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        requireNotNull(first)
+        val second = processor.process(fix(45.0, 5.0001, 7_000L, accuracy = 35f), intervalMillis) // standard moving cap
+        requireNotNull(second)
+
+        processor.precisionMode = TrackPointProcessor.PrecisionMode.ULTRA
+        // Same 30m accuracy that standard's moving cap (35m) would accept fails ultra's (25m).
+        assertNull(processor.process(fix(45.0, 5.0002, 14_000L, accuracy = 30f), intervalMillis))
+
+        // The reference point is still `second` (the rejection above didn't move it or touch the
+        // segment): a plain fix with no accuracy reading tracks normally from there.
+        val afterSwitch = processor.process(fix(45.0, 5.0003, 21_000L), intervalMillis)
+        requireNotNull(afterSwitch)
+        assertEquals(0, afterSwitch.segment)
+        assertEquals(
+            second.cumulativeDistanceMeters + Geo.haversineMeters(45.0, 5.0001, 45.0, 5.0003),
+            afterSwitch.cumulativeDistanceMeters,
+            0.001,
+        )
+    }
+
+    @Test
+    fun `switching back to standard relaxes the caps again without resetting state`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        val first = ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
+        requireNotNull(first)
+        // Fails ultra's moving cap (25m).
+        assertNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 30f), intervalMillis))
+
+        ultra.precisionMode = TrackPointProcessor.PrecisionMode.STANDARD
+        // Same fix now clears standard's moving cap (35m); still measured from the original `first`.
+        val accepted = ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 30f), intervalMillis)
+        requireNotNull(accepted)
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), accepted.cumulativeDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun `warmup gate is unaffected by precision mode`() {
+        val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
+        // 28m clears ultra's hard ceiling (30m) but fails the mode-independent warmup cap (25m).
+        assertNull(ultra.process(fix(45.0, 5.0, 0L, accuracy = 28f), intervalMillis))
+    }
+
     private fun fix(
         lat: Double,
         lon: Double,

@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.location.Location
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.getSystemService
@@ -37,11 +38,19 @@ class RecordingService : LifecycleService() {
     private lateinit var app: PersonalTrackApp
     private lateinit var fusedClient: FusedLocationProviderClient
     private lateinit var notificationManager: NotificationManager
+    private lateinit var powerManager: PowerManager
 
     private val processor = TrackPointProcessor()
     private val autoPause = AutoPauseDetector()
     private var autoPauseEnabled = true
-    private var intervalMillis = SettingsRepositoryDefaults.DEFAULT_INTERVAL_MILLIS
+    private var userIntervalMillis = SettingsRepositoryDefaults.DEFAULT_INTERVAL_MILLIS
+    private var ultraPrecisionEnabled = false
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** The interval actually requested from the fused provider: forced to [ULTRA_INTERVAL_MILLIS]
+     *  while ultra-precision is on, ignoring the user's interval setting until it turns back off. */
+    private val effectiveIntervalMillis: Long
+        get() = if (ultraPrecisionEnabled) ULTRA_INTERVAL_MILLIS else userIntervalMillis
 
     private var tripId: Long = -1L
     private var startedAtTs: Long = 0L
@@ -54,6 +63,7 @@ class RecordingService : LifecycleService() {
         app = application as PersonalTrackApp
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         notificationManager = getSystemService()!!
+        powerManager = getSystemService()!!
         createNotificationChannel()
     }
 
@@ -101,13 +111,46 @@ class RecordingService : LifecycleService() {
     private fun observeSettings() {
         lifecycleScope.launch {
             app.container.settings.intervalSeconds.collect { seconds ->
-                intervalMillis = seconds * 1000L
-                if (locationCallback != null) startLocationUpdates()
+                userIntervalMillis = seconds * 1000L
+                // No-op while ultra-precision overrides the interval: applyUltraPrecision() will pick
+                // up userIntervalMillis itself once ultra turns back off.
+                if (locationCallback != null && !ultraPrecisionEnabled) startLocationUpdates()
             }
         }
         lifecycleScope.launch {
             app.container.settings.autoPauseEnabled.collect { enabled -> autoPauseEnabled = enabled }
         }
+        lifecycleScope.launch {
+            app.container.settings.ultraPrecisionEnabled.collect { enabled -> applyUltraPrecision(enabled) }
+        }
+    }
+
+    /** Ultra-precision transition: swap the processor's threshold set, hold/release the wake lock that
+     *  keeps the CPU from sleeping between fixes, and re-request location updates at the new interval.
+     *  None of this touches [processor]'s [lastPoint]/segment state — only which thresholds it applies. */
+    private fun applyUltraPrecision(enabled: Boolean) {
+        if (enabled == ultraPrecisionEnabled) return
+        ultraPrecisionEnabled = enabled
+        processor.precisionMode = if (enabled) TrackPointProcessor.PrecisionMode.ULTRA else TrackPointProcessor.PrecisionMode.STANDARD
+        updateWakeLock()
+        if (locationCallback != null) startLocationUpdates()
+    }
+
+    private fun updateWakeLock() {
+        if (ultraPrecisionEnabled) {
+            if (wakeLock?.isHeld != true) {
+                @Suppress("WakelockTimeout") // held for the ultra-precision session's lifetime, released explicitly below/onDestroy.
+                wakeLock =
+                    powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply { acquire() }
+            }
+        } else {
+            releaseWakeLock()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
     }
 
     @SuppressLint("MissingPermission")
@@ -118,9 +161,11 @@ class RecordingService : LifecycleService() {
             return
         }
         val request =
-            LocationRequest.Builder(intervalMillis)
+            LocationRequest.Builder(effectiveIntervalMillis)
                 .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-                .setMinUpdateIntervalMillis(intervalMillis)
+                // Ultra-precision also drops the floor on how fast updates may arrive (0 = uncapped);
+                // normal mode keeps updates evenly spaced at the requested interval.
+                .setMinUpdateIntervalMillis(if (ultraPrecisionEnabled) 0L else effectiveIntervalMillis)
                 // No batching: a grouped delivery would blur fix timestamps against wall-clock arrival,
                 // which the warm-up/segment/speed logic below all depend on being accurate.
                 .setMaxUpdateDelayMillis(0)
@@ -145,7 +190,7 @@ class RecordingService : LifecycleService() {
         }
 
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
-        if (accuracy != null && accuracy > TrackPointProcessor.MAX_ACCURACY_METERS) return
+        if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) return
 
         val paused = if (autoPauseEnabled) autoPause.onFix(location.latitude, location.longitude, location.time) else false
         val snapshot = RecordingState.snapshot.value
@@ -168,7 +213,7 @@ class RecordingService : LifecycleService() {
                 altitude = if (location.hasAltitude()) location.altitude else null,
                 speedMps = if (location.hasSpeed()) location.speed else null,
             )
-        val processed = processor.process(rawFix, intervalMillis) ?: return
+        val processed = processor.process(rawFix, effectiveIntervalMillis) ?: return
 
         lifecycleScope.launch(Dispatchers.IO) {
             app.container.tripDao.insertPoint(
@@ -215,6 +260,7 @@ class RecordingService : LifecycleService() {
 
     override fun onDestroy() {
         locationCallback?.let { fusedClient.removeLocationUpdates(it) }
+        releaseWakeLock()
         super.onDestroy()
     }
 
@@ -239,7 +285,7 @@ class RecordingService : LifecycleService() {
         paused: Boolean,
     ): Notification {
         val text = RecordingFormat.elapsed(elapsedMillis) + " · " + RecordingFormat.distance(distanceMeters)
-        val title =
+        val baseTitle =
             if (paused) {
                 getString(
                     R.string.notification_recording_title_paused,
@@ -247,6 +293,8 @@ class RecordingService : LifecycleService() {
             } else {
                 getString(R.string.notification_recording_title)
             }
+        // Plain literal suffix rather than a new string resource: this task's zone is recording/** only.
+        val title = if (ultraPrecisionEnabled) "$baseTitle · Ultra" else baseTitle
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tile_track)
             .setContentTitle(title)
@@ -273,6 +321,8 @@ class RecordingService : LifecycleService() {
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
         private const val NOTIFICATION_MIN_INTERVAL_MILLIS = 10_000L
+        private const val ULTRA_INTERVAL_MILLIS = 1_000L
+        private const val WAKE_LOCK_TAG = "PersonalTrack:ultra"
     }
 }
 
