@@ -7,4 +7,10 @@
     <string name="nav_stats">Stats</string>
     <string name="nav_maps">Offline maps</string>
     <string name="nav_settings">Settings</string>
+    <string name="notification_channel_name">Recording</string>
+    <string name="notification_channel_description">Ongoing trip recording</string>
+    <string name="notification_recording_title">Recording in progress</string>
+    <string name="notification_recording_title_paused">Recording paused</string>
+    <string name="notification_permission_revoked_title">Recording stopped</string>
+    <string name="notification_permission_revoked_text">Location permission was revoked.</string>
 </resources>

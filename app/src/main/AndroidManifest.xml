@@ -30,7 +30,21 @@
             </intent-filter>
         </activity>
 
-        <!-- Recording engine components (implemented in the recording/ package, wave 1) -->
+        <service
+            android:name=".recording.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
+            android:name=".recording.TrackingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_track"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
     </application>
 
