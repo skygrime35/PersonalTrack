@@ -44,8 +44,8 @@ object DirectionRenderer {
     private const val CHEVRON_ICON_ID = "track-direction-chevron-icon"
     private const val ANIMATED_LAYER_ID = "track-direction-animated-layer"
 
-    private const val CHEVRON_SPACING_PX = 60f
-    private const val CHEVRON_SIZE_DP = 24f
+    private const val CHEVRON_SPACING_PX = 90f
+    private const val CHEVRON_SIZE_DP = 14f
     private const val ANIMATED_LINE_WIDTH_DP = 2f
     private const val ANIMATED_LINE_OPACITY = 0.85f
     private const val DASH_LENGTH = 1.5f
@@ -139,7 +139,10 @@ object DirectionRenderer {
             SystemSettings.Global.getFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
 
-    /** Draws a small "^" chevron (points up = "forward" once MapLibre's line placement rotates it to the segment's bearing). */
+    /**
+     * Draws a small "›" chevron pointing RIGHT: MapLibre's line placement aligns the icon's
+     * X axis with the travel direction, so "right" in icon space means "forward" on the track.
+     */
     private fun buildChevronBitmap(
         context: Context,
         accentColorHex: String,
@@ -147,16 +150,16 @@ object DirectionRenderer {
         val size = (CHEVRON_SIZE_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val strokeWidth = size * 0.16f
+        val strokeWidth = size * 0.14f
         val path =
             Path().apply {
-                val top = size * 0.22f
-                val bottom = size * 0.74f
-                val midX = size / 2f
-                val spread = size * 0.28f
-                moveTo(midX - spread, bottom)
-                lineTo(midX, top)
-                lineTo(midX + spread, bottom)
+                val left = size * 0.30f
+                val right = size * 0.72f
+                val midY = size / 2f
+                val spread = size * 0.30f
+                moveTo(left, midY - spread)
+                lineTo(right, midY)
+                lineTo(left, midY + spread)
             }
         // White glyph on a dark halo: the chevron sits ON the accent-colored line, so drawing it
         // in the accent color (as the API's accentColorHex suggests) makes it invisible.
@@ -166,7 +169,7 @@ object DirectionRenderer {
                 this.strokeWidth = strokeWidth * 1.8f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-                color = Color.argb(140, 0, 0, 0)
+                color = Color.argb(110, 0, 0, 0)
             }
         val chevron =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
