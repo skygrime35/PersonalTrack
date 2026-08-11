@@ -95,12 +95,17 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Top-level destinations of the bottom navigation. */
-enum class Destination(val route: String, val labelRes: Int, val icon: ImageVector) {
+enum class Destination(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector,
+    val inBottomBar: Boolean = true,
+) {
     Record("record", R.string.nav_record, Icons.Filled.FiberManualRecord),
     History("history", R.string.nav_history, Icons.Filled.History),
     Map("map", R.string.nav_map, Icons.Filled.Map),
     Stats("stats", R.string.nav_stats, Icons.Filled.BarChart),
-    OfflineMaps("offline", R.string.nav_maps, Icons.Filled.Layers),
+    OfflineMaps("offline", R.string.nav_maps, Icons.Filled.Layers, inBottomBar = false),
     Settings("settings", R.string.nav_settings, Icons.Filled.Settings),
 }
 
@@ -118,9 +123,11 @@ fun AppShell(container: AppContainer) {
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
         bottomBar = {
             NavigationBar {
-                Destination.entries.forEach { dest ->
+                Destination.entries.filter { it.inBottomBar }.forEach { dest ->
                     NavigationBarItem(
-                        selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true,
+                        selected =
+                            currentDestination?.hierarchy?.any { it.route == dest.route } == true ||
+                                (dest == Destination.Settings && currentDestination?.route == Destination.OfflineMaps.route),
                         onClick = {
                             navController.navigate(dest.route) {
                                 popUpTo(navController.graph.startDestinationId) { saveState = true }
@@ -144,8 +151,15 @@ fun AppShell(container: AppContainer) {
             composable(Destination.History.route) { HistoryScreen(container) }
             composable(Destination.Map.route) { GlobalMapScreen(container) }
             composable(Destination.Stats.route) { StatsScreen(container) }
-            composable(Destination.OfflineMaps.route) { OfflineMapsScreen(container) }
-            composable(Destination.Settings.route) { SettingsScreen(container) }
+            composable(Destination.OfflineMaps.route) {
+                OfflineMapsScreen(container, onBack = { navController.popBackStack() })
+            }
+            composable(Destination.Settings.route) {
+                SettingsScreen(
+                    container,
+                    onOpenOfflineMaps = { navController.navigate(Destination.OfflineMaps.route) { launchSingleTop = true } },
+                )
+            }
         }
     }
 }

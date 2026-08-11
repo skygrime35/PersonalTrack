@@ -49,10 +49,10 @@ class SettingsViewModelTest {
             val settings = SettingsRepository(context)
             val viewModel = newViewModel(database)
 
-            viewModel.setIntervalSeconds(30)
+            viewModel.setIntervalSeconds(3)
             testDispatcher.scheduler.advanceUntilIdle()
             // DataStore commits on its own internal IO scope — await the emission instead of reading instantly.
-            assertEquals(30, settings.intervalSeconds.first { it == 30 })
+            assertEquals(3, settings.intervalSeconds.first { it == 3 })
 
             viewModel.setAutoPauseEnabled(false)
             testDispatcher.scheduler.advanceUntilIdle()

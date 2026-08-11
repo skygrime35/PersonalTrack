@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -72,7 +77,10 @@ import android.provider.Settings as SystemSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(container: AppContainer) {
+fun SettingsScreen(
+    container: AppContainer,
+    onOpenOfflineMaps: () -> Unit,
+) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel =
         viewModel(
@@ -128,7 +136,7 @@ fun SettingsScreen(container: AppContainer) {
                 HorizontalDivider()
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
-                MapSection(viewModel, feedbackHints)
+                MapSection(viewModel, feedbackHints, onOpenOfflineMaps)
                 HorizontalDivider()
                 HintsSection(viewModel, feedbackHints)
                 HorizontalDivider()
@@ -258,38 +266,42 @@ private fun RecordingSection(
     Column {
         Text(stringResource(R.string.settings_section_recording), style = MaterialTheme.typography.titleMedium)
 
-        Text(
-            stringResource(R.string.settings_gps_interval_label),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            stringResource(R.string.settings_gps_interval_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(Modifier.selectableGroup().padding(top = 4.dp)) {
-            SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = seconds == intervalSeconds,
-                            onClick = {
-                                viewModel.setIntervalSeconds(seconds)
-                                feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
-                            },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = seconds == intervalSeconds,
-                        onClick = {
-                            viewModel.setIntervalSeconds(seconds)
-                            feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
-                        },
-                    )
-                    Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
+        AnimatedVisibility(visible = !ultraPrecisionEnabled) {
+            Column {
+                Text(
+                    stringResource(R.string.settings_gps_interval_label),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    stringResource(R.string.settings_gps_interval_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(Modifier.selectableGroup().padding(top = 4.dp)) {
+                    SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = seconds == intervalSeconds,
+                                    onClick = {
+                                        viewModel.setIntervalSeconds(seconds)
+                                        feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
+                                    },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = seconds == intervalSeconds,
+                                onClick = {
+                                    viewModel.setIntervalSeconds(seconds)
+                                    feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
+                                },
+                            )
+                            Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
+                        }
+                    }
                 }
             }
         }
@@ -410,6 +422,7 @@ private fun BatteryOptimizationRow() {
 private fun MapSection(
     viewModel: SettingsViewModel,
     feedbackHints: FeedbackHintState,
+    onOpenOfflineMaps: () -> Unit,
 ) {
     val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
@@ -467,6 +480,22 @@ private fun MapSection(
                     Text(stringResource(directionDisplayLabelRes(choice)))
                 }
             }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenOfflineMaps).padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_offline_maps_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }

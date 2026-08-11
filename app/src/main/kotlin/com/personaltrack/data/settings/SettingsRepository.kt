@@ -35,11 +35,14 @@ class SettingsRepository(private val context: Context) {
 
     companion object {
         const val DEFAULT_INTERVAL_SECONDS = 7
-        val INTERVAL_CHOICES = listOf(1, 3, 7, 15, 30, 60)
+        val INTERVAL_CHOICES = listOf(3, 7, 12)
+
+        /** Legacy stored values (1/15/30/60) map to the nearest current choice: 1→3, 15→12, 30→12, 60→12. */
+        fun coerceInterval(stored: Int): Int = INTERVAL_CHOICES.minBy { kotlin.math.abs(it - stored) }
     }
 
     val intervalSeconds: Flow<Int> =
-        context.dataStore.data.map { it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS }
+        context.dataStore.data.map { coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS) }
 
     val autoPauseEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }

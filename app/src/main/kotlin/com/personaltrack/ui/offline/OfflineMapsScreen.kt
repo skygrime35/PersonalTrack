@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Public
@@ -92,7 +93,10 @@ private val OfflineRouteSaver: Saver<OfflineRoute, String> =
     )
 
 @Composable
-fun OfflineMapsScreen(container: AppContainer) {
+fun OfflineMapsScreen(
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val viewModel: OfflineMapsViewModel =
         viewModel(
@@ -125,6 +129,7 @@ fun OfflineMapsScreen(container: AppContainer) {
                 viewModel = viewModel,
                 styleUrl = styleUrl,
                 onAdd = { route = OfflineRoute.AddChoice },
+                onBack = onBack,
             )
         OfflineRoute.AddChoice ->
             AddOfflineAreaChoiceScreen(
@@ -158,12 +163,22 @@ private fun OfflineAreaListScreen(
     viewModel: OfflineMapsViewModel,
     styleUrl: String,
     onAdd: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val areas by viewModel.areas.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<OfflineAreaEntity?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.offline_title)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.offline_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.offline_back))
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.offline_add))
