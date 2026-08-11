@@ -160,10 +160,25 @@ fun SettingsScreen(container: AppContainer) {
     }
 
     if (showRestartRequired) {
+        // No dismiss path is intentional, not an oversight: the restore already swapped the database
+        // file on disk (see restartApp()'s doc comment), so the AppContainer's Room handle in this
+        // process is stale. Letting the user defer would mean reading/writing through that stale
+        // handle before the process relaunches, risking a crash or corrupting the just-restored data.
         AlertDialog(
             onDismissRequest = { },
             title = { Text(stringResource(R.string.settings_restart_required_title)) },
-            text = { Text(stringResource(R.string.settings_restart_required_body)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.settings_restart_required_body))
+                    Text(
+                        "Continuing without restarting risks corrupting the restored data, " +
+                            "so this can't be postponed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { restartApp(context) }) { Text(stringResource(R.string.settings_restart_now)) }
             },

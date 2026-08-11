@@ -22,9 +22,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.data.db.OfflineAreaKind
@@ -81,7 +83,7 @@ private fun ChoiceCard(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClickLabel = title, role = Role.Button, onClick = onClick)) {
         Row(Modifier.padding(16.dp)) {
             Icon(icon, contentDescription = null)
             Column(Modifier.padding(start = 16.dp)) {
@@ -136,14 +138,17 @@ fun AddPacksScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     is PackListItem.Row -> {
-                        val estimate = OfflineAreaManager.estimate(item.pack.bounds, minZoom = PACK_MIN_ZOOM, item.pack.maxZoom)
+                        val estimate =
+                            remember(item.pack) {
+                                OfflineAreaManager.estimate(item.pack.bounds, minZoom = PACK_MIN_ZOOM, item.pack.maxZoom)
+                            }
                         val tooLarge = estimate is TileEstimate.TooLarge
                         Card(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clickable(enabled = !tooLarge) {
+                                    .clickable(enabled = !tooLarge, onClickLabel = item.pack.name, role = Role.Button) {
                                         onDownload(
                                             item.pack.name,
                                             OfflineAreaKind.PACK,

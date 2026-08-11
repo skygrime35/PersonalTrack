@@ -1,5 +1,6 @@
 package com.personaltrack.ui.offline
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,11 +35,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,6 +70,27 @@ private sealed interface OfflineRoute {
     data object AddCustom : OfflineRoute
 }
 
+/** Saves [OfflineRoute] by name so the in-progress wizard step survives configuration changes. */
+private val OfflineRouteSaver: Saver<OfflineRoute, String> =
+    Saver(
+        save = { route ->
+            when (route) {
+                OfflineRoute.AreaList -> "AreaList"
+                OfflineRoute.AddChoice -> "AddChoice"
+                OfflineRoute.AddPacks -> "AddPacks"
+                OfflineRoute.AddCustom -> "AddCustom"
+            }
+        },
+        restore = { value ->
+            when (value) {
+                "AddChoice" -> OfflineRoute.AddChoice
+                "AddPacks" -> OfflineRoute.AddPacks
+                "AddCustom" -> OfflineRoute.AddCustom
+                else -> OfflineRoute.AreaList
+            }
+        },
+    )
+
 @Composable
 fun OfflineMapsScreen(container: AppContainer) {
     val context = LocalContext.current
@@ -79,7 +107,17 @@ fun OfflineMapsScreen(container: AppContainer) {
                 },
         )
     val styleUrl = MapStyles.forTheme(isSystemInDarkTheme())
-    var route by remember { mutableStateOf<OfflineRoute>(OfflineRoute.AreaList) }
+    var route by rememberSaveable(stateSaver = OfflineRouteSaver) { mutableStateOf<OfflineRoute>(OfflineRoute.AreaList) }
+
+    BackHandler(enabled = route != OfflineRoute.AreaList) {
+        route =
+            when (route) {
+                OfflineRoute.AreaList -> OfflineRoute.AreaList
+                OfflineRoute.AddChoice -> OfflineRoute.AreaList
+                OfflineRoute.AddPacks -> OfflineRoute.AddChoice
+                OfflineRoute.AddCustom -> OfflineRoute.AddChoice
+            }
+    }
 
     when (route) {
         OfflineRoute.AreaList ->
@@ -223,10 +261,19 @@ private fun OfflineAreaCard(
                     Text(stringResource(R.string.offline_state_downloading), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(4.dp))
                     val fraction = area.progressFraction
+                    val progressModifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                if (fraction != null) {
+                                    stateDescription = "${(fraction * 100).toInt()}%"
+                                }
+                            }
                     if (fraction != null) {
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { fraction }, modifier = progressModifier)
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(modifier = progressModifier)
                     }
                 }
                 OfflineAreaState.READY ->

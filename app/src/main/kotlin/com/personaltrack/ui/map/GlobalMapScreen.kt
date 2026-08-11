@@ -141,7 +141,17 @@ fun GlobalMapScreen(container: AppContainer) {
             },
         )
 
-        // Re-render whenever the loaded data or the toggled modes change.
+        // Re-render whenever the loaded data or the toggled modes change. Keys are exactly the
+        // renderer's inputs (no broader than necessary) so this doesn't re-run on unrelated
+        // recompositions.
+        //
+        // Not wrapped in withContext(Dispatchers.Default): TrackRenderer.addAllTracksOverlay/
+        // addHeatmapHalo build their FeatureCollection and mutate the MapLibre Style (addSource/
+        // addLayer) in the same call, with no split point exposed by that API. MapLibre's Style/
+        // GeoJsonSource objects are main-thread-bound (native JNI handles, not documented as
+        // thread-safe), so offloading the whole call to Dispatchers.Default would touch them off
+        // Main — unsafe. Splitting geometry-prep from style-mutation would require changing
+        // TrackRenderer's contract, which is out of scope here.
         LaunchedEffect(style, uiState.tracksByTrip, uiState.allPoints, uiState.heatmapMode, tracesAboveRoads) {
             val currentStyle = style ?: return@LaunchedEffect
             TrackRenderer.clear(currentStyle)
@@ -151,9 +161,16 @@ fun GlobalMapScreen(container: AppContainer) {
             }
         }
 
-        LaunchedEffect(style, uiState.waypoints, uiState.showWaypoints) {
+        // Full rebuild only when the waypoint list itself (or the style) changes — not on a pure
+        // visibility toggle, which the effect below handles via a cheap layer-property flip.
+        LaunchedEffect(style, uiState.waypoints) {
             val currentStyle = style ?: return@LaunchedEffect
             WaypointMarkerRenderer.addOrUpdate(currentStyle, uiState.waypoints, uiState.showWaypoints)
+        }
+
+        LaunchedEffect(style, uiState.showWaypoints) {
+            val currentStyle = style ?: return@LaunchedEffect
+            WaypointMarkerRenderer.setVisible(currentStyle, uiState.showWaypoints)
         }
 
         // Initial + per-filter camera fit: bounds of what is displayed, Europe fallback when empty.

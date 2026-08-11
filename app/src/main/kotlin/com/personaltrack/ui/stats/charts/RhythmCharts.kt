@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.personaltrack.ui.stats.formatHour
+import com.personaltrack.ui.stats.weekdayFullName
 import com.personaltrack.ui.stats.weekdayLetter
 
 /** Hours always labeled on the axis: enough anchors to read the shape without crowding all 24. */
@@ -37,8 +41,14 @@ fun HourlyProfileChart(
     val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val chartSummary =
+        remember(profile, peakHour) {
+            val activeHours = profile.count { it > 0.0 }
+            val peakText = peakHour?.let { "busiest around ${formatHour(it)}" } ?: "no clear peak"
+            "Activity by hour of day, $peakText, with $activeHours of 24 hours showing activity."
+        }
 
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
         Row(
             modifier = Modifier.fillMaxWidth().height(100.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -87,8 +97,14 @@ fun WeekdayProfileChart(
     val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val chartSummary =
+        remember(profile, peakDay) {
+            val activeDays = profile.count { it > 0.0 }
+            val peakText = peakDay?.let { "busiest on ${weekdayFullName(it)}" } ?: "no clear peak"
+            "Activity by day of week, $peakText, with $activeDays of 7 days showing activity."
+        }
 
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
         Row(
             modifier = Modifier.fillMaxWidth().height(100.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

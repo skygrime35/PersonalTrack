@@ -24,6 +24,7 @@ object CurrentPositionLayer {
         lat: Double,
         lon: Double,
         colorHex: String,
+        strokeColorHex: String,
     ) {
         val feature = Feature.fromGeometry(Point.fromLngLat(lon, lat))
         val existing = style.getSourceAs<GeoJsonSource>(SOURCE_ID)
@@ -35,7 +36,7 @@ object CurrentPositionLayer {
                 CircleLayer(LAYER_ID, SOURCE_ID).withProperties(
                     circleColor(colorHex),
                     circleRadius(7f),
-                    circleStrokeColor("#FFFFFF"),
+                    circleStrokeColor(strokeColorHex),
                     circleStrokeWidth(2f),
                 ),
             )

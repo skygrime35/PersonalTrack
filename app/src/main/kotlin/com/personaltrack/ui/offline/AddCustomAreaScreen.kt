@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,10 +24,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.map.GeoBounds
@@ -38,6 +43,13 @@ import org.maplibre.android.maps.MapLibreMap
 private const val CUSTOM_MIN_ZOOM = 0
 private const val CUSTOM_MAX_ZOOM_FLOOR = 12
 private const val CUSTOM_MAX_ZOOM_CEILING = 16
+
+/** Saves the drawn [GeoBounds] (four doubles) so an in-progress custom area survives configuration changes. */
+private val GeoBoundsSaver: Saver<GeoBounds?, List<Double>> =
+    Saver(
+        save = { bounds -> bounds?.let { listOf(it.minLat, it.minLon, it.maxLat, it.maxLon) } ?: emptyList() },
+        restore = { saved -> if (saved.size == 4) GeoBounds(saved[0], saved[1], saved[2], saved[3]) else null },
+    )
 
 /**
  * Custom-area picker (must-have #4): the user frames a live [TrackMap], the visible bounds and a
@@ -52,9 +64,9 @@ fun AddCustomAreaScreen(
 ) {
     val context = LocalContext.current
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var visibleBounds by remember { mutableStateOf<GeoBounds?>(null) }
-    var maxZoom by remember { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
-    var areaName by remember { mutableStateOf("") }
+    var visibleBounds by rememberSaveable(stateSaver = GeoBoundsSaver) { mutableStateOf<GeoBounds?>(null) }
+    var maxZoom by rememberSaveable { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
+    var areaName by rememberSaveable { mutableStateOf("") }
 
     DisposableEffect(mapLibreMap) {
         val map = mapLibreMap
@@ -128,10 +140,10 @@ private fun CustomAreaControls(
     notOnWifi: Boolean,
     onDownload: (GeoBounds) -> Unit,
 ) {
-    val estimate = bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) }
+    val estimate = remember(bounds, maxZoom) { bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) } }
 
     Card(Modifier.padding(16.dp).fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp).imePadding()) {
             Text(stringResource(R.string.offline_custom_instructions), style = MaterialTheme.typography.bodyMedium)
 
             OutlinedTextField(
@@ -142,8 +154,9 @@ private fun CustomAreaControls(
                 singleLine = true,
             )
 
+            val detailLabel = stringResource(R.string.offline_custom_detail_label, maxZoom.toInt())
             Text(
-                stringResource(R.string.offline_custom_detail_label, maxZoom.toInt()),
+                detailLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 12.dp),
             )
@@ -152,6 +165,7 @@ private fun CustomAreaControls(
                 onValueChange = onMaxZoomChange,
                 valueRange = CUSTOM_MAX_ZOOM_FLOOR.toFloat()..CUSTOM_MAX_ZOOM_CEILING.toFloat(),
                 steps = CUSTOM_MAX_ZOOM_CEILING - CUSTOM_MAX_ZOOM_FLOOR - 1,
+                modifier = Modifier.semantics { contentDescription = detailLabel },
             )
 
             when (estimate) {

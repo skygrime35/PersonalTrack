@@ -11,10 +11,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.personaltrack.stats.MonthlyExploration
 import java.time.format.TextStyle
@@ -37,9 +40,26 @@ fun ExplorationTrendChart(
     }
     val maxValue = monthly.maxOf { it.newCells }.coerceAtLeast(1).toDouble()
     val barColor = MaterialTheme.colorScheme.secondary
+    val chartSummary =
+        remember(monthly) {
+            val last = monthly.last()
+            val monthLabel = last.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            val trend =
+                if (monthly.size >= 2) {
+                    val previousNewCells = monthly[monthly.size - 2].newCells
+                    when {
+                        last.newCells > previousNewCells -> ", up from $previousNewCells the previous month"
+                        last.newCells < previousNewCells -> ", down from $previousNewCells the previous month"
+                        else -> ", unchanged from the previous month"
+                    }
+                } else {
+                    ""
+                }
+            "New ground discovered per month. $monthLabel: ${last.newCells} new areas$trend."
+        }
 
     LazyRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(monthly) { index, month ->

@@ -9,6 +9,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -16,6 +18,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+
+/** Clears a typical gesture/navigation bar so OSM/ODbL attribution and the MapLibre logo stay visible. */
+private val ATTRIBUTION_BOTTOM_MARGIN = 32.dp
 
 /**
  * MapLibre map surface wrapping [MapView] via [AndroidView], wired to the light/dark OpenFreeMap
@@ -37,6 +42,12 @@ fun TrackMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val styleUrl = MapStyles.forTheme(darkTheme)
+    // OSM/ODbL attribution is a legal requirement (see AGENTS.md), not decoration: keep both the
+    // attribution text and the MapLibre logo clear of the system navigation/gesture bar, which the
+    // edge-to-edge MapView would otherwise draw underneath. A fixed margin is used rather than a
+    // live WindowInsets value: this composable has no easy access to the Compose insets tree from
+    // inside the plain-Android getMapAsync callback below.
+    val attributionBottomMarginPx = with(LocalDensity.current) { ATTRIBUTION_BOTTOM_MARGIN.roundToPx() }
 
     val mapView =
         remember {
@@ -82,7 +93,9 @@ fun TrackMap(
     DisposableEffect(styleUrl) {
         mapView.getMapAsync { map ->
             map.uiSettings.isAttributionEnabled = true
+            map.uiSettings.setAttributionMargins(0, 0, 0, attributionBottomMarginPx)
             map.uiSettings.isLogoEnabled = true
+            map.uiSettings.setLogoMargins(0, 0, 0, attributionBottomMarginPx)
             map.setStyle(styleUrl) { style -> onMapReady(map, style) }
         }
         onDispose { }

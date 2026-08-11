@@ -1,5 +1,6 @@
 package com.personaltrack.ui.history
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +71,13 @@ import java.io.File
 
 private enum class EditMode { NONE, SPLIT, CROP }
 
+/** Ordinal/name-based saver: [EditMode] is a plain enum, so [rememberSaveable] needs an explicit saver. */
+private val EditModeSaver: Saver<EditMode, String> =
+    Saver(
+        save = { it.name },
+        restore = { EditMode.valueOf(it) },
+    )
+
 /**
  * Trip detail: track map (+ waypoint markers), stats and the rename/delete/export/split/crop
  * actions (must-haves #3-split, #7). [tripId] and [viewModel] come from [HistoryScreen]; this
@@ -96,12 +105,20 @@ fun TripDetailScreen(
     var markerIndex by remember { mutableStateOf<Map<Long, WaypointEntity>>(emptyMap()) }
     var selectedWaypoint by remember { mutableStateOf<WaypointEntity?>(null) }
 
-    var editMode by remember { mutableStateOf(EditMode.NONE) }
-    var splitFraction by remember { mutableFloatStateOf(0.5f) }
-    var cropStartIndex by remember { mutableIntStateOf(0) }
-    var cropEndIndex by remember { mutableIntStateOf(0) }
+    var editMode by rememberSaveable(stateSaver = EditModeSaver) { mutableStateOf(EditMode.NONE) }
+    var splitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var cropStartIndex by rememberSaveable { mutableIntStateOf(0) }
+    var cropEndIndex by rememberSaveable { mutableIntStateOf(0) }
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = true) {
+        if (editMode != EditMode.NONE) {
+            editMode = EditMode.NONE
+        } else {
+            onBack()
+        }
+    }
 
     LaunchedEffect(points) {
         cropStartIndex = 0
@@ -120,8 +137,11 @@ fun TripDetailScreen(
     }
 
     // Synchronous (not LaunchedEffect): the direction overlay below runs synchronously in the same
-    // commit and must find the trip source already created, whatever the effect ordering.
-    DisposableEffect(style, points, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
+    // commit and must find the trip source already created, whatever the effect ordering. Not keyed
+    // on splitFraction/cropStartIndex/cropEndIndex: those change continuously while dragging the
+    // split/crop slider, and a full source/layer teardown+rebuild on every drag frame is expensive.
+    // Their live updates are instead pushed incrementally by the LaunchedEffect below.
+    DisposableEffect(style, points, editMode, tracesAboveRoads) {
         val s = style ?: return@DisposableEffect onDispose {}
         TrackRenderer.clear(s)
         SplitPreviewRenderer.clear(s)
@@ -159,6 +179,32 @@ fun TripDetailScreen(
             }
         }
         onDispose {}
+    }
+
+    // Drives the split/crop preview during a slider drag: only updates the existing sources'
+    // GeoJSON data (see SplitPreviewRenderer.update) instead of the full rebuild above, which stays
+    // reserved for entering/leaving edit mode or a change in the underlying point data.
+    LaunchedEffect(style, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
+        val s = style ?: return@LaunchedEffect
+        if (points.isEmpty()) return@LaunchedEffect
+        when (editMode) {
+            EditMode.SPLIT -> {
+                val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
+                SplitPreviewRenderer.update(
+                    s,
+                    points.take(idx).toTrackPoints(),
+                    points.drop(idx).toTrackPoints(),
+                    aboveRoads = tracesAboveRoads,
+                )
+            }
+            EditMode.CROP -> {
+                val kept =
+                    points.subList(cropStartIndex, (cropEndIndex + 1).coerceAtMost(points.size))
+                val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
+                SplitPreviewRenderer.update(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
+            }
+            EditMode.NONE -> Unit
+        }
     }
 
     // Direction-of-travel overlay: only in the plain view (not during split/crop preview, where the
@@ -308,7 +354,11 @@ private fun DetailTopBar(
     onDelete: () -> Unit,
     onExport: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         IconButton(
             onClick = onBack,
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back)) }
@@ -442,7 +492,7 @@ private fun WaypointDialog(
                 waypoint.photoPath?.let { path ->
                     AsyncImage(
                         model = File(context.filesDir, path),
-                        contentDescription = waypoint.name,
+                        contentDescription = waypoint.name.ifBlank { stringResource(R.string.history_title) },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp),
                     )

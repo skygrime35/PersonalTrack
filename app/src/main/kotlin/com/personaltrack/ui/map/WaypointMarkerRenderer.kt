@@ -1,6 +1,9 @@
 package com.personaltrack.ui.map
 
 import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.ui.theme.SlateSurfaceDark
+import com.personaltrack.ui.theme.SlateSurfaceLight
+import com.personaltrack.ui.theme.toMapLibreHex
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.Property.NONE
@@ -25,8 +28,13 @@ object WaypointMarkerRenderer {
     private const val LAYER_ID = "global-map-waypoints-layer"
 
     private const val MARKER_RADIUS_DP = 5f
-    private const val MARKER_COLOR = "#FFFFFF"
-    private const val MARKER_STROKE_COLOR = "#1E293B"
+
+    // Theme-owned tokens (see Theme.kt) rather than independent hex literals: the stroke color is
+    // the same value as SlateSurfaceDark by design, so it is derived instead of duplicated. A single
+    // scheme is kept (not threaded per dark/light map style) — it already contrasts correctly against
+    // both OpenFreeMap styles, matching the marker's previous fixed appearance.
+    private val MARKER_COLOR = SlateSurfaceLight.toMapLibreHex()
+    private val MARKER_STROKE_COLOR = SlateSurfaceDark.toMapLibreHex()
     private const val MARKER_STROKE_WIDTH_DP = 1.5f
 
     fun addOrUpdate(
@@ -55,6 +63,20 @@ object WaypointMarkerRenderer {
                 ),
             )
         }
+    }
+
+    /**
+     * Flips the layer's `visibility` property only, without touching the GeoJSON source. Cheap
+     * path for a pure show/hide toggle — [addOrUpdate] rebuilds the whole [FeatureCollection], which
+     * is wasteful when the waypoint list itself hasn't changed. No-op if the layer doesn't exist yet
+     * (nothing to show/hide before the first [addOrUpdate] call).
+     */
+    fun setVisible(
+        style: Style,
+        visible: Boolean,
+    ) {
+        val layer = style.getLayer(LAYER_ID) as? CircleLayer ?: return
+        layer.setProperties(visibility(if (visible) VISIBLE else NONE))
     }
 
     fun remove(style: Style) {

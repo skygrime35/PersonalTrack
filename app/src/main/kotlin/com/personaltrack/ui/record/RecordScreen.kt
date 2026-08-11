@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,15 +44,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -77,6 +84,11 @@ import com.personaltrack.stats.formatDuration
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.theme.LocationPuckDark
+import com.personaltrack.ui.theme.LocationPuckLight
+import com.personaltrack.ui.theme.SlateSurfaceDark
+import com.personaltrack.ui.theme.SlateSurfaceLight
+import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -84,7 +96,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 
 private const val LIVE_POSITION_ZOOM = 17.0
-private const val CURRENT_POSITION_COLOR = "#3B82F6"
+private const val SNACKBAR_GAP_DP = 16
 
 /**
  * Record tab (SPECS must-haves 5, 6): IDLE shows a big Start button plus the last trip summary;
@@ -343,12 +355,19 @@ private fun RecordingContent(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val darkTheme = isSystemInDarkTheme()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val currentPositionColor = if (darkTheme) LocationPuckDark.toMapLibreHex() else LocationPuckLight.toMapLibreHex()
+    val currentPositionStrokeColor = if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex()
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var lastAboveRoads by remember { mutableStateOf<Boolean?>(null) }
+    // Measured live so the Snackbar sits just above the actual action-row height instead of a
+    // magic constant — important once large font scale or nav-bar insets grow that row.
+    var actionsHeightPx by remember { mutableIntStateOf(0) }
     // Auto-follow is on by default; a manual pan/zoom (REASON_API_GESTURE) suspends it so the user's
     // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
     var followEnabled by remember { mutableStateOf(true) }
@@ -421,11 +440,15 @@ private fun RecordingContent(
         }
 
         // Direction-of-travel overlay: shares TrackRenderer's live source, so it redraws itself
-        // whenever that source's geojson changes — no separate points sync needed here.
-        DisposableEffect(style, points, tracesAboveRoads, directionDisplay) {
+        // whenever that source's geojson changes — no separate points sync needed here. `points`
+        // is read via rememberUpdatedState below rather than as a DisposableEffect key: keying on
+        // the full live track (which changes on nearly every GPS fix) would tear down and recreate
+        // this animated overlay every few seconds instead of just leaving it alone.
+        val latestPoints = rememberUpdatedState(points)
+        DisposableEffect(style, tracesAboveRoads, directionDisplay) {
             val s = style
             val animator =
-                if (s != null && points.isNotEmpty()) {
+                if (s != null && latestPoints.value.isNotEmpty()) {
                     DirectionRenderer.apply(
                         context,
                         s,
@@ -458,7 +481,7 @@ private fun RecordingContent(
             val lat = snapshot.lastLat
             val lon = snapshot.lastLon
             if (s != null && lat != null && lon != null) {
-                CurrentPositionLayer.update(s, lat, lon, CURRENT_POSITION_COLOR)
+                CurrentPositionLayer.update(s, lat, lon, currentPositionColor, currentPositionStrokeColor)
                 if (followEnabled) {
                     map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
                 }
@@ -467,8 +490,16 @@ private fun RecordingContent(
 
         StatsBanner(
             snapshot = snapshot,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp),
+            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
         )
+
+        Button(
+            onClick = onStop,
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+        ) {
+            Text(stringResource(R.string.record_stop))
+        }
 
         RecenterFab(
             followEnabled = followEnabled,
@@ -478,14 +509,16 @@ private fun RecordingContent(
 
         RecordingActions(
             hasFix = snapshot.lastLat != null && snapshot.lastLon != null,
-            onStop = onStop,
             onMarkPoint = onMarkPoint,
-            modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp),
+            modifier =
+                Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp)
+                    .onGloballyPositioned { actionsHeightPx = it.size.height },
         )
 
+        val snackbarBottomPadding = with(density) { actionsHeightPx.toDp() } + SNACKBAR_GAP_DP.dp
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottomPadding),
         ) { data -> Snackbar(data) }
 
         FeedbackHintHost(
@@ -501,9 +534,13 @@ private fun RecenterFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val stateDescriptionText =
+        stringResource(
+            if (followEnabled) R.string.record_recenter_state_on else R.string.record_recenter_state_off,
+        )
     FloatingActionButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.semantics { stateDescription = stateDescriptionText },
         containerColor =
             if (followEnabled) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -568,7 +605,6 @@ private fun StatsBanner(
 @Composable
 private fun RecordingActions(
     hasFix: Boolean,
-    onStop: () -> Unit,
     onMarkPoint: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -581,18 +617,10 @@ private fun RecordingActions(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedButton(onClick = onMarkPoint, enabled = hasFix) {
-                Icon(Icons.Filled.EditLocation, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.record_mark_point))
-            }
-            Button(
-                onClick = onStop,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text(stringResource(R.string.record_stop))
-            }
+        OutlinedButton(onClick = onMarkPoint, enabled = hasFix) {
+            Icon(Icons.Filled.EditLocation, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.record_mark_point))
         }
     }
 }

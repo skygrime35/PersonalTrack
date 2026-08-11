@@ -8,6 +8,8 @@
     <string name="record_auto_paused_badge">Auto-paused</string>
     <string name="record_waiting_for_fix">Waiting for a GPS fix…</string>
     <string name="record_recenter">Center on me</string>
+    <string name="record_recenter_state_on">On</string>
+    <string name="record_recenter_state_off">Off</string>
     <string name="record_hint_follow_paused">Camera follow paused</string>
     <string name="record_hint_follow_resumed">Camera follow resumed</string>
     <string name="record_no_fix_yet">No GPS fix yet — try again in a moment.</string>

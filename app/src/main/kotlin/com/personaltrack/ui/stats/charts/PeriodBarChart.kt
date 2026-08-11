@@ -3,7 +3,9 @@ package com.personaltrack.ui.stats.charts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -20,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personaltrack.stats.Granularity
@@ -49,9 +53,23 @@ fun PeriodBarChart(
     val barColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.outlineVariant
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val chartSummary =
+        remember(buckets) {
+            val values = buckets.map(valueOf)
+            val trend =
+                when {
+                    values.size < 2 -> "stable"
+                    values.last() > values.first() -> "trending up"
+                    values.last() < values.first() -> "trending down"
+                    else -> "flat"
+                }
+            "Chart of ${buckets.size} periods. Minimum ${valueLabel(values.min())}, " +
+                "maximum ${valueLabel(values.max())}, average ${valueLabel(values.average())}. " +
+                "Overall trend: $trend."
+        }
 
     LazyRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(buckets) { index, bucket ->
@@ -68,26 +86,29 @@ fun PeriodBarChart(
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                 )
-                Canvas(
+                Box(
                     modifier =
                         Modifier
+                            .fillMaxWidth()
                             .height(140.dp)
-                            .width(24.dp)
                             .clickable { selectedIndex = if (isSelected) null else index },
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    val barHeight = (value / maxValue).toFloat() * size.height
-                    drawBar(
-                        topLeft = Offset(0f, size.height - barHeight),
-                        size = Size(size.width, barHeight.coerceAtLeast(2f)),
-                        color = if (isSelected) barColor else barColor.copy(alpha = 0.75f),
-                        cornerRadiusPx = 4.dp.toPx(),
-                    )
-                    drawLine(
-                        color = axisColor,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = 1.dp.toPx(),
-                    )
+                    Canvas(modifier = Modifier.fillMaxHeight().width(24.dp)) {
+                        val barHeight = (value / maxValue).toFloat() * size.height
+                        drawBar(
+                            topLeft = Offset(0f, size.height - barHeight),
+                            size = Size(size.width, barHeight.coerceAtLeast(2f)),
+                            color = if (isSelected) barColor else barColor.copy(alpha = 0.75f),
+                            cornerRadiusPx = 4.dp.toPx(),
+                        )
+                        drawLine(
+                            color = axisColor,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
                 }
                 Text(
                     text = shortBucketLabel(bucket, granularity),

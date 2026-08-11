@@ -14,14 +14,32 @@ val SlateDark = Color(0xFF0F172A)
 val SlateSurfaceDark = Color(0xFF1E293B)
 val SlateLight = Color(0xFFF8FAFC)
 val SlateSurfaceLight = Color(0xFFFFFFFF)
-val AccentOrange = Color(0xFFF97316)
+
+// AccentOrange is tuned per scheme: the dark-theme value fails ~3:1 contrast against a white
+// light-theme surface, so light mode uses a deeper shade of the same hue instead of one shared value.
+val AccentOrangeLight = Color(0xFFC2410C)
+val AccentOrangeDark = Color(0xFFF97316)
 val DangerRed = Color(0xFFDC2626)
+
+// Map-layer tokens: native MapLibre paint properties take hex strings, not Compose Color, and
+// can't read MaterialTheme at style-build time. These are still theme-owned single sources of
+// truth — call sites derive their hex via [toMapLibreHex] instead of redeclaring literals.
+val LocationPuckLight = Color(0xFF3B82F6)
+val LocationPuckDark = Color(0xFF60A5FA)
+
+/** Renders a Compose [Color] as the "#RRGGBB" hex string MapLibre paint properties expect. */
+fun Color.toMapLibreHex(): String {
+    val r = (red * 255).toInt()
+    val g = (green * 255).toInt()
+    val b = (blue * 255).toInt()
+    return "#%02X%02X%02X".format(r, g, b)
+}
 
 private val LightColors =
     lightColorScheme(
         primary = TrailGreen,
         onPrimary = Color.White,
-        secondary = AccentOrange,
+        secondary = AccentOrangeLight,
         background = SlateLight,
         surface = SlateSurfaceLight,
         error = DangerRed,
@@ -31,7 +49,7 @@ private val DarkColors =
     darkColorScheme(
         primary = TrailGreenBright,
         onPrimary = SlateDark,
-        secondary = AccentOrange,
+        secondary = AccentOrangeDark,
         background = SlateDark,
         surface = SlateSurfaceDark,
         error = Color(0xFFF87171),
