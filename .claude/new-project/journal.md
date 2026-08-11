@@ -9,3 +9,4 @@
 - 2026-08-11 Phase 4 : lint 0 erreur, 137 tests verts, APK release signé 43.5 Mo.
 - 2026-08-11 Phase 5 : preuve émulateur complète (pastille toggle, trace live, historique, heatmap, stats, offline READY + affichage sans réseau) ; 3 bugs réels corrigés (stats figées, écriture READY annulée par close(), crash MapLibre init) ; page APK déployée personaltrack.51-178-48-244.nip.io (6401 loopback, basic auth, TLS) ; host-safety diff = 0.
 - 2026-08-11 Phase 6 : docs agentiques écrites, repo privé skygrime35/PersonalTrack poussé (CI incluse), préférences enrichies. RUN TERMINÉ.
+- 2026-08-11 Boucle retours v0.2.0 : tracés au-dessus/en-dessous des routes (réglage), boutons centrer-sur-moi (Map + Record, suivi respectueux du geste), icône waypoints distincte, stats de vitesse ; vérifié en émulateur ; page mise à jour.
