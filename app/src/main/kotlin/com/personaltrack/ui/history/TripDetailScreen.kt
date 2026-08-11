@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -268,14 +269,14 @@ private fun DetailTopBar(
     onDelete: () -> Unit,
     onExport: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             onClick = onBack,
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back)) }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).padding(top = 12.dp),
+            modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.history_rename)) }
         IconButton(onClick = onExport) { Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.history_export_gpx)) }
@@ -358,7 +359,7 @@ private fun ConfirmCancelRow(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextButton(onClick = onCancel) { Text(stringResource(R.string.history_cancel)) }
         TextButton(onClick = onConfirm) { Text(stringResource(R.string.history_confirm)) }
     }

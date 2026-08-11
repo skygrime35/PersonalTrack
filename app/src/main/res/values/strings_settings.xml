@@ -7,8 +7,8 @@
     <string name="settings_auto_pause_label">Auto-pause</string>
     <string name="settings_auto_pause_desc">Stop recording points while stationary; resumes automatically on movement.</string>
     <string name="settings_section_map">Map</string>
-    <string name="settings_tracks_over_roads_label">Tracks over roads</string>
-    <string name="settings_tracks_over_roads_desc">On: your tracks are drawn over the road network. Off: roads stay on top so their labels remain readable.</string>
+    <string name="settings_tracks_over_roads_label">Tracks on top</string>
+    <string name="settings_tracks_over_roads_desc">Tracks and heatmap draw above roads and buildings. Turn off to keep the road network readable above them.</string>
     <string name="settings_section_backup">Backup</string>
     <string name="settings_export">Export backup</string>
     <string name="settings_export_desc">Save the whole database and photos to a file you choose.</string>

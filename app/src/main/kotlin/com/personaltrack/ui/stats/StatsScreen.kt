@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -46,19 +49,22 @@ import com.personaltrack.ui.stats.charts.WeekdayProfileChart
 import com.personaltrack.ui.stats.components.RecordCard
 import com.personaltrack.ui.stats.components.StatTile
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(container: AppContainer) {
     val viewModel: StatsViewModel = viewModel(factory = StatsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    when (val current = state) {
-        is StatsUiState.Loading -> StatsLoadingSkeleton(Modifier.fillMaxSize())
-        is StatsUiState.Loaded ->
-            StatsContent(
-                state = current,
-                onGranularitySelected = viewModel::selectGranularity,
-                modifier = Modifier.fillMaxSize(),
-            )
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.stats_title)) }) }) { padding ->
+        when (val current = state) {
+            is StatsUiState.Loading -> StatsLoadingSkeleton(Modifier.padding(padding).fillMaxSize())
+            is StatsUiState.Loaded ->
+                StatsContent(
+                    state = current,
+                    onGranularitySelected = viewModel::selectGranularity,
+                    modifier = Modifier.padding(padding).fillMaxSize(),
+                )
+        }
     }
 }
 

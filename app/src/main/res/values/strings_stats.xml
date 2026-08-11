@@ -1,4 +1,5 @@
 <resources>
+    <string name="stats_title">Stats</string>
     <string name="stats_loading">Loading stats…</string>
     <string name="stats_section_totals">Totals</string>
     <string name="stats_section_records">Records</string>

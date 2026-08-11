@@ -8,7 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -82,6 +86,11 @@ fun AppShell(container: AppContainer) {
     val currentDestination = backStackEntry?.destination
 
     Scaffold(
+        // Top status-bar inset is left to each destination's own top bar (or, for full-bleed map
+        // screens, to the specific overlay that needs it) so it is applied exactly once. Reserving
+        // it here too used to stack with every screen's own inset handling, pushing titles ~2x the
+        // status-bar height below the top of the screen.
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
         bottomBar = {
             NavigationBar {
                 Destination.entries.forEach { dest ->

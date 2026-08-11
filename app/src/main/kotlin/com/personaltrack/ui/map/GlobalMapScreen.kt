@@ -27,9 +27,9 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -207,13 +207,13 @@ fun GlobalMapScreen(container: AppContainer) {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SmallFloatingActionButton(onClick = { centerOnMe() }) {
+            FloatingActionButton(onClick = { centerOnMe() }) {
                 Icon(
                     imageVector = Icons.Filled.MyLocation,
                     contentDescription = stringResource(R.string.global_map_center_on_me),
                 )
             }
-            SmallFloatingActionButton(onClick = viewModel::toggleWaypoints) {
+            FloatingActionButton(onClick = viewModel::toggleWaypoints) {
                 Icon(
                     imageVector = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                     contentDescription = stringResource(R.string.global_map_toggle_waypoints),
