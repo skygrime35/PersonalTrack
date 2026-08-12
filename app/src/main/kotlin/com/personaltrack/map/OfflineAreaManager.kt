@@ -42,15 +42,53 @@ data class ReconciliationResult(val staleEntitiesMarkedFailed: Int, val orphanRe
 private data class RegionMetadata(val areaId: Long)
 
 /**
+ * Native-base-map-facing surface [OfflineContentManager] depends on. Implemented by
+ * [OfflineAreaManager]; kept as an interface for the same reason [com.personaltrack.map.dem.DemTileStoreApi]
+ * is one — [OfflineAreaManager]'s real implementation reaches MapLibre's `OfflineManager`, which
+ * needs native bindings a JVM/Robolectric unit test doesn't have, so the coordinator is tested
+ * against a fake of this interface instead.
+ */
+interface OfflineAreaManagerApi {
+    suspend fun insertArea(
+        name: String,
+        kind: OfflineAreaKind,
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
+        includeBaseMap: Boolean,
+        includeTerrain: Boolean,
+        terrainState: OfflineAreaState?,
+        demMaxZoom: Int?,
+    ): Long
+
+    fun downloadRegion(
+        areaId: Long,
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
+        styleUrl: String,
+    ): Flow<DownloadProgress>
+
+    suspend fun deleteNativeRegion(id: Long)
+
+    suspend fun deleteArea(id: Long)
+
+    suspend fun reconcile(): ReconciliationResult
+}
+
+/**
  * Owns offline map areas end to end: creating/observing MapLibre [OfflineRegion] downloads,
  * keeping the [OfflineAreaDao] row in sync, deleting, and reconciling the two stores at startup.
  * Both predefined packs ([PredefinedPacks]) and custom framed bboxes go through the same
- * [downloadArea] — they only differ in [OfflineAreaKind] and default zoom (see [CUSTOM_AREA_DEFAULT_MAX_ZOOM]).
+ * [insertArea]/[downloadRegion] pair — they only differ in [OfflineAreaKind] and default zoom
+ * (see [CUSTOM_AREA_DEFAULT_MAX_ZOOM]). Orchestrating this alongside the DEM (relief) content is
+ * [com.personaltrack.map.OfflineContentManager]'s job — this class only ever touches the native
+ * base-map side of an [OfflineAreaEntity].
  */
 class OfflineAreaManager(
     private val context: Context,
     private val offlineAreaDao: OfflineAreaDao,
-) {
+) : OfflineAreaManagerApi {
     private val offlineManager: OfflineManager by lazy {
         OfflineManager.getInstance(context.applicationContext).also {
             it.setOfflineMapboxTileCountLimit(TILE_COUNT_LIMIT)
@@ -58,36 +96,58 @@ class OfflineAreaManager(
     }
 
     /**
-     * Inserts the [OfflineAreaEntity] (state DOWNLOADING), creates the matching MapLibre
-     * [OfflineRegion] and starts it downloading. The returned [Flow] emits [DownloadProgress] as
-     * MapLibre reports it; the Room row is flipped to READY (with [OfflineAreaEntity.sizeBytes]) or
-     * FAILED as a side effect of collecting it — the entity is never deleted on failure, so the
-     * download is retryable from the same row.
+     * Inserts the [OfflineAreaEntity] row for a new area, content flags included. When
+     * [includeBaseMap] is false the row starts at [OfflineAreaState.READY] rather than
+     * DOWNLOADING: with no native region ever created for it, nothing would later flip a
+     * DOWNLOADING base state to READY, and the row would show a spinner forever. READY here reads
+     * as "nothing pending on the base side", not "content available" — callers must gate on
+     * [OfflineAreaEntity.includeBaseMap] before treating it as a downloaded base map.
      */
-    suspend fun downloadArea(
+    override suspend fun insertArea(
         name: String,
         kind: OfflineAreaKind,
         bounds: GeoBounds,
         minZoom: Int,
         maxZoom: Int,
+        includeBaseMap: Boolean,
+        includeTerrain: Boolean,
+        terrainState: OfflineAreaState?,
+        demMaxZoom: Int?,
+    ): Long =
+        offlineAreaDao.insert(
+            OfflineAreaEntity(
+                name = name,
+                kind = kind,
+                minLat = bounds.minLat,
+                minLon = bounds.minLon,
+                maxLat = bounds.maxLat,
+                maxLon = bounds.maxLon,
+                minZoom = minZoom,
+                maxZoom = maxZoom,
+                state = if (includeBaseMap) OfflineAreaState.DOWNLOADING else OfflineAreaState.READY,
+                createdTs = System.currentTimeMillis(),
+                includeBaseMap = includeBaseMap,
+                includeTerrain = includeTerrain,
+                terrainState = terrainState,
+                demMaxZoom = demMaxZoom,
+            ),
+        )
+
+    /**
+     * Creates the matching MapLibre [OfflineRegion] for [areaId] (already inserted via
+     * [insertArea]) and starts it downloading. The returned [Flow] emits [DownloadProgress] as
+     * MapLibre reports it; the Room row's base-map fields (state, size, region id) are updated as
+     * a side effect of collecting it — other columns (including any DEM/terrain content) are read
+     * fresh from Room and preserved, never overwritten from stale closure state. The row is never
+     * deleted on failure, so the download is retryable from the same row.
+     */
+    override fun downloadRegion(
+        areaId: Long,
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
         styleUrl: String,
     ): Flow<DownloadProgress> {
-        val areaId =
-            offlineAreaDao.insert(
-                OfflineAreaEntity(
-                    name = name,
-                    kind = kind,
-                    minLat = bounds.minLat,
-                    minLon = bounds.minLon,
-                    maxLat = bounds.maxLat,
-                    maxLon = bounds.maxLon,
-                    minZoom = minZoom,
-                    maxZoom = maxZoom,
-                    state = OfflineAreaState.DOWNLOADING,
-                    createdTs = System.currentTimeMillis(),
-                ),
-            )
-
         return callbackFlow {
             val definition =
                 OfflineTilePyramidRegionDefinition(
@@ -116,22 +176,15 @@ class OfflineAreaManager(
                                     if (status.isComplete) {
                                         // NonCancellable: close() below cancels this scope's children —
                                         // the READY write must survive it or the row stays DOWNLOADING forever.
+                                        // Re-reads the row instead of rebuilding it from closure state so any DEM
+                                        // (terrain) columns written concurrently by OfflineContentManager survive.
                                         launch(NonCancellable) {
+                                            val entity = offlineAreaDao.get(areaId) ?: return@launch
                                             offlineAreaDao.update(
-                                                OfflineAreaEntity(
-                                                    id = areaId,
-                                                    name = name,
-                                                    kind = kind,
-                                                    minLat = bounds.minLat,
-                                                    minLon = bounds.minLon,
-                                                    maxLat = bounds.maxLat,
-                                                    maxLon = bounds.maxLon,
-                                                    minZoom = minZoom,
-                                                    maxZoom = maxZoom,
+                                                entity.copy(
                                                     sizeBytes = status.completedResourceSize,
                                                     filePath = offlineRegion.id.toString(),
                                                     state = OfflineAreaState.READY,
-                                                    createdTs = System.currentTimeMillis(),
                                                 ),
                                             )
                                         }
@@ -167,14 +220,18 @@ class OfflineAreaManager(
     }
 
     private suspend fun markFailed(areaId: Long) {
-        val entity = offlineAreaDao.get(areaId) ?: return
-        offlineAreaDao.update(entity.copy(state = OfflineAreaState.FAILED))
+        offlineAreaDao.updateBaseState(areaId, OfflineAreaState.FAILED)
+    }
+
+    /** Deletes the MapLibre region mapped (via metadata) to [id], if any. Leaves the Room row untouched. */
+    override suspend fun deleteNativeRegion(id: Long) {
+        val region = listMapLibreRegions().firstOrNull { decodeAreaId(it.metadata) == id }
+        if (region != null) deleteMapLibreRegion(region)
     }
 
     /** Deletes the MapLibre region mapped (via metadata) to [id], then the Room row. Safe if only one side exists. */
-    suspend fun deleteArea(id: Long) {
-        val region = listMapLibreRegions().firstOrNull { decodeAreaId(it.metadata) == id }
-        if (region != null) deleteMapLibreRegion(region)
+    override suspend fun deleteArea(id: Long) {
+        deleteNativeRegion(id)
         offlineAreaDao.delete(id)
     }
 
@@ -183,7 +240,7 @@ class OfflineAreaManager(
      * (re-downloadable, never silently deleted); MapLibre regions with no matching Room row
      * (metadata missing/foreign, or the row was deleted) are removed as storage-wasting orphans.
      */
-    suspend fun reconcile(): ReconciliationResult {
+    override suspend fun reconcile(): ReconciliationResult {
         val regions = listMapLibreRegions()
         val entities = offlineAreaDao.getAll()
         val regionByAreaId = regions.mapNotNull { r -> decodeAreaId(r.metadata)?.let { it to r } }.toMap()
@@ -191,6 +248,9 @@ class OfflineAreaManager(
 
         var staleFixed = 0
         for (entity in entities) {
+            // No native content for this area at all: there is no region to ever appear, so
+            // "no region" is expected, not a stale row — never touched here.
+            if (!entity.includeBaseMap) continue
             val region = regionByAreaId[entity.id]
             if (entity.state != OfflineAreaState.FAILED && region == null) {
                 offlineAreaDao.update(entity.copy(state = OfflineAreaState.FAILED))

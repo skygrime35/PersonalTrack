@@ -142,4 +142,30 @@ interface OfflineAreaDao {
 
     @Query("SELECT * FROM offline_areas ORDER BY createdTs DESC")
     suspend fun getAll(): List<OfflineAreaEntity>
+
+    @Query("UPDATE offline_areas SET terrainState = :state WHERE id = :id")
+    suspend fun updateTerrainState(
+        id: Long,
+        state: OfflineAreaState?,
+    )
+
+    @Query("UPDATE offline_areas SET terrainState = :state, terrainSizeBytes = :sizeBytes WHERE id = :id")
+    suspend fun updateTerrainResult(
+        id: Long,
+        state: OfflineAreaState,
+        sizeBytes: Long,
+    )
+
+    @Query("UPDATE offline_areas SET includeTerrain = 1, terrainState = :state, demMaxZoom = :demMaxZoom WHERE id = :id")
+    suspend fun enableTerrain(
+        id: Long,
+        state: OfflineAreaState,
+        demMaxZoom: Int,
+    )
+
+    @Query("UPDATE offline_areas SET state = :state WHERE id = :id")
+    suspend fun updateBaseState(
+        id: Long,
+        state: OfflineAreaState,
+    )
 }

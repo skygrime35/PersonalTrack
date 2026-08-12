@@ -140,4 +140,6 @@ drifted out of sync. Treat it as dead until removed.
 
 - `AGENTS/ARCHITECTURE.md` — package map, data flow, process-death recovery model.
 - `AGENTS/adr/0001-offline-maps.md` — why OfflineManager + OpenFreeMap (not PMTiles).
+- `AGENTS/adr/0002-dem-offline-store.md` — why DEM (relief) gets its own SQLite store + OkHttp
+  downloader instead of OfflineManager.
 - `SPECS.md` — original brief, must-haves with acceptance criteria, orchestration table.

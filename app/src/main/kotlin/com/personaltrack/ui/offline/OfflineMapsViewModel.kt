@@ -5,38 +5,38 @@ import androidx.lifecycle.viewModelScope
 import com.personaltrack.data.db.OfflineAreaDao
 import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
-import com.personaltrack.map.DownloadProgress
 import com.personaltrack.map.GeoBounds
-import com.personaltrack.map.OfflineAreaManager
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.personaltrack.map.OfflineContentManager
+import com.personaltrack.map.OfflineContentSelection
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * Backs [OfflineMapsScreen] (must-have #4): the merged area list (Room row + live progress),
- * starting/retrying/deleting downloads. Owns its own [OfflineAreaManager] instance — there is no
- * DI container slot for it, and it only needs a [android.content.Context] + the shared
- * [OfflineAreaDao], both cheap to construct here.
+ * starting/retrying/deleting downloads. Only ever drives [OfflineContentManager] with
+ * [OfflineContentSelection.BASE_MAP] — this screen predates per-content selection; the UI to pick
+ * terrain too is a later chantier. Downloads themselves run on [offlineContentManager]'s own
+ * app-scoped coroutine scope, not [viewModelScope], so they (and their progress) survive leaving
+ * this screen — [progressByArea] is what [areas] observes to reflect that live.
  */
 class OfflineMapsViewModel(
-    private val offlineAreaManager: OfflineAreaManager,
+    private val offlineContentManager: OfflineContentManager,
     offlineAreaDao: OfflineAreaDao,
 ) : ViewModel() {
-    private val progressByKey = MutableStateFlow<Map<AreaKey, DownloadProgress>>(emptyMap())
-
     val areas =
-        combine(offlineAreaDao.observeAll(), progressByKey) { entities, progress ->
-            mergeOfflineAreas(entities, progress)
+        combine(offlineAreaDao.observeAll(), offlineContentManager.progressByArea) { entities, progressByArea ->
+            val progressByKey =
+                entities.mapNotNull { entity -> progressByArea[entity.id]?.base?.let { AreaKey.of(entity) to it } }.toMap()
+            mergeOfflineAreas(entities, progressByKey)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch { offlineAreaManager.reconcile() }
+        viewModelScope.launch { offlineContentManager.reconcile() }
     }
 
-    /** Starts a new download (pack or custom area) and tracks its live progress until it reaches a terminal state. */
+    /** Starts a new base-map-only download (pack or custom area); progress is tracked via [areas]. */
     fun startDownload(
         name: String,
         kind: OfflineAreaKind,
@@ -45,13 +45,7 @@ class OfflineMapsViewModel(
         maxZoom: Int,
         styleUrl: String,
     ) {
-        val key = AreaKey.of(name, bounds, maxZoom)
-        viewModelScope.launch {
-            offlineAreaManager
-                .downloadArea(name, kind, bounds, minZoom, maxZoom, styleUrl)
-                .onCompletion { progressByKey.value -= key }
-                .collect { progress -> progressByKey.value += (key to progress) }
-        }
+        offlineContentManager.startDownload(name, kind, bounds, minZoom, maxZoom, styleUrl, OfflineContentSelection.BASE_MAP)
     }
 
     /** Deletes the FAILED row, then re-downloads with the same parameters it originally had. */
@@ -59,20 +53,18 @@ class OfflineMapsViewModel(
         entity: OfflineAreaEntity,
         styleUrl: String,
     ) {
-        viewModelScope.launch {
-            offlineAreaManager.deleteArea(entity.id)
-            startDownload(
-                entity.name,
-                entity.kind,
-                GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon),
-                entity.minZoom,
-                entity.maxZoom,
-                styleUrl,
-            )
-        }
+        offlineContentManager.delete(entity.id)
+        startDownload(
+            entity.name,
+            entity.kind,
+            GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon),
+            entity.minZoom,
+            entity.maxZoom,
+            styleUrl,
+        )
     }
 
     fun delete(id: Long) {
-        viewModelScope.launch { offlineAreaManager.deleteArea(id) }
+        offlineContentManager.delete(id)
     }
 }

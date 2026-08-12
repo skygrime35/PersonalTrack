@@ -3,8 +3,15 @@ package com.personaltrack.data
 import android.content.Context
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.map.OfflineContentManager
+import com.personaltrack.map.dem.DemDownloader
+import com.personaltrack.map.dem.DemTileStore
+import com.personaltrack.map.dem.DemTileStoreApi
+import com.personaltrack.map.dem.OkHttpDemTileFetcher
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
+import okhttp3.OkHttpClient
 
 /**
  * Manual dependency container. Single source for the database, repositories
@@ -20,4 +27,22 @@ class AppContainer(context: Context) {
 
     /** Singleton recording engine: built eagerly so its orphan-trip recovery (crash/reboot) runs right at app init. */
     val recordingController: RecordingController = RecordingControllerImpl(context, tripDao)
+
+    /** Standalone DEM (relief) tile store — see `map/dem/DemTileStore.kt` for why it isn't Room. */
+    val demTileStore: DemTileStoreApi by lazy { DemTileStore(context) }
+
+    /** Native MapLibre base-map region downloads. Lazy: touches `OfflineManager.getInstance`, which needs MapLibre
+     * bootstrapped first — done in `PersonalTrackApp.onCreate` before this container is constructed, so laziness
+     * here is just deferred construction cost, not an ordering requirement. */
+    val offlineAreaManager: OfflineAreaManager by lazy { OfflineAreaManager(context, offlineAreaDao) }
+
+    /** App-scoped coordinator for both offline-area contents (base map + DEM terrain); see its own KDoc for why app-scoped. */
+    val offlineContentManager: OfflineContentManager by lazy {
+        OfflineContentManager(
+            offlineAreaManager,
+            offlineAreaDao,
+            demTileStore,
+            DemDownloader(demTileStore, OkHttpDemTileFetcher(OkHttpClient())),
+        )
+    }
 }

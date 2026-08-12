@@ -40,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -57,7 +56,6 @@ import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
 import com.personaltrack.map.MapStyles
-import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 
 /** Local, in-screen navigation (must-have #4): no destination here needs a back-stack entry of its own. */
@@ -97,14 +95,13 @@ fun OfflineMapsScreen(
     container: AppContainer,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
     val viewModel: OfflineMapsViewModel =
         viewModel(
             factory =
                 viewModelFactory {
                     initializer {
                         OfflineMapsViewModel(
-                            OfflineAreaManager(context.applicationContext, container.offlineAreaDao),
+                            container.offlineContentManager,
                             container.offlineAreaDao,
                         )
                     }

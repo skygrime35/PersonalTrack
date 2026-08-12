@@ -32,19 +32,38 @@ process death *ends* the session — recording does not resume by itself.
 
 ## Offline maps
 
-`OfflineAreaManager` wraps MapLibre `OfflineManager` (SDK-managed tile store in
-`files/mbgl-offline.db`). Room's `offline_areas` mirrors the regions (mapping via
-region metadata JSON). `reconcile()` runs at offline-screen init: promotes regions
-MapLibre finished while unobserved, resumes interrupted ones, fails rows whose region
-vanished, deletes orphan regions. MapLibre must be bootstrapped before ANY map or
-OfflineManager use — done once in `PersonalTrackApp.onCreate`.
+An offline area has two independent contents, each with its own state column on
+`OfflineAreaEntity` (`state`/`sizeBytes` for the base map, `terrainState`/`terrainSizeBytes` for
+DEM, both gated by `includeBaseMap`/`includeTerrain`): the native MapLibre base map, and a DEM
+(Terrarium relief) tile set. `OfflineContentManager` (`map/`) is the app-scoped coordinator over
+both — see ADR 0002 for why DEM needed its own store instead of piggybacking the native one.
 
-Elevation tiles for 3D mode live in a separate standalone store, `DemTileStore` (`map/dem/`,
-file `files/dem/dem_tiles.db`, WAL journal mode) — not Room, so a tile can be read synchronously
-off a WebView's `shouldInterceptRequest` thread. Ownership is refcounted per offline area via a
-`tile_owners` table: a tile shared by overlapping areas survives until every owning area has been
-deleted. The whole `files/dem/` tree is excluded from `BackupManager`'s backup, since its content
-is public, re-downloadable elevation data rather than user data.
+`OfflineAreaManager` (behind the `OfflineAreaManagerApi` interface, so the coordinator is
+unit-testable without native MapLibre bindings) wraps MapLibre `OfflineManager` (SDK-managed tile
+store in `files/mbgl-offline.db`) for the base-map side only: `insertArea` creates the Room row,
+`downloadRegion` creates and observes the matching `OfflineRegion`. Elevation tiles live in a
+separate standalone store, `DemTileStore` (`map/dem/`, file `files/dem/dem_tiles.db`, WAL journal
+mode) — not Room, so a tile can be read synchronously off a WebView's `shouldInterceptRequest`
+thread. Ownership is refcounted per offline area via a `tile_owners` table: a tile shared by
+overlapping areas survives until every owning area has been deleted. The whole `files/dem/` tree
+is excluded from `BackupManager`'s backup, since its content is public, re-downloadable elevation
+data rather than user data.
+
+`OfflineContentManager` runs both downloads as children of its own `SupervisorJob +
+Dispatchers.IO` scope, not a screen's `viewModelScope` — same precedent as
+`RecordingControllerImpl` — so a DEM download in progress survives the user leaving the
+offline-maps screen, exactly like the native region download already did via MapLibre's own
+background management. `progressByArea: StateFlow<Map<Long, ContentProgress>>` (keyed by area id,
+one optional `DownloadProgress` per content) is what a screen re-attaches to after navigating back.
+Its `reconcile()` calls `OfflineAreaManager.reconcile()` first (promotes regions MapLibre finished
+while unobserved, resumes interrupted ones, fails rows whose region vanished, deletes orphan
+regions — never touching `includeBaseMap == false` rows, which never had a region to begin with),
+then a DEM-specific pass: a DOWNLOADING row with no live job gets one relaunched (idempotent —
+already-fetched tiles are skipped), a READY row with zero tiles actually on disk (e.g. a backup
+restored without `files/dem/`) is demoted to FAILED, and DEM-store ownership with no matching Room
+row is garbage-collected. MapLibre must be bootstrapped before ANY map or `OfflineManager` use —
+done once in `PersonalTrackApp.onCreate`, before `AppContainer` (and thus
+`OfflineContentManager`/`OfflineAreaManager`, both lazy) is constructed.
 
 ## 3D mode
 
