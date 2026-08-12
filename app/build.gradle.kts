@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.webkit)
     implementation(libs.play.services.location)
     implementation(libs.maplibre.android)
     implementation(libs.coil.compose)
