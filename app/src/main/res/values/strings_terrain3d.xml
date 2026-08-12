@@ -1,0 +1,9 @@
+<resources>
+    <string name="terrain3d_back">Back</string>
+    <string name="terrain3d_reset_view">Reset view</string>
+    <string name="terrain3d_loading">Loading terrain…</string>
+    <string name="terrain3d_offline_banner">Offline — showing terrain and track only</string>
+    <string name="terrain3d_offline_banner_dismiss">Dismiss</string>
+    <string name="terrain3d_webview_unavailable">3D view isn\'t available on this device — no WebView provider found.</string>
+    <string name="terrain3d_error">Couldn\'t load the 3D view. Please try again later.</string>
+</resources>

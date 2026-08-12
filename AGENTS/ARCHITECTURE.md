@@ -47,3 +47,23 @@ and `HillshadeRenderer` adds a Terrarium (Mapzen/Tilezen) DEM raster-hillshade l
 themed light/dark, below the track layers. The DEM tile set is not covered by this
 app's offline area download (that only caches OpenFreeMap vector tiles), so 3D mode
 offline degrades gracefully to a flat, relief-less map rather than a broken one.
+
+### True-3D screen
+
+`ui/terrain3d/Terrain3dScreen` is a separate, fullscreen surface from the pitched-hillshade mode
+above: a real `setTerrain` extrusion rendered by MapLibre GL JS 6.3.0, vendored (not CDN-loaded)
+under `assets/terrain3d/` and hosted in a `WebView` (`Terrain3dWebView`). Every request the page
+makes — its own bundled assets, the track payload, DEM tiles, OpenFreeMap vector tiles — is
+classified by `TerrainRequestRouter`, a pure/JUnit-tested `sealed interface TerrainRoute`
+(`Asset | DemTile | TrackData | AllowNetwork | Block`); that classification, not an Android
+`network_security_config.xml` (which cannot allow-list individual https:// endpoints), is this
+screen's enforcement of the "no network calls except map-tile traffic" guardrail. The track itself
+is served from a `TerrainGeoJson` payload (pure Kotlin, no altitude — GL JS derives height from the
+DEM it drapes the line over) intercepted at `/data/track.geojson`; DEM tiles are intercepted at
+the real Terrarium S3 host and answered from a `demTileBytes: (z, x, y) -> ByteArray?` lambda —
+`null` falls through to the real network. No offline DEM tile store exists yet, so current call
+sites pass a lambda that always returns `null` (a future chantier wires it to an offline store); if
+the OpenFreeMap style itself is unreachable, `app.js` falls back to a bundled minimal style so the
+screen still renders terrain and track offline. This screen and the pitched-hillshade `TrackMap`
+mode are mutually exclusive: never compose both at once, since only one GL engine may own the
+screen at a time.

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>PersonalTrack — 3D terrain</title>
+  <link rel="stylesheet" href="./maplibre-gl.css" />
+  <style>
+    /* Single source of truth for the light/dark ground color: index.html sets it from the `dark`
+       query param (Kotlin's resolved theme, which may diverge from the system setting), and
+       app.js re-reads the same custom property when it needs to match the fallback style's
+       background layer — so the color is never duplicated between this file and app.js. */
+    :root {
+      --map-bg: #e8e4dc;
+    }
+    html.dark {
+      --map-bg: #0f172a;
+    }
+    html,
+    body,
+    #map {
+      margin: 0;
+      height: 100%;
+      background: var(--map-bg);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    // Applied before app.js/MapLibre load so there is never a flash of the wrong background —
+    // this tiny inline script is the only thing that must run ahead of the module script below.
+    if (new URLSearchParams(location.search).get("dark") === "1") {
+      document.documentElement.classList.add("dark");
+    }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
