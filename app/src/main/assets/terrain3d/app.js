@@ -62,6 +62,43 @@ function reportError(message) {
   bridgeCall("onError", String(message));
 }
 
+/**
+ * Validates the optional `altScale` foreign member emitted by `TerrainGeoJson` (see
+ * `AltitudeColorScale.kt`): a finite min/max with max > min and at least 2 stops. Returns null on
+ * anything malformed so a corrupt/foreign GeoJSON payload never crashes the paint expression.
+ */
+function validAltScale(altScale) {
+  if (!altScale || typeof altScale !== "object") return null;
+  const { min, max, stops } = altScale;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return null;
+  if (!Array.isArray(stops) || stops.length < 2) return null;
+  return altScale;
+}
+
+/**
+ * MapLibre paint expression for the track line: the plain [trackColor] when there is no altitude
+ * data to ramp against, otherwise an interpolation over each feature's `alt` property (features
+ * missing it — e.g. both endpoints had a null GPS altitude — fall back to [trackColor] too).
+ */
+function altitudeLineColor(altScale) {
+  if (!altScale) return trackColor;
+  const stopArgs = altScale.stops.flatMap(([fraction, color]) => [altScale.min + fraction * (altScale.max - altScale.min), color]);
+  return ["case", ["has", "alt"], ["interpolate", ["linear"], ["get", "alt"], ...stopArgs], trackColor];
+}
+
+/** Fills and reveals the on-screen altitude legend, or leaves it hidden when there is nothing to ramp. */
+function showAltitudeLegend(altScale) {
+  if (!altScale) return;
+  const legend = document.getElementById("alt-legend");
+  if (!legend) return;
+  const bar = legend.querySelector(".alt-bar");
+  const gradientStops = altScale.stops.map(([fraction, color]) => `${color} ${fraction * 100}%`).join(", ");
+  bar.style.background = `linear-gradient(to top, ${gradientStops})`;
+  legend.querySelector(".alt-max").textContent = `${Math.round(altScale.max)} m`;
+  legend.querySelector(".alt-min").textContent = `${Math.round(altScale.min)} m`;
+  legend.hidden = false;
+}
+
 /** Bounds over every LineString coordinate in the collection, or null if it has none. */
 function computeBounds(featureCollection) {
   let bounds = null;
@@ -86,7 +123,10 @@ async function main() {
     pitch,
     maxPitch: 70,
     bearing: 0,
-    attributionControl: { compact: false, customAttribution: [attribTerrain, attribLibre] },
+    // Attribution now lives in the app's own settings screen instead of an on-map control; the
+    // attribTerrain/attribLibre query params above are still read (harmless) so this file doesn't
+    // need to know about that decision.
+    attributionControl: false,
   });
 
   map.on("error", (event) => reportError(event?.error?.message || "Unknown map error"));
@@ -116,6 +156,7 @@ async function main() {
 
     const track = await (await fetch("/data/track.geojson")).json();
     map.addSource("track", { type: "geojson", data: track });
+    const altScale = validAltScale(track.altScale);
     // Casing under the colored line, both rounded, so the line reads as one continuous ribbon
     // instead of a colored stripe with square-cut ends poking past a rounded outline.
     map.addLayer({
@@ -130,7 +171,7 @@ async function main() {
       type: "line",
       source: "track",
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": trackColor, "line-width": 4 },
+      paint: { "line-color": altitudeLineColor(altScale), "line-width": 4 },
     });
 
     bounds = computeBounds(track);
@@ -139,6 +180,7 @@ async function main() {
     }
     // Empty FeatureCollection (no trips passed in): skip fitBounds and keep the style's default
     // camera rather than fitting to a degenerate/undefined box.
+    showAltitudeLegend(altScale);
     bridgeCall("onMapReady");
   });
 

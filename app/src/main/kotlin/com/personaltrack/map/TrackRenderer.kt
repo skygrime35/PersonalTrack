@@ -48,7 +48,8 @@ object TrackRenderer {
     /**
      * A single fix as the renderer needs it: no DB/entity coupling. [ts]/[speedMps] are optional —
      * only [SpeedTrackRenderer] (SPEED heatmap mode) needs them, to derive a per-pair speed via
-     * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; every other mode ignores them.
+     * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; [altitude] is only consumed by
+     * the terrain-3D GeoJSON serializer (altitude coloring); every other mode ignores all three.
      */
     data class TrackPoint(
         val lat: Double,
@@ -56,6 +57,7 @@ object TrackRenderer {
         val segment: Int = 0,
         val ts: Long? = null,
         val speedMps: Float? = null,
+        val altitude: Double? = null,
     )
 
     /** Shared with [DirectionRenderer], which draws chevrons/flow on this same source — never its own geometry. */

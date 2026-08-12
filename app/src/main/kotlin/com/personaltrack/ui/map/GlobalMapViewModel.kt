@@ -172,5 +172,5 @@ class GlobalMapViewModel(
     }
 }
 
-/** [ts]/[speedMps] are only consumed by SPEED heatmap mode — see [TrackRenderer.TrackPoint]'s doc. */
-private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps)
+/** [ts]/[speedMps]/[altitude] are only consumed by SPEED mode and 3D coloring — see [TrackRenderer.TrackPoint]'s doc. */
+private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
