@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
         OfflineAreaEntity::class,
     ],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class PersonalTrackDatabase : RoomDatabase() {
     abstract fun tripDao(): TripDao
