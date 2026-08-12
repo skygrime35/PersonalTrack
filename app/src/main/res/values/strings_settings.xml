@@ -66,4 +66,9 @@
     <string name="settings_about_privacy">All data stays on this device.</string>
     <string name="settings_about_attribution">Map data © OpenStreetMap contributors, © OpenFreeMap, © OpenMapTiles</string>
     <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_map_data_title">Map data</string>
+    <string name="settings_map_data_osm">© OpenStreetMap contributors (ODbL)</string>
+    <string name="settings_map_data_basemap">Basemap: OpenFreeMap · OpenMapTiles</string>
+    <string name="settings_map_data_engine">Map engine: MapLibre GL (BSD)</string>
+    <string name="settings_map_data_terrain">Terrain: Mapzen/Tilezen elevation tiles via AWS Open Data</string>
 </resources>

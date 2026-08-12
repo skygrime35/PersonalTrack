@@ -8,8 +8,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -18,9 +16,6 @@ import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-
-/** Clears a typical gesture/navigation bar so OSM/ODbL attribution stays visible. */
-private val ATTRIBUTION_BOTTOM_MARGIN = 32.dp
 
 // MapLibre's default (20°) demands near-perfectly horizontal fingers for a two-finger tilt; 45°
 // gives the forgiving margin of a Google Maps-style tilt gesture without eating into the angular
@@ -37,6 +32,10 @@ private const val SHOVE_MAX_ANGLE_DEGREES = 45f
  * [onMapReady] fires once the style has finished loading, exposing both the [MapLibreMap] and the
  * loaded [Style] so callers (record/history/global-map screens) can hand them to [TrackRenderer]
  * without this composable needing to know what gets drawn.
+ *
+ * On-map attribution is off: OSM/ODbL (and Mapzen/Tilezen terrain) credit is centralized in
+ * Settings > About instead — an owner's-choice for this personal, non-distributed app; see
+ * AGENTS.md before reusing this composable in a context that ships to other users.
  */
 @Composable
 fun TrackMap(
@@ -48,12 +47,6 @@ fun TrackMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val styleUrl = MapStyles.forTheme(darkTheme)
-    // OSM/ODbL attribution is a legal requirement (see AGENTS.md), not decoration: keep the
-    // attribution text clear of the system navigation/gesture bar, which the edge-to-edge MapView
-    // would otherwise draw underneath. A fixed margin is used rather than a live WindowInsets
-    // value: this composable has no easy access to the Compose insets tree from inside the
-    // plain-Android getMapAsync callback below.
-    val attributionBottomMarginPx = with(LocalDensity.current) { ATTRIBUTION_BOTTOM_MARGIN.roundToPx() }
 
     val mapView =
         remember {
@@ -98,8 +91,7 @@ fun TrackMap(
 
     DisposableEffect(styleUrl) {
         mapView.getMapAsync { map ->
-            map.uiSettings.isAttributionEnabled = true
-            map.uiSettings.setAttributionMargins(0, 0, 0, attributionBottomMarginPx)
+            map.uiSettings.isAttributionEnabled = false
             map.uiSettings.isLogoEnabled = false
             map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
             map.setStyle(styleUrl) { style ->

@@ -101,9 +101,9 @@ to the work — no shortcut on tests, verification, or flagged risks.
 - **Do not raise Gradle memory settings** in `gradle.properties`. This project builds on
   a shared 11 GB host running other live services; the frugal values are deliberate.
 - **Docs are updated in the same commit as the code that obsoletes them.**
-- OSM/ODbL attribution — and Mapzen/Tilezen terrain attribution whenever the
-  hillshade source is active — on every map surface is a legal requirement, not
-  decoration.
+- OSM/ODbL and Mapzen/Tilezen attribution is centralized in Settings > About
+  (owner's decision for this personal, non-distributed app) — keep that section
+  accurate; on-map attribution must be restored before any public distribution.
 
 ## Verified commands
 
