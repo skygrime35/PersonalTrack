@@ -14,4 +14,9 @@
     <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
     <string name="notification_permission_revoked_title">Recording stopped</string>
     <string name="notification_permission_revoked_text">Location permission was revoked.</string>
+
+    <string name="map_actions_open">Open map options</string>
+    <string name="map_actions_close">Close map options</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>

@@ -12,6 +12,15 @@ import androidx.compose.ui.graphics.Color
 // Design tokens — trail-green accent over neutral slate, light & dark.
 val TrailGreen = Color(0xFF16A34A)
 val TrailGreenBright = Color(0xFF4ADE80)
+
+// primaryContainer/onPrimaryContainer tokens: left unset, Material 3's default scheme falls back to
+// a lavender container derived from the seed color, not this app's green accent — the "blue" FABs
+// users otherwise see. Wired into both color schemes below.
+val TrailGreenContainerLight = Color(0xFFDCFCE7)
+val OnTrailGreenContainerLight = Color(0xFF14532D)
+val TrailGreenContainerDark = Color(0xFF166534)
+val OnTrailGreenContainerDark = Color(0xFFDCFCE7)
+
 val SlateDark = Color(0xFF0F172A)
 val SlateSurfaceDark = Color(0xFF1E293B)
 val SlateLight = Color(0xFFF8FAFC)
@@ -44,6 +53,8 @@ private val LightColors =
     lightColorScheme(
         primary = TrailGreen,
         onPrimary = Color.White,
+        primaryContainer = TrailGreenContainerLight,
+        onPrimaryContainer = OnTrailGreenContainerLight,
         secondary = AccentOrangeLight,
         background = SlateLight,
         surface = SlateSurfaceLight,
@@ -54,6 +65,8 @@ private val DarkColors =
     darkColorScheme(
         primary = TrailGreenBright,
         onPrimary = SlateDark,
+        primaryContainer = TrailGreenContainerDark,
+        onPrimaryContainer = OnTrailGreenContainerDark,
         secondary = AccentOrangeDark,
         background = SlateDark,
         surface = SlateSurfaceDark,

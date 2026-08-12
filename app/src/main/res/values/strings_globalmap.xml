@@ -15,6 +15,10 @@
     <string name="global_map_hint_waypoints_hidden">Waypoints hidden</string>
     <string name="global_map_toggle_waypoints">Show or hide waypoint pins</string>
     <string name="global_map_center_on_me">Center on my location</string>
+    <string name="global_map_menu_waypoints">Waypoints</string>
+    <string name="global_map_menu_mode">Display: %1$s</string>
+    <string name="global_map_state_waypoints_shown">Shown</string>
+    <string name="global_map_state_waypoints_hidden">Hidden</string>
     <string name="global_map_location_permission_denied">Location permission not granted. Enable it in system settings to center on your position.</string>
     <string name="global_map_no_known_position">No known position yet</string>
 

@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,7 +30,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import android.provider.Settings as SystemSettings
 
 private const val FEEDBACK_HINT_DURATION_MS = 3_000L
 private const val ANIMATION_MS = 180
@@ -98,13 +96,7 @@ fun FeedbackHintHost(
     state: FeedbackHintState,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val reduceMotion =
-        remember {
-            runCatching {
-                SystemSettings.Global.getFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            }.getOrDefault(false)
-        }
+    val reduceMotion = rememberReduceMotion()
     val slideDistance = if (reduceMotion) 0 else SLIDE_DISTANCE_DP
 
     AnimatedVisibility(

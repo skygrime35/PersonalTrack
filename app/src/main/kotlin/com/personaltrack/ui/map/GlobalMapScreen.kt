@@ -33,10 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -78,6 +75,8 @@ import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.MapActionsMenu
+import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -382,100 +381,97 @@ fun GlobalMapScreen(container: AppContainer) {
             )
         }
 
-        Column(
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (uiState.tracksByTrip.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = {
-                        showTerrain3d = true
-                        feedbackHints.show(context.getString(R.string.terrain3d_hint_open))
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ViewInAr,
-                        contentDescription = stringResource(R.string.terrain3d_open),
-                    )
-                }
-            }
-            if (uiState.map3dEnabled) {
-                FloatingActionButton(
-                    onClick = {
-                        val currentMap = map
-                        if (currentMap == null) {
-                            return@FloatingActionButton
-                        }
-                        if (uiState.allPoints.isEmpty()) {
-                            val flat =
-                                CameraPosition.Builder()
-                                    .target(EUROPE_FALLBACK)
-                                    .zoom(EUROPE_FALLBACK_ZOOM)
-                                    .bearing(0.0)
-                                    .tilt(Map3dSpec.DEFAULT_PITCH)
-                                    .build()
-                            currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat))
-                        } else {
-                            TrackRenderer.cameraToBounds(currentMap, uiState.allPoints, bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RestartAlt,
-                        contentDescription = stringResource(R.string.map3d_reset_view),
-                    )
-                }
-            }
-            FloatingActionButton(onClick = { centerOnMe() }) {
-                Icon(
-                    imageVector = Icons.Filled.MyLocation,
-                    contentDescription = stringResource(R.string.global_map_center_on_me),
-                )
-            }
-            FloatingActionButton(
-                onClick = {
-                    viewModel.toggleMap3d()
-                    val hint = if (uiState.map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
-                    feedbackHints.show(context.getString(hint))
-                },
-            ) {
-                Icon(
-                    imageVector = if (uiState.map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                    contentDescription =
-                        stringResource(if (uiState.map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                )
-            }
-            FloatingActionButton(
-                onClick = {
-                    viewModel.toggleWaypoints()
-                    val hint =
-                        if (uiState.showWaypoints) R.string.global_map_hint_waypoints_hidden else R.string.global_map_hint_waypoints_shown
-                    feedbackHints.show(context.getString(hint))
-                },
-            ) {
-                Icon(
-                    imageVector = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = stringResource(R.string.global_map_toggle_waypoints),
-                )
-            }
-            ExtendedFloatingActionButton(
-                onClick = {
-                    viewModel.toggleHeatmapMode()
-                    feedbackHints.show(context.getString(heatmapModeHintRes(nextHeatmapMode(uiState.heatmapMode))))
-                },
-            ) {
-                Icon(imageVector = heatmapModeIcon(uiState.heatmapMode), contentDescription = null)
-                Text(
-                    modifier = Modifier.padding(start = 8.dp),
-                    text = stringResource(heatmapModeLabelRes(uiState.heatmapMode)),
-                )
-            }
-        }
+        val currentModeLabel = stringResource(heatmapModeLabelRes(uiState.heatmapMode))
+        MapActionsMenu(
+            modifier = Modifier.fillMaxSize(),
+            fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            items =
+                listOf(
+                    MapMenuItem(
+                        icon = Icons.Filled.ViewInAr,
+                        label = stringResource(R.string.terrain3d_open),
+                        visible = uiState.tracksByTrip.isNotEmpty(),
+                        onClick = {
+                            showTerrain3d = true
+                            feedbackHints.show(context.getString(R.string.terrain3d_hint_open))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = Icons.Filled.RestartAlt,
+                        label = stringResource(R.string.map3d_reset_view),
+                        visible = uiState.map3dEnabled,
+                        onClick = {
+                            val currentMap = map
+                            if (currentMap != null) {
+                                if (uiState.allPoints.isEmpty()) {
+                                    val flat =
+                                        CameraPosition.Builder()
+                                            .target(EUROPE_FALLBACK)
+                                            .zoom(EUROPE_FALLBACK_ZOOM)
+                                            .bearing(0.0)
+                                            .tilt(Map3dSpec.DEFAULT_PITCH)
+                                            .build()
+                                    currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat))
+                                } else {
+                                    TrackRenderer.cameraToBounds(
+                                        currentMap,
+                                        uiState.allPoints,
+                                        bearing = 0.0,
+                                        tilt = Map3dSpec.DEFAULT_PITCH,
+                                    )
+                                }
+                            }
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = if (uiState.map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                        label = stringResource(if (uiState.map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
+                        stateDescription = stringResource(if (uiState.map3dEnabled) R.string.state_on else R.string.state_off),
+                        onClick = {
+                            viewModel.toggleMap3d()
+                            val hint = if (uiState.map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
+                            feedbackHints.show(context.getString(hint))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        label = stringResource(R.string.global_map_menu_waypoints),
+                        stateDescription =
+                            stringResource(
+                                if (uiState.showWaypoints) {
+                                    R.string.global_map_state_waypoints_shown
+                                } else {
+                                    R.string.global_map_state_waypoints_hidden
+                                },
+                            ),
+                        onClick = {
+                            viewModel.toggleWaypoints()
+                            val hint =
+                                if (uiState.showWaypoints) {
+                                    R.string.global_map_hint_waypoints_hidden
+                                } else {
+                                    R.string.global_map_hint_waypoints_shown
+                                }
+                            feedbackHints.show(context.getString(hint))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = heatmapModeIcon(uiState.heatmapMode),
+                        label = stringResource(R.string.global_map_menu_mode, currentModeLabel),
+                        stateDescription = currentModeLabel,
+                        dismissOnClick = false,
+                        onClick = {
+                            viewModel.toggleHeatmapMode()
+                            feedbackHints.show(context.getString(heatmapModeHintRes(nextHeatmapMode(uiState.heatmapMode))))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = Icons.Filled.MyLocation,
+                        label = stringResource(R.string.global_map_center_on_me),
+                        onClick = { centerOnMe() },
+                    ),
+                ),
+        )
 
         if (uiState.heatmapMode == HeatmapMode.SPEED) {
             SpeedLegend(

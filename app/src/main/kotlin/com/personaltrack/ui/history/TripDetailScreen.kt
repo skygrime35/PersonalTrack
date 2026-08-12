@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +69,8 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
+import com.personaltrack.ui.common.MapActionsMenu
+import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
@@ -335,41 +336,37 @@ fun TripDetailScreen(
                 },
             )
 
-            Column(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (points.size >= 2) {
-                    SmallFloatingActionButton(onClick = { showTerrain3d = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.ViewInAr,
-                            contentDescription = stringResource(R.string.terrain3d_open),
-                        )
-                    }
-                }
-                if (map3dEnabled) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            val m = map
-                            if (m != null && points.isNotEmpty()) {
-                                TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
-                            }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.RestartAlt,
-                            contentDescription = stringResource(R.string.map3d_reset_view),
-                        )
-                    }
-                }
-                SmallFloatingActionButton(onClick = { viewModel.toggleMap3d() }) {
-                    Icon(
-                        imageVector = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                        contentDescription = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                    )
-                }
-            }
+            MapActionsMenu(
+                modifier = Modifier.fillMaxSize(),
+                fabModifier = Modifier.padding(8.dp),
+                compact = true,
+                items =
+                    listOf(
+                        MapMenuItem(
+                            icon = Icons.Filled.ViewInAr,
+                            label = stringResource(R.string.terrain3d_open),
+                            visible = points.size >= 2,
+                            onClick = { showTerrain3d = true },
+                        ),
+                        MapMenuItem(
+                            icon = Icons.Filled.RestartAlt,
+                            label = stringResource(R.string.map3d_reset_view),
+                            visible = map3dEnabled,
+                            onClick = {
+                                val m = map
+                                if (m != null && points.isNotEmpty()) {
+                                    TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
+                                }
+                            },
+                        ),
+                        MapMenuItem(
+                            icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                            label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
+                            stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
+                            onClick = { viewModel.toggleMap3d() },
+                        ),
+                    ),
+            )
         }
 
         trip?.let { TripStatsRow(it) }
@@ -607,5 +604,5 @@ private fun WaypointDialog(
 
 private fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> =
     map {
-        TrackRenderer.TrackPoint(it.lat, it.lon, it.segment)
+        TrackRenderer.TrackPoint(it.lat, it.lon, it.segment, it.ts, it.speedMps, it.altitude)
     }
