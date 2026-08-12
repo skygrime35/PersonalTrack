@@ -76,9 +76,10 @@ class TrackPointProcessorTest {
     fun `seeding with existing points skips the warmup gate entirely`() {
         val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
         processor.seed(points)
-        // 30m would fail the 25m warmup gate if it wrongly applied; with a seeded reference point the
-        // moving-cap (35m) applies instead, comfortably passing.
-        val next = processor.process(fix(45.0, 5.00005, 7_000L, accuracy = 30f), intervalMillis)
+        // ~31.4m would fail the 25m warmup gate if it wrongly applied; with a seeded reference point the
+        // moving-cap (35m) applies instead, comfortably passing. Also clears the min-store-displacement
+        // gate (max(6, 0.7*30)=21m) with margin, so the fix actually reaches that decision.
+        val next = processor.process(fix(45.0, 5.0004, 7_000L, accuracy = 30f), intervalMillis)
         assertNotNull(next)
     }
 
@@ -119,8 +120,9 @@ class TrackPointProcessorTest {
     @Test
     fun `moving fix is accepted up to the moving accuracy cap, falling back to implied position speed`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        // ~7.9m over 7s => ~1.1 m/s, above the stationary threshold => moving cap (35m) applies.
-        assertNotNull(processor.process(fix(45.0, 5.0001, 7_000L, accuracy = 35f), intervalMillis))
+        // ~33m over 7s => ~4.7 m/s, above the stationary threshold => moving cap (35m) applies. Also
+        // clears the min-store-displacement gate (max(6, 0.7*35)=24.5m) with margin.
+        assertNotNull(processor.process(fix(45.0, 5.00042, 7_000L, accuracy = 35f), intervalMillis))
     }
 
     @Test
@@ -139,18 +141,22 @@ class TrackPointProcessorTest {
     @Test
     fun `near-stationary fix within the stationary accuracy cap is accepted`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        assertNotNull(processor.process(fix(45.0, 5.0, 7_000L, accuracy = 20f), intervalMillis))
+        // ~19.7m clears the min-store-displacement gate (max(6, 0.7*20)=14m) with margin. Position alone
+        // would imply ~2.8 m/s (moving cap), but an explicit near-zero device speed forces the stricter
+        // stationary cap (20m), which this fix's accuracy (20m) still clears.
+        assertNotNull(processor.process(fix(45.0, 5.00025, 7_000L, accuracy = 20f, speedMps = 0.1f), intervalMillis))
     }
 
     @Test
     fun `device-reported speed takes priority over noisy implied position speed for the accuracy tier`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        // Position implies ~1.1 m/s (would pick the lenient moving cap), but the GPS chip's own
-        // Doppler-derived reading says the device is not moving: trust it and apply the stricter
-        // stationary cap (20m), which 25m fails.
+        // ~23.6m clears the min-store-displacement gate (max(6, 0.7*25)=17.5m), so this fix actually
+        // reaches the cap decision. Position implies ~3.4 m/s (would pick the lenient moving cap), but
+        // the GPS chip's own Doppler-derived reading says the device is not moving: trust it and apply
+        // the stricter stationary cap (20m), which 25m fails.
         val rejected =
             processor.process(
-                fix(45.0, 5.0001, 7_000L, accuracy = 25f, speedMps = 0f),
+                fix(45.0, 5.0003, 7_000L, accuracy = 25f, speedMps = 0f),
                 intervalMillis,
             )
         assertNull(rejected)
@@ -181,9 +187,10 @@ class TrackPointProcessorTest {
     fun `a lone spike that snaps back near the original track is rejected and never counted`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
         assertNull(processor.process(fix(45.0, 5.02, 7_000L), intervalMillis)) // spike out
-        val back = processor.process(fix(45.0, 5.00005, 14_000L), intervalMillis)
+        // ~7.9m clears the min-store-displacement gate (6m, no accuracy given).
+        val back = processor.process(fix(45.0, 5.0001, 14_000L), intervalMillis)
         requireNotNull(back)
-        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.00005), back.cumulativeDistanceMeters, 0.001)
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), back.cumulativeDistanceMeters, 0.001)
     }
 
     @Test
@@ -203,11 +210,12 @@ class TrackPointProcessorTest {
         processor.process(fix(45.0, 5.02, 7_000L), intervalMillis)
         val recovered = processor.process(fix(45.0, 5.020005, 14_000L), intervalMillis)
         requireNotNull(recovered)
-        // Small, ordinary step from the now-current point: tracked normally, no further rejection.
-        val after = processor.process(fix(45.0, 5.020015, 21_000L), intervalMillis)
+        // Ordinary step from the now-current point (~7.9m, clears the 6m min-store-displacement floor):
+        // tracked normally, no further rejection.
+        val after = processor.process(fix(45.0, 5.020105, 21_000L), intervalMillis)
         requireNotNull(after)
         assertEquals(
-            recovered.cumulativeDistanceMeters + Geo.haversineMeters(45.0, 5.020005, 45.0, 5.020015),
+            recovered.cumulativeDistanceMeters + Geo.haversineMeters(45.0, 5.020005, 45.0, 5.020105),
             after.cumulativeDistanceMeters,
             0.001,
         )
@@ -219,6 +227,51 @@ class TrackPointProcessorTest {
         assertNull(processor.process(fix(45.0, 5.02, 7_000L), intervalMillis)) // outlier A
         // Outlier B is itself implausibly far from outlier A: streak resets to 1, still rejected.
         assertNull(processor.process(fix(45.0, 5.05, 14_000L), intervalMillis))
+    }
+
+    // --- Anchored minimum-displacement gate --------------------------------------------------------
+
+    @Test
+    fun `a fix that barely moves is not stored and does not shift the anchor`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // ~3.9m, no accuracy => threshold is the flat 6m floor: below it, gated.
+        assertNull(processor.process(fix(45.0, 5.00005, 7_000L), intervalMillis))
+        // The anchor is still the ORIGINAL point (45.0, 5.0), not the ignored fix: distance is computed
+        // from there, proving the ignored fix never became the reference.
+        val next = processor.process(fix(45.0, 5.0001, 14_000L), intervalMillis)
+        requireNotNull(next)
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), next.cumulativeDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun `repeated below-threshold fixes never accumulate distance even though genuinely different positions`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Five fixes, each a few meters from the anchor but in different directions (realistic GPS
+        // jitter, not a simple back-and-forth) — every one of them stays under the 6m floor.
+        assertNull(processor.process(fix(45.0, 5.00004, 7_000L), intervalMillis))
+        assertNull(processor.process(fix(45.0, 4.99997, 14_000L), intervalMillis))
+        assertNull(processor.process(fix(45.00003, 5.0, 21_000L), intervalMillis))
+        assertNull(processor.process(fix(44.99996, 5.00002, 28_000L), intervalMillis))
+        assertNull(processor.process(fix(45.00002, 4.99998, 35_000L), intervalMillis))
+        // None of them ever moved the anchor or accrued distance: the fix-to-fix random walk the gate
+        // exists to prevent (reproduces the stationary-drift bug scenario directly).
+        assertEquals(0.0, processor.currentDistanceMeters, 0.0)
+    }
+
+    @Test
+    fun `a below-threshold gap does not fabricate a segment break when movement resumes`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Three below-threshold fixes, one per interval tick: each is gated (anchor unchanged), but each
+        // still updates lastConsideredTs, so gapSinceLastConsidered never exceeds a single interval.
+        assertNull(processor.process(fix(45.0, 5.00004, 7_000L), intervalMillis))
+        assertNull(processor.process(fix(45.0, 5.00004, 14_000L), intervalMillis))
+        assertNull(processor.process(fix(45.0, 5.00004, 21_000L), intervalMillis))
+        // This fix clears the displacement gate (~7.9m > 6m). Its gap from the ANCHOR (28_000 - 0 =
+        // 28_000ms) would exceed 3 * 7_000 = 21_000ms and wrongly fabricate a segment break if gapMillis
+        // were used for isNewSegment; its gap from lastConsideredTs (28_000 - 21_000 = 7_000ms) does not.
+        val resumed = processor.process(fix(45.0, 5.0001, 28_000L), intervalMillis)
+        requireNotNull(resumed)
+        assertEquals(0, resumed.segment)
     }
 
     // --- Ultra-precision mode (PrecisionMode) --------------------------------------------------------
@@ -237,8 +290,9 @@ class TrackPointProcessorTest {
     fun `ultra mode applies its own moving accuracy cap`() {
         val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
         ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
-        // 25m: exactly the ultra moving cap, accepted.
-        assertNotNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 25f), intervalMillis))
+        // ~23.6m clears the min-store-displacement gate (max(6, 0.7*25)=17.5m); 25m accuracy is exactly
+        // the ultra moving cap, accepted.
+        assertNotNull(ultra.process(fix(45.0, 5.0003, 7_000L, accuracy = 25f), intervalMillis))
     }
 
     @Test
@@ -253,8 +307,10 @@ class TrackPointProcessorTest {
     fun `ultra mode applies its own, tighter stationary accuracy cap`() {
         val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
         ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
-        // Same spot (stationary): 15m accepted, 20m rejected even though it would pass standard's 20m cap.
-        assertNotNull(ultra.process(fix(45.0, 5.0, 7_000L, accuracy = 15f), intervalMillis))
+        // ~15.7m clears the min-store-displacement gate (max(6, 0.7*15)=10.5m). An explicit near-zero
+        // device speed forces the stationary cap: 15m accepted, 20m would be rejected even though it
+        // would pass standard's 20m cap.
+        assertNotNull(ultra.process(fix(45.0, 5.0002, 7_000L, accuracy = 15f, speedMps = 0.1f), intervalMillis))
     }
 
     @Test
@@ -268,20 +324,22 @@ class TrackPointProcessorTest {
     fun `switching to ultra mid-session tightens caps without resetting lastPoint or the segment`() {
         val first = processor.process(fix(45.0, 5.0, 0L), intervalMillis)
         requireNotNull(first)
-        val second = processor.process(fix(45.0, 5.0001, 7_000L, accuracy = 35f), intervalMillis) // standard moving cap
+        // ~31.4m clears the min-store-displacement gate (max(6, 0.7*35)=24.5m) and the standard moving cap.
+        val second = processor.process(fix(45.0, 5.0004, 7_000L, accuracy = 35f), intervalMillis)
         requireNotNull(second)
 
         processor.precisionMode = TrackPointProcessor.PrecisionMode.ULTRA
-        // Same 30m accuracy that standard's moving cap (35m) would accept fails ultra's (25m).
-        assertNull(processor.process(fix(45.0, 5.0002, 14_000L, accuracy = 30f), intervalMillis))
+        // Same 30m accuracy that standard's moving cap (35m) would accept fails ultra's (25m) — rejected
+        // at the accuracy-cap check, before this fix ever reaches the displacement gate.
+        assertNull(processor.process(fix(45.0, 5.0005, 14_000L, accuracy = 30f), intervalMillis))
 
         // The reference point is still `second` (the rejection above didn't move it or touch the
         // segment): a plain fix with no accuracy reading tracks normally from there.
-        val afterSwitch = processor.process(fix(45.0, 5.0003, 21_000L), intervalMillis)
+        val afterSwitch = processor.process(fix(45.0, 5.0006, 21_000L), intervalMillis)
         requireNotNull(afterSwitch)
         assertEquals(0, afterSwitch.segment)
         assertEquals(
-            second.cumulativeDistanceMeters + Geo.haversineMeters(45.0, 5.0001, 45.0, 5.0003),
+            second.cumulativeDistanceMeters + Geo.haversineMeters(45.0, 5.0004, 45.0, 5.0006),
             afterSwitch.cumulativeDistanceMeters,
             0.001,
         )
@@ -292,14 +350,14 @@ class TrackPointProcessorTest {
         val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
         val first = ultra.process(fix(45.0, 5.0, 0L), intervalMillis)
         requireNotNull(first)
-        // Fails ultra's moving cap (25m).
-        assertNull(ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 30f), intervalMillis))
+        // ~31.4m clears the min-store-displacement gate (max(6, 0.7*30)=21m) but fails ultra's moving cap (25m).
+        assertNull(ultra.process(fix(45.0, 5.0004, 7_000L, accuracy = 30f), intervalMillis))
 
         ultra.precisionMode = TrackPointProcessor.PrecisionMode.STANDARD
         // Same fix now clears standard's moving cap (35m); still measured from the original `first`.
-        val accepted = ultra.process(fix(45.0, 5.0001, 7_000L, accuracy = 30f), intervalMillis)
+        val accepted = ultra.process(fix(45.0, 5.0004, 7_000L, accuracy = 30f), intervalMillis)
         requireNotNull(accepted)
-        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), accepted.cumulativeDistanceMeters, 0.001)
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0004), accepted.cumulativeDistanceMeters, 0.001)
     }
 
     @Test

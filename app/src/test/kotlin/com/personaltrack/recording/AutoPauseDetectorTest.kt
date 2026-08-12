@@ -130,6 +130,53 @@ class AutoPauseDetectorTest {
         assertFalse(stillWaiting)
     }
 
+    // --- Ambiguous drift band (streak re-anchor / hysteresis) --------------------------------------------
+
+    @Test
+    fun `a single fix in the ambiguous band does not re-anchor, a second consecutive one does`() {
+        val accuracy = 20f // radius = max(15, 30) = 30m, ambiguous band upper bound = 60m
+
+        // Part 1: a lone fix in the band (40m) must not move the anchor.
+        val single = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        single.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
+        val stillCandidate = single.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 7_000L, accuracyMeters = accuracy)
+        assertFalse(stillCandidate)
+        // Confirm the anchor never moved: a fix back at the ORIGINAL anchor position, 120_001ms after
+        // the ORIGINAL anchor, still triggers the pause (if the anchor had jumped to the t=7_000 fix,
+        // only ~113s would have elapsed from it and this would still be false).
+        assertTrue(single.onFix(45.0, 5.0, 120_001L, accuracyMeters = accuracy))
+
+        // Part 2: two consecutive fixes in the band (same drift, same direction) do re-anchor.
+        val streak = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        streak.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
+        streak.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 7_000L, accuracyMeters = accuracy) // streak = 1
+        val resumed = streak.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 14_000L, accuracyMeters = accuracy) // streak = 2
+        assertFalse(resumed) // just re-anchored, not paused
+        // The anchor is now the t=14_000 fix: staying right there for 119s (under the pause threshold
+        // from the NEW anchor) must not yet pause — it WOULD already be paused by now if the anchor were
+        // still the original t=0 one (133_000ms elapsed there, well past 120_000ms).
+        assertFalse(streak.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 133_000L, accuracyMeters = accuracy))
+        // And it does pause once 120_000ms have actually elapsed from the NEW anchor.
+        assertTrue(streak.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 134_001L, accuracyMeters = accuracy))
+    }
+
+    @Test
+    fun `noisy oscillation in the ambiguous band never accumulates a resume streak and still reaches pause`() {
+        // No speedMps anywhere: proves the fix holds even without the doppler safety net (chipset not
+        // reporting a reliable speed). accuracy = 25f => radius = max(15, 37.5) = 37.5m, band upper = 75m.
+        val accuracy = 25f
+        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
+        // Alternates a jump into the ambiguous band (45m) with a return under the base radius (10m):
+        // driftStreak never reaches 2 consecutive, so the anchor never moves.
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(45.0), 20_000L, accuracyMeters = accuracy))
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 40_000L, accuracyMeters = accuracy))
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(45.0), 60_000L, accuracyMeters = accuracy))
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 80_000L, accuracyMeters = accuracy))
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(45.0), 100_000L, accuracyMeters = accuracy))
+        // 120_001ms since the still-unmoved original anchor: the pause finally triggers.
+        assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 120_001L, accuracyMeters = accuracy))
+    }
+
     // --- Escape hatch (advisory, non-mutating) -----------------------------------------------------------
 
     @Test
@@ -146,11 +193,14 @@ class AutoPauseDetectorTest {
 
     @Test
     fun `escape hatch scales with accuracy like the drift radius`() {
-        val accuracy = 20f // radius = max(15, 30) = 30m
+        val accuracy = 20f // radius = max(15, 30) = 30m, escape hatch = 2 * 30 = 60m
         detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
         detector.onFix(45.0, 5.0 + lonOffsetMeters(15.7), 5_000L, accuracyMeters = accuracy) // stays candidate
         assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(15.7), accuracyMeters = accuracy))
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(39.0), accuracyMeters = accuracy))
+        // 39m is inside the ambiguous band (30m < 39m < 60m): a single fix there does not confirm a
+        // resume (see the class doc), so the escape hatch must still cover it — this is the hysteresis
+        // that C introduces, not a leftover from the old flat-radius behaviour.
+        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(39.0), accuracyMeters = accuracy))
     }
 
     @Test

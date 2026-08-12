@@ -23,19 +23,45 @@ import com.personaltrack.data.db.TrackPointEntity
  *    The GPS chip's own (Doppler-derived) [RawFix.speedMps] is preferred over the position-implied
  *    speed when available, since differencing two still-noisy positions is exactly the least reliable
  *    signal at low speed — using it to gate accuracy would be circular.
+ *  - **anchored minimum-displacement gate**: once a fix clears the checks above, it is only actually
+ *    stored (and only then does it become the new anchor, [lastPoint]) if it moved at least
+ *    `max(`[MIN_STORE_DISPLACEMENT_METERS]`, `[STORE_DISPLACEMENT_ACCURACY_MULTIPLIER]` * accuracy)`
+ *    from the current anchor. Below that, the fix is silently ignored and [lastPoint] stays put, so
+ *    the *next* fix is compared against the SAME anchor rather than the ignored one. This is the fix
+ *    for stationary GPS jitter: a fix-to-fix (as opposed to anchor-based) distance sum never cancels
+ *    out — every noisy pair adds a positive distance, so a device sitting still still accrues a random
+ *    walk of "distance". Anchoring the comparison breaks that: noise that never crosses the threshold
+ *    never moves the anchor, so it never compounds; a real, sustained displacement is monotone against
+ *    a fixed anchor and crosses the threshold within a fix or two, so no real movement is lost, only
+ *    coalesced onto fewer stored points.
  *
- * The hard ceiling and dynamic caps (not the warm-up cap, nor the jump-speed limit) come from
- * [precisionMode], mutable at runtime so toggling ultra-precision mid-session ([PrecisionMode.ULTRA])
- * only swaps which thresholds the *same* single code path above applies — it never resets
- * [lastPoint]/[currentSegment]/the outlier streak.
+ * The hard ceiling and dynamic caps (not the warm-up cap, nor the jump-speed limit, nor the
+ * minimum-displacement gate) come from [precisionMode], mutable at runtime so toggling ultra-precision
+ * mid-session ([PrecisionMode.ULTRA]) only swaps which thresholds the *same* single code path above
+ * applies — it never resets [lastPoint]/[currentSegment]/the outlier streak.
  *
- * None of these rejections mutate [lastPoint] / [currentSegment]: a rejected fix is invisible to the
- * segment/distance state machine, so it can never fabricate a spurious segment break.
+ * None of these rejections mutate [lastPoint] / [currentSegment] / [totalDistanceMeters]: a rejected
+ * fix (including one gated by the minimum-displacement check) is invisible to the segment/distance
+ * state machine, so it can never fabricate a spurious segment break or phantom distance. The one
+ * exception is [lastConsideredTs], which tracks *every* fix that reaches the minimum-displacement
+ * check (stored or not) — see the two-gap distinction below.
  *
  * [ProcessedPoint.segment] increments across GPS gaps/pauses (delta between *stored* points over
  * `3 * intervalMillis`), and keeps running totals. Distance accumulates across every consecutive
  * stored pair (segment gaps included); moving time only accumulates within the same segment, since
  * a segment break is exactly where "hors pauses" time must not be counted.
+ *
+ * Two distinct notions of "gap" feed those totals, and conflating them would either fabricate segment
+ * breaks or blur moving time:
+ *  - **segment breaks** use `gapSinceLastConsidered` (this fix's ts minus [lastConsideredTs]): the
+ *    real cadence of fixes *examined* by the pipeline, whether ultimately stored or gated by the
+ *    minimum-displacement check. A run of below-threshold fixes never widens this gap beyond the real
+ *    fix interval, so the gate above can never itself fabricate a false tunnel/GPS-loss segment break.
+ *  - **moving time** uses `gapMillis` (this fix's ts minus the anchor [lastPoint]'s ts, i.e. the
+ *    ordinary anchor-to-fix gap): whether a point is stored every tick or only every other tick (some
+ *    skipped by the gate), the sum of moving-time increments across a segment telescopes to exactly
+ *    `lastStoredTs - firstStoredTsOfSegment`, so real elapsed moving time is never inflated or lost by
+ *    how many fixes the gate silently skipped in between.
  */
 class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD) {
     /** Swappable mid-session (ultra-precision toggle); never touches any other field. */
@@ -50,6 +76,11 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     private var pendingOutlier: StoredFix? = null
     private var outlierStreak: Int = 0
 
+    /** Ts of the last fix that reached the minimum-displacement check, stored or not — distinct from
+     *  [lastPoint]'s ts (the anchor, which only moves on an actual store). Feeds `gapSinceLastConsidered`
+     *  in [process]; see the class doc for why segment breaks must use this instead of the anchor gap. */
+    private var lastConsideredTs: Long? = null
+
     /** Rebuilds internal state from points already persisted for the trip (service restart mid-trip). */
     fun seed(points: List<TrackPointEntity>) {
         lastPoint = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts) }
@@ -57,6 +88,11 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         totalDistanceMeters = Geo.pathLengthMeters(points.map { it.lat to it.lon })
         totalMovingTimeMillis =
             points.zipWithNext().sumOf { (a, b) -> if (a.segment == b.segment) (b.ts - a.ts) else 0L }
+        // Same base as lastPoint's ts. Accepted limitation: a restart mid-window forgets any pending
+        // below-threshold skip streak (same class of limitation as pendingOutlier/outlierStreak below,
+        // already not restored by seed() today) — at worst, one post-restart fix fabricates a segment
+        // break it would not have triggered without the restart. Rare and bounded.
+        lastConsideredTs = points.lastOrNull()?.ts
     }
 
     /** The active hard ceiling for the current [precisionMode] (see [Thresholds]); exposed so callers
@@ -112,7 +148,15 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
                 if (fix.accuracyMeters != null && fix.accuracyMeters > accuracyCap) return null
             }
 
-            val isNewSegment = gapMillis > intervalMillis * SEGMENT_GAP_MULTIPLIER
+            // Anchored minimum-displacement gate (see class doc). Every fix that reaches this point
+            // updates lastConsideredTs, whether or not it ends up gated below.
+            val consideredSinceTs = lastConsideredTs ?: previous.ts
+            val gapSinceLastConsidered = fix.ts - consideredSinceTs
+            lastConsideredTs = fix.ts
+            val storeThreshold = maxOf(MIN_STORE_DISPLACEMENT_METERS, STORE_DISPLACEMENT_ACCURACY_MULTIPLIER * (fix.accuracyMeters ?: 0f))
+            if (distance < storeThreshold) return null
+
+            val isNewSegment = gapSinceLastConsidered > intervalMillis * SEGMENT_GAP_MULTIPLIER
             if (isNewSegment) {
                 currentSegment++
             } else {
@@ -227,5 +271,10 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         const val OUTLIER_RECOVERY_STREAK = 2
 
         const val SEGMENT_GAP_MULTIPLIER = 3
+
+        /** Anchor-based minimum displacement before a fix is actually stored (see class doc). Below this,
+         *  the fix is silently ignored — lastPoint/segment/distance stay frozen on the current anchor. */
+        const val MIN_STORE_DISPLACEMENT_METERS = 6.0
+        const val STORE_DISPLACEMENT_ACCURACY_MULTIPLIER = 0.7
     }
 }

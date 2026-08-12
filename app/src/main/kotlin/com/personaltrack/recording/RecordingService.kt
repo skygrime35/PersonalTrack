@@ -24,6 +24,7 @@ import com.personaltrack.PersonalTrackApp
 import com.personaltrack.R
 import com.personaltrack.data.db.TrackPointEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -62,6 +63,11 @@ class RecordingService : LifecycleService() {
     /** Tracks the false->true edge of auto-pause so the stationary-jitter cleanup runs exactly once
      *  per pause, not on every fix while already paused. */
     private var wasAutoPaused = false
+
+    /** Tail of a small sequential queue of point-insert jobs: each new insert joins the previous one
+     *  before running, and [cleanUpStationaryJitter] joins the last one before its DELETE — see there
+     *  for why fire-and-forget inserts race the cleanup without this. */
+    private var pendingInsertJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -248,20 +254,26 @@ class RecordingService : LifecycleService() {
             )
         val processed = processor.process(rawFix, effectiveIntervalMillis) ?: return
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            app.container.tripDao.insertPoint(
-                TrackPointEntity(
-                    tripId = tripId,
-                    ts = processed.ts,
-                    lat = processed.lat,
-                    lon = processed.lon,
-                    altitude = processed.altitude,
-                    accuracyMeters = processed.accuracyMeters,
-                    speedMps = processed.speedMps,
-                    segment = processed.segment,
-                ),
-            )
-        }
+        val previousInsert = pendingInsertJob
+        pendingInsertJob =
+            lifecycleScope.launch(Dispatchers.IO) {
+                // Wait for the previous insert in the chain so writes land in order and, critically, so
+                // cleanUpStationaryJitter's join() below transitively waits for every insert emitted
+                // before it, not just the last one.
+                previousInsert?.join()
+                app.container.tripDao.insertPoint(
+                    TrackPointEntity(
+                        tripId = tripId,
+                        ts = processed.ts,
+                        lat = processed.lat,
+                        lon = processed.lon,
+                        altitude = processed.altitude,
+                        accuracyMeters = processed.accuracyMeters,
+                        speedMps = processed.speedMps,
+                        segment = processed.segment,
+                    ),
+                )
+            }
         RecordingState.snapshot.value =
             RecordingState.snapshot.value.copy(
                 distanceMeters = processed.cumulativeDistanceMeters,
@@ -283,9 +295,20 @@ class RecordingService : LifecycleService() {
      * and Room's suspend DAO calls are already main-safe, so staying on the (single-threaded) default
      * lifecycleScope dispatcher is what keeps this serialized against [handleFix]'s own later calls
      * into `processor.process()` — no separate lock needed.
+     *
+     * The DELETE itself still races an insert that is independently in flight on [Dispatchers.IO]:
+     * [handleFix] launches each insert as its own coroutine, and two coroutines launched separately are
+     * not ordered across a suspension point just because they share a dispatcher — Room's suspend DAO
+     * calls really do suspend. An insert for a fix taken just before the pause could otherwise land
+     * *after* this DELETE, leaving a phantom point that neither `processor.seed(remaining)` below nor
+     * the live snapshot ever sees, but that [TripFinalizer] (which re-reads the database fresh at
+     * `stop()`) would still count in full — silently undoing this cleanup at trip close. Joining
+     * [pendingInsertJob] first waits out that job, which itself already joined its own predecessor, so
+     * transitively every insert emitted before this point is guaranteed to have completed.
      */
     private fun cleanUpStationaryJitter(anchorTs: Long) {
         lifecycleScope.launch {
+            pendingInsertJob?.join()
             app.container.tripDao.deletePointsAfter(tripId, anchorTs)
             val remaining = app.container.tripDao.getPoints(tripId)
             processor.seed(remaining)
