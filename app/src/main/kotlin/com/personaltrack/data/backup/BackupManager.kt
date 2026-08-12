@@ -21,7 +21,9 @@ sealed interface RestoreResult {
 /**
  * Full-app backup (must-have #11): database + photos + manifest zipped together, and restored
  * back in place. The database is only closed/replaced once the archive has been validated, so an
- * invalid backup file never touches the live data.
+ * invalid backup file never touches the live data. The DEM tile store under `filesDir/dem/`
+ * (see [com.personaltrack.map.dem.DemTileStore]) is deliberately outside this backup's scope —
+ * its content is public, re-downloadable elevation tiles, not user data.
  */
 class BackupManager(
     private val context: Context,

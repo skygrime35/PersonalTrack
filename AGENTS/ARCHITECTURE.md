@@ -39,6 +39,13 @@ MapLibre finished while unobserved, resumes interrupted ones, fails rows whose r
 vanished, deletes orphan regions. MapLibre must be bootstrapped before ANY map or
 OfflineManager use — done once in `PersonalTrackApp.onCreate`.
 
+Elevation tiles for 3D mode live in a separate standalone store, `DemTileStore` (`map/dem/`,
+file `files/dem/dem_tiles.db`, WAL journal mode) — not Room, so a tile can be read synchronously
+off a WebView's `shouldInterceptRequest` thread. Ownership is refcounted per offline area via a
+`tile_owners` table: a tile shared by overlapping areas survives until every owning area has been
+deleted. The whole `files/dem/` tree is excluded from `BackupManager`'s backup, since its content
+is public, re-downloadable elevation data rather than user data.
+
 ## 3D mode
 
 Toggle persisted as `map_3d_enabled` (`SettingsRepository.map3dEnabled`), surfaced on
@@ -61,8 +68,9 @@ screen's enforcement of the "no network calls except map-tile traffic" guardrail
 is served from a `TerrainGeoJson` payload (pure Kotlin, no altitude — GL JS derives height from the
 DEM it drapes the line over) intercepted at `/data/track.geojson`; DEM tiles are intercepted at
 the real Terrarium S3 host and answered from a `demTileBytes: (z, x, y) -> ByteArray?` lambda —
-`null` falls through to the real network. No offline DEM tile store exists yet, so current call
-sites pass a lambda that always returns `null` (a future chantier wires it to an offline store); if
+`null` falls through to the real network. `DemTileStore` (see Offline maps above) isn't wired to
+this screen yet, so current call sites still pass a lambda that always returns `null` (a future
+chantier connects it); if
 the OpenFreeMap style itself is unreachable, `app.js` falls back to a bundled minimal style so the
 screen still renders terrain and track offline. This screen and the pitched-hillshade `TrackMap`
 mode are mutually exclusive: never compose both at once, since only one GL engine may own the
