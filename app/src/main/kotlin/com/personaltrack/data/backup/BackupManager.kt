@@ -42,6 +42,13 @@ class BackupManager(
      * On success, returns [RestoreResult.RestartRequired] — the caller must restart the app process
      * since the Room instance held elsewhere in the app is now stale. On any validation failure,
      * returns [RestoreResult.Failure] and leaves the current database/photos untouched.
+     *
+     * The manifest's `schemaVersion` is only checked for presence, never compared against
+     * [SCHEMA_VERSION]: a backup written by an older app version (e.g. schema 1, pre-terrain) is
+     * accepted as-is. The restored database file itself carries its own Room schema version, so
+     * on the next app launch Room runs the normal migration chain (e.g. `MIGRATION_1_2`) against
+     * the restored file before any query touches it — restoring an older backup is safe by
+     * construction, not because this method inspects the version.
      */
     suspend fun restore(input: InputStream): RestoreResult {
         val stagingDir = File(context.filesDir, STAGING_DIR)
@@ -149,7 +156,7 @@ class BackupManager(
     }
 
     companion object {
-        private const val SCHEMA_VERSION = 1
+        private const val SCHEMA_VERSION = 2
         private const val PHOTOS_DIR = "photos"
         private const val STAGING_DIR = "restore_staging"
         private const val ENTRY_DB = PersonalTrackDatabase.NAME

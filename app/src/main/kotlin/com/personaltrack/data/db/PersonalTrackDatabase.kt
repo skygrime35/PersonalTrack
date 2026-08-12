@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         WaypointEntity::class,
         OfflineAreaEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class PersonalTrackDatabase : RoomDatabase() {
@@ -27,6 +27,7 @@ abstract class PersonalTrackDatabase : RoomDatabase() {
 
         fun build(context: Context): PersonalTrackDatabase =
             Room.databaseBuilder(context.applicationContext, PersonalTrackDatabase::class.java, NAME)
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }

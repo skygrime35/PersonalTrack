@@ -76,6 +76,15 @@ data class OfflineAreaEntity(
     val filePath: String? = null,
     val state: OfflineAreaState = OfflineAreaState.DOWNLOADING,
     val createdTs: Long,
+    /** True when this area includes the native MapLibre base-map region. [state] tracks it. */
+    val includeBaseMap: Boolean = true,
+    /** True when this area includes Terrarium DEM tiles in the local DEM store. */
+    val includeTerrain: Boolean = false,
+    /** State of the DEM content; null while [includeTerrain] is false. */
+    val terrainState: OfflineAreaState? = null,
+    val terrainSizeBytes: Long = 0,
+    /** Max DEM zoom actually downloaded; null when the area has no terrain. */
+    val demMaxZoom: Int? = null,
 )
 
 enum class OfflineAreaKind { PACK, CUSTOM }
