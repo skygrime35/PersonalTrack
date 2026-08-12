@@ -6,49 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineAreaManagerTest {
-    // --- estimateTileCount ---
-
-    @Test
-    fun `estimateTileCount world bbox at z0 is exactly 1 tile`() {
-        val world = GeoBounds(minLat = -85.0511, minLon = -180.0, maxLat = 85.0511, maxLon = 180.0)
-        assertEquals(1L, OfflineAreaManager.estimateTileCount(world, minZoom = 0, maxZoom = 0))
-    }
-
-    @Test
-    fun `estimateTileCount world bbox sums to 4 pow z per level`() {
-        val world = GeoBounds(minLat = -85.0511, minLon = -180.0, maxLat = 85.0511, maxLon = 180.0)
-        // z0=1, z1=4, z2=16 -> 21 tiles total.
-        assertEquals(21L, OfflineAreaManager.estimateTileCount(world, minZoom = 0, maxZoom = 2))
-    }
-
-    @Test
-    fun `estimateTileCount on a small bbox quadruples per extra zoom level (known XYZ tile geometry)`() {
-        // This bbox is exactly the XYZ tile (x=0, y=0, z=2), shrunk a hair inward so floating-point
-        // rounding at the tile edges can't push a coordinate into the neighboring tile. A single
-        // tile always splits into exactly 4 children per extra zoom level (standard slippy-map math),
-        // so this gives known, hand-verifiable multi-zoom counts without depending on real-world geography.
-        val bounds = GeoBounds(minLat = 66.5143, minLon = -179.999, maxLat = 85.0501, maxLon = -90.001)
-
-        assertEquals(1L, OfflineAreaManager.estimateTileCount(bounds, minZoom = 0, maxZoom = 0))
-        assertEquals(1L, OfflineAreaManager.estimateTileCount(bounds, minZoom = 2, maxZoom = 2))
-        assertEquals(4L, OfflineAreaManager.estimateTileCount(bounds, minZoom = 3, maxZoom = 3))
-        assertEquals(16L, OfflineAreaManager.estimateTileCount(bounds, minZoom = 4, maxZoom = 4))
-        // Multi-zoom range sums each level independently: 1 (z2) + 4 (z3) + 16 (z4) = 21.
-        assertEquals(21L, OfflineAreaManager.estimateTileCount(bounds, minZoom = 2, maxZoom = 4))
-    }
-
-    @Test
-    fun `estimateTileCount rejects an inverted zoom range`() {
-        val bounds = GeoBounds(minLat = 0.0, minLon = 0.0, maxLat = 1.0, maxLon = 1.0)
-        try {
-            OfflineAreaManager.estimateTileCount(bounds, minZoom = 5, maxZoom = 2)
-            throw AssertionError("expected IllegalArgumentException")
-        } catch (expected: IllegalArgumentException) {
-            // expected
-        }
-    }
-
     // --- estimateSizeBytes / estimate ---
+    // (estimateTileCount's own math is now covered by TileMathTest; the tests here confirm
+    // OfflineAreaManager's delegation and the estimate()/refusal behavior built on top of it.)
 
     @Test
     fun `estimateSizeBytes multiplies tile count by the per-tile byte estimate`() {

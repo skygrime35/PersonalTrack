@@ -19,11 +19,6 @@ import org.maplibre.android.offline.OfflineRegionError
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import kotlin.coroutines.resume
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.tan
 
 /** Geographic bounding box (WGS84 degrees). Mirrors [OfflineAreaEntity]'s four bbox columns. */
 data class GeoBounds(val minLat: Double, val minLon: Double, val maxLat: Double, val maxLon: Double)
@@ -277,28 +272,16 @@ class OfflineAreaManager(
         /** Default max zoom for a custom framed area (packs use [PACK_DEFAULT_MAX_ZOOM] instead). */
         const val CUSTOM_AREA_DEFAULT_MAX_ZOOM = 15
 
-        /** Web Mercator's latitude limit — tiles cannot represent the poles; inputs are clamped to it. */
-        private const val MAX_WEB_MERCATOR_LAT = 85.05112877980659
-
         /**
          * Exact count of XYZ tiles covering [bounds] for every zoom level in [minZoom]..[maxZoom]
          * (inclusive). Pure function — no MapLibre/Android types involved, safe to call before any
-         * region is created.
+         * region is created. Delegates to [TileMath.countTiles].
          */
         fun estimateTileCount(
             bounds: GeoBounds,
             minZoom: Int,
             maxZoom: Int,
-        ): Long {
-            require(minZoom in 0..22) { "minZoom out of range: $minZoom" }
-            require(maxZoom in 0..22) { "maxZoom out of range: $maxZoom" }
-            require(minZoom <= maxZoom) { "minZoom ($minZoom) must be <= maxZoom ($maxZoom)" }
-            var total = 0L
-            for (z in minZoom..maxZoom) {
-                total += tilesAtZoom(bounds, z)
-            }
-            return total
-        }
+        ): Long = TileMath.countTiles(bounds, minZoom, maxZoom)
 
         fun estimateSizeBytes(tileCount: Long): Long = tileCount * BYTES_PER_TILE
 
@@ -324,36 +307,5 @@ class OfflineAreaManager(
         /** Decodes metadata written by [encodeAreaMetadata]; null if malformed or foreign (not ours). Pure — testable. */
         fun decodeAreaId(metadata: ByteArray?): Long? =
             metadata?.let { bytes -> runCatching { gson.fromJson(String(bytes), RegionMetadata::class.java).areaId }.getOrNull() }
-
-        private fun tilesAtZoom(
-            bounds: GeoBounds,
-            z: Int,
-        ): Long {
-            val minX = lonToTileX(bounds.minLon, z)
-            val maxX = lonToTileX(bounds.maxLon, z)
-            val minY = latToTileY(bounds.maxLat, z) // max latitude -> smaller (top) row
-            val maxY = latToTileY(bounds.minLat, z) // min latitude -> larger (bottom) row
-            return (maxX - minX + 1) * (maxY - minY + 1)
-        }
-
-        private fun lonToTileX(
-            lon: Double,
-            z: Int,
-        ): Long {
-            val n = 1L shl z
-            val x = floor((lon + 180.0) / 360.0 * n).toLong()
-            return x.coerceIn(0, n - 1)
-        }
-
-        private fun latToTileY(
-            lat: Double,
-            z: Int,
-        ): Long {
-            val n = 1L shl z
-            val clampedLat = lat.coerceIn(-MAX_WEB_MERCATOR_LAT, MAX_WEB_MERCATOR_LAT)
-            val latRad = Math.toRadians(clampedLat)
-            val y = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toLong()
-            return y.coerceIn(0, n - 1)
-        }
     }
 }
