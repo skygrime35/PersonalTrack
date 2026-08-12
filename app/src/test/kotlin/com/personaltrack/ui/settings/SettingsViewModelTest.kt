@@ -1,11 +1,15 @@
 package com.personaltrack.ui.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,15 +20,25 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val tmpFolder = TemporaryFolder()
+
+    // The preferencesDataStore delegate is a process-wide singleton; each test gets its own store.
+    // Scoped to testDispatcher (not Dispatchers.IO) so advanceUntilIdle() deterministically flushes writes.
+    private val dataStoreScope = CoroutineScope(testDispatcher + SupervisorJob())
 
     @Before
     fun setUp() {
@@ -34,11 +48,23 @@ class SettingsViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        dataStoreScope.cancel()
     }
 
-    private fun newViewModel(database: PersonalTrackDatabase): SettingsViewModel {
+    private fun newSettingsRepository(context: Context): SettingsRepository {
+        val store =
+            PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                File(tmpFolder.root, "settings.preferences_pb")
+            }
+        return SettingsRepository(context, store)
+    }
+
+    private fun newViewModel(
+        database: PersonalTrackDatabase,
+        settings: SettingsRepository,
+    ): SettingsViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return SettingsViewModel(SettingsRepository(context), BackupManager(context, database))
+        return SettingsViewModel(settings, BackupManager(context, database))
     }
 
     @Test
@@ -46,12 +72,12 @@ class SettingsViewModelTest {
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val database = PersonalTrackDatabase.build(context)
-            val settings = SettingsRepository(context)
-            val viewModel = newViewModel(database)
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
 
             viewModel.setIntervalSeconds(3)
             testDispatcher.scheduler.advanceUntilIdle()
-            // DataStore commits on its own internal IO scope — await the emission instead of reading instantly.
+            // DataStore commits asynchronously — await the emission instead of reading instantly.
             assertEquals(3, settings.intervalSeconds.first { it == 3 })
 
             viewModel.setAutoPauseEnabled(false)
@@ -67,7 +93,7 @@ class SettingsViewModelTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val database = PersonalTrackDatabase.build(context)
             database.openHelper.writableDatabase
-            val viewModel = newViewModel(database)
+            val viewModel = newViewModel(database, newSettingsRepository(context))
 
             val events = mutableListOf<SettingsEvent>()
             val job = launch { viewModel.events.collect { events.add(it) } }
@@ -87,7 +113,7 @@ class SettingsViewModelTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val database = PersonalTrackDatabase.build(context)
             database.openHelper.writableDatabase
-            val viewModel = newViewModel(database)
+            val viewModel = newViewModel(database, newSettingsRepository(context))
 
             val events = mutableListOf<SettingsEvent>()
             val job = launch { viewModel.events.collect { events.add(it) } }

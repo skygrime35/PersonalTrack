@@ -1,6 +1,8 @@
 package com.personaltrack.data.settings
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -20,7 +22,8 @@ enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }
 /** App-wide colour scheme: follow the system setting, or force light/dark regardless of it. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-class SettingsRepository(private val context: Context) {
+// The preferencesDataStore delegate is a process-wide singleton; tests inject an isolated store.
+class SettingsRepository(context: Context, private val dataStore: DataStore<Preferences> = context.dataStore) {
     private object Keys {
         val intervalSeconds = intPreferencesKey("interval_seconds")
         val autoPauseEnabled = booleanPreferencesKey("auto_pause_enabled")
@@ -42,80 +45,80 @@ class SettingsRepository(private val context: Context) {
     }
 
     val intervalSeconds: Flow<Int> =
-        context.dataStore.data.map { coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS) }
+        dataStore.data.map { coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS) }
 
     val autoPauseEnabled: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }
+        dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }
 
     val heatmapMode: Flow<HeatmapMode> =
-        context.dataStore.data.map {
+        dataStore.data.map {
             it[Keys.heatmapMode]?.let { raw -> runCatching { HeatmapMode.valueOf(raw) }.getOrNull() }
                 ?: HeatmapMode.TRACES
         }
 
     suspend fun setIntervalSeconds(seconds: Int) {
-        context.dataStore.edit { it[Keys.intervalSeconds] = seconds }
+        dataStore.edit { it[Keys.intervalSeconds] = seconds }
     }
 
     suspend fun setAutoPauseEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.autoPauseEnabled] = enabled }
+        dataStore.edit { it[Keys.autoPauseEnabled] = enabled }
     }
 
     suspend fun setHeatmapMode(mode: HeatmapMode) {
-        context.dataStore.edit { it[Keys.heatmapMode] = mode.name }
+        dataStore.edit { it[Keys.heatmapMode] = mode.name }
     }
 
     /** True (default): tracks render on top of roads (below labels). False: below the road network. */
     val tracesAboveRoads: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.tracesAboveRoads] ?: true }
+        dataStore.data.map { it[Keys.tracesAboveRoads] ?: true }
 
     suspend fun setTracesAboveRoads(above: Boolean) {
-        context.dataStore.edit { it[Keys.tracesAboveRoads] = above }
+        dataStore.edit { it[Keys.tracesAboveRoads] = above }
     }
 
     /** False (default). True: render the map in 3D mode. */
     val map3dEnabled: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.map3dEnabled] ?: false }
+        dataStore.data.map { it[Keys.map3dEnabled] ?: false }
 
     suspend fun setMap3dEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.map3dEnabled] = enabled }
+        dataStore.edit { it[Keys.map3dEnabled] = enabled }
     }
 
     /** True (default): toggling things shows a transient confirmation hint at the bottom of the screen. */
     val feedbackHintsEnabled: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.feedbackHintsEnabled] ?: true }
+        dataStore.data.map { it[Keys.feedbackHintsEnabled] ?: true }
 
     suspend fun setFeedbackHintsEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.feedbackHintsEnabled] = enabled }
+        dataStore.edit { it[Keys.feedbackHintsEnabled] = enabled }
     }
 
     /** False (default). True: record at maximum GPS fidelity regardless of battery cost. */
     val ultraPrecisionEnabled: Flow<Boolean> =
-        context.dataStore.data.map { it[Keys.ultraPrecisionEnabled] ?: false }
+        dataStore.data.map { it[Keys.ultraPrecisionEnabled] ?: false }
 
     suspend fun setUltraPrecisionEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.ultraPrecisionEnabled] = enabled }
+        dataStore.edit { it[Keys.ultraPrecisionEnabled] = enabled }
     }
 
     /** How the direction of travel is rendered on track lines. OFF by default. */
     val directionDisplay: Flow<DirectionDisplay> =
-        context.dataStore.data.map {
+        dataStore.data.map {
             it[Keys.directionDisplay]?.let { raw -> runCatching { DirectionDisplay.valueOf(raw) }.getOrNull() }
                 ?: DirectionDisplay.OFF
         }
 
     suspend fun setDirectionDisplay(mode: DirectionDisplay) {
-        context.dataStore.edit { it[Keys.directionDisplay] = mode.name }
+        dataStore.edit { it[Keys.directionDisplay] = mode.name }
     }
 
     /** App colour scheme. SYSTEM (default) follows the device setting. */
     val themeMode: Flow<ThemeMode> =
-        context.dataStore.data.map {
+        dataStore.data.map {
             it[Keys.themeMode]?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
                 ?: ThemeMode.SYSTEM
         }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[Keys.themeMode] = mode.name }
+        dataStore.edit { it[Keys.themeMode] = mode.name }
     }
 }
