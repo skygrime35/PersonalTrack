@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
+import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
@@ -122,6 +124,19 @@ fun TripDetailScreen(
     var cropEndIndex by rememberSaveable { mutableIntStateOf(0) }
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showTerrain3d by rememberSaveable { mutableStateOf(false) }
+
+    if (showTerrain3d) {
+        Terrain3dScreen(
+            tracksByTrip = mapOf(tripId to points.toTrackPoints()),
+            // TODO(offline-dem): wire the offline DEM tile store once it exists; until then every
+            // tile request falls through to the real network (see Terrain3dScreen's kdoc).
+            demTileBytes = { _, _, _ -> null },
+            onBack = { showTerrain3d = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     BackHandler(enabled = true) {
         if (editMode != EditMode.NONE) {
@@ -327,6 +342,14 @@ fun TripDetailScreen(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (points.size >= 2) {
+                    SmallFloatingActionButton(onClick = { showTerrain3d = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.ViewInAr,
+                            contentDescription = stringResource(R.string.terrain3d_open),
+                        )
+                    }
+                }
                 if (map3dEnabled) {
                     SmallFloatingActionButton(
                         onClick = {

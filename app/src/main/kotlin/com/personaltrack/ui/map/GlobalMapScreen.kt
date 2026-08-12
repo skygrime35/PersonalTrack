@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terrain
@@ -50,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,7 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
@@ -122,6 +125,18 @@ fun GlobalMapScreen(container: AppContainer) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
+    var showTerrain3d by rememberSaveable { mutableStateOf(false) }
+
+    if (showTerrain3d) {
+        Terrain3dScreen(
+            tracksByTrip = uiState.tracksByTrip,
+            // TODO(offline-dem): wire the offline DEM tile store once it exists; until then every
+            // tile request falls through to the real network (see Terrain3dScreen's kdoc).
+            demTileBytes = { _, _, _ -> null },
+            onBack = { showTerrain3d = false },
+        )
+        return
+    }
 
     fun centerOn(
         lat: Double,
@@ -378,6 +393,19 @@ fun GlobalMapScreen(container: AppContainer) {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (uiState.tracksByTrip.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = {
+                        showTerrain3d = true
+                        feedbackHints.show(context.getString(R.string.terrain3d_hint_open))
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ViewInAr,
+                        contentDescription = stringResource(R.string.terrain3d_open),
+                    )
+                }
+            }
             if (uiState.map3dEnabled) {
                 FloatingActionButton(
                     onClick = {
