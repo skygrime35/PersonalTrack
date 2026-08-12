@@ -22,7 +22,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -33,8 +37,10 @@ import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.MapPack
 import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.PredefinedPacks
 import com.personaltrack.map.TileEstimate
+import com.personaltrack.map.dem.DemSpec
 
 /** First step of "Add" (must-have #4): choose between a predefined pack and a custom framed area. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +112,14 @@ private sealed interface PackListItem {
 fun AddPacksScreen(
     styleUrl: String,
     onBack: () -> Unit,
-    onDownload: (name: String, kind: OfflineAreaKind, bounds: GeoBounds, minZoom: Int, maxZoom: Int) -> Unit,
+    onDownload: (
+        name: String,
+        kind: OfflineAreaKind,
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
+        selection: OfflineContentSelection,
+    ) -> Unit,
 ) {
     val items =
         listOf(PackListItem.Header(R.string.offline_packs_group_france)) +
@@ -115,6 +128,8 @@ fun AddPacksScreen(
             PredefinedPacks.EUROPEAN_COUNTRIES.map { PackListItem.Row(it) } +
             listOf(PackListItem.Header(R.string.offline_packs_group_world)) +
             PredefinedPacks.OTHER_COUNTRIES.map { PackListItem.Row(it) }
+
+    var selection by rememberSaveable { mutableStateOf(OfflineContentSelection.BASE_MAP) }
 
     Scaffold(
         topBar = {
@@ -129,6 +144,13 @@ fun AddPacksScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
+            item {
+                OfflineContentSelector(
+                    selection = selection,
+                    onSelectionChange = { selection = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             items(items) { item ->
                 when (item) {
                     is PackListItem.Header ->
@@ -138,38 +160,30 @@ fun AddPacksScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     is PackListItem.Row -> {
-                        val estimate =
-                            remember(item.pack) {
-                                OfflineAreaManager.estimate(item.pack.bounds, minZoom = PACK_MIN_ZOOM, item.pack.maxZoom)
-                            }
-                        val tooLarge = estimate is TileEstimate.TooLarge
+                        val availability = packAvailability(item.pack, selection)
                         Card(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clickable(enabled = !tooLarge, onClickLabel = item.pack.name, role = Role.Button) {
+                                    .clickable(enabled = availability.enabled, onClickLabel = item.pack.name, role = Role.Button) {
                                         onDownload(
                                             item.pack.name,
                                             OfflineAreaKind.PACK,
                                             item.pack.bounds,
                                             PACK_MIN_ZOOM,
                                             item.pack.maxZoom,
+                                            selection,
                                         )
                                     },
                         ) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(item.pack.name, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (tooLarge) {
-                                        stringResource(R.string.offline_packs_too_large)
-                                    } else {
-                                        val ok = estimate as TileEstimate.Ok
-                                        stringResource(R.string.offline_custom_estimate, ok.tileCount.toString(), formatBytes(ok.sizeBytes))
-                                    },
+                                    availability.message,
                                     style = MaterialTheme.typography.bodySmall,
                                     color =
-                                        if (tooLarge) {
+                                        if (availability.isError) {
                                             MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,3 +200,39 @@ fun AddPacksScreen(
 
 /** Packs cover whole countries/regions: a low min zoom keeps the low-detail overview tiles too. */
 private const val PACK_MIN_ZOOM = 0
+
+private data class PackAvailability(val enabled: Boolean, val message: String, val isError: Boolean)
+
+/** Estimates a pack's download for [selection] — base map, terrain, or both — and whether it's within limits. */
+@Composable
+private fun packAvailability(
+    pack: MapPack,
+    selection: OfflineContentSelection,
+): PackAvailability {
+    val baseEstimate = remember(pack) { OfflineAreaManager.estimate(pack.bounds, minZoom = PACK_MIN_ZOOM, pack.maxZoom) }
+    val terrainEstimate = remember(pack) { DemSpec.estimate(pack.bounds, pack.maxZoom) }
+
+    val includeBase = selection != OfflineContentSelection.TERRAIN
+    val includeTerrain = selection != OfflineContentSelection.BASE_MAP
+    val baseTooLarge = includeBase && baseEstimate is TileEstimate.TooLarge
+    val terrainTooLarge = includeTerrain && terrainEstimate is TileEstimate.TooLarge
+
+    val message =
+        when {
+            baseTooLarge -> stringResource(R.string.offline_packs_too_large)
+            terrainTooLarge -> stringResource(R.string.offline_packs_terrain_too_large)
+            else ->
+                buildList {
+                    if (includeBase) {
+                        val ok = baseEstimate as TileEstimate.Ok
+                        add(stringResource(R.string.offline_custom_estimate, ok.tileCount.toString(), formatBytes(ok.sizeBytes)))
+                    }
+                    if (includeTerrain) {
+                        val ok = terrainEstimate as TileEstimate.Ok
+                        add(stringResource(R.string.offline_terrain_estimate_line, ok.tileCount.toString(), formatBytes(ok.sizeBytes)))
+                    }
+                }.joinToString(" · ")
+        }
+
+    return PackAvailability(enabled = !baseTooLarge && !terrainTooLarge, message = message, isError = baseTooLarge || terrainTooLarge)
+}

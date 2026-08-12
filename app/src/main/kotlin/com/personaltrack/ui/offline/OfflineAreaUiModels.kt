@@ -2,48 +2,56 @@ package com.personaltrack.ui.offline
 
 import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaState
+import com.personaltrack.map.ContentProgress
 import com.personaltrack.map.DownloadProgress
-import com.personaltrack.map.GeoBounds
 
-/**
- * Identifies an in-flight download so live [DownloadProgress] (only available on the [Flow] a
- * download was started from, not on the DB row) can be re-attached to the matching DOWNLOADING
- * [OfflineAreaEntity] once [com.personaltrack.map.OfflineAreaManager.downloadArea] has inserted it.
- */
-data class AreaKey(
-    val name: String,
-    val minLat: Double,
-    val minLon: Double,
-    val maxLat: Double,
-    val maxLon: Double,
-    val maxZoom: Int,
+/** One row of the offline-maps list: the Room row plus live progress for each content currently downloading. */
+data class OfflineAreaUi(
+    val entity: OfflineAreaEntity,
+    val baseProgress: DownloadProgress?,
+    val terrainProgress: DownloadProgress?,
 ) {
-    companion object {
-        fun of(
-            name: String,
-            bounds: GeoBounds,
-            maxZoom: Int,
-        ): AreaKey = AreaKey(name, bounds.minLat, bounds.minLon, bounds.maxLat, bounds.maxLon, maxZoom)
+    /**
+     * Aggregate display state across whichever contents are active ([OfflineAreaEntity.includeBaseMap] for
+     * [OfflineAreaEntity.state], [OfflineAreaEntity.includeTerrain] for [OfflineAreaEntity.terrainState]):
+     * DOWNLOADING if any active content is DOWNLOADING, else FAILED if any active content is FAILED, else READY.
+     */
+    val displayState: OfflineAreaState
+        get() {
+            val activeStates =
+                buildList {
+                    if (entity.includeBaseMap) add(entity.state)
+                    if (entity.includeTerrain) entity.terrainState?.let { add(it) }
+                }
+            return when {
+                OfflineAreaState.DOWNLOADING in activeStates -> OfflineAreaState.DOWNLOADING
+                OfflineAreaState.FAILED in activeStates -> OfflineAreaState.FAILED
+                else -> OfflineAreaState.READY
+            }
+        }
 
-        fun of(entity: OfflineAreaEntity): AreaKey =
-            AreaKey(entity.name, entity.minLat, entity.minLon, entity.maxLat, entity.maxLon, entity.maxZoom)
-    }
+    /** Progress across both contents, weighted by each content's own `total` — null when neither total is known yet. */
+    val aggregateFraction: Float?
+        get() {
+            val progresses = listOfNotNull(baseProgress, terrainProgress).filter { it.total > 0 }
+            if (progresses.isEmpty()) return null
+            val totalCompleted = progresses.sumOf { it.completed }
+            val totalOf = progresses.sumOf { it.total }
+            return (totalCompleted.toFloat() / totalOf.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val totalSizeBytes: Long
+        get() = entity.sizeBytes + entity.terrainSizeBytes
 }
 
-/** One row of the offline-maps list: the Room row plus live progress, when it's currently downloading. */
-data class OfflineAreaUi(val entity: OfflineAreaEntity, val progress: DownloadProgress?) {
-    val progressFraction: Float?
-        get() = progress?.let { if (it.total <= 0) null else (it.completed.toFloat() / it.total.toFloat()).coerceIn(0f, 1f) }
-}
-
-/** Pure merge: attaches [progressByKey] to whichever entities are currently DOWNLOADING. Testable without Android. */
+/** Pure merge: attaches [progressByArea] (keyed by area id) to each entity. Testable without Android. */
 fun mergeOfflineAreas(
     entities: List<OfflineAreaEntity>,
-    progressByKey: Map<AreaKey, DownloadProgress>,
+    progressByArea: Map<Long, ContentProgress>,
 ): List<OfflineAreaUi> =
     entities.map { entity ->
-        val progress = if (entity.state == OfflineAreaState.DOWNLOADING) progressByKey[AreaKey.of(entity)] else null
-        OfflineAreaUi(entity, progress)
+        val progress = progressByArea[entity.id]
+        OfflineAreaUi(entity, progress?.base, progress?.terrain)
     }
 
 /** Human-readable size, e.g. "3.4 MB" / "1.2 GB". Pure — no locale-sensitive rounding surprises expected in tests. */

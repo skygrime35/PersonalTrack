@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.TrackMap
+import com.personaltrack.map.dem.DemSpec
 import org.maplibre.android.maps.MapLibreMap
 
 private const val CUSTOM_MIN_ZOOM = 0
@@ -60,13 +62,14 @@ private val GeoBoundsSaver: Saver<GeoBounds?, List<Double>> =
 @Composable
 fun AddCustomAreaScreen(
     onBack: () -> Unit,
-    onDownload: (name: String, bounds: GeoBounds, minZoom: Int, maxZoom: Int) -> Unit,
+    onDownload: (name: String, bounds: GeoBounds, minZoom: Int, maxZoom: Int, selection: OfflineContentSelection) -> Unit,
 ) {
     val context = LocalContext.current
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var visibleBounds by rememberSaveable(stateSaver = GeoBoundsSaver) { mutableStateOf<GeoBounds?>(null) }
     var maxZoom by rememberSaveable { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
     var areaName by rememberSaveable { mutableStateOf("") }
+    var selection by rememberSaveable { mutableStateOf(OfflineContentSelection.BASE_MAP) }
 
     DisposableEffect(mapLibreMap) {
         val map = mapLibreMap
@@ -120,10 +123,12 @@ fun AddCustomAreaScreen(
                 onMaxZoomChange = { maxZoom = it },
                 areaName = areaName,
                 onAreaNameChange = { areaName = it },
+                selection = selection,
+                onSelectionChange = { selection = it },
                 notOnWifi = !isOnWifi(context),
                 onDownload = { bounds ->
                     val name = areaName.ifBlank { context.getString(R.string.offline_add_custom) }
-                    onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt())
+                    onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt(), selection)
                 },
             )
         }
@@ -137,10 +142,18 @@ private fun CustomAreaControls(
     onMaxZoomChange: (Float) -> Unit,
     areaName: String,
     onAreaNameChange: (String) -> Unit,
+    selection: OfflineContentSelection,
+    onSelectionChange: (OfflineContentSelection) -> Unit,
     notOnWifi: Boolean,
     onDownload: (GeoBounds) -> Unit,
 ) {
-    val estimate = remember(bounds, maxZoom) { bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) } }
+    val includeBase = selection != OfflineContentSelection.TERRAIN
+    val includeTerrain = selection != OfflineContentSelection.BASE_MAP
+    val baseEstimate = remember(bounds, maxZoom) { bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) } }
+    val terrainEstimate = remember(bounds, maxZoom) { bounds?.let { DemSpec.estimate(it, maxZoom.toInt()) } }
+
+    val baseOk = !includeBase || baseEstimate is TileEstimate.Ok
+    val terrainOk = !includeTerrain || terrainEstimate is TileEstimate.Ok
 
     Card(Modifier.padding(16.dp).fillMaxWidth()) {
         Column(Modifier.padding(16.dp).imePadding()) {
@@ -152,6 +165,12 @@ private fun CustomAreaControls(
                 label = { Text(stringResource(R.string.offline_custom_name_label)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 singleLine = true,
+            )
+
+            OfflineContentSelector(
+                selection = selection,
+                onSelectionChange = onSelectionChange,
+                modifier = Modifier.padding(top = 12.dp),
             )
 
             val detailLabel = stringResource(R.string.offline_custom_detail_label, maxZoom.toInt())
@@ -168,19 +187,55 @@ private fun CustomAreaControls(
                 modifier = Modifier.semantics { contentDescription = detailLabel },
             )
 
-            when (estimate) {
-                is TileEstimate.Ok ->
-                    Text(
-                        stringResource(R.string.offline_custom_estimate, estimate.tileCount.toString(), formatBytes(estimate.sizeBytes)),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                is TileEstimate.TooLarge ->
-                    Text(
-                        stringResource(R.string.offline_custom_too_large, estimate.tileCount.toString(), estimate.limit.toString()),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                null -> Unit
+            if (includeBase) {
+                when (baseEstimate) {
+                    is TileEstimate.Ok ->
+                        Text(
+                            stringResource(
+                                R.string.offline_custom_estimate,
+                                baseEstimate.tileCount.toString(),
+                                formatBytes(baseEstimate.sizeBytes),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    is TileEstimate.TooLarge ->
+                        Text(
+                            stringResource(
+                                R.string.offline_custom_too_large,
+                                baseEstimate.tileCount.toString(),
+                                baseEstimate.limit.toString(),
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    null -> Unit
+                }
+            }
+
+            if (includeTerrain) {
+                when (terrainEstimate) {
+                    is TileEstimate.Ok ->
+                        Text(
+                            stringResource(
+                                R.string.offline_custom_terrain_line,
+                                DemSpec.demMaxZoom(maxZoom.toInt()),
+                                terrainEstimate.tileCount.toString(),
+                                formatBytes(terrainEstimate.sizeBytes),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    is TileEstimate.TooLarge ->
+                        Text(
+                            stringResource(
+                                R.string.offline_custom_too_large,
+                                terrainEstimate.tileCount.toString(),
+                                terrainEstimate.limit.toString(),
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    null -> Unit
+                }
             }
 
             if (notOnWifi) {
@@ -194,7 +249,7 @@ private fun CustomAreaControls(
 
             Button(
                 onClick = { bounds?.let(onDownload) },
-                enabled = bounds != null && estimate is TileEstimate.Ok,
+                enabled = bounds != null && baseOk && terrainOk,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             ) {
                 Text(stringResource(R.string.offline_custom_download))

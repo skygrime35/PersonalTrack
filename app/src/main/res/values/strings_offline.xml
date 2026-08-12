@@ -32,4 +32,29 @@
     <string name="offline_custom_download">Download</string>
     <string name="offline_not_on_wifi">Not on Wi-Fi — this download may use mobile data</string>
     <string name="offline_back">Back</string>
+
+    <!-- Content selection (base map / terrain / both) -->
+    <string name="offline_content_selector_map">Map</string>
+    <string name="offline_content_selector_terrain">Terrain</string>
+    <string name="offline_content_selector_both">Both</string>
+
+    <!-- Per-content status lines on an area card -->
+    <string name="offline_content_map">Map</string>
+    <string name="offline_content_terrain">Terrain</string>
+    <string name="offline_content_downloading">%1$s: downloading…</string>
+    <string name="offline_content_downloading_progress">%1$s: %2$d%%</string>
+    <string name="offline_content_ready">%1$s: ready</string>
+    <string name="offline_content_failed">%1$s: failed</string>
+    <string name="offline_terrain_ready">Terrain: %1$s</string>
+
+    <!-- Terrain estimate lines shown while picking an area to download -->
+    <string name="offline_terrain_estimate_line">Terrain: %1$s tiles · %2$s</string>
+    <string name="offline_custom_terrain_line">Terrain (up to z%1$d): %2$s tiles · %3$s</string>
+    <string name="offline_packs_terrain_too_large">Terrain too large to download</string>
+
+    <!-- Add terrain to an existing base-map-only area -->
+    <string name="offline_add_terrain">Add terrain</string>
+    <string name="offline_add_terrain_confirm_title">Add terrain?</string>
+    <string name="offline_add_terrain_confirm_body">Download %1$s tiles (%2$s) of elevation data for \"%3$s\".</string>
+    <string name="offline_add_terrain_too_large">Terrain too large to add</string>
 </resources>

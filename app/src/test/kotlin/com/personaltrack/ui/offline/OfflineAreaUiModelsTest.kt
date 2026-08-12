@@ -3,8 +3,8 @@ package com.personaltrack.ui.offline
 import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
+import com.personaltrack.map.ContentProgress
 import com.personaltrack.map.DownloadProgress
-import com.personaltrack.map.GeoBounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,6 +15,10 @@ class OfflineAreaUiModelsTest {
         name: String = "Bretagne",
         state: OfflineAreaState = OfflineAreaState.DOWNLOADING,
         sizeBytes: Long = 0,
+        includeBaseMap: Boolean = true,
+        includeTerrain: Boolean = false,
+        terrainState: OfflineAreaState? = null,
+        terrainSizeBytes: Long = 0,
     ) = OfflineAreaEntity(
         id = id,
         name = name,
@@ -28,63 +32,136 @@ class OfflineAreaUiModelsTest {
         sizeBytes = sizeBytes,
         state = state,
         createdTs = 1_000L,
+        includeBaseMap = includeBaseMap,
+        includeTerrain = includeTerrain,
+        terrainState = terrainState,
+        terrainSizeBytes = terrainSizeBytes,
     )
 
     // --- mergeOfflineAreas ---
 
     @Test
-    fun `merge attaches matching progress to a DOWNLOADING entity`() {
-        val area = entity()
-        val key = AreaKey.of(area)
-        val progress = DownloadProgress(completed = 5, total = 10, bytes = 100)
+    fun `merge attaches matching progress by area id`() {
+        val area = entity(id = 7, includeTerrain = true, terrainState = OfflineAreaState.DOWNLOADING)
+        val baseProgress = DownloadProgress(completed = 5, total = 10, bytes = 100)
+        val terrainProgress = DownloadProgress(completed = 2, total = 4, bytes = 50)
 
-        val merged = mergeOfflineAreas(listOf(area), mapOf(key to progress))
+        val merged = mergeOfflineAreas(listOf(area), mapOf(7L to ContentProgress(baseProgress, terrainProgress)))
 
-        assertEquals(progress, merged.single().progress)
-        assertEquals(0.5f, merged.single().progressFraction)
+        assertEquals(baseProgress, merged.single().baseProgress)
+        assertEquals(terrainProgress, merged.single().terrainProgress)
     }
 
     @Test
-    fun `merge leaves READY and FAILED entities without progress even if a stale key matches`() {
-        val ready = entity(id = 1, state = OfflineAreaState.READY)
-        val failed = entity(id = 2, state = OfflineAreaState.FAILED)
-        val progress = DownloadProgress(completed = 5, total = 10, bytes = 100)
-        val progressByKey = mapOf(AreaKey.of(ready) to progress, AreaKey.of(failed) to progress)
-
-        val merged = mergeOfflineAreas(listOf(ready, failed), progressByKey)
-
-        assertNull(merged[0].progress)
-        assertNull(merged[1].progress)
-    }
-
-    @Test
-    fun `merge leaves a DOWNLOADING entity without progress when no key matches`() {
-        val area = entity()
+    fun `merge leaves an entity without progress when no id matches`() {
+        val area = entity(id = 1)
         val merged = mergeOfflineAreas(listOf(area), emptyMap())
-        assertNull(merged.single().progress)
+        assertNull(merged.single().baseProgress)
+        assertNull(merged.single().terrainProgress)
+    }
+
+    // --- displayState ---
+
+    @Test
+    fun `displayState is DOWNLOADING when base is READY but terrain is DOWNLOADING`() {
+        val ui =
+            OfflineAreaUi(
+                entity(
+                    state = OfflineAreaState.READY,
+                    includeTerrain = true,
+                    terrainState = OfflineAreaState.DOWNLOADING,
+                ),
+                baseProgress = null,
+                terrainProgress = null,
+            )
+        assertEquals(OfflineAreaState.DOWNLOADING, ui.displayState)
     }
 
     @Test
-    fun `progressFraction is null when total is not yet known`() {
-        val progress = DownloadProgress(completed = 0, total = 0, bytes = 0)
-        val ui = OfflineAreaUi(entity(), progress)
-        assertNull(ui.progressFraction)
+    fun `displayState is FAILED when base is FAILED and terrain is READY`() {
+        val ui =
+            OfflineAreaUi(
+                entity(
+                    state = OfflineAreaState.FAILED,
+                    includeTerrain = true,
+                    terrainState = OfflineAreaState.READY,
+                ),
+                baseProgress = null,
+                terrainProgress = null,
+            )
+        assertEquals(OfflineAreaState.FAILED, ui.displayState)
     }
 
-    // --- AreaKey ---
-
     @Test
-    fun `AreaKey of bounds and of entity agree for the same area`() {
-        val area = entity()
-        val bounds = GeoBounds(area.minLat, area.minLon, area.maxLat, area.maxLon)
-        assertEquals(AreaKey.of(area), AreaKey.of(area.name, bounds, area.maxZoom))
+    fun `displayState is FAILED when terrain alone is FAILED`() {
+        val ui =
+            OfflineAreaUi(
+                entity(
+                    state = OfflineAreaState.READY,
+                    includeTerrain = true,
+                    terrainState = OfflineAreaState.FAILED,
+                ),
+                baseProgress = null,
+                terrainProgress = null,
+            )
+        assertEquals(OfflineAreaState.FAILED, ui.displayState)
     }
 
     @Test
-    fun `AreaKey differs when maxZoom differs`() {
-        val area = entity()
-        val bounds = GeoBounds(area.minLat, area.minLon, area.maxLat, area.maxLon)
-        assert(AreaKey.of(area.name, bounds, 12) != AreaKey.of(area.name, bounds, 15))
+    fun `displayState is READY when base alone is READY`() {
+        val ui = OfflineAreaUi(entity(state = OfflineAreaState.READY), baseProgress = null, terrainProgress = null)
+        assertEquals(OfflineAreaState.READY, ui.displayState)
+    }
+
+    @Test
+    fun `displayState ignores an inactive content even if its stored state is stale FAILED`() {
+        // includeTerrain = false: terrainState shouldn't matter even if set to FAILED from a prior removal.
+        val ui =
+            OfflineAreaUi(
+                entity(state = OfflineAreaState.READY, includeTerrain = false, terrainState = OfflineAreaState.FAILED),
+                baseProgress = null,
+                terrainProgress = null,
+            )
+        assertEquals(OfflineAreaState.READY, ui.displayState)
+    }
+
+    // --- aggregateFraction ---
+
+    @Test
+    fun `aggregateFraction is null when no progress total is known`() {
+        val ui = OfflineAreaUi(entity(), baseProgress = null, terrainProgress = null)
+        assertNull(ui.aggregateFraction)
+    }
+
+    @Test
+    fun `aggregateFraction weights by each content's total`() {
+        val ui =
+            OfflineAreaUi(
+                entity(includeTerrain = true, terrainState = OfflineAreaState.DOWNLOADING),
+                baseProgress = DownloadProgress(completed = 8, total = 8, bytes = 0),
+                terrainProgress = DownloadProgress(completed = 1, total = 2, bytes = 0),
+            )
+        // (8 + 1) / (8 + 2) = 0.9
+        assertEquals(0.9f, ui.aggregateFraction!!, 0.0001f)
+    }
+
+    @Test
+    fun `aggregateFraction ignores a content whose total is not yet known`() {
+        val ui =
+            OfflineAreaUi(
+                entity(includeTerrain = true, terrainState = OfflineAreaState.DOWNLOADING),
+                baseProgress = DownloadProgress(completed = 5, total = 10, bytes = 0),
+                terrainProgress = DownloadProgress(completed = 0, total = 0, bytes = 0),
+            )
+        assertEquals(0.5f, ui.aggregateFraction!!, 0.0001f)
+    }
+
+    // --- totalSizeBytes ---
+
+    @Test
+    fun `totalSizeBytes sums base and terrain sizes`() {
+        val ui = OfflineAreaUi(entity(sizeBytes = 100, terrainSizeBytes = 25), baseProgress = null, terrainProgress = null)
+        assertEquals(125L, ui.totalSizeBytes)
     }
 
     // --- formatBytes ---
