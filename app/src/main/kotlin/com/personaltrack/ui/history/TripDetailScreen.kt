@@ -129,9 +129,7 @@ fun TripDetailScreen(
     if (showTerrain3d) {
         Terrain3dScreen(
             tracksByTrip = mapOf(tripId to points.toTrackPoints()),
-            // TODO(offline-dem): wire the offline DEM tile store once it exists; until then every
-            // tile request falls through to the real network (see Terrain3dScreen's kdoc).
-            demTileBytes = { _, _, _ -> null },
+            demTileBytes = container.demTileStore::tileBytes,
             onBack = { showTerrain3d = false },
             modifier = modifier,
         )
