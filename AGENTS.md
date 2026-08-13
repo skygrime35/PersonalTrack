@@ -142,4 +142,6 @@ drifted out of sync. Treat it as dead until removed.
 - `AGENTS/adr/0001-offline-maps.md` — why OfflineManager + OpenFreeMap (not PMTiles).
 - `AGENTS/adr/0002-dem-offline-store.md` — why DEM (relief) gets its own SQLite store + OkHttp
   downloader instead of OfflineManager.
+- `AGENTS/adr/0003-corridor-3d-chunks.md` — why 3D-corridor prefetch uses a persistent chunk queue +
+  two refcounted stores instead of on-open downloads.
 - `SPECS.md` — original brief, must-haves with acceptance criteria, orchestration table.

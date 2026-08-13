@@ -87,10 +87,86 @@ screen's enforcement of the "no network calls except map-tile traffic" guardrail
 is served from a `TerrainGeoJson` payload (pure Kotlin, no altitude — GL JS derives height from the
 DEM it drapes the line over) intercepted at `/data/track.geojson`; DEM tiles are intercepted at
 the real Terrarium S3 host and answered from a `demTileBytes: (z, x, y) -> ByteArray?` lambda —
-`null` falls through to the real network. `DemTileStore` (see Offline maps above) isn't wired to
-this screen yet, so current call sites still pass a lambda that always returns `null` (a future
-chantier connects it); if
-the OpenFreeMap style itself is unreachable, `app.js` falls back to a bundled minimal style so the
-screen still renders terrain and track offline. This screen and the pitched-hillshade `TrackMap`
-mode are mutually exclusive: never compose both at once, since only one GL engine may own the
-screen at a time.
+`container.demTileStore::tileBytes` at the real call site (`Terrain3dScreen`) — falling through to
+`DemTileDiskCache` and then the real network on a miss. Style JSON, TileJSON, vector tiles, glyphs
+and sprites are served the same way from `container.vectorTileStore` (see Corridor 3D prefetch
+below); if the OpenFreeMap style itself is unreachable, `app.js` falls back to a bundled minimal
+style so the screen still renders terrain and track offline. This screen and the pitched-hillshade
+`TrackMap` mode are mutually exclusive: never compose both at once, since only one GL engine may
+own the screen at a time.
+
+## Corridor 3D prefetch
+
+The True-3D screen above used to stream everything from the network at the moment of the look
+(DEM tiles, later the vector base map too). `CorridorPrefetchManager` (`map/corridor/`, app-scoped,
+constructed eagerly in `AppContainer` next to `recordingController` — a lazy property would only
+ever run once some screen touched it, defeating "fed in real time while recording") prefetches both
+kinds of content ahead of the look, along a corridor around the tracks the user actually travels.
+
+**Flow**: `RecordingControllerImpl.state` (live GPS fixes while RECORDING, in AUTO mode) and the
+RECORDING→IDLE transition (whole-trip safety net) feed `CorridorChunks` — a pure points→chunks
+function, mirroring `TileMath`/`Geo`'s no-Android-import family — which turns a point or a trip's
+points into the set of grid tiles (fixed zoom per `ChunkSizeChoice`: z14/z13/z12) within
+`corridorRadiusMeters` of them. Each chunk is idempotently upserted into Room's `corridor_chunks`
+table (`CorridorChunkEntity`, states `QUEUED → DOWNLOADING → READY/FAILED`); a re-traversal of an
+already-READY chunk only touches its `lastTraversedTs`, never re-downloads it. A single sequential
+drain loop — gated by `combine(ConnectivityMonitor.isAllowed(downloadConnection),
+terrain3dDownloadMode) { allowed, mode -> allowed && mode != ASK }` — pulls one QUEUED/FAILED chunk
+at a time and downloads its DEM (z0..`corridorDemMaxZoom`, default 12, settings-adjustable 10..14)
+and vector (z0..14, fixed) content in parallel, throttled to one chunk plus a 5 s cooldown while a
+trip is actively RECORDING (battery arbitrage). The manual entry points — `enqueueChunk` (tap in the
+placeholder grid) and `enqueueAllExistingTrips` (settings "download everything" button, and
+auto-triggered on every ASK/MANUAL→AUTO transition) — feed the exact same queue and drain, so live
+tracking, backfill and manual taps are indistinguishable once a chunk is enqueued.
+
+Each chunk's tiles land in two refcounted SQLite stores, mirrors of each other: `DemTileStore`
+(`map/dem/`, pre-existing, shared with classic offline areas) and the new `VectorTileStore`
+(`map/vector/`, `files/vector/vector_tiles.db`, WAL, plus a `meta` table caching the
+TileJSON-resolved vector tile URL template). **Vector tile bytes are always stored already
+decompressed** — gzip transport decoding is `VectorTileDownloader`'s job at fetch time, never the
+store's — so a WebView read never has to inflate on the hot path. Both stores' `tile_owners` tables
+are keyed by an `areaId: Long`; since `OfflineAreaEntity.id` and `CorridorChunkEntity.id` are two
+Room tables with independent `autoIncrement` counters, their raw ids collide. `corridorAreaId(id) =
+CORRIDOR_AREA_ID_OFFSET + id` (offset `1_000_000_000_000L`) keeps corridor ownership in a disjoint
+id space: `CorridorPrefetchManager.reconcile()` only GCs owned ids `>= CORRIDOR_AREA_ID_OFFSET`,
+and `OfflineContentManager.reconcile()`'s own orphan GC is symmetrically bounded to ids below it —
+each manager only ever touches its own half of the shared stores. Storage is capped
+(`storageCapBytes`, default 10 GB): every successful download evicts the oldest-`lastTraversedTs`
+READY chunk until back under the cap; classic offline areas are never evicted this way (disjoint
+ownership).
+
+The 3D WebView serves this content locally through `TerrainRequestRouter` (`ui/terrain3d/`), a pure
+`sealed interface TerrainRoute` classifying every request the page makes into typed routes
+(`Asset`, `DemTile`, `TrackData`, `ChunkManifest`, `StyleJson`, `TileJson`, `VectorTile`, `Glyph`,
+`Sprite`, residual `AllowNetwork`, `Block`) — this classification, not
+`network_security_config.xml` (which cannot allow-list individual https endpoints), is the
+mechanical enforcement of the "no network calls except map-tile traffic" guardrail for this screen.
+`Terrain3dWebViewClient.shouldInterceptRequest` reads synchronously from the stores and returns
+`null` (falls through to the real network) on a miss — **it never blocks**: a miss triggers an
+async, deduplicated background fill instead of waiting for one. Manual mode renders a discrete
+placeholder grid (also shown, informationally, in AUTO) from a `/data/chunks.geojson` manifest
+built by `ChunkManifestGeoJson` (pure, mirrors `TerrainGeoJson`'s route/builder split): one polygon
+feature per known chunk plus, in MANUAL only, one `MISSING` feature per not-yet-enqueued candidate
+cell near the visible track. **`areaId` 0 (`BROWSE_FILL_AREA_ID`) is reserved in the stores for
+opportunistic browse-time cache fills** — a vector tile the user simply panned/zoomed near, filled
+async on a cache miss without ever being corridor-queued, gets attributed to this pseudo-area
+because it can't honestly claim ownership under a real corridor (`corridorAreaId`, offset-based) or
+offline-area id; nothing currently evicts `BROWSE_FILL_AREA_ID`, an open point flagged in
+`Terrain3dWebView.kt`. A tap on a MISSING manifest cell bridges to Kotlin via
+`onChunkDownloadRequested(chunkKey)`
+(deliberately not `onChunkTapped`/similar — the name states what it triggers, not the gesture, to
+avoid a JS↔Kotlin naming loop), which calls `enqueueChunk`; corridor-state changes push back to the
+page via a throttled `evaluateJavascript("terrainChunksUpdated()")`, and freshly-READY tiles are
+picked up on the next `createMap()` reconstruction, which preserves the camera.
+
+Corridor content is theme-independent (`AppContainer` resolves the vector tile template once, off
+`MapStyles.LIGHT_STYLE_URL` — both OpenFreeMap styles share one vector source), so a single
+download serves both the light and dark 3D themes.
+
+Key files: `map/corridor/CorridorPrefetchManager.kt`, `map/CorridorChunks.kt`,
+`map/vector/VectorTileStore.kt`, `map/vector/VectorTileDownloader.kt`, `data/db/Entities.kt`
+(`CorridorChunkEntity`), `data/db/Daos.kt` (`CorridorChunkDao`), `ui/terrain3d/TerrainRequestRouter.kt`,
+`ui/terrain3d/ChunkManifestGeoJson.kt`, `ui/terrain3d/Terrain3dWebView.kt`, `map/ConnectivityMonitor.kt`,
+`data/settings/SettingsRepository.kt` (download mode/connection/radius/chunk-size/quality/cap
+settings), `data/AppContainer.kt` (eager wiring). See ADR 0003 for why this shape (persistent queue
++ two refcounted stores + app-scoped manager) instead of the alternatives considered.
