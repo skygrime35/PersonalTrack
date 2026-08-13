@@ -21,6 +21,31 @@ const attribTerrain = params.get("attribTerrain") || "";
 const attribLibre = params.get("attribLibre") || "";
 const trackColor = params.get("trackColor") || "#ffffff";
 
+/**
+ * Workaround for a WebView-specific CSS bug found on-device (and on the emulator) via CDP:
+ * `html, body, #map { height: 100% }` — and `100vh` too, tested the same way — resolve to a
+ * real, laid-out 0px in this WebView, even though `window.innerHeight`/`innerWidth` stay live and
+ * correct the whole time. Root cause: this page starts loading while the WebView still has zero
+ * Android-side size (`Terrain3dWebView.create()` calls `loadUrl` before Compose's `AndroidView`
+ * ever attaches/measures it) — Blink's initial-containing-block height for percentage/viewport-
+ * unit resolution gets fixed at that 0 and is never invalidated once the WebView is actually laid
+ * out full-screen. Explicit inline pixel styles win the cascade over both stylesheets and read
+ * from the always-correct `window.innerWidth/innerHeight` instead, sidestepping the bug entirely
+ * — this is what actually gives `#map` (and MapLibre's own ResizeObserver on it) a real, non-zero
+ * box to render into. Re-run on `resize` (rotation, IME, multi-window) since nothing else keeps
+ * these in sync once the percentage/vh approach is bypassed.
+ */
+function syncViewportSize() {
+  const width = `${window.innerWidth}px`;
+  const height = `${window.innerHeight}px`;
+  for (const el of [document.documentElement, document.body, document.getElementById("map")]) {
+    el.style.width = width;
+    el.style.height = height;
+  }
+}
+syncViewportSize();
+window.addEventListener("resize", syncViewportSize);
+
 // Injected by Terrain3dWebView before this page loads. Guarded so index.html also loads (with a
 // broken map, harmlessly) in a desktop browser while iterating on this file.
 const Bridge = window.TerrainBridge;
@@ -371,7 +396,15 @@ async function main() {
 
     bounds = computeBounds(track);
     if (bounds) {
-      map.fitBounds(bounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 0 });
+      // Animated, not an instant snap (`duration: 0`, the original behavior): confirmed on-device
+      // via CDP, reproducibly and independent of DevTools being attached — an instant camera set
+      // can leave this WebView's compositor showing nothing at all, even though the canvas is
+      // correctly sized and genuinely painted underneath (`gl.readPixels` confirms real content).
+      // A single `resize()`/`triggerRepaint()` call — or several, across many `requestAnimationFrame`
+      // passes — does not reliably fix it either; only a sustained animated transition (MapLibre's
+      // own `fitBounds` easing, driving many consecutive rendered frames end-to-end) does, matching
+      // exactly what the FAB's `resetView()` below already relies on. Same duration for consistency.
+      map.fitBounds(bounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
     }
     // Empty FeatureCollection (no trips passed in): skip fitBounds and keep the style's default
     // camera rather than fitting to a degenerate/undefined box.
