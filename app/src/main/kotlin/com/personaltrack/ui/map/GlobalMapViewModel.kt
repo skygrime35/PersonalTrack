@@ -14,18 +14,34 @@ import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.map.TrackRenderer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Beyond this many points, the DB read + downsample + groupBy pipeline is heavy: see [GlobalMapViewModel.historical]. */
+private const val SAMPLE_INTERVAL_MS = 1_000L
+
+/**
+ * HALO/camera-bounds point cap (perf note, audit #1): additive GPU blending cost is proportional to
+ * point count, and the pre-existing [TrackDownsampler.DOWNSAMPLE_THRESHOLD] (200k) is effectively a
+ * no-op for any realistic history size, so up to ~200k raw fixes were being handed to the heatmap
+ * layer. 25k stays fluid on pan at high zoom; TRACES/SPEED (line rendering, not per-point blending)
+ * keep the original, much higher cap.
+ */
+private const val HEATMAP_POINT_THRESHOLD = 25_000
 
 data class GlobalMapUiState(
     val isLoading: Boolean = true,
@@ -45,6 +61,31 @@ data class GlobalMapUiState(
 /** The trip currently being recorded, if any, paired with its points — always "now", never period-filtered. */
 private data class ActiveTrip(val tripId: Long?, val points: List<TrackPointEntity>)
 
+/** Everything one uiState update needs, delivered atomically by the single combine in the init block. */
+private data class Snapshot(
+    val hist: HistoricalSnapshot,
+    val active: ActiveTrip,
+    val waypoints: List<WaypointEntity>,
+    val hasAnyTripEver: Boolean,
+)
+
+/**
+ * Result of the heavy path: DB read + downsample + groupBy over completed (period-filtered) trips.
+ * Never includes the active trip's own rows — those are merged back in-memory from [ActiveTrip] in
+ * [GlobalMapViewModel.applySnapshot], which is what keeps a live GPS fix from re-triggering this.
+ */
+private data class HistoricalSnapshot(
+    /** Full-resolution (bar the pre-existing 200k safety cap): feeds TRACES/SPEED line rendering. */
+    val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+    /**
+     * Separately, more aggressively thinned to [HEATMAP_POINT_THRESHOLD]: feeds HALO + camera bounds
+     * only. Kept trip-keyed (like [tracksByTrip]), not pre-flattened: [applySnapshot] needs to
+     * re-exclude the *current* active trip by key — see its doc for why a flat list can't do that
+     * safely.
+     */
+    val heatmapByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+)
+
 /** Drives the global map + heatmap toggle + period filter (must-have #8). Never touches the UI toolkit. */
 class GlobalMapViewModel(
     private val tripDao: TripDao,
@@ -53,25 +94,64 @@ class GlobalMapViewModel(
 ) : ViewModel() {
     private val periodFilter = MutableStateFlow<PeriodFilter>(PeriodFilter.AllTime)
     private val showWaypoints = MutableStateFlow(false)
-    private var hasLoadedOnce = false
     private val _uiState = MutableStateFlow(GlobalMapUiState())
     val uiState: StateFlow<GlobalMapUiState> = _uiState.asStateFlow()
 
-    /** The trip currently being recorded (if any) and its points, growing live via [TripDao.observePoints]. */
+    /** Which trip, if any, is recording. Changes only on trip start/stop — unlike [activeTrip] below,
+     * never re-emits on a point insert — so it's safe to use as a trigger for the heavy [historical] path. */
+    private val activeTripId: Flow<Long?> = tripDao.observeActiveTrip().map { it?.id }.distinctUntilChanged()
+
+    /**
+     * The trip currently being recorded (if any) and its points, growing live via [TripDao.observePoints].
+     * Rate-limited via [sample]: a live GPS fix only needs to update this in-memory merge (see
+     * [applySnapshot]), never the heavy DB read below, but re-merging on every single fix (every 1-7s,
+     * or 1s in ultra mode) is still unnecessary churn. The very first emission (recording starting/
+     * stopping, or the initial value) can lag by up to [SAMPLE_INTERVAL_MS] — acceptable for a live
+     * overlay that isn't the primary loading signal (see the default-isLoading note on [uiState]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     private val activeTrip: Flow<ActiveTrip> =
-        tripDao.observeActiveTrip().flatMapLatest { trip ->
-            if (trip == null) {
-                flowOf(ActiveTrip(null, emptyList()))
-            } else {
-                tripDao.observePoints(trip.id).map { points -> ActiveTrip(trip.id, points) }
-            }
+        activeTripId
+            .flatMapLatest { id ->
+                if (id == null) {
+                    flowOf(ActiveTrip(null, emptyList()))
+                } else {
+                    tripDao.observePoints(id).map { points -> ActiveTrip(id, points) }
+                }
+            }.sample(SAMPLE_INTERVAL_MS)
+
+    /**
+     * Heavy: full DB read (all points in the current period) + downsample + groupBy. Recomputed only
+     * when the period filter, the completed-trip list, or which trip is actively recording changes —
+     * never on a live GPS fix, which under the old single-flow pipeline forced a full-table re-read +
+     * regroup on every insert (audit #2). [mapLatest] cancels a stale in-flight read if the user flips
+     * the period filter again before the previous one finished.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val historical: Flow<HistoricalSnapshot> =
+        combine(periodFilter, tripDao.observeCompletedTrips(), activeTripId) { filter, _, activeId -> filter to activeId }
+            .mapLatest { (filter, activeId) -> loadHistorical(filter, activeId) }
+
+    /** Period-filtered waypoints, reactive on the table itself — not gated behind [historical]'s heavy path. */
+    private val waypoints: Flow<List<WaypointEntity>> =
+        combine(periodFilter, waypointDao.observeAll()) { filter, all ->
+            val range = filter.range()
+            all.filter { range == null || it.ts in range }
         }
 
+    private val hasAnyTripEver: Flow<Boolean> =
+        combine(tripDao.observeCompletedTrips(), activeTripId) { completed, activeId -> completed.isNotEmpty() || activeId != null }
+
     init {
+        // Pure in-memory merge on every emission from any side — no DB access happens here, which
+        // is what makes it safe to run on every (rate-limited) active-trip update. hasAnyTripEver
+        // rides in this same combine (not its own collector) so points and the empty-state flag land
+        // in ONE uiState update: two independent collectors racing left a window where allPoints was
+        // already populated while hasAnyTripEver still read false.
         viewModelScope.launch {
-            combine(periodFilter, tripDao.observeCompletedTrips(), activeTrip) { filter, completed, active ->
-                Triple(filter, completed.isNotEmpty() || active.tripId != null, active)
-            }.collectLatest { (filter, hasAnyTripEver, active) -> loadData(filter, hasAnyTripEver, active) }
+            combine(historical, activeTrip, waypoints, hasAnyTripEver) { hist, active, wps, hasAny ->
+                Snapshot(hist, active, wps, hasAny)
+            }.collect { applySnapshot(it) }
         }
         viewModelScope.launch {
             settings.heatmapMode.collect { mode -> _uiState.update { it.copy(heatmapMode = mode) } }
@@ -86,6 +166,9 @@ class GlobalMapViewModel(
 
     fun setPeriodFilter(filter: PeriodFilter) {
         periodFilter.value = filter
+        // Applied immediately, ahead of the (possibly slower, and now decoupled) historical reload:
+        // the filter chip must highlight the instant it's tapped, not once the DB read completes.
+        _uiState.update { it.copy(periodFilter = filter) }
     }
 
     fun resetPeriodFilter() = setPeriodFilter(PeriodFilter.AllTime)
@@ -119,45 +202,62 @@ class GlobalMapViewModel(
             tripDao.getAllPoints().maxByOrNull { it.ts }?.let { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) }
         }
 
-    private suspend fun loadData(
+    private suspend fun loadHistorical(
         filter: PeriodFilter,
-        hasAnyTripEver: Boolean,
-        active: ActiveTrip,
-    ) {
-        // Spinner only before the very first data lands: live-recording refreshes re-enter here on
-        // every GPS fix, and flashing the centered loader each time reads as a blinking green dot.
-        _uiState.update { it.copy(isLoading = !hasLoadedOnce, periodFilter = filter, hasAnyTripEver = hasAnyTripEver) }
-        val range = filter.range()
-        val points =
-            withContext(Dispatchers.IO) {
-                val raw = if (range == null) tripDao.getAllPoints() else tripDao.getPointsBetween(range.first, range.last)
-                // The active trip's own rows are excluded here: they're merged back in below from the
-                // live observePoints() flow instead, so growth during recording is immediate rather
-                // than waiting for the next period-filter/completed-trips reload.
-                TrackDownsampler.downsample(raw.filter { it.tripId != active.tripId })
-            }
-        val waypoints =
-            withContext(Dispatchers.IO) {
-                waypointDao.getAll().filter { range == null || it.ts in range }
-            }
+        activeId: Long?,
+    ): HistoricalSnapshot =
+        withContext(Dispatchers.IO) {
+            val range = filter.range()
+            val raw = if (range == null) tripDao.getAllPoints() else tripDao.getPointsBetween(range.first, range.last)
+            // The active trip's own rows are excluded here: they're merged back in from the live
+            // activeTrip flow instead (see applySnapshot), so growth during recording is immediate
+            // rather than waiting for the next period-filter/completed-trips/active-id change.
+            val relevant = raw.filter { it.tripId != activeId }
+            val tracksByTrip = TrackDownsampler.downsample(relevant).groupBy({ it.tripId }, { it.toTrackPoint() })
+            // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
+            // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
+            // last fix, so the camera-bounds fit is unaffected by this thinning in practice.
+            val heatmapByTrip =
+                TrackDownsampler.downsample(relevant, threshold = HEATMAP_POINT_THRESHOLD).groupBy({ it.tripId }, { it.toTrackPoint() })
+            HistoricalSnapshot(tracksByTrip, heatmapByTrip)
+        }
+
+    /**
+     * Merges the heavy [HistoricalSnapshot] with the light, live [ActiveTrip] — no DB access, safe to
+     * run often.
+     *
+     * [historical] and [activeTrip] update independently ([historical] reacts to [activeTripId]
+     * immediately via `mapLatest`; [activeTrip] lags it by up to [SAMPLE_INTERVAL_MS] via `sample`),
+     * so right around a trip's RECORDING -> COMPLETED transition they can transiently disagree on
+     * which trip is "the" active one: [historical] may have already stopped excluding a just-completed
+     * trip's points (it's COMPLETED now) while [active] is still delivering a buffered pre-transition
+     * value for that same trip. For the Map-keyed [tracksByTrip], that's harmless — `+ (id to points)`
+     * *overwrites* the entry, it can't double it. A flat point list has no such protection, which is
+     * exactly why [HistoricalSnapshot.heatmapByTrip] stays keyed too: excluding [ActiveTrip.tripId] by
+     * key here, unconditionally, is what actually guarantees [allPoints] never double-counts a trip —
+     * regardless of whether [loadHistorical]'s own (load-time) exclusion agrees with this [active].
+     */
+    private fun applySnapshot(snapshot: Snapshot) {
+        val (hist, active, waypoints, hasAnyTripEver) = snapshot
+        val activePoints = active.points.map { it.toTrackPoint() }
+        val historicalTracks = if (active.tripId != null) hist.tracksByTrip - active.tripId else hist.tracksByTrip
+        val historicalHeatmap = if (active.tripId != null) hist.heatmapByTrip - active.tripId else hist.heatmapByTrip
+        // The active trip is never period-filtered — it's "now" by definition — and is merged in
+        // unconditionally so it shows in every mode (TRACES/HALO/SPEED).
         val tracksByTrip =
-            points
-                .groupBy({ it.tripId }, { it.toTrackPoint() })
-                .let { completed ->
-                    // The active trip is never period-filtered — it's "now" by definition — and is
-                    // merged in unconditionally so it shows in every mode (TRACES/HALO/SPEED).
-                    if (active.tripId != null && active.points.isNotEmpty()) {
-                        completed + (active.tripId to active.points.map { it.toTrackPoint() })
-                    } else {
-                        completed
-                    }
-                }
-        hasLoadedOnce = true
+            if (active.tripId != null && activePoints.isNotEmpty()) historicalTracks + (active.tripId to activePoints) else historicalTracks
         _uiState.update {
             it.copy(
+                // Never set back to true once the first snapshot lands: uiState starts isLoading = true
+                // by default, and this is the only place isLoading changes — a live-recording refresh
+                // no longer re-enters a heavy reload per fix, so there's nothing left to flash off/on.
+                // periodFilter itself is NOT touched here: setPeriodFilter() already applies it eagerly
+                // (see its doc) — mirroring it back from a possibly-lagging hist would risk flickering
+                // the selected chip back to a stale value if a light active-trip/waypoints update landed
+                // mid-reload.
                 isLoading = false,
                 tracksByTrip = tracksByTrip,
-                allPoints = tracksByTrip.values.flatten(),
+                allPoints = historicalHeatmap.values.flatten() + activePoints,
                 waypoints = waypoints,
                 hasAnyTripEver = hasAnyTripEver,
             )

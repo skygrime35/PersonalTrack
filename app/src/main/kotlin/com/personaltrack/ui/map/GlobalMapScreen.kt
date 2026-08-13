@@ -216,8 +216,16 @@ fun GlobalMapScreen(container: AppContainer) {
 
         // Pure math (no MapLibre types), safe to recompute on every recomposition: SPEED mode's
         // per-pair segments and the legend/ramp bounds derived from them (single source of truth
-        // shared with SpeedTrackRenderer's color expression — see SpeedColorScale's doc).
-        val speedSegments = remember(uiState.tracksByTrip) { SpeedTrackCalculator.speedSegments(uiState.tracksByTrip) }
+        // shared with SpeedTrackRenderer's color expression — see SpeedColorScale's doc). Gated on
+        // heatmapMode == SPEED: speedSegments() walks every point of every trip and speedBounds()
+        // sorts the result (O(n log n)) — both are wasted work, on the composition thread, on every
+        // GPS fix while the user is in HALO/TRACES mode (audit #3). In those modes speedSegments is
+        // the same emptyList() singleton across recompositions, so speedBounds (remembered on it)
+        // stays equally stable — no parasitic relaunch of the LaunchedEffect below from this key.
+        val speedSegments =
+            remember(uiState.tracksByTrip, uiState.heatmapMode) {
+                if (uiState.heatmapMode == HeatmapMode.SPEED) SpeedTrackCalculator.speedSegments(uiState.tracksByTrip) else emptyList()
+            }
         val speedBounds = remember(speedSegments) { SpeedColorScale.bounds(speedSegments.map { it.speedMps }) }
 
         // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build

@@ -11,6 +11,7 @@ import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -34,9 +35,17 @@ class GlobalMapViewModelTest {
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: GlobalMapViewModel
 
+    // GlobalMapViewModel throttles its live-trip merge via Flow.sample(1_000) on Dispatchers.Main
+    // (see its own private SAMPLE_INTERVAL_MS): a dedicated, manually-driven scheduler backs Main
+    // here so awaitCondition can advance that virtual clock explicitly. Deliberately NOT wrapped in
+    // runTest: runTest's own scheduler auto-drains at test end, and sample()'s ticker is an infinite
+    // delay loop (fixedPeriodTicker) that would hang such a drain forever if the two shared a
+    // scheduler. Kept separate, it's simply discarded with the test instance — nothing to hang.
+    private val mainScheduler = TestCoroutineScheduler()
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
@@ -225,12 +234,21 @@ class GlobalMapViewModelTest {
         }
 
     private suspend fun awaitCondition(
-        timeoutMs: Long = 5_000,
+        // Wall-clock bound: Room's background executor runs in real time, and on the shared, heavily
+        // loaded CI/dev host a full-suite run can starve it well past 5s (observed: ~6s in isolation).
+        // Passing conditions return early, so a generous bound only costs time on a genuine failure.
+        timeoutMs: Long = 30_000,
         check: () -> Boolean,
     ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (check()) return
+            // Bounded advance (never advanceUntilIdle — see mainScheduler's doc) lets a pending
+            // sample() tick fire; the real delay alongside it gives Room's own background query
+            // executor (untouched by Dispatchers.setMain) a genuine window to deliver its async Flow
+            // emission before the next check.
+            mainScheduler.advanceTimeBy(1_000)
+            mainScheduler.runCurrent()
             delay(10)
         }
         assertTrue("condition never became true within ${timeoutMs}ms", check())
