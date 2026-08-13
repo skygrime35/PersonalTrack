@@ -22,3 +22,36 @@ val MIGRATION_1_2 =
             db.execSQL("ALTER TABLE offline_areas ADD COLUMN demMaxZoom INTEGER")
         }
     }
+
+/**
+ * Adds the `corridor_chunks` table for the corridor 3D chunk prefetch feature. Purely additive:
+ * no `ALTER` on `offline_areas` — the two tables have structurally separate storage accounting
+ * (corridor eviction never touches `offline_areas` and vice versa).
+ */
+val MIGRATION_2_3 =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `corridor_chunks` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`chunkKey` TEXT NOT NULL, " +
+                    "`gridZ` INTEGER NOT NULL, " +
+                    "`gridX` INTEGER NOT NULL, " +
+                    "`gridY` INTEGER NOT NULL, " +
+                    "`state` TEXT NOT NULL, " +
+                    "`sourceTripIds` TEXT, " +
+                    "`demSizeBytes` INTEGER NOT NULL, " +
+                    "`vectorSizeBytes` INTEGER NOT NULL, " +
+                    "`lastTraversedTs` INTEGER NOT NULL, " +
+                    "`createdTs` INTEGER NOT NULL, " +
+                    "`attempts` INTEGER NOT NULL, " +
+                    "`lastAttemptTs` INTEGER)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_corridor_chunks_chunkKey` ON `corridor_chunks` (`chunkKey`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_corridor_chunks_state` ON `corridor_chunks` (`state`)",
+            )
+        }
+    }

@@ -3,6 +3,7 @@ package com.personaltrack.map
 import com.personaltrack.data.db.OfflineAreaDao
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
+import com.personaltrack.map.corridor.CORRIDOR_AREA_ID_OFFSET
 import com.personaltrack.map.dem.DemDownloader
 import com.personaltrack.map.dem.DemSpec
 import com.personaltrack.map.dem.DemTileStoreApi
@@ -218,7 +219,11 @@ class OfflineContentManager(
      * live job gets one relaunched (idempotent resume after process death); a READY row with zero
      * tiles actually on disk (e.g. a backup restored without the DEM store, which is deliberately
      * excluded from backups) is demoted to FAILED. Finally, DEM-store ownership rows with no
-     * matching Room area at all are GC'd as orphans.
+     * matching Room area at all are GC'd as orphans — bounded to ids below [CORRIDOR_AREA_ID_OFFSET],
+     * since ids at or above it belong to [com.personaltrack.map.corridor.CorridorPrefetchManager]'s
+     * own id space (corridor chunks share the same [demTileStore] for its z0-z10 dedup, offset to
+     * avoid colliding with `offline_areas` autoIncrement ids — see that offset's own KDoc). That
+     * manager's `reconcile()` GCs its own domain symmetrically.
      */
     suspend fun reconcile(): ReconciliationResult {
         val result = areaManager.reconcile()
@@ -246,7 +251,10 @@ class OfflineContentManager(
 
         val entityIds = entities.map { it.id }.toSet()
         for (ownedAreaId in demTileStore.ownedAreaIds()) {
-            if (ownedAreaId !in entityIds) {
+            // Ids >= CORRIDOR_AREA_ID_OFFSET are corridor chunks, not offline areas — never in
+            // entityIds by construction. Without this bound they would look orphaned here and get
+            // GC'd out from under CorridorPrefetchManager, which owns that id space.
+            if (ownedAreaId < CORRIDOR_AREA_ID_OFFSET && ownedAreaId !in entityIds) {
                 demTileStore.deleteArea(ownedAreaId)
             }
         }

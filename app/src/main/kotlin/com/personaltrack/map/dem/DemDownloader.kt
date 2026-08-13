@@ -10,6 +10,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -17,6 +18,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Cumulative outcome of a [DemDownloader.downloadTiles] batch, emitted once per tile processed.
+ * Unlike [DownloadProgress], [failed] tracks tiles that exhausted their retries without aborting
+ * the whole batch — [DemDownloader.downloadTiles] never throws.
+ */
+data class TileDownloadOutcome(val completed: Long, val total: Long, val bytes: Long, val failed: Long)
 
 /** The one thing that touches the network. Throws IOException on failure. */
 fun interface DemTileFetcher {
@@ -94,6 +102,49 @@ class DemDownloader(
             jobs.awaitAll()
         }
 
+    /**
+     * Downloads exactly [tiles] (no bbox/zoom-range derivation) into [store], bounded to
+     * [concurrency] simultaneous fetches. Never throws: a tile that exhausts [maxAttemptsPerTile]
+     * retries is counted in [TileDownloadOutcome.failed] instead of failing the whole batch — every
+     * tile is always counted as "processed" so [TileDownloadOutcome.completed] reaches
+     * [TileDownloadOutcome.total] regardless of individual failures. Tiles that do succeed are kept
+     * in [store] even if others in the same batch fail. Unlike [download], tiles are launched
+     * directly (bounded by the semaphore at execution time) rather than materialized into a
+     * `List<Deferred<_>>` up front.
+     */
+    fun downloadTiles(
+        areaId: Long,
+        tiles: Set<Triple<Int, Long, Long>>,
+    ): Flow<TileDownloadOutcome> =
+        channelFlow {
+            val total = tiles.size.toLong()
+            val completed = AtomicLong(0)
+            val bytes = AtomicLong(0)
+            val failed = AtomicLong(0)
+            send(TileDownloadOutcome(0, total, 0, 0))
+
+            val semaphore = Semaphore(concurrency)
+            for ((z, x, y) in tiles) {
+                launch {
+                    semaphore.withPermit {
+                        try {
+                            downloadOneTile(areaId, z, x, y, bytes)
+                        } catch (expected: IOException) {
+                            failed.incrementAndGet()
+                        }
+                    }
+                    val done = completed.incrementAndGet()
+                    send(TileDownloadOutcome(done, total, bytes.get(), failed.get()))
+                }
+            }
+        }
+
+    /**
+     * Shared retry helper for a single tile: skips the fetch (registering ownership only) if
+     * already present in [store], otherwise retries up to [maxAttemptsPerTile] times. Always
+     * throws the last [IOException] on terminal failure — callers decide whether to propagate
+     * ([download]) or catch it ([downloadTiles]).
+     */
     private suspend fun downloadOneTile(
         areaId: Long,
         z: Int,

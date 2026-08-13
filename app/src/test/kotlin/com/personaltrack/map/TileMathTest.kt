@@ -108,4 +108,51 @@ class TileMathTest {
             assertEquals(1L, TileMath.tilesAtZoom(point, z))
         }
     }
+
+    // --- tileBounds ---
+
+    @Test
+    fun `tileBounds round-trips through tileRange for a point at the center of a tile`() {
+        // Take a known tile, compute its bounds, then verify a point at the center of that bbox
+        // maps back to the exact same tile via lonToTileX/latToTileY.
+        val z = 10
+        val x = 512L
+        val y = 300L
+        val bounds = TileMath.tileBounds(z, x, y)
+
+        val centerLat = (bounds.minLat + bounds.maxLat) / 2.0
+        val centerLon = (bounds.minLon + bounds.maxLon) / 2.0
+
+        assertEquals(x, TileMath.lonToTileX(centerLon, z))
+        assertEquals(y, TileMath.latToTileY(centerLat, z))
+    }
+
+    @Test
+    fun `tileBounds of the z0 world tile spans the full mercator extent`() {
+        val bounds = TileMath.tileBounds(z = 0, x = 0L, y = 0L)
+        assertEquals(-180.0, bounds.minLon, 1e-9)
+        assertEquals(180.0, bounds.maxLon, 1e-9)
+        assertEquals(TileMath.MAX_WEB_MERCATOR_LAT, bounds.maxLat, 1e-6)
+        assertEquals(-TileMath.MAX_WEB_MERCATOR_LAT, bounds.minLat, 1e-6)
+    }
+
+    @Test
+    fun `tileBounds feeding back into tileRange yields exactly the source tile`() {
+        val z = 8
+        val x = 40L
+        val y = 90L
+        val bounds = TileMath.tileBounds(z, x, y)
+        val range = TileMath.tileRange(bounds, z)
+        assertEquals(TileRange(z, x, x, y, y), range)
+    }
+
+    @Test
+    fun `tileBounds is well-ordered - minLat less than maxLat, minLon less than maxLon`() {
+        val cases = listOf(Triple(5, 1L, 1L), Triple(12, 2050L, 1500L), Triple(0, 0L, 0L))
+        for ((z, x, y) in cases) {
+            val bounds = TileMath.tileBounds(z, x, y)
+            assertTrue(bounds.minLat < bounds.maxLat)
+            assertTrue(bounds.minLon < bounds.maxLon)
+        }
+    }
 }

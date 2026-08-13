@@ -202,4 +202,128 @@ class DemDownloaderTest {
             assertEquals(last.total, last.completed)
             assertTrue(store.contains(flakyTile.first, flakyTile.second.toInt(), flakyTile.third.toInt()))
         }
+
+    @Test
+    fun `downloadTiles full success downloads every requested tile and reports zero failures`() =
+        runTest {
+            val store = FakeDemTileStore()
+            val fetcher = DemTileFetcher { _, _, _ -> byteArrayOf(1, 2, 3) }
+            val downloader = DemDownloader(store, fetcher)
+            val tiles = TileMath.enumerateTiles(smallBounds, 0, 2).toSet()
+
+            val outcomes = downloader.downloadTiles(areaId = 1L, tiles = tiles).toList()
+
+            val last = outcomes.last()
+            assertEquals(last.total, last.completed)
+            assertEquals(0, last.failed)
+            assertTrue(last.bytes > 0)
+            for ((z, x, y) in tiles) {
+                assertTrue(store.contains(z, x.toInt(), y.toInt()))
+                assertTrue(store.isOwnedBy(z, x.toInt(), y.toInt(), 1L))
+            }
+        }
+
+    @Test
+    fun `downloadTiles tiles already in the store are skipped but ownership is registered`() =
+        runTest {
+            val store = FakeDemTileStore()
+            val fetchCount = AtomicInteger(0)
+            val tiles = TileMath.enumerateTiles(smallBounds, 0, 1).toSet()
+            for ((z, x, y) in tiles) {
+                store.put(z, x.toInt(), y.toInt(), byteArrayOf(9), areaId = 99L)
+            }
+            val fetcher =
+                DemTileFetcher { _, _, _ ->
+                    fetchCount.incrementAndGet()
+                    byteArrayOf(1)
+                }
+            val downloader = DemDownloader(store, fetcher)
+
+            val outcomes = downloader.downloadTiles(areaId = 1L, tiles = tiles).toList()
+
+            assertEquals(0, fetchCount.get())
+            val last = outcomes.last()
+            assertEquals(last.total, last.completed)
+            assertEquals(0, last.failed)
+            for ((z, x, y) in tiles) {
+                assertTrue(store.isOwnedBy(z, x.toInt(), y.toInt(), 1L))
+            }
+        }
+
+    @Test
+    fun `downloadTiles a tile that fails every retry does not throw and is counted as failed`() =
+        runTest {
+            val store = FakeDemTileStore()
+            val tiles = TileMath.enumerateTiles(smallBounds, 0, 1).toSet()
+            val badTile = tiles.first()
+            val fetcher =
+                DemTileFetcher { z, x, y ->
+                    if (z == badTile.first && x == badTile.second && y == badTile.third) {
+                        throw IOException("simulated persistent failure")
+                    }
+                    byteArrayOf(1)
+                }
+            val downloader = DemDownloader(store, fetcher, maxAttemptsPerTile = 3)
+
+            val outcomes = downloader.downloadTiles(areaId = 1L, tiles = tiles).toList()
+
+            val last = outcomes.last()
+            // Never throws: every tile is counted as processed even though one failed permanently.
+            assertEquals(last.total, last.completed)
+            assertEquals(1, last.failed)
+            assertTrue(store.contains(badTile.first, badTile.second.toInt(), badTile.third.toInt()).not())
+            // Tiles that did succeed remain in the store.
+            for ((z, x, y) in tiles) {
+                if (z != badTile.first || x != badTile.second || y != badTile.third) {
+                    assertTrue(store.contains(z, x.toInt(), y.toInt()))
+                    assertTrue(store.isOwnedBy(z, x.toInt(), y.toInt(), 1L))
+                }
+            }
+        }
+
+    @Test
+    fun `downloadTiles a tile that fails twice then succeeds completes with zero failures`() =
+        runTest {
+            val store = FakeDemTileStore()
+            val tiles = TileMath.enumerateTiles(smallBounds, 0, 0).toSet()
+            val flakyTile = tiles.first()
+            val attemptCounts = ConcurrentHashMap<Triple<Int, Long, Long>, AtomicInteger>()
+            val fetcher =
+                DemTileFetcher { z, x, y ->
+                    val key = Triple(z, x, y)
+                    if (key == flakyTile) {
+                        val attempt = attemptCounts.computeIfAbsent(key) { AtomicInteger(0) }.incrementAndGet()
+                        if (attempt <= 2) throw IOException("transient failure #$attempt")
+                    }
+                    byteArrayOf(1)
+                }
+            val downloader = DemDownloader(store, fetcher, maxAttemptsPerTile = 3)
+
+            val outcomes = downloader.downloadTiles(areaId = 1L, tiles = tiles).toList()
+
+            val last = outcomes.last()
+            assertEquals(last.total, last.completed)
+            assertEquals(0, last.failed)
+            assertTrue(store.contains(flakyTile.first, flakyTile.second.toInt(), flakyTile.third.toInt()))
+        }
+
+    @Test
+    fun `downloadTiles emits monotonically increasing progress reaching total completed`() =
+        runTest {
+            val store = FakeDemTileStore()
+            val fetcher = DemTileFetcher { _, _, _ -> byteArrayOf(1, 2) }
+            val downloader = DemDownloader(store, fetcher)
+            val tiles = TileMath.enumerateTiles(smallBounds, 0, 3).toSet()
+
+            val outcomes = downloader.downloadTiles(areaId = 1L, tiles = tiles).toList()
+
+            assertEquals(tiles.size.toLong(), outcomes.first().total)
+            assertEquals(0, outcomes.first().completed)
+            outcomes.zipWithNext { previous, next ->
+                assertTrue(next.completed >= previous.completed)
+            }
+            val last = outcomes.last()
+            assertEquals(last.total, last.completed)
+            assertEquals(tiles.size, outcomes.size.toLong().minus(1).toInt())
+        }
 }

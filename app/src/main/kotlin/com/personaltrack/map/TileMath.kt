@@ -1,9 +1,11 @@
 package com.personaltrack.map
 
 import kotlin.math.PI
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.sinh
 import kotlin.math.tan
 
 /**
@@ -51,6 +53,43 @@ object TileMath {
         val y = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toLong()
         return y.coerceIn(0, n - 1)
     }
+
+    /** Inverse Web Mercator latitude for XYZ tile row [y] at zoom [z] (top edge of the tile). */
+    private fun tileYToLat(
+        y: Long,
+        z: Int,
+    ): Double {
+        val n = 1L shl z
+        val yFrac = y.toDouble() / n
+        return Math.toDegrees(atan(sinh(PI * (1.0 - 2.0 * yFrac))))
+    }
+
+    /**
+     * The [GeoBounds] covered by a single XYZ tile ([z], [x], [y]) — the inverse of [tileRange]
+     * for a single-tile range. Needed to reconstruct a chunk's geographic extent from its stored
+     * `gridZ/gridX/gridY` without persisting the bounds themselves.
+     *
+     * The returned bounds are HALF-OPEN made explicit: the right and bottom edges mathematically
+     * belong to the neighboring tiles (floor-based [lonToTileX]/[latToTileY] would map them to
+     * x+1 / y+1), so they are nudged inward by [TILE_EDGE_EPSILON_DEGREES]. That keeps
+     * `tileRange(tileBounds(z, x, y), z)` an exact single-tile round trip and keeps a chunk's
+     * content-tile enumeration from bleeding one extra row/column into adjacent chunks.
+     */
+    fun tileBounds(
+        z: Int,
+        x: Long,
+        y: Long,
+    ): GeoBounds {
+        val n = 1L shl z
+        val minLon = x.toDouble() / n * 360.0 - 180.0
+        val maxLon = (x + 1).toDouble() / n * 360.0 - 180.0 - TILE_EDGE_EPSILON_DEGREES
+        val maxLat = tileYToLat(y, z) // smaller row -> larger (top) latitude
+        val minLat = tileYToLat(y + 1, z) + TILE_EDGE_EPSILON_DEGREES
+        return GeoBounds(minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon)
+    }
+
+    /** Far below any tile size this app handles (a z22 tile is ~1e-4 degrees wide). */
+    private const val TILE_EDGE_EPSILON_DEGREES = 1e-9
 
     /** The [TileRange] of XYZ tiles covering [bounds] at zoom [z]. */
     fun tileRange(

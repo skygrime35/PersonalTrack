@@ -11,8 +11,9 @@ import androidx.room.RoomDatabase
         TrackPointEntity::class,
         WaypointEntity::class,
         OfflineAreaEntity::class,
+        CorridorChunkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class PersonalTrackDatabase : RoomDatabase() {
@@ -22,12 +23,14 @@ abstract class PersonalTrackDatabase : RoomDatabase() {
 
     abstract fun offlineAreaDao(): OfflineAreaDao
 
+    abstract fun corridorChunkDao(): CorridorChunkDao
+
     companion object {
         const val NAME = "personaltrack.db"
 
         fun build(context: Context): PersonalTrackDatabase =
             Room.databaseBuilder(context.applicationContext, PersonalTrackDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

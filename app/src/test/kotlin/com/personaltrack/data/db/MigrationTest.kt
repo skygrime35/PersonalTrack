@@ -89,6 +89,114 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `migrate 2 to 3 creates corridor_chunks with unique index and preserves offline_areas`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(TEST_DB)
+        val helper =
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(TEST_DB)
+                    .callback(V2Callback)
+                    .build(),
+            )
+
+        try {
+            val v2 = helper.writableDatabase
+            v2.execSQL(
+                """
+                INSERT INTO offline_areas
+                    (id, name, kind, minLat, minLon, maxLat, maxLon, minZoom, maxZoom, sizeBytes, filePath, state,
+                     createdTs, includeBaseMap, includeTerrain, terrainState, terrainSizeBytes, demMaxZoom)
+                VALUES
+                    (1, 'Alps', 'CUSTOM', 45.0, 5.0, 46.0, 6.0, 8, 14, 12345, 'areas/alps.mbtiles', 'READY',
+                     1000, 1, 0, NULL, 0, NULL)
+                """.trimIndent(),
+            )
+
+            MIGRATION_2_3.migrate(v2)
+
+            // New table + unique index exist.
+            val tableNames = tableNames(v2)
+            assertTrue(tableNames.contains("corridor_chunks"))
+            assertTrue(
+                tableInfoColumnNames(v2, "corridor_chunks").containsAll(
+                    listOf(
+                        "id", "chunkKey", "gridZ", "gridX", "gridY", "state", "sourceTripIds",
+                        "demSizeBytes", "vectorSizeBytes", "lastTraversedTs", "createdTs", "attempts", "lastAttemptTs",
+                    ),
+                ),
+            )
+            assertTrue(indexNames(v2, "corridor_chunks").contains("index_corridor_chunks_chunkKey"))
+
+            // Unique index actually enforces uniqueness.
+            v2.execSQL(
+                "INSERT INTO corridor_chunks (chunkKey, gridZ, gridX, gridY, state, demSizeBytes, vectorSizeBytes, " +
+                    "lastTraversedTs, createdTs, attempts) VALUES ('c/13/10/20', 13, 10, 20, 'QUEUED', 0, 0, 5000, 5000, 0)",
+            )
+            var uniqueViolation = false
+            try {
+                v2.execSQL(
+                    "INSERT INTO corridor_chunks (chunkKey, gridZ, gridX, gridY, state, demSizeBytes, vectorSizeBytes, " +
+                        "lastTraversedTs, createdTs, attempts) VALUES ('c/13/10/20', 13, 10, 20, 'QUEUED', 0, 0, 6000, 6000, 0)",
+                )
+            } catch (e: android.database.sqlite.SQLiteConstraintException) {
+                uniqueViolation = true
+            }
+            assertTrue(uniqueViolation)
+
+            // Migration is purely additive: pre-existing offline_areas row untouched.
+            v2.query("SELECT name, state, includeBaseMap FROM offline_areas WHERE id = 1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Alps", cursor.getString(0))
+                assertEquals("READY", cursor.getString(1))
+                assertEquals(1, cursor.getInt(2))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(TEST_DB)
+        }
+    }
+
+    private fun tableNames(db: SupportSQLiteDatabase): Set<String> {
+        val names = mutableSetOf<String>()
+        db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
+            val nameIdx = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                names.add(cursor.getString(nameIdx))
+            }
+        }
+        return names
+    }
+
+    private fun indexNames(
+        db: SupportSQLiteDatabase,
+        table: String,
+    ): Set<String> {
+        val names = mutableSetOf<String>()
+        db.query("PRAGMA index_list(`$table`)").use { cursor ->
+            val nameIdx = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                names.add(cursor.getString(nameIdx))
+            }
+        }
+        return names
+    }
+
+    private fun tableInfoColumnNames(
+        db: SupportSQLiteDatabase,
+        table: String,
+    ): Set<String> {
+        val names = mutableSetOf<String>()
+        db.query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameIdx = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                names.add(cursor.getString(nameIdx))
+            }
+        }
+        return names
+    }
+
     private fun tableInfoColumnNames(db: SupportSQLiteDatabase): Set<String> {
         val names = mutableSetOf<String>()
         db.query("PRAGMA table_info(offline_areas)").use { cursor ->
@@ -109,6 +217,27 @@ class MigrationTest {
                     "`maxLat` REAL NOT NULL, `maxLon` REAL NOT NULL, `minZoom` INTEGER NOT NULL, " +
                     "`maxZoom` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `filePath` TEXT, " +
                     "`state` TEXT NOT NULL, `createdTs` INTEGER NOT NULL)",
+            )
+        }
+
+        override fun onUpgrade(
+            db: SupportSQLiteDatabase,
+            oldVersion: Int,
+            newVersion: Int,
+        ) = Unit
+    }
+
+    /** Creates the `offline_areas` table exactly as captured in `app/schemas/.../2.json`. */
+    private object V2Callback : SupportSQLiteOpenHelper.Callback(2) {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `offline_areas` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `kind` TEXT NOT NULL, `minLat` REAL NOT NULL, `minLon` REAL NOT NULL, " +
+                    "`maxLat` REAL NOT NULL, `maxLon` REAL NOT NULL, `minZoom` INTEGER NOT NULL, " +
+                    "`maxZoom` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `filePath` TEXT, " +
+                    "`state` TEXT NOT NULL, `createdTs` INTEGER NOT NULL, `includeBaseMap` INTEGER NOT NULL, " +
+                    "`includeTerrain` INTEGER NOT NULL, `terrainState` TEXT, `terrainSizeBytes` INTEGER NOT NULL, " +
+                    "`demMaxZoom` INTEGER)",
             )
         }
 
