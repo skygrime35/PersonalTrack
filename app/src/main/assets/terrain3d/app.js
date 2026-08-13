@@ -412,7 +412,14 @@ function applyMapContent(map) {
     paint: { "hillshade-exaggeration": 0.35 },
   });
 
-  map.addSource("track", { type: "geojson", data: cachedTrack });
+  // tolerance: 0 — same fix, same reasoning as the native SPEED heatmap mode's
+  // (map/SpeedTrackRenderer.kt, SPEED_SOURCE_BUFFER_PX/SPEED_SOURCE_MAX_ZOOM): the track is a
+  // collection of tiny 2-point LineStrings (one per point pair, for altitude coloring), and
+  // MapLibre's default per-tile simplification (tolerance 0.375) collapses features that small at
+  // many zoom levels, making the whole track vanish while panning/zooming. buffer/maxzoom mirror
+  // that native tuning: a small buffer is enough for a thin line's round-cap overshoot, and capping
+  // the tiling maxzoom is free once tolerance 0 means overzooming past it loses no geometry.
+  map.addSource("track", { type: "geojson", data: cachedTrack, tolerance: 0, buffer: 16, maxzoom: 14 });
   // Casing under the colored line, both rounded, so the line reads as one continuous ribbon
   // instead of a colored stripe with square-cut ends poking past a rounded outline.
   map.addLayer({

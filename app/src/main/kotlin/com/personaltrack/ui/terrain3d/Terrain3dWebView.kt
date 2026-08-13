@@ -29,7 +29,11 @@ import com.personaltrack.ui.theme.AccentOrangeLight
 import com.personaltrack.ui.theme.SlateDark
 import com.personaltrack.ui.theme.SlateLight
 import com.personaltrack.ui.theme.toMapLibreHex
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Builds and configures the [WebView] that hosts the true-3D terrain screen (vendored MapLibre GL
@@ -46,6 +50,7 @@ import java.io.ByteArrayInputStream
  */
 object Terrain3dWebView {
     private const val PAGE_URL = "https://appassets.androidplatform.net/assets/terrain3d/index.html"
+    private const val DEM_CACHE_DIR_NAME = "dem-tiles"
 
     /**
      * Creates a fully configured [WebView] and starts loading the terrain-3D page. [trackGeoJson]
@@ -85,7 +90,8 @@ object Terrain3dWebView {
             WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", AssetsPathHandler(context))
                 .build()
-        webView.webViewClient = Terrain3dWebViewClient(assetLoader, demTileBytes, trackGeoJson, onRenderGone)
+        val demDiskCache = DemTileDiskCache(File(context.cacheDir, DEM_CACHE_DIR_NAME))
+        webView.webViewClient = Terrain3dWebViewClient(assetLoader, demTileBytes, demDiskCache, trackGeoJson, onRenderGone)
         // This screen's page fails silently in ways `onError` above can't catch (e.g. the worker
         // bootstrap described in app.js) — logcat via the console is the only channel left, so this
         // is the first use of android.util.Log in the repo, scoped to that silent-failure class of bug.
@@ -143,12 +149,28 @@ object Terrain3dWebView {
 }
 
 /**
+ * Shared across every [Terrain3dWebView.create] call (this screen is rebuilt from scratch on each
+ * open — see `Terrain3dScreen`'s KDoc) rather than one client per screen open, so repeated DEM
+ * fetches reuse connections instead of paying a fresh TCP/TLS handshake each time. Timeouts are
+ * generous but bounded: [Terrain3dWebViewClient.demResponse] runs on `shouldInterceptRequest`'s own
+ * background thread (blocking there is fine per the WebView contract), but an unbounded hang would
+ * still stall that thread indefinitely on a bad connection.
+ */
+private val demHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+}
+
+/**
  * Routes every request the terrain-3D page makes through [TerrainRequestRouter], the mechanical
  * enforcement point for this screen's "no network calls except map-tile traffic" scope.
  */
 private class Terrain3dWebViewClient(
     private val assetLoader: WebViewAssetLoader,
     private val demTileBytes: (Int, Int, Int) -> ByteArray?,
+    private val demDiskCache: DemTileDiskCache,
     private val trackGeoJson: ByteArray,
     private val onRenderGone: () -> Unit,
 ) : WebViewClient() {
@@ -181,8 +203,37 @@ private class Terrain3dWebViewClient(
     }
 
     private fun demResponse(route: TerrainRoute.DemTile): WebResourceResponse? {
-        val bytes = demTileBytes(route.z, route.x, route.y) ?: return null
+        val bytes = demTileBytes(route.z, route.x, route.y) ?: fetchDemTile(route) ?: return null
         return WebResourceResponse("image/png", null, ByteArrayInputStream(bytes))
+    }
+
+    /**
+     * Cache-then-network fallback for a tile the offline area store doesn't have: [demDiskCache]
+     * first (a hit means an already-viewed area, no network round-trip at all), then a synchronous
+     * OkHttp fetch of the canonical Terrarium URL on a cache miss. Any failure here — offline
+     * device, timeout, non-200 — returns null, which [demResponse] turns into "not intercepted",
+     * the same fallback to the WebView's own (uncached) network fetch this had before either cache
+     * existed.
+     */
+    private fun fetchDemTile(route: TerrainRoute.DemTile): ByteArray? {
+        demDiskCache.get(route.z, route.x, route.y)?.let { return it }
+        val url =
+            Map3dSpec.TERRARIUM_TILE_URL
+                .replace("{z}", route.z.toString())
+                .replace("{x}", route.x.toString())
+                .replace("{y}", route.y.toString())
+        val request = Request.Builder().url(url).build()
+        val downloaded =
+            runCatching {
+                demHttpClient.newCall(request).execute().use { response ->
+                    if (response.code != 200) return@use null
+                    response.body?.bytes()
+                }
+            }.getOrNull()
+        // Only a genuine 200 is worth remembering — caching a transient failure would turn one bad
+        // fetch into a permanently missing tile for this area.
+        downloaded?.let { demDiskCache.put(route.z, route.x, route.y, it) }
+        return downloaded
     }
 
     override fun shouldOverrideUrlLoading(
