@@ -202,38 +202,66 @@ private class Terrain3dWebViewClient(
         return response
     }
 
+    /** Keys ("z/x/y") with a cache-fill download already in flight — prevents N identical fetches per tile. */
+    private val demFillsInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * MUST stay non-blocking. shouldInterceptRequest runs on a small WebView-internal thread pool
+     * shared by EVERY intercepted request of the page: a synchronous OkHttp fetch here (shipped
+     * once, 0.3.6) let a burst of DEM tile requests on a slow mobile network starve that pool for
+     * up to 10s each — assets, style and track requests queued behind them, and the whole screen
+     * never loaded. Only fast local reads are allowed on this path; the network fill is async.
+     */
     private fun demResponse(route: TerrainRoute.DemTile): WebResourceResponse? {
-        val bytes = demTileBytes(route.z, route.x, route.y) ?: fetchDemTile(route) ?: return null
-        return WebResourceResponse("image/png", null, ByteArrayInputStream(bytes))
+        val local = demTileBytes(route.z, route.x, route.y) ?: demDiskCache.get(route.z, route.x, route.y)
+        if (local == null) {
+            // Cache miss: let the WebView's own network stack serve the page (exact pre-cache
+            // behavior), and fill the disk cache in the background for the next look at this area.
+            scheduleDemCacheFill(route)
+            return null
+        }
+        return WebResourceResponse("image/png", null, ByteArrayInputStream(local))
     }
 
     /**
-     * Cache-then-network fallback for a tile the offline area store doesn't have: [demDiskCache]
-     * first (a hit means an already-viewed area, no network round-trip at all), then a synchronous
-     * OkHttp fetch of the canonical Terrarium URL on a cache miss. Any failure here — offline
-     * device, timeout, non-200 — returns null, which [demResponse] turns into "not intercepted",
-     * the same fallback to the WebView's own (uncached) network fetch this had before either cache
-     * existed.
+     * Async cache-aside fill of the canonical Terrarium URL via OkHttp's own bounded dispatcher.
+     * Costs one duplicate download the first time an area is viewed (the WebView fetches the tile
+     * for display in parallel) — accepted: it is the only way to populate a reusable cache without
+     * ever blocking the interceptor thread, and revisits then cost zero network. Only a genuine
+     * 200 is remembered; failures are dropped so a transient error never becomes a poisoned tile.
      */
-    private fun fetchDemTile(route: TerrainRoute.DemTile): ByteArray? {
-        demDiskCache.get(route.z, route.x, route.y)?.let { return it }
+    private fun scheduleDemCacheFill(route: TerrainRoute.DemTile) {
+        val key = "${route.z}/${route.x}/${route.y}"
+        if (!demFillsInFlight.add(key)) return
         val url =
             Map3dSpec.TERRARIUM_TILE_URL
                 .replace("{z}", route.z.toString())
                 .replace("{x}", route.x.toString())
                 .replace("{y}", route.y.toString())
-        val request = Request.Builder().url(url).build()
-        val downloaded =
-            runCatching {
-                demHttpClient.newCall(request).execute().use { response ->
-                    if (response.code != 200) return@use null
-                    response.body?.bytes()
+        demHttpClient.newCall(Request.Builder().url(url).build()).enqueue(
+            object : okhttp3.Callback {
+                override fun onFailure(
+                    call: okhttp3.Call,
+                    e: java.io.IOException,
+                ) {
+                    demFillsInFlight.remove(key)
                 }
-            }.getOrNull()
-        // Only a genuine 200 is worth remembering — caching a transient failure would turn one bad
-        // fetch into a permanently missing tile for this area.
-        downloaded?.let { demDiskCache.put(route.z, route.x, route.y, it) }
-        return downloaded
+
+                override fun onResponse(
+                    call: okhttp3.Call,
+                    response: okhttp3.Response,
+                ) {
+                    response.use {
+                        if (it.code == 200) {
+                            runCatching { it.body?.bytes() }.getOrNull()?.let { bytes ->
+                                demDiskCache.put(route.z, route.x, route.y, bytes)
+                            }
+                        }
+                    }
+                    demFillsInFlight.remove(key)
+                }
+            },
+        )
     }
 
     override fun shouldOverrideUrlLoading(

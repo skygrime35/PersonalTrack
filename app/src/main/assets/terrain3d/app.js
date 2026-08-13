@@ -338,22 +338,54 @@ async function installBundledWorker() {
  * needs a worker round-trip to add the GeoJSON source, so it never flips true if the pool is dead; wrapped
  * in try/catch because it isn't a stable/public MapLibre API guaranteed across versions. No-ops when no
  * strategy was chosen — that case was already reported (and displayed) by [installBundledWorker] itself.
+ *
+ * Re-checks every 8s (up to 3 times total) instead of a single 8s check: a lone check can land exactly
+ * while a post-context-loss rebuild's "track" source is still (re)loading, which used to misreport a
+ * live map as dead. Any passing check silences the watchdog for good; only 3 CONSECUTIVE failures are
+ * a real verdict. Always reads [liveMap] (the current map, reassigned by [wireContextLossRecovery] on
+ * every rebuild) rather than the `map` reference captured when this watchdog was scheduled — checking a
+ * torn-down instance after a rebuild throws (caught below, counted as a failure) or reads stale state.
+ *
+ * `phase` distinguishes the screen's first-ever build ("initial") from a post-context-loss rebuild
+ * ("rebuild-<n>"): a fresh screen that never painted is worth the blocking full-screen diagnostic panel
+ * (`ok=false`), but a rebuild's watchdog failing behind a map that was already working once is only
+ * worth a silent log entry (`ok=true`, with `trackSourceLoaded:false` and `phase` still in the detail)
+ * so Kotlin doesn't cover an otherwise-alive map with an undismissable panel.
  */
-function scheduleWorkerWatchdog(map, diagnostic) {
+function scheduleWorkerWatchdog(diagnostic, phase) {
   if (!diagnostic || diagnostic.chosen === null) return;
-  setTimeout(() => {
+  const stepMs = 8000;
+  const maxChecks = 3;
+  let checkCount = 0;
+
+  const runCheck = () => {
+    checkCount++;
     let trackSourceLoaded = true;
     try {
-      trackSourceLoaded = map.isSourceLoaded("track");
+      trackSourceLoaded = liveMap ? liveMap.isSourceLoaded("track") : false;
     } catch (_error) {
       trackSourceLoaded = false;
     }
-    if (trackSourceLoaded) return;
-    // The (possibly cached) strategy passed its probe but is silently dead in practice — drop the
-    // cache entry so the next screen open re-probes from scratch instead of repeating this failure.
+    if (trackSourceLoaded) return; // success: stay silent, no further checks scheduled
+
+    if (checkCount < maxChecks) {
+      setTimeout(runCheck, stepMs);
+      return;
+    }
+
+    // maxChecks consecutive failures: this is the final verdict for this build's watchdog. The
+    // (possibly cached) strategy passed its probe but is silently dead in practice — drop the cache
+    // entry so the next screen open re-probes from scratch instead of repeating this failure.
     localStorage.removeItem(WORKER_STRATEGY_STORAGE_KEY);
-    bridgeCall("onWorkerDiagnostic", false, JSON.stringify({ ...diagnostic, trackSourceLoaded: false }));
-  }, 8000);
+    const initial = phase === "initial";
+    bridgeCall(
+      "onWorkerDiagnostic",
+      initial,
+      JSON.stringify({ ...diagnostic, trackSourceLoaded: false, phase }),
+    );
+  };
+
+  setTimeout(runCheck, stepMs);
 }
 
 /** Bounds over every LineString coordinate in the collection, or null if it has none. */
@@ -502,8 +534,12 @@ function wireContextLossRecovery(map) {
   });
 }
 
-/** Creates (or, after a context loss, recreates) the map from an already-resolved style. */
+/** Creates (or, after a context loss, recreates) the map from an already-resolved style.
+ * [contextRebuildCount] is read at call time to label this build's watchdog reports: 0 means the
+ * screen's first-ever build ("initial"), anything higher is a post-context-loss rebuild
+ * ("rebuild-<n>") — see [scheduleWorkerWatchdog]. */
 function createMap(style) {
+  const phase = contextRebuildCount === 0 ? "initial" : `rebuild-${contextRebuildCount}`;
   const map = new maplibregl.Map({
     container: "map",
     style,
@@ -520,7 +556,7 @@ function createMap(style) {
   map.on("load", () => {
     applyMapContent(map);
     bridgeCall("onMapReady");
-    scheduleWorkerWatchdog(map, workerDiagnostic);
+    scheduleWorkerWatchdog(workerDiagnostic, phase);
   });
   wireContextLossRecovery(map);
 

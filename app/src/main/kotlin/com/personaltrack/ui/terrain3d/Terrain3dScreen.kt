@@ -249,7 +249,11 @@ fun Terrain3dScreen(
 
         val diagnosticDetail = workerDiagnosticDetail
         if (diagnosticDetail != null) {
-            WorkerDiagnosticOverlay(detail = diagnosticDetail, onBack = onBack)
+            WorkerDiagnosticOverlay(
+                detail = diagnosticDetail,
+                onBack = onBack,
+                onDismiss = { workerDiagnosticDetail = null },
+            )
         }
     }
 }
@@ -265,6 +269,7 @@ fun Terrain3dScreen(
 private fun WorkerDiagnosticOverlay(
     detail: String,
     onBack: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -283,8 +288,18 @@ private fun WorkerDiagnosticOverlay(
             SelectionContainer(modifier = Modifier.padding(top = 16.dp)) {
                 Text(text = detail, fontFamily = FontFamily.Monospace, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
-            Button(onClick = onBack, modifier = Modifier.padding(top = 16.dp)) {
-                Text(text = stringResource(R.string.terrain3d_back))
+            Row(
+                modifier = Modifier.padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Dismisses the panel only — the map behind it may well be alive (e.g. a post-rebuild
+                // watchdog false alarm); Back still fully exits the screen for a genuinely dead engine.
+                Button(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.terrain3d_diag_dismiss))
+                }
+                Button(onClick = onBack) {
+                    Text(text = stringResource(R.string.terrain3d_back))
+                }
             }
         }
     }
