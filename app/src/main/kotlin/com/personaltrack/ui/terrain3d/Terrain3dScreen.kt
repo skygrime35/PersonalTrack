@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -40,8 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,6 +96,12 @@ fun Terrain3dScreen(
     var phase by remember { mutableStateOf(Phase.LOADING) }
     var offlineBannerVisible by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    // Independent of [phase]: app.js's worker-bootstrap diagnostic can arrive before `onMapReady`
+    // (all strategies failed) or ~8s after it (a strategy was chosen but the worker pool turned out
+    // dead anyway — see app.js's scheduleWorkerWatchdog). Either way `phase` may already read READY
+    // (the base map still renders without a working worker pool), so this is a separate overlay
+    // drawn on top rather than another [Phase] value.
+    var workerDiagnosticDetail by remember { mutableStateOf<String?>(null) }
 
     // Deferred to the point the GeoJSON payload exists — the WebView is only created (and starts
     // loading the page) once there is real track data for it to fetch.
@@ -113,6 +124,10 @@ fun Terrain3dScreen(
                     // event doesn't necessarily mean the map died. Still logged so logcat has the
                     // message instead of the error silently vanishing.
                     onError = { message -> Log.w("Terrain3d", "js error: $message") },
+                    onWorkerDiagnostic = { ok, detail ->
+                        Log.w("Terrain3d", "worker diagnostic (ok=$ok): $detail")
+                        if (!ok) workerDiagnosticDetail = detail
+                    },
                     onRenderGone = { phase = Phase.ERROR },
                 )
             }.getOrNull()
@@ -229,6 +244,47 @@ fun Terrain3dScreen(
                     imageVector = Icons.Filled.RestartAlt,
                     contentDescription = stringResource(R.string.terrain3d_reset_view),
                 )
+            }
+        }
+
+        val diagnosticDetail = workerDiagnosticDetail
+        if (diagnosticDetail != null) {
+            WorkerDiagnosticOverlay(detail = diagnosticDetail, onBack = onBack)
+        }
+    }
+}
+
+/**
+ * Shown over the map (any [Phase]) when app.js's worker-bootstrap diagnostic reports no strategy
+ * ever worked, or a chosen strategy's worker pool turned out dead anyway (see
+ * [Terrain3dWebView.create]'s `onWorkerDiagnostic`). The raw diagnostic JSON is displayed verbatim
+ * — never parsed here, only logged and shown — as small selectable monospace text so the user can
+ * screenshot or copy it for a bug report instead of this screen just staying a blank/blue map.
+ */
+@Composable
+private fun WorkerDiagnosticOverlay(
+    detail: String,
+    onBack: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = stringResource(R.string.terrain3d_engine_unavailable), textAlign = TextAlign.Center)
+            SelectionContainer(modifier = Modifier.padding(top = 16.dp)) {
+                Text(text = detail, fontFamily = FontFamily.Monospace, fontSize = 11.sp, textAlign = TextAlign.Center)
+            }
+            Button(onClick = onBack, modifier = Modifier.padding(top = 16.dp)) {
+                Text(text = stringResource(R.string.terrain3d_back))
             }
         }
     }

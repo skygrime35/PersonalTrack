@@ -112,19 +112,185 @@ function showAltitudeLegend(altScale) {
  * fails silently (no `error` event — an unhandled rejection internal to MapLibre). Every task MapLibre
  * offloads to a worker — vector tiles, DEM, this page's own track GeoJSON — then never renders, while
  * `map.on("load")` still fires because it doesn't depend on the worker pool being alive.
- * Fix: fetch the worker + its shared chunk ourselves (page-level fetch, which IS intercepted), patch the
- * worker's static import of the shared chunk to point at a blob: URL instead of the unresolvable host,
- * and hand the resulting blob: URL to `maplibregl.setWorkerUrl` so `new Worker(...)` never touches the
- * network at all.
+ *
+ * The 0.3.2 fix below (strategy (a): fetch the worker + its shared chunk ourselves, patch the worker's
+ * static import of the shared chunk to a blob: URL, hand that to `maplibregl.setWorkerUrl`) is confirmed
+ * working on the emulator up to a painted framebuffer. It is NOT confirmed on every real device: one
+ * real-device report showed `onMapReady` still firing (Map/WebGL/style all fine, so `map.on("load")`
+ * doesn't help distinguish this) with nothing ever painted — the worker pool still dead there despite
+ * (a)'s mechanism. Likely divergence: module-worker support itself on that WebView build, or a WebView
+ * that specifically refuses a blob: module statically importing another blob: URL. `installBundledWorker`
+ * below no longer assumes (a) always works: it probes module-worker support once, then probes each of
+ * three worker-URL strategies in order and commits to the first one that doesn't error, and always reports
+ * what it found via `onWorkerDiagnostic` (on the bridge) so a silent blue screen becomes an on-screen,
+ * screenshot-able diagnostic instead of nothing.
  */
-async function installBundledWorker() {
+
+/**
+ * One-time capability probe: does this WebView support ES module dedicated workers at all
+ * (`new Worker(url, {type:"module"})`)? Uses a tiny self-contained blob worker that posts back
+ * immediately, so pass/fail has an unambiguous positive signal (`onmessage`) — unlike the strategy
+ * probes below, which have nothing to wait for and rely on absence-of-error instead.
+ */
+function probeModuleWorkerSupport(timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const blobUrl = URL.createObjectURL(new Blob(["self.postMessage(1)"], { type: "text/javascript" }));
+    let settled = false;
+    let worker;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      try {
+        worker?.terminate();
+      } catch (_error) {
+        // already gone
+      }
+      URL.revokeObjectURL(blobUrl);
+      resolve(ok);
+    };
+    try {
+      worker = new Worker(blobUrl, { type: "module" });
+    } catch (_syncError) {
+      finish(false);
+      return;
+    }
+    worker.onerror = (event) => {
+      event.preventDefault?.(); // don't also bubble this expected-possible failure to window.onerror
+      finish(false);
+    };
+    worker.onmessage = () => finish(true);
+    setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
+/**
+ * Probes one worker-URL candidate. MapLibre's real worker never posts a message unprompted, so unlike
+ * [probeModuleWorkerSupport] there is no positive signal to wait for — "no `error` event within
+ * [timeoutMs]" is the only pass signal available, and only an explicit `error` event (bad MIME type,
+ * blocked import, malformed script) counts as failure. That makes this probe weaker than the module-
+ * support one — a worker that loaded but is otherwise broken could still pass it — which is why `main()`
+ * still runs [scheduleWorkerWatchdog] after `onMapReady` to catch that residual case.
+ */
+function probeWorkerCandidate(url, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let worker;
+    const finish = (ok, detail) => {
+      if (settled) return;
+      settled = true;
+      try {
+        worker?.terminate();
+      } catch (_error) {
+        // already gone
+      }
+      resolve({ ok, detail });
+    };
+    try {
+      worker = new Worker(url, { type: "module" });
+    } catch (syncError) {
+      finish(false, String(syncError?.message || syncError));
+      return;
+    }
+    worker.onerror = (event) => {
+      event.preventDefault?.(); // expected for a losing candidate — don't also surface it as a page error
+      finish(false, event?.message || "worker error event");
+    };
+    setTimeout(() => finish(true, "ok"), timeoutMs);
+  });
+}
+
+/** UTF-8-safe base64 encoding, for the data: URL fallback in strategy (b) below. */
+function toBase64Utf8(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/**
+ * Builds the three worker-URL candidates from the same fetched worker/shared source, differing only in
+ * how the worker's static `./maplibre-gl-shared.mjs` import is resolved:
+ *  (a) blob worker importing a blob: URL for the shared chunk — the original 0.3.2 fix; works whenever
+ *      the WebView allows a blob: module to statically import another blob: URL.
+ *  (b) blob worker importing a data: URL for the shared chunk — same idea as (a) but sidesteps a WebView
+ *      that specifically refuses blob→blob static imports (the shared chunk is ~640KB of base64 as a
+ *      data: URL; accepted as a one-time cost since this only runs once per screen open).
+ *  (c) the worker's own asset-loader URL, unpatched — relies on the WebView actually intercepting a
+ *      dedicated/module worker's own script fetch (and its subsequent static import) through
+ *      `shouldInterceptRequest`, the behavior newer WebView builds are expected to have and the one
+ *      that's absent in the original bug this file works around.
+ */
+async function buildWorkerCandidates() {
   const [sharedSrc, workerSrc] = await Promise.all([
     fetch("./maplibre-gl-shared.mjs").then((r) => r.text()),
     fetch("./maplibre-gl-worker.mjs").then((r) => r.text()),
   ]);
-  const sharedUrl = URL.createObjectURL(new Blob([sharedSrc], { type: "text/javascript" }));
-  const patched = workerSrc.replace(/(["'`])\.\/maplibre-gl-shared\.mjs\1/g, JSON.stringify(sharedUrl));
-  maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([patched], { type: "text/javascript" })));
+  const importRe = /(["'`])\.\/maplibre-gl-shared\.mjs\1/g;
+
+  const blobSharedUrl = URL.createObjectURL(new Blob([sharedSrc], { type: "text/javascript" }));
+  const blobWorkerSrc = workerSrc.replace(importRe, JSON.stringify(blobSharedUrl));
+  const blobWorkerUrl = URL.createObjectURL(new Blob([blobWorkerSrc], { type: "text/javascript" }));
+
+  const dataSharedUrl = `data:text/javascript;base64,${toBase64Utf8(sharedSrc)}`;
+  const dataWorkerSrc = workerSrc.replace(importRe, JSON.stringify(dataSharedUrl));
+  const dataWorkerUrl = URL.createObjectURL(new Blob([dataWorkerSrc], { type: "text/javascript" }));
+
+  const directWorkerUrl = new URL("./maplibre-gl-worker.mjs", location.href).href;
+
+  return { a: blobWorkerUrl, b: dataWorkerUrl, c: directWorkerUrl };
+}
+
+/**
+ * Probes strategies (a)/(b)/(c) in order and commits to the first one that passes — stops probing once a
+ * candidate wins rather than exhausting all three, since each probe can cost up to its full timeout (a
+ * passing candidate is only known-good once the timeout elapses with no error). Always reports a
+ * diagnostic via the `onWorkerDiagnostic` bridge call, success or failure, so this screen never fails
+ * silently on a real device again. Returns the diagnostic object (also consumed by the post-ready
+ * watchdog below).
+ */
+async function installBundledWorker() {
+  const diagnostic = { moduleWorker: false, strategies: {}, chosen: null, ua: navigator.userAgent };
+
+  diagnostic.moduleWorker = await probeModuleWorkerSupport();
+  if (diagnostic.moduleWorker) {
+    const candidates = await buildWorkerCandidates();
+    for (const key of ["a", "b", "c"]) {
+      const { ok, detail } = await probeWorkerCandidate(candidates[key]);
+      diagnostic.strategies[key] = ok ? "ok" : `error: ${detail}`;
+      if (ok) {
+        diagnostic.chosen = key;
+        maplibregl.setWorkerUrl(candidates[key]);
+        break;
+      }
+    }
+  }
+  // else: no ESM worker support at all — none of (a)/(b)/(c), all module workers, could possibly work,
+  // so skip straight to reporting instead of probing three candidates guaranteed to fail.
+
+  bridgeCall("onWorkerDiagnostic", diagnostic.chosen !== null, JSON.stringify(diagnostic));
+  return diagnostic;
+}
+
+/**
+ * Covers the residual failure mode the probes above can't see: a candidate passed its "no error event"
+ * check (so `diagnostic.chosen` is set) but the worker pool is still effectively dead — e.g. it loaded
+ * fine but silently fails on its first real task instead of at script-parse time. `isSourceLoaded("track")`
+ * needs a worker round-trip to add the GeoJSON source, so it never flips true if the pool is dead; wrapped
+ * in try/catch because it isn't a stable/public MapLibre API guaranteed across versions. No-ops when no
+ * strategy was chosen — that case was already reported (and displayed) by [installBundledWorker] itself.
+ */
+function scheduleWorkerWatchdog(map, diagnostic) {
+  if (!diagnostic || diagnostic.chosen === null) return;
+  setTimeout(() => {
+    let trackSourceLoaded = true;
+    try {
+      trackSourceLoaded = map.isSourceLoaded("track");
+    } catch (_error) {
+      trackSourceLoaded = false;
+    }
+    if (trackSourceLoaded) return;
+    bridgeCall("onWorkerDiagnostic", false, JSON.stringify({ ...diagnostic, trackSourceLoaded: false }));
+  }, 8000);
 }
 
 /** Bounds over every LineString coordinate in the collection, or null if it has none. */
@@ -144,7 +310,7 @@ function computeBounds(featureCollection) {
 }
 
 async function main() {
-  await installBundledWorker();
+  const workerDiagnostic = await installBundledWorker();
   const style = await resolveStyle(styleUrl);
   const map = new maplibregl.Map({
     container: "map",
@@ -211,6 +377,7 @@ async function main() {
     // camera rather than fitting to a degenerate/undefined box.
     showAltitudeLegend(altScale);
     bridgeCall("onMapReady");
+    scheduleWorkerWatchdog(map, workerDiagnostic);
   });
 
   // Exposed for Terrain3dWebView's FAB (`webView.evaluateJavascript("resetView()", null)`).

@@ -53,10 +53,10 @@ object Terrain3dWebView {
      * `TerrainGeoJson.featureCollection(...)` has finished on a background thread, which is what
      * keeps `loadUrl` from firing before there is anything to drape a track over.
      *
-     * [onMapReady]/[onStyleFallback]/[onError] are called back on the main thread (the JS bridge
-     * below runs on a WebView-internal thread by default); [onRenderGone] fires from
-     * [Terrain3dWebViewClient.onRenderProcessGone], already guaranteed main-thread by the
-     * WebView contract.
+     * [onMapReady]/[onStyleFallback]/[onError]/[onWorkerDiagnostic] are called back on the main
+     * thread (the JS bridge below runs on a WebView-internal thread by default); [onRenderGone]
+     * fires from [Terrain3dWebViewClient.onRenderProcessGone], already guaranteed main-thread by
+     * the WebView contract.
      */
     fun create(
         context: Context,
@@ -66,6 +66,7 @@ object Terrain3dWebView {
         onMapReady: () -> Unit,
         onStyleFallback: () -> Unit,
         onError: (String) -> Unit,
+        onWorkerDiagnostic: (ok: Boolean, detail: String) -> Unit,
         onRenderGone: () -> Unit,
     ): WebView {
         val webView = WebView(context)
@@ -77,7 +78,7 @@ object Terrain3dWebView {
         if (isDebugBuild) WebView.setWebContentsDebuggingEnabled(true)
 
         val mainHandler = Handler(Looper.getMainLooper())
-        val bridge = TerrainBridge(mainHandler, onMapReady, onStyleFallback, onError)
+        val bridge = TerrainBridge(mainHandler, onMapReady, onStyleFallback, onError, onWorkerDiagnostic)
         webView.addJavascriptInterface(bridge, "TerrainBridge")
 
         val assetLoader =
@@ -205,27 +206,52 @@ private class Terrain3dWebViewClient(
 /**
  * `window.TerrainBridge` as seen from app.js. Every method must keep its exact runtime name —
  * `addJavascriptInterface` exposes them to the page by reflection — so [Keep] plus the explicit
- * proguard-rules.pro rule are both load-bearing, not redundant.
+ * proguard-rules.pro rule are both load-bearing, not redundant. That rule keeps every
+ * `@JavascriptInterface`-annotated method on the whole class, not one rule per method, so
+ * [onWorkerDiagnostic] needed no proguard change when it was added.
  */
 @Keep
 private class TerrainBridge(
     private val mainHandler: Handler,
-    private val onMapReady: () -> Unit,
-    private val onStyleFallback: () -> Unit,
-    private val onError: (String) -> Unit,
+    // Callback properties must NOT share the @JavascriptInterface methods' names: inside the class,
+    // a bare `onError(message)` resolves to the member FUNCTION (member functions beat a same-name
+    // property's invoke convention), so `mainHandler.post { onError(message) }` would post the
+    // bridge method itself — an infinite self-repost loop that never reaches the real callback.
+    // That exact bug shipped once: onWorkerDiagnostic() "worked" from JS but its Kotlin callback
+    // (log + overlay) never ran.
+    private val mapReadyCallback: () -> Unit,
+    private val styleFallbackCallback: () -> Unit,
+    private val errorCallback: (String) -> Unit,
+    private val workerDiagnosticCallback: (ok: Boolean, detail: String) -> Unit,
 ) {
     @JavascriptInterface
     fun onMapReady() {
-        mainHandler.post(onMapReady)
+        mainHandler.post(mapReadyCallback)
     }
 
     @JavascriptInterface
     fun onStyleFallback() {
-        mainHandler.post(onStyleFallback)
+        mainHandler.post(styleFallbackCallback)
     }
 
     @JavascriptInterface
     fun onError(message: String) {
-        mainHandler.post { onError(message) }
+        mainHandler.post { errorCallback(message) }
+    }
+
+    /**
+     * app.js's worker-bootstrap diagnostic (see `installBundledWorker` there): always called once,
+     * success or failure, plus a second time from its post-`onMapReady` watchdog if a strategy was
+     * chosen but the track source never actually loaded. [ok] is computed entirely on the JS side
+     * (`chosen !== null` and, for the watchdog call, `trackSourceLoaded`) — Kotlin never parses
+     * [detail], which is opaque JSON kept only for logging and, on failure, for display so the user
+     * can screenshot it.
+     */
+    @JavascriptInterface
+    fun onWorkerDiagnostic(
+        ok: Boolean,
+        detail: String,
+    ) {
+        mainHandler.post { workerDiagnosticCallback(ok, detail) }
     }
 }
