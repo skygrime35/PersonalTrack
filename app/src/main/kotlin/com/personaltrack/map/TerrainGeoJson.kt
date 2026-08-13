@@ -27,9 +27,11 @@ object TerrainGeoJson {
      * Beyond this many consecutive-pair segments, thin further before building features: coloring
      * doubles the geometry of the legacy one-feature-per-segment shape for the same point count
      * (one LineString per pair instead of per segment), so it needs its own cap — mirrors
-     * [SpeedTrackCalculator.PAIR_THRESHOLD]'s rationale.
+     * [SpeedTrackCalculator.PAIR_THRESHOLD]'s rationale. Lowered from 20_000: the WebView terrain
+     * screen was slow to load/parse the untrimmed GeoJSON on mobile hardware once trips got long
+     * (the 2-point-per-pair shape can reach several MB above the old threshold).
      */
-    const val TERRAIN_PAIR_THRESHOLD = 20_000
+    const val TERRAIN_PAIR_THRESHOLD = 8_000
 
     fun featureCollection(
         tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,

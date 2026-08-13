@@ -157,7 +157,7 @@ function showAltitudeLegend(altScale) {
  * immediately, so pass/fail has an unambiguous positive signal (`onmessage`) — unlike the strategy
  * probes below, which have nothing to wait for and rely on absence-of-error instead.
  */
-function probeModuleWorkerSupport(timeoutMs = 1500) {
+function probeModuleWorkerSupport(timeoutMs = 900) {
   return new Promise((resolve) => {
     const blobUrl = URL.createObjectURL(new Blob(["self.postMessage(1)"], { type: "text/javascript" }));
     let settled = false;
@@ -196,7 +196,7 @@ function probeModuleWorkerSupport(timeoutMs = 1500) {
  * support one — a worker that loaded but is otherwise broken could still pass it — which is why `main()`
  * still runs [scheduleWorkerWatchdog] after `onMapReady` to catch that residual case.
  */
-function probeWorkerCandidate(url, timeoutMs = 1500) {
+function probeWorkerCandidate(url, timeoutMs = 900) {
   return new Promise((resolve) => {
     let settled = false;
     let worker;
@@ -266,15 +266,49 @@ async function buildWorkerCandidates() {
 }
 
 /**
+ * localStorage key memorizing which worker-URL strategy last won the probe below (domStorage is
+ * enabled on the Kotlin/WebView side). The probe costs >=900ms every time it runs — most of this
+ * screen's "slow to open" complaint — so once a strategy is known good for this WebView build, every
+ * later open skips straight to building and setting that one URL. [scheduleWorkerWatchdog] clears
+ * this key if the cached strategy turns out to be silently dead, so a future open re-probes.
+ */
+const WORKER_STRATEGY_STORAGE_KEY = "terrain3d.workerStrategy";
+
+/**
  * Probes strategies (a)/(b)/(c) in order and commits to the first one that passes — stops probing once a
  * candidate wins rather than exhausting all three, since each probe can cost up to its full timeout (a
  * passing candidate is only known-good once the timeout elapses with no error). Always reports a
  * diagnostic via the `onWorkerDiagnostic` bridge call, success or failure, so this screen never fails
  * silently on a real device again. Returns the diagnostic object (also consumed by the post-ready
  * watchdog below).
+ *
+ * Fast path: if a previous open already found a winning strategy (see [WORKER_STRATEGY_STORAGE_KEY]),
+ * skip the probe entirely and just build+set that candidate's URL — `diagnostic.cached` marks this in
+ * the bridged diagnostic. Falls back to the full probe if the cached strategy can't even be rebuilt
+ * (e.g. an asset fetch failure), clearing the stale cache entry first.
  */
 async function installBundledWorker() {
-  const diagnostic = { moduleWorker: false, strategies: {}, chosen: null, ua: navigator.userAgent };
+  const cachedStrategy = localStorage.getItem(WORKER_STRATEGY_STORAGE_KEY);
+  if (cachedStrategy === "a" || cachedStrategy === "b" || cachedStrategy === "c") {
+    try {
+      const candidates = await buildWorkerCandidates();
+      maplibregl.setWorkerUrl(candidates[cachedStrategy]);
+      const diagnostic = {
+        moduleWorker: true,
+        strategies: { [cachedStrategy]: "cached" },
+        chosen: cachedStrategy,
+        cached: true,
+        ua: navigator.userAgent,
+      };
+      bridgeCall("onWorkerDiagnostic", true, JSON.stringify(diagnostic));
+      return diagnostic;
+    } catch (_error) {
+      localStorage.removeItem(WORKER_STRATEGY_STORAGE_KEY);
+      // fall through to the full probe below
+    }
+  }
+
+  const diagnostic = { moduleWorker: false, strategies: {}, chosen: null, cached: false, ua: navigator.userAgent };
 
   diagnostic.moduleWorker = await probeModuleWorkerSupport();
   if (diagnostic.moduleWorker) {
@@ -285,6 +319,7 @@ async function installBundledWorker() {
       if (ok) {
         diagnostic.chosen = key;
         maplibregl.setWorkerUrl(candidates[key]);
+        localStorage.setItem(WORKER_STRATEGY_STORAGE_KEY, key);
         break;
       }
     }
@@ -314,6 +349,9 @@ function scheduleWorkerWatchdog(map, diagnostic) {
       trackSourceLoaded = false;
     }
     if (trackSourceLoaded) return;
+    // The (possibly cached) strategy passed its probe but is silently dead in practice — drop the
+    // cache entry so the next screen open re-probes from scratch instead of repeating this failure.
+    localStorage.removeItem(WORKER_STRATEGY_STORAGE_KEY);
     bridgeCall("onWorkerDiagnostic", false, JSON.stringify({ ...diagnostic, trackSourceLoaded: false }));
   }, 8000);
 }
@@ -334,9 +372,131 @@ function computeBounds(featureCollection) {
   return bounds;
 }
 
-async function main() {
-  const workerDiagnostic = await installBundledWorker();
-  const style = await resolveStyle(styleUrl);
+// ---- Module-level state, populated once by main() and reused across WebGL-context-loss rebuilds:
+// the resolved style and the fetched track never need refetching just because the GL context died. ----
+let cachedStyle = null;
+let cachedTrack = null;
+let cachedAltScale = null;
+let cachedBounds = null;
+let workerDiagnostic = null;
+let liveMap = null; // the current Map instance; reassigned by wireContextLossRecovery on rebuild
+
+/** Beyond this many automatic rebuilds in one screen session, give up rather than loop forever
+ * under memory pressure severe enough that the GL context dies again right after each rebuild. */
+const MAX_CONTEXT_REBUILDS = 3;
+let contextRebuildCount = 0;
+
+/**
+ * Applies terrain/hillshade/track layers, the altitude legend and the initial camera fit to a
+ * freshly created (or recreated) map — the `map.on("load")` body factored out so
+ * [wireContextLossRecovery]'s rebuild path can replay it verbatim against [cachedTrack]/[cachedBounds]
+ * without refetching anything.
+ */
+function applyMapContent(map) {
+  const demSourceSpec = {
+    type: "raster-dem",
+    tiles: [demUrl],
+    tileSize: 256,
+    maxzoom: 15,
+    encoding: "terrarium",
+  };
+  // Two sources, not a shared one: `setTerrain` and the hillshade layer would otherwise fight
+  // over the same source's implicit tile cache/paint state.
+  map.addSource("terrain-dem", demSourceSpec);
+  map.addSource("hillshade-dem", demSourceSpec);
+  map.setTerrain({ source: "terrain-dem", exaggeration });
+  map.addLayer({
+    id: "hillshade",
+    type: "hillshade",
+    source: "hillshade-dem",
+    paint: { "hillshade-exaggeration": 0.35 },
+  });
+
+  map.addSource("track", { type: "geojson", data: cachedTrack });
+  // Casing under the colored line, both rounded, so the line reads as one continuous ribbon
+  // instead of a colored stripe with square-cut ends poking past a rounded outline.
+  map.addLayer({
+    id: "track-casing",
+    type: "line",
+    source: "track",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": dark ? "#0f172a" : "#ffffff", "line-width": 6 },
+  });
+  map.addLayer({
+    id: "track-line",
+    type: "line",
+    source: "track",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": altitudeLineColor(cachedAltScale), "line-width": 4 },
+  });
+
+  if (cachedBounds) {
+    // Animated, not an instant snap (`duration: 0`, the original behavior): confirmed on-device
+    // via CDP, reproducibly and independent of DevTools being attached — an instant camera set
+    // can leave this WebView's compositor showing nothing at all, even though the canvas is
+    // correctly sized and genuinely painted underneath (`gl.readPixels` confirms real content).
+    // A single `resize()`/`triggerRepaint()` call — or several, across many `requestAnimationFrame`
+    // passes — does not reliably fix it either; only a sustained animated transition (MapLibre's
+    // own `fitBounds` easing, driving many consecutive rendered frames end-to-end) does, matching
+    // exactly what the FAB's `resetView()` below already relies on. Same duration for consistency.
+    map.fitBounds(cachedBounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
+  }
+  // Empty FeatureCollection (no trips passed in): skip fitBounds and keep the style's default
+  // camera rather than fitting to a degenerate/undefined box.
+  showAltitudeLegend(cachedAltScale);
+}
+
+/**
+ * Recovers from Android reclaiming this WebView's GPU/WebGL context under memory pressure — the
+ * on-device symptom reported as "the map disappears on its own after a while, back to a plain
+ * background, no error": the canvas goes blank and MapLibre does not self-repair a lost context.
+ *
+ * `event.preventDefault()` on `webglcontextlost` is required for the WebView to ever restore the
+ * context at all — without it the loss is permanent. Once `webglcontextrestored` fires, MapLibre's
+ * own sources/layers/terrain are not reliably repainted; rather than trying to detect whether they
+ * were (no practical signal for that from here), a short grace period is given and then the map is
+ * unconditionally torn down and rebuilt via [createMap] from the already-cached style/track/bounds —
+ * cheap relative to a silently blank screen. A filet covers WebViews that never fire
+ * `webglcontextrestored` at all under sustained pressure: rebuild anyway ~3s after the loss.
+ * [MAX_CONTEXT_REBUILDS] bounds the loop for memory pressure that keeps recurring.
+ */
+function wireContextLossRecovery(map) {
+  const canvas = map.getCanvas();
+  let handled = false; // guards the lost/restored/filet timers from all firing the same rebuild twice
+  let timer = null;
+
+  const rebuild = () => {
+    if (handled) return;
+    handled = true;
+    clearTimeout(timer);
+    if (contextRebuildCount >= MAX_CONTEXT_REBUILDS) {
+      bridgeCall("onError", `webgl context lost: giving up after ${MAX_CONTEXT_REBUILDS} reconstructions`);
+      return;
+    }
+    contextRebuildCount++;
+    try {
+      map.remove();
+    } catch (_error) {
+      // context already gone / map partially torn down — proceed to rebuild regardless
+    }
+    liveMap = createMap(cachedStyle);
+  };
+
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    bridgeCall("onError", "webgl context lost");
+    handled = false;
+    timer = setTimeout(rebuild, 3000);
+  });
+
+  canvas.addEventListener("webglcontextrestored", () => {
+    clearTimeout(timer);
+    timer = setTimeout(rebuild, 1000);
+  });
+}
+
+/** Creates (or, after a context loss, recreates) the map from an already-resolved style. */
+function createMap(style) {
   const map = new maplibregl.Map({
     container: "map",
     style,
@@ -350,73 +510,29 @@ async function main() {
   });
 
   map.on("error", (event) => reportError(event?.error?.message || "Unknown map error"));
-
-  // Bounds computed once the track loads, shared with the module-level resetView below.
-  let bounds = null;
-
-  map.on("load", async () => {
-    const demSourceSpec = {
-      type: "raster-dem",
-      tiles: [demUrl],
-      tileSize: 256,
-      maxzoom: 15,
-      encoding: "terrarium",
-    };
-    // Two sources, not a shared one: `setTerrain` and the hillshade layer would otherwise fight
-    // over the same source's implicit tile cache/paint state.
-    map.addSource("terrain-dem", demSourceSpec);
-    map.addSource("hillshade-dem", demSourceSpec);
-    map.setTerrain({ source: "terrain-dem", exaggeration });
-    map.addLayer({
-      id: "hillshade",
-      type: "hillshade",
-      source: "hillshade-dem",
-      paint: { "hillshade-exaggeration": 0.35 },
-    });
-
-    const track = await (await fetch("/data/track.geojson")).json();
-    map.addSource("track", { type: "geojson", data: track });
-    const altScale = validAltScale(track.altScale);
-    // Casing under the colored line, both rounded, so the line reads as one continuous ribbon
-    // instead of a colored stripe with square-cut ends poking past a rounded outline.
-    map.addLayer({
-      id: "track-casing",
-      type: "line",
-      source: "track",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": dark ? "#0f172a" : "#ffffff", "line-width": 6 },
-    });
-    map.addLayer({
-      id: "track-line",
-      type: "line",
-      source: "track",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": altitudeLineColor(altScale), "line-width": 4 },
-    });
-
-    bounds = computeBounds(track);
-    if (bounds) {
-      // Animated, not an instant snap (`duration: 0`, the original behavior): confirmed on-device
-      // via CDP, reproducibly and independent of DevTools being attached — an instant camera set
-      // can leave this WebView's compositor showing nothing at all, even though the canvas is
-      // correctly sized and genuinely painted underneath (`gl.readPixels` confirms real content).
-      // A single `resize()`/`triggerRepaint()` call — or several, across many `requestAnimationFrame`
-      // passes — does not reliably fix it either; only a sustained animated transition (MapLibre's
-      // own `fitBounds` easing, driving many consecutive rendered frames end-to-end) does, matching
-      // exactly what the FAB's `resetView()` below already relies on. Same duration for consistency.
-      map.fitBounds(bounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
-    }
-    // Empty FeatureCollection (no trips passed in): skip fitBounds and keep the style's default
-    // camera rather than fitting to a degenerate/undefined box.
-    showAltitudeLegend(altScale);
+  map.on("load", () => {
+    applyMapContent(map);
     bridgeCall("onMapReady");
     scheduleWorkerWatchdog(map, workerDiagnostic);
   });
+  wireContextLossRecovery(map);
+
+  return map;
+}
+
+async function main() {
+  workerDiagnostic = await installBundledWorker();
+  cachedStyle = await resolveStyle(styleUrl);
+  cachedTrack = await (await fetch("/data/track.geojson")).json();
+  cachedAltScale = validAltScale(cachedTrack.altScale);
+  cachedBounds = computeBounds(cachedTrack);
+
+  liveMap = createMap(cachedStyle);
 
   // Exposed for Terrain3dWebView's FAB (`webView.evaluateJavascript("resetView()", null)`).
   window.resetView = () => {
-    if (!bounds) return;
-    map.fitBounds(bounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
+    if (!cachedBounds || !liveMap) return;
+    liveMap.fitBounds(cachedBounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
   };
 }
 
