@@ -14,8 +14,20 @@ object SpeedTrackCalculator {
      * Beyond this many pair-segments, thin further before building features: SPEED mode draws
      * one LineString per consecutive pair — roughly double the geometry of TRACES mode for the
      * same point count — so it needs a tighter cap than [com.personaltrack.ui.map.TrackDownsampler].
+     *
+     * Lowered from 50_000: each pair becomes its own tiny (2-point) feature, and — because
+     * [SpeedTrackRenderer] needs `withTolerance(0f)` to keep those mini-features from being
+     * simplified away at low zoom (see its doc) — every one of them gets tiled at every zoom level
+     * from 0 up to the source's maxzoom, each tiling pass duplicating features that fall within the
+     * per-tile buffer into neighboring tiles. 15_000 keeps that fixed per-feature tiling cost down
+     * by 70% versus the old cap, in exchange for a visual step [TrackThinning]'s existing uniform
+     * stride already makes imperceptible: a speed gradient reads the same whether it's drawn from
+     * every fix or every third one. Chosen as the same order of magnitude as
+     * [com.personaltrack.ui.map.GlobalMapViewModel]'s HEATMAP_POINT_THRESHOLD (25_000 points): SPEED's
+     * pairs carry 2 vertices each, so 15_000 pairs is a comparable total-vertex budget to HALO's
+     * 25_000 single-point features.
      */
-    const val PAIR_THRESHOLD = 50_000
+    const val PAIR_THRESHOLD = 15_000
 
     /** One consecutive-pair segment with its plausible speed (m/s), ready to become a GeoJSON LineString. */
     data class SpeedSegment(

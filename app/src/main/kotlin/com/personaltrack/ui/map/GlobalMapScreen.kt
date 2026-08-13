@@ -214,19 +214,43 @@ fun GlobalMapScreen(container: AppContainer) {
         // the same style, and the track layers must be re-added afterwards to stay on top of it.
         var lastRender3d by remember { mutableStateOf<Boolean?>(null) }
 
-        // Pure math (no MapLibre types), safe to recompute on every recomposition: SPEED mode's
-        // per-pair segments and the legend/ramp bounds derived from them (single source of truth
-        // shared with SpeedTrackRenderer's color expression — see SpeedColorScale's doc). Gated on
-        // heatmapMode == SPEED: speedSegments() walks every point of every trip and speedBounds()
-        // sorts the result (O(n log n)) — both are wasted work, on the composition thread, on every
-        // GPS fix while the user is in HALO/TRACES mode (audit #3). In those modes speedSegments is
-        // the same emptyList() singleton across recompositions, so speedBounds (remembered on it)
-        // stays equally stable — no parasitic relaunch of the LaunchedEffect below from this key.
-        val speedSegments =
-            remember(uiState.tracksByTrip, uiState.heatmapMode) {
-                if (uiState.heatmapMode == HeatmapMode.SPEED) SpeedTrackCalculator.speedSegments(uiState.tracksByTrip) else emptyList()
-            }
-        val speedBounds = remember(speedSegments) { SpeedColorScale.bounds(speedSegments.map { it.speedMps }) }
+        // Pure math (no MapLibre types): SPEED mode's per-pair segments and the legend/ramp bounds
+        // derived from them (single source of truth shared with SpeedTrackRenderer's color
+        // expression — see SpeedColorScale's doc), always computed together so the map's ramp and
+        // the legend can never disagree for even one frame.
+        //
+        // REGRESSION (found while investigating "SPEED is bugged / very slow to load"): a plain
+        // `remember(uiState.tracksByTrip, uiState.heatmapMode)` here — the previous, "audit #3" fix —
+        // only keeps ONE remembered slot, for the single most-recently-seen key combination. The
+        // Display FAB cycles TRACES -> HALO -> SPEED -> TRACES -> ... on repeated taps, so every tap
+        // changes the `heatmapMode` key; by the time SPEED comes back around, the slot last held
+        // (tracksByTrip, HALO) — the intervening tap — which has already evicted the
+        // (tracksByTrip, SPEED) result computed just one tap earlier, even though tracksByTrip itself
+        // never changed. So *every* re-entry into SPEED re-pays the full O(n) walk over every point of
+        // every trip (speedSegments) plus the O(n log n) sort behind SpeedColorScale.bounds — and both
+        // run synchronously in the composable body, with no suspension point, so they block the
+        // UI/composition thread for their whole duration. On a history of any real size that is a
+        // multi-frame (potentially multi-second) freeze on *every single tap into SPEED* — which is
+        // exactly what reads as "very very slow to load", and, if long enough, as "doesn't display /
+        // bugged" (the user taps away before the frozen frame ever resolves).
+        //
+        // Fix: cache the computation by tracksByTrip's identity alone, independent of mode, in state
+        // that survives across mode changes (a plain remember cannot express "recompute only when
+        // *this* input changes, ignore that other input's history" — it has only one slot). Entering
+        // SPEED still costs nothing extra beyond the FIRST time for a given tracksByTrip; cycling
+        // through the other modes and back is then free, matching the FAB's actual usage pattern.
+        // TRACES/HALO still never pay this walk at all — audit #3's fix is preserved unchanged.
+        var speedCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
+        var speedCacheSegments by remember { mutableStateOf<List<SpeedTrackCalculator.SpeedSegment>>(emptyList()) }
+        var speedCacheBounds by remember { mutableStateOf(SpeedColorScale.bounds(emptyList())) }
+        if (uiState.heatmapMode == HeatmapMode.SPEED && speedCacheSourceTracks !== uiState.tracksByTrip) {
+            val freshSegments = SpeedTrackCalculator.speedSegments(uiState.tracksByTrip)
+            speedCacheSegments = freshSegments
+            speedCacheBounds = SpeedColorScale.bounds(freshSegments.map { it.speedMps })
+            speedCacheSourceTracks = uiState.tracksByTrip
+        }
+        val speedSegments = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheSegments else emptyList()
+        val speedBounds = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheBounds else SpeedColorScale.bounds(emptyList())
 
         // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build
         // their FeatureCollection and mutate the MapLibre Style (addSource/addLayer/setGeoJson) in
@@ -266,7 +290,7 @@ fun GlobalMapScreen(container: AppContainer) {
                 HeatmapMode.HALO ->
                     TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
                 HeatmapMode.SPEED ->
-                    SpeedTrackRenderer.updateSpeedTracks(currentStyle, uiState.tracksByTrip, speedBounds, aboveRoads = tracesAboveRoads)
+                    SpeedTrackRenderer.updateSpeedTracks(currentStyle, speedSegments, speedBounds, aboveRoads = tracesAboveRoads)
             }
         }
 
