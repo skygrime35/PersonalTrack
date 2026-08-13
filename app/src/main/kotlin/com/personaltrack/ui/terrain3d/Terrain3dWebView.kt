@@ -24,6 +24,7 @@ import androidx.webkit.WebViewAssetLoader.AssetsPathHandler
 import androidx.webkit.WebViewFeature
 import com.personaltrack.map.Map3dSpec
 import com.personaltrack.map.MapStyles
+import com.personaltrack.map.vector.VectorTileStoreApi
 import com.personaltrack.ui.theme.AccentOrangeDark
 import com.personaltrack.ui.theme.AccentOrangeLight
 import com.personaltrack.ui.theme.SlateDark
@@ -33,7 +34,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 
 /**
  * Builds and configures the [WebView] that hosts the true-3D terrain screen (vendored MapLibre GL
@@ -73,6 +76,22 @@ object Terrain3dWebView {
         onError: (String) -> Unit,
         onWorkerDiagnostic: (ok: Boolean, detail: String) -> Unit,
         onRenderGone: () -> Unit,
+        // Defaults to null = today's network-only behavior for every OpenFreeMap route (style
+        // JSON, TileJSON, vector tiles, glyphs, sprites): [Terrain3dWebViewClient] only attempts a
+        // local read/fill when a store is actually wired in. The real caller (Terrain3dScreen, a
+        // later chantier) supplies a non-null store once the corridor-download engine exists; until
+        // then every existing call site keeps compiling and behaving exactly as before.
+        vectorTileStore: VectorTileStoreApi? = null,
+        // Live supplier for `TerrainRoute.ChunkManifest` — called synchronously on every
+        // `/data/chunks.geojson` request (same speed contract as [demTileBytes]/[vectorTileStore]).
+        // Defaults to a static empty FeatureCollection so every existing call site keeps compiling;
+        // the real caller (Terrain3dScreen) supplies a snapshot kept fresh by its own collector.
+        chunkManifest: () -> ByteArray = { ChunkManifestGeoJson.EMPTY },
+        // Fired (main thread) when app.js's `chunks-fill` click handler requests a manual download
+        // for one chunk — see [TerrainBridge.onChunkDownloadRequested]. The raw `chunkKey` string is
+        // handed back unparsed: this file has no reason to know [ChunkManifestGeoJson]'s key format
+        // or import the corridor-prefetch engine, same separation as every other bridge callback here.
+        onChunkDownloadRequested: (chunkKey: String) -> Unit = {},
     ): WebView {
         val webView = WebView(context)
         configureSettings(webView, darkTheme)
@@ -83,7 +102,8 @@ object Terrain3dWebView {
         if (isDebugBuild) WebView.setWebContentsDebuggingEnabled(true)
 
         val mainHandler = Handler(Looper.getMainLooper())
-        val bridge = TerrainBridge(mainHandler, onMapReady, onStyleFallback, onError, onWorkerDiagnostic)
+        val bridge =
+            TerrainBridge(mainHandler, onMapReady, onStyleFallback, onError, onWorkerDiagnostic, onChunkDownloadRequested)
         webView.addJavascriptInterface(bridge, "TerrainBridge")
 
         val assetLoader =
@@ -91,7 +111,8 @@ object Terrain3dWebView {
                 .addPathHandler("/assets/", AssetsPathHandler(context))
                 .build()
         val demDiskCache = DemTileDiskCache(File(context.cacheDir, DEM_CACHE_DIR_NAME))
-        webView.webViewClient = Terrain3dWebViewClient(assetLoader, demTileBytes, demDiskCache, trackGeoJson, onRenderGone)
+        webView.webViewClient =
+            Terrain3dWebViewClient(assetLoader, demTileBytes, demDiskCache, trackGeoJson, vectorTileStore, chunkManifest, onRenderGone)
         // This screen's page fails silently in ways `onError` above can't catch (e.g. the worker
         // bootstrap described in app.js) — logcat via the console is the only channel left, so this
         // is the first use of android.util.Log in the repo, scoped to that silent-failure class of bug.
@@ -150,13 +171,16 @@ object Terrain3dWebView {
 
 /**
  * Shared across every [Terrain3dWebView.create] call (this screen is rebuilt from scratch on each
- * open — see `Terrain3dScreen`'s KDoc) rather than one client per screen open, so repeated DEM
- * fetches reuse connections instead of paying a fresh TCP/TLS handshake each time. Timeouts are
- * generous but bounded: [Terrain3dWebViewClient.demResponse] runs on `shouldInterceptRequest`'s own
- * background thread (blocking there is fine per the WebView contract), but an unbounded hang would
- * still stall that thread indefinitely on a bad connection.
+ * open — see `Terrain3dScreen`'s KDoc) rather than one client per screen open, so repeated tile/DEM
+ * fetches reuse connections instead of paying a fresh TCP/TLS handshake each time. One client for
+ * every cache-fill kind (DEM, style JSON, TileJSON, vector tiles, glyphs, sprites) — all of it is
+ * `tiles.openfreemap.org`/`s3.amazonaws.com` traffic with the same generous-but-bounded timeout
+ * needs, no reason to duplicate the pool. Timeouts are generous but bounded: cache-fill callbacks
+ * run off an OkHttp dispatcher thread, never on `shouldInterceptRequest`'s own thread (see
+ * [AsyncCacheFill]), but an unbounded hang would still leak a dispatcher thread indefinitely on a
+ * bad connection.
  */
-private val demHttpClient: OkHttpClient by lazy {
+private val terrainHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -164,16 +188,75 @@ private val demHttpClient: OkHttpClient by lazy {
 }
 
 /**
+ * Deduplicated async cache-aside fill, generalizing the pattern this file used to hand-roll only
+ * for DEM tiles (a `MutableSet` of in-flight keys plus a bespoke [okhttp3.Callback] — see the
+ * 0.3.6 postmortem on [Terrain3dWebViewClient.shouldInterceptRequest] staying non-blocking) into
+ * one small component every locally-cacheable route in [Terrain3dWebViewClient] shares. [fill]
+ * enqueues [fetch]'s request on [client]'s own bounded dispatcher — never on the caller's thread —
+ * and invokes [onSuccess] with the raw response body exactly once, only for a genuine HTTP 200; a
+ * [key] already in flight is a no-op, so a burst of `shouldInterceptRequest` calls for the same
+ * resource (e.g. several sub-tiles of one screen redraw) costs exactly one download. Failures and
+ * non-200s are silently dropped — same "never cache a transient error" contract the DEM path had.
+ */
+private class AsyncCacheFill<K : Any>(private val client: OkHttpClient) {
+    private val inFlight: MutableSet<K> = ConcurrentHashMap.newKeySet()
+
+    fun fill(
+        key: K,
+        fetch: () -> Request,
+        onSuccess: (ByteArray) -> Unit,
+    ) {
+        if (!inFlight.add(key)) return
+        client.newCall(fetch()).enqueue(
+            object : okhttp3.Callback {
+                override fun onFailure(
+                    call: okhttp3.Call,
+                    e: java.io.IOException,
+                ) {
+                    inFlight.remove(key)
+                }
+
+                override fun onResponse(
+                    call: okhttp3.Call,
+                    response: okhttp3.Response,
+                ) {
+                    response.use {
+                        if (it.code == 200) {
+                            runCatching { it.body?.bytes() }.getOrNull()?.let(onSuccess)
+                        }
+                    }
+                    inFlight.remove(key)
+                }
+            },
+        )
+    }
+}
+
+/**
  * Routes every request the terrain-3D page makes through [TerrainRequestRouter], the mechanical
  * enforcement point for this screen's "no network calls except map-tile traffic" scope.
+ *
+ * VITAL RULE (regressed once already, shipped in 0.3.6, fixed same version): every local read on
+ * [shouldInterceptRequest]'s path — [demTileBytes], [demDiskCache], and now [vectorTileStore]'s
+ * `tileBytes`/`metaGet` — MUST stay synchronous and fast (indexed local disk/SQLite reads only,
+ * never a coroutine, never `runBlocking`, never a network call). `shouldInterceptRequest` runs on
+ * a small thread pool the WebView shares across EVERY intercepted request of the page; blocking it
+ * on I/O heavier than a local read starves that pool and can stall the whole screen from loading.
+ * Every new route added here reads locally-or-returns-null exactly like the pre-existing DEM path;
+ * the actual network fill for a cache miss is always scheduled through [AsyncCacheFill], strictly
+ * asynchronous.
  */
 private class Terrain3dWebViewClient(
     private val assetLoader: WebViewAssetLoader,
     private val demTileBytes: (Int, Int, Int) -> ByteArray?,
     private val demDiskCache: DemTileDiskCache,
     private val trackGeoJson: ByteArray,
+    private val vectorTileStore: VectorTileStoreApi?,
+    private val chunkManifest: () -> ByteArray,
     private val onRenderGone: () -> Unit,
 ) : WebViewClient() {
+    private val cacheFill = AsyncCacheFill<String>(terrainHttpClient)
+
     override fun shouldInterceptRequest(
         view: WebView,
         request: WebResourceRequest,
@@ -182,12 +265,28 @@ private class Terrain3dWebViewClient(
             TerrainRoute.Asset -> assetResponse(request)
             is TerrainRoute.DemTile -> demResponse(route)
             TerrainRoute.TrackData -> WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(trackGeoJson))
+            TerrainRoute.ChunkManifest -> chunkManifestResponse()
+            is TerrainRoute.StyleJson -> styleJsonResponse(route, request)
+            TerrainRoute.TileJson -> tileJsonResponse(request)
+            is TerrainRoute.VectorTile -> vectorTileResponse(route, request)
+            is TerrainRoute.Glyph -> glyphResponse(route, request)
+            is TerrainRoute.Sprite -> spriteResponse(route, request)
             // Whitelisted host (OpenFreeMap): let the WebView's own network stack handle it.
             TerrainRoute.AllowNetwork -> null
             // Empty 200, not a null "let it through": null here would fall back to real network
             // fetch for a host TerrainRequestRouter just rejected.
             TerrainRoute.Block -> WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
+
+    /**
+     * Unlike every other route in this file, [chunkManifest] is NOT a cache-aside proxy over a
+     * network fetch (plan §B.1): it is a Kotlin→JS render of live corridor state, always answered
+     * from the supplier — no store lookup, no [AsyncCacheFill], no cache miss possible. The supplier
+     * itself must stay synchronous/cheap (same contract as [demTileBytes]) — see
+     * [Terrain3dWebView.create]'s KDoc for that requirement on the real caller.
+     */
+    private fun chunkManifestResponse(): WebResourceResponse =
+        WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(chunkManifest()))
 
     private fun assetResponse(request: WebResourceRequest): WebResourceResponse? {
         val response = assetLoader.shouldInterceptRequest(request.url) ?: return null
@@ -201,9 +300,6 @@ private class Terrain3dWebViewClient(
         }
         return response
     }
-
-    /** Keys ("z/x/y") with a cache-fill download already in flight — prevents N identical fetches per tile. */
-    private val demFillsInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * MUST stay non-blocking. shouldInterceptRequest runs on a small WebView-internal thread pool
@@ -224,44 +320,102 @@ private class Terrain3dWebViewClient(
     }
 
     /**
-     * Async cache-aside fill of the canonical Terrarium URL via OkHttp's own bounded dispatcher.
-     * Costs one duplicate download the first time an area is viewed (the WebView fetches the tile
-     * for display in parallel) — accepted: it is the only way to populate a reusable cache without
-     * ever blocking the interceptor thread, and revisits then cost zero network. Only a genuine
-     * 200 is remembered; failures are dropped so a transient error never becomes a poisoned tile.
+     * Async cache-aside fill of the canonical Terrarium URL via [AsyncCacheFill]. Costs one
+     * duplicate download the first time an area is viewed (the WebView fetches the tile for
+     * display in parallel) — accepted: it is the only way to populate a reusable cache without
+     * ever blocking the interceptor thread, and revisits then cost zero network.
      */
     private fun scheduleDemCacheFill(route: TerrainRoute.DemTile) {
-        val key = "${route.z}/${route.x}/${route.y}"
-        if (!demFillsInFlight.add(key)) return
         val url =
             Map3dSpec.TERRARIUM_TILE_URL
                 .replace("{z}", route.z.toString())
                 .replace("{x}", route.x.toString())
                 .replace("{y}", route.y.toString())
-        demHttpClient.newCall(Request.Builder().url(url).build()).enqueue(
-            object : okhttp3.Callback {
-                override fun onFailure(
-                    call: okhttp3.Call,
-                    e: java.io.IOException,
-                ) {
-                    demFillsInFlight.remove(key)
-                }
+        cacheFill.fill(
+            key = "dem:${route.z}/${route.x}/${route.y}",
+            fetch = { Request.Builder().url(url).build() },
+        ) { bytes -> demDiskCache.put(route.z, route.x, route.y, bytes) }
+    }
 
-                override fun onResponse(
-                    call: okhttp3.Call,
-                    response: okhttp3.Response,
-                ) {
-                    response.use {
-                        if (it.code == 200) {
-                            runCatching { it.body?.bytes() }.getOrNull()?.let { bytes ->
-                                demDiskCache.put(route.z, route.x, route.y, bytes)
-                            }
-                        }
-                    }
-                    demFillsInFlight.remove(key)
-                }
-            },
-        )
+    /**
+     * Style JSON, TileJSON, vector tiles, glyphs and sprites all read from [vectorTileStore] — a
+     * standalone SQLite store owned by the corridor-prefetch chantier (see
+     * [com.personaltrack.map.vector.VectorTileStoreApi]'s KDoc). Every one of the five functions
+     * below follows the exact same shape as [demResponse]: local read (sub-millisecond, safe on
+     * this thread) or, on a miss, `null` (network passthrough) plus an async fill via
+     * [AsyncCacheFill]. When [vectorTileStore] is null (nothing wired in yet — see
+     * [Terrain3dWebView.create]'s KDoc), every one of these degrades to `null`: exactly today's
+     * network-only behavior, no local caching attempted.
+     */
+    private fun styleJsonResponse(
+        route: TerrainRoute.StyleJson,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val store = vectorTileStore ?: return null
+        val key = styleMetaKey(route.theme)
+        val local = store.metaGet(key) ?: return scheduleMetaFillAndReturnNull(store, key, request)
+        return WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(local))
+    }
+
+    private fun tileJsonResponse(request: WebResourceRequest): WebResourceResponse? {
+        val store = vectorTileStore ?: return null
+        val local = store.metaGet(TILEJSON_META_KEY) ?: return scheduleMetaFillAndReturnNull(store, TILEJSON_META_KEY, request)
+        return WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(local))
+    }
+
+    private fun vectorTileResponse(
+        route: TerrainRoute.VectorTile,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val store = vectorTileStore ?: return null
+        val local = store.tileBytes(route.z, route.x, route.y)
+        if (local == null) {
+            val url = request.url.toString()
+            cacheFill.fill(
+                key = "tile:${route.z}/${route.x}/${route.y}",
+                fetch = { Request.Builder().url(url).build() },
+            ) { bytes -> store.put(route.z, route.x, route.y, maybeGunzip(bytes), BROWSE_FILL_AREA_ID) }
+            return null
+        }
+        return WebResourceResponse("application/x-protobuf", null, ByteArrayInputStream(local))
+    }
+
+    private fun glyphResponse(
+        route: TerrainRoute.Glyph,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val store = vectorTileStore ?: return null
+        val key = glyphMetaKey(route.fontstack, route.range)
+        val local = store.metaGet(key) ?: return scheduleMetaFillAndReturnNull(store, key, request)
+        return WebResourceResponse("application/x-protobuf", null, ByteArrayInputStream(local))
+    }
+
+    private fun spriteResponse(
+        route: TerrainRoute.Sprite,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val store = vectorTileStore ?: return null
+        val key = spriteMetaKey(route.path)
+        val local = store.metaGet(key) ?: return scheduleMetaFillAndReturnNull(store, key, request)
+        return if (route.path.endsWith(".png")) {
+            WebResourceResponse("image/png", null, ByteArrayInputStream(local))
+        } else {
+            WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(local))
+        }
+    }
+
+    /** Shared cache-miss path for every `meta`-backed route (all but [vectorTileResponse]): schedule the fill, return `null`. */
+    private fun scheduleMetaFillAndReturnNull(
+        store: VectorTileStoreApi,
+        key: String,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val url = request.url.toString()
+        cacheFill.fill(
+            key = "meta:$key",
+            fetch = { Request.Builder().url(url).build() },
+        ) { bytes -> store.metaPut(key, maybeGunzip(bytes)) }
+        return null
     }
 
     override fun shouldOverrideUrlLoading(
@@ -279,6 +433,61 @@ private class Terrain3dWebViewClient(
         view.destroy()
         onRenderGone()
         return true
+    }
+
+    private companion object {
+        /**
+         * Meta-table key contract — [VectorTileStoreApi.metaGet]/`metaPut` are a plain key/value
+         * slot with no schema of their own, so these four helpers ARE the contract a future caller
+         * (the corridor-prefetch chantier, when it pre-seeds this store) must match key-for-key:
+         * - style JSON: `"style:liberty"` / `"style:dark"` — one entry per theme (both themes are
+         *   cached; each is ~20-40 KB and sprites/glyphs/tiles are shared across themes anyway, so
+         *   there's no reason to evict one when switching).
+         * - TileJSON: [TILEJSON_META_KEY] (`"tilejson"`) — a single entry, not partitioned by
+         *   theme: `liberty` and `dark` resolve to the same `/planet` TileJSON.
+         * - glyph: `"glyph:{fontstack}:{range}"`, e.g. `"glyph:Noto Sans Regular:0-255"` —
+         *   [TerrainRoute.Glyph.fontstack] is already percent-decoded by [TerrainRequestRouter].
+         * - sprite: `"sprite:{path}"`, e.g. `"sprite:/sprites/ofm_f384/ofm@2x.png"` — the full
+         *   request path from [TerrainRoute.Sprite.path] used verbatim as the opaque key suffix.
+         */
+        private fun styleMetaKey(theme: String) = "style:$theme"
+
+        private const val TILEJSON_META_KEY = "tilejson"
+
+        private fun glyphMetaKey(
+            fontstack: String,
+            range: String,
+        ) = "glyph:$fontstack:$range"
+
+        private fun spriteMetaKey(path: String) = "sprite:$path"
+
+        /**
+         * [VectorTileStoreApi.put] requires an owning area id for its refcounting/GC model — real
+         * corridor downloads will presumably use their own id range (see that file's mention of a
+         * `CORRIDOR_AREA_ID_OFFSET`). A vector tile filled here, though, is an opportunistic
+         * browse-time cache-aside fill (the user simply panned/zoomed near a tile nobody explicitly
+         * queued for download) — not a deliberate corridor or offline-area download — so it can't
+         * honestly claim ownership under either scheme. It is attributed to this reserved
+         * pseudo-area instead. **[CONTRAT — tentative, unconfirmed]**: this id and its GC story
+         * (nothing currently calls `deleteArea(BROWSE_FILL_AREA_ID)`) need sign-off from whoever
+         * owns `VectorTileStore.kt` before this path sees real traffic.
+         */
+        private const val BROWSE_FILL_AREA_ID = 0L
+
+        /**
+         * OpenFreeMap vector tiles and glyph PBFs are served `content-encoding: gzip` (verified
+         * live); the style JSON/sprites were not observed gzipped but nothing guarantees that stays
+         * true. Rather than branch per route on an assumption, every cache-fill runs its bytes
+         * through this: gzip's magic bytes (`0x1f 0x8b`) are checked directly, so a plain (already
+         * decompressed, e.g. by OkHttp's transparent gzip handling) body round-trips unchanged.
+         * Decompressing once here — not at serve time — means [VectorTileStoreApi] and this file's
+         * `meta` reads always see and return plain bytes; no `Content-Encoding` header ever needs
+         * to be replicated by [WebResourceResponse]'s 3-arg constructor, which can't express one.
+         */
+        private fun maybeGunzip(bytes: ByteArray): ByteArray {
+            if (bytes.size < 2 || bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()) return bytes
+            return runCatching { GZIPInputStream(bytes.inputStream()).use { it.readBytes() } }.getOrDefault(bytes)
+        }
     }
 }
 
@@ -302,6 +511,7 @@ private class TerrainBridge(
     private val styleFallbackCallback: () -> Unit,
     private val errorCallback: (String) -> Unit,
     private val workerDiagnosticCallback: (ok: Boolean, detail: String) -> Unit,
+    private val chunkDownloadRequestedCallback: (String) -> Unit,
 ) {
     @JavascriptInterface
     fun onMapReady() {
@@ -332,5 +542,16 @@ private class TerrainBridge(
         detail: String,
     ) {
         mainHandler.post { workerDiagnosticCallback(ok, detail) }
+    }
+
+    /**
+     * app.js's `chunks-fill` click handler in MANUAL mode (plan §B.2): the user tapped a chunk whose
+     * `status` is `"MISSING"` and wants it downloaded. [chunkKey] is passed through unparsed — see
+     * [ChunkManifestGeoJson.parseChunkKey] for the Kotlin-side inverse of the key this class's own
+     * manifest builder produces.
+     */
+    @JavascriptInterface
+    fun onChunkDownloadRequested(chunkKey: String) {
+        mainHandler.post { chunkDownloadRequestedCallback(chunkKey) }
     }
 }

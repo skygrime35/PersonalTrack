@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
@@ -30,12 +31,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +54,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
 import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.CorridorChunkEntity
+import com.personaltrack.data.settings.ChunkSizeChoice
+import com.personaltrack.data.settings.Terrain3dDownloadMode
+import com.personaltrack.map.CorridorChunks
 import com.personaltrack.map.TerrainGeoJson
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.corridor.CorridorPrefetchManager
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How long [Terrain3dScreen] waits for `onMapReady` before giving up and showing [Phase.Error]. */
@@ -73,25 +86,34 @@ private enum class Phase { LOADING, READY, ERROR, WEBVIEW_UNAVAILABLE }
  *
  * [tracksByTrip] is serialized off the main thread via [TerrainGeoJson] before the WebView is even
  * created — `loadUrl` never fires until that payload exists, so app.js's `fetch('/data/track.geojson')`
- * always finds real data. [demTileBytes] returns `null` for any tile the offline DEM store doesn't
- * have (there is no such store yet; callers currently pass a lambda that always returns `null`,
- * which routes every DEM tile to the real network — see AGENTS/ARCHITECTURE.md).
+ * always finds real data. [container] supplies every backing store/engine this screen wires into the
+ * WebView: [com.personaltrack.data.AppContainer.demTileStore] for DEM tiles,
+ * [com.personaltrack.data.AppContainer.vectorTileStore] for the local base-map cache, and
+ * [com.personaltrack.data.AppContainer.corridorPrefetchManager] for the `/data/chunks.geojson`
+ * manifest (plan §B) and the MANUAL mode "tap to download" bridge callback.
  */
 @Composable
 fun Terrain3dScreen(
     tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
-    demTileBytes: (Int, Int, Int) -> ByteArray?,
+    container: AppContainer,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val darkTheme = LocalAppDarkTheme.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
 
     var geoJsonBytes by remember { mutableStateOf<ByteArray?>(null) }
     LaunchedEffect(tracksByTrip) {
         geoJsonBytes = withContext(Dispatchers.Default) { TerrainGeoJson.featureCollection(tracksByTrip).toByteArray() }
     }
+
+    // C.1 first-access dialog: shown (as an overlay, independent of [phase] — plan §C.2) as long as
+    // the mode is still ASK. Every trip through this dialog or Settings resolves it to AUTO/MANUAL,
+    // so once dismissed it never reappears unless the user explicitly resets it in Settings.
+    val downloadMode by
+        container.settings.terrain3dDownloadMode.collectAsStateWithLifecycle(initialValue = Terrain3dDownloadMode.ASK)
 
     var phase by remember { mutableStateOf(Phase.LOADING) }
     var offlineBannerVisible by remember { mutableStateOf(false) }
@@ -102,6 +124,30 @@ fun Terrain3dScreen(
     // (the base map still renders without a working worker pool), so this is a separate overlay
     // drawn on top rather than another [Phase] value.
     var workerDiagnosticDetail by remember { mutableStateOf<String?>(null) }
+
+    // B.1 chunk manifest: kept fresh from CorridorPrefetchManager's live state and pushed to app.js
+    // via a throttled evaluateJavascript ping (plan §4). `chunkManifestBytes` itself is read
+    // synchronously by the `chunkManifest` supplier below every time app.js re-fetches
+    // /data/chunks.geojson — the WebView never blocks on this collector.
+    var chunkManifestBytes by remember { mutableStateOf(ChunkManifestGeoJson.EMPTY) }
+    LaunchedEffect(container, tracksByTrip) {
+        val allPoints = tracksByTrip.values.asSequence().flatten().map { it.lat to it.lon }.toList()
+        combine(
+            container.corridorPrefetchManager.chunks,
+            container.settings.terrain3dDownloadMode,
+            container.settings.chunkSizeChoice,
+            container.settings.corridorRadiusMeters,
+        ) { chunks, mode, chunkSize, radiusMeters -> ManifestInputs(chunks, mode, chunkSize, radiusMeters) }
+            // Keeps only the most recent state while the throttle delay below is in flight — several
+            // chunk completions arriving in a burst must not each wait their own turn through this
+            // collector, only the latest snapshot after the burst matters.
+            .conflate()
+            .collect { inputs ->
+                chunkManifestBytes = withContext(Dispatchers.Default) { buildChunkManifest(inputs, allPoints) }
+                delay(CHUNK_PUSH_THROTTLE_MS)
+                webView?.evaluateJavascript("window.terrainChunksUpdated && window.terrainChunksUpdated()", null)
+            }
+    }
 
     // Deferred to the point the GeoJSON payload exists — the WebView is only created (and starts
     // loading the page) once there is real track data for it to fetch.
@@ -116,8 +162,15 @@ fun Terrain3dScreen(
                 Terrain3dWebView.create(
                     context = context,
                     darkTheme = darkTheme,
-                    demTileBytes = demTileBytes,
+                    demTileBytes = container.demTileStore::tileBytes,
                     trackGeoJson = bytes,
+                    vectorTileStore = container.vectorTileStore,
+                    chunkManifest = { chunkManifestBytes },
+                    onChunkDownloadRequested = { chunkKey ->
+                        ChunkManifestGeoJson.parseChunkKey(chunkKey)?.let { (z, x, y) ->
+                            container.corridorPrefetchManager.enqueueChunk(z, x, y)
+                        }
+                    },
                     onMapReady = { phase = Phase.READY },
                     onStyleFallback = { offlineBannerVisible = true },
                     // Surfaced to the user only via onRenderGone/timeout below: a lone JS `error`
@@ -255,8 +308,78 @@ fun Terrain3dScreen(
                 onDismiss = { workerDiagnosticDetail = null },
             )
         }
+
+        if (downloadMode == Terrain3dDownloadMode.ASK) {
+            FirstAccessDownloadModeDialog(
+                onAuto = { coroutineScope.launch { container.settings.setTerrain3dDownloadMode(Terrain3dDownloadMode.AUTO) } },
+                onManual = { coroutineScope.launch { container.settings.setTerrain3dDownloadMode(Terrain3dDownloadMode.MANUAL) } },
+            )
+        }
     }
 }
+
+/**
+ * First-access prompt (plan §C.2): shown once, the first time this screen opens, as long as
+ * [com.personaltrack.data.settings.SettingsRepository.terrain3dDownloadMode] still reads ASK (its
+ * DataStore default). Non-dismissable without a choice — same pattern as `SettingsScreen`'s
+ * `showRestartRequired` dialog, the only other "this choice can't be postponed" precedent in this
+ * repo. [onAuto]/[onManual] persist the choice; the dialog itself has no local state; it simply stops
+ * being shown once `downloadMode` flows past ASK.
+ */
+@Composable
+private fun FirstAccessDownloadModeDialog(
+    onAuto: () -> Unit,
+    onManual: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text(stringResource(R.string.terrain3d_first_access_title)) },
+        text = { Text(stringResource(R.string.terrain3d_first_access_body)) },
+        confirmButton = {
+            Button(onClick = onAuto) { Text(stringResource(R.string.terrain3d_first_access_auto)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onManual) { Text(stringResource(R.string.terrain3d_first_access_manual)) }
+        },
+    )
+}
+
+/**
+ * Inputs [buildChunkManifest] needs from the corridor engine + settings — grouped into one data
+ * class purely so [kotlinx.coroutines.flow.combine] has a single value to conflate/collect, not a
+ * public contract of its own.
+ */
+private data class ManifestInputs(
+    val chunks: List<CorridorChunkEntity>,
+    val mode: Terrain3dDownloadMode,
+    val chunkSize: ChunkSizeChoice,
+    val radiusMeters: Int,
+)
+
+/**
+ * Off-main-thread (see the `Dispatchers.Default` call site) build of the `/data/chunks.geojson`
+ * bytes: resolves the current grid zoom from [ManifestInputs.chunkSize] (same
+ * [CorridorPrefetchManager.gridZoomFor] table the engine itself enqueues against — single source of
+ * truth), then in MANUAL mode derives the candidate "not yet downloaded" cells around the visible
+ * track via [CorridorChunks.chunksForTrip] (the same pure helper the engine's own backfill path
+ * uses), letting [ChunkManifestGeoJson.build] filter out anything already covered by a real row.
+ */
+private fun buildChunkManifest(
+    inputs: ManifestInputs,
+    allPoints: List<Pair<Double, Double>>,
+): ByteArray {
+    val gridZ = CorridorPrefetchManager.gridZoomFor(inputs.chunkSize)
+    val missing =
+        if (inputs.mode == Terrain3dDownloadMode.MANUAL && allPoints.isNotEmpty()) {
+            CorridorChunks.chunksForTrip(allPoints, gridZ, inputs.radiusMeters.toDouble())
+        } else {
+            emptySet()
+        }
+    return ChunkManifestGeoJson.build(inputs.chunks, gridZ, inputs.mode, missing)
+}
+
+/** Minimum spacing between two `terrainChunksUpdated()` pushes to app.js — plan §4's "throttlé ~2s". */
+private const val CHUNK_PUSH_THROTTLE_MS = 2_000L
 
 /**
  * Shown over the map (any [Phase]) when app.js's worker-bootstrap diagnostic reports no strategy

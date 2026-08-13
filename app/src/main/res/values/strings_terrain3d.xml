@@ -10,4 +10,8 @@
     <string name="terrain3d_diag_dismiss">Dismiss</string>
     <string name="terrain3d_open">Open 3D terrain view</string>
     <string name="terrain3d_hint_open">3D terrain view</string>
+    <string name="terrain3d_first_access_title">Download 3D terrain automatically?</string>
+    <string name="terrain3d_first_access_body">The 3D view can download relief and map data for the area around your tracks so it works offline later. This uses network data and device storage. Automatic downloads it while you record; Manual lets you tap chunks on the map to choose what to download. You can change this anytime in Settings → 3D map downloads.</string>
+    <string name="terrain3d_first_access_auto">Automatic</string>
+    <string name="terrain3d_first_access_manual">Manual</string>
 </resources>

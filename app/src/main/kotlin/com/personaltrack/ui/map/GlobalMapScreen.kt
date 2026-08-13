@@ -129,7 +129,7 @@ fun GlobalMapScreen(container: AppContainer) {
     if (showTerrain3d) {
         Terrain3dScreen(
             tracksByTrip = uiState.tracksByTrip,
-            demTileBytes = container.demTileStore::tileBytes,
+            container = container,
             onBack = { showTerrain3d = false },
         )
         return

@@ -410,6 +410,7 @@ let cachedStyle = null;
 let cachedTrack = null;
 let cachedAltScale = null;
 let cachedBounds = null;
+let cachedChunks = null; // last known chunk-download manifest (GeoJSON FeatureCollection) — see loadChunkManifest()
 let workerDiagnostic = null;
 let liveMap = null; // the current Map instance; reassigned by wireContextLossRecovery on rebuild
 
@@ -418,13 +419,21 @@ let liveMap = null; // the current Map instance; reassigned by wireContextLossRe
 const MAX_CONTEXT_REBUILDS = 3;
 let contextRebuildCount = 0;
 
+// Rebuilds triggered by a chunk download completing (see rebuildMapPreservingCamera below) use a
+// SEPARATE, uncapped counter: a burst of legitimate manual downloads must never eat into the
+// context-loss safety net above, and vice versa (see the KDoc-style comment on
+// rebuildMapPreservingCamera for the full rationale).
+let manualDownloadRebuildCount = 0;
+let manualRebuildTimer = null;
+
 /**
  * Applies terrain/hillshade/track layers, the altitude legend and the initial camera fit to a
  * freshly created (or recreated) map — the `map.on("load")` body factored out so
  * [wireContextLossRecovery]'s rebuild path can replay it verbatim against [cachedTrack]/[cachedBounds]
  * without refetching anything.
  */
-function applyMapContent(map) {
+function applyMapContent(map, options = {}) {
+  const { preserveCamera = null } = options;
   const demSourceSpec = {
     type: "raster-dem",
     tiles: [demUrl],
@@ -443,6 +452,55 @@ function applyMapContent(map) {
     source: "hillshade-dem",
     paint: { "hillshade-exaggeration": 0.35 },
   });
+
+  // ---- Chunk-download grid overlay (corridor prefetch, MANUAL/AUTO mode). Added here, above the
+  // basemap/hillshade but BEFORE the track below, so add-order keeps the track drawn on top and
+  // always legible. Fed by `/data/chunks.geojson`, a local route TerrainRequestRouter serves (see
+  // the plan's A.1/B.1): a GeoJSON FeatureCollection with one Polygon Feature per chunk worth
+  // showing, `properties: { key: "z/x/y", state: "READY"|"QUEUED"|"DOWNLOADING"|"FAILED"|"MISSING" }`.
+  // This file does not know which download mode is active — Kotlin decides that by what it puts
+  // (or omits) in the manifest; this layer just draws whatever it's given and reacts to taps on
+  // whatever states are actually downloadable. `cachedChunks` is reused verbatim on every rebuild
+  // (context-loss or manual-download) so a rebuild never regresses to a stale/empty grid.
+  map.addSource("chunks", { type: "geojson", data: cachedChunks || { type: "FeatureCollection", features: [] } });
+  // READY chunks don't need an overlay — the real relief/basemap already occupies that space —
+  // and the contract explicitly allows Kotlin to omit them from the manifest entirely; this filter
+  // is a defensive no-op in that case, and the actual hider in the omission case.
+  const notReadyFilter = ["!=", ["get", "state"], "READY"];
+  map.addLayer({
+    id: "chunks-fill",
+    type: "fill",
+    source: "chunks",
+    filter: notReadyFilter,
+    paint: {
+      // 0.15 slate over the beige/gray fallback background was measurably invisible on the
+      // emulator (pixel analysis found no tint at all) even though hit-testing worked — the grid
+      // must read as "something is here to tap", so opacity and the MISSING hue both carry more
+      // contrast now, while staying translucent enough to never hide the basemap or the track.
+      "fill-opacity": 0.28,
+      "fill-color": [
+        "match",
+        ["get", "state"],
+        "MISSING", dark ? "#64748b" : "#475569", // slate, theme-contrasted — nothing downloaded yet, tappable
+        "QUEUED", "#38bdf8", // light accent — enqueued, not yet running, NOT tappable (no re-enqueue spam)
+        "DOWNLOADING", "#0ea5e9", // stronger accent — visually distinct from queued, NOT tappable
+        "FAILED", "#f87171", // reddish — needs a retry tap, tappable
+        "#94a3b8", // fallback for any future/unknown state — same as MISSING, never invisible
+      ],
+    },
+  });
+  map.addLayer({
+    id: "chunks-line",
+    type: "line",
+    source: "chunks",
+    filter: notReadyFilter,
+    paint: {
+      "line-color": dark ? "#94a3b8" : "#334155",
+      "line-width": 1.5,
+      "line-opacity": 0.8,
+    },
+  });
+  wireChunkInteractions(map);
 
   // tolerance: 0 — same fix, same reasoning as the native SPEED heatmap mode's
   // (map/SpeedTrackRenderer.kt, SPEED_SOURCE_BUFFER_PX/SPEED_SOURCE_MAX_ZOOM): the track is a
@@ -469,7 +527,13 @@ function applyMapContent(map) {
     paint: { "line-color": altitudeLineColor(cachedAltScale), "line-width": 4 },
   });
 
-  if (cachedBounds) {
+  if (preserveCamera) {
+    // Manual-download-triggered rebuild (rebuildMapPreservingCamera below): put the camera back
+    // exactly where the user left it instead of re-fitting to the track bounds — refitting here
+    // would yank the view back to the trip overview every time a chunk finishes downloading,
+    // a certain UX regression for anyone panning/zooming while chunks complete in the background.
+    map.jumpTo(preserveCamera);
+  } else if (cachedBounds) {
     // Animated, not an instant snap (`duration: 0`, the original behavior): confirmed on-device
     // via CDP, reproducibly and independent of DevTools being attached — an instant camera set
     // can leave this WebView's compositor showing nothing at all, even though the canvas is
@@ -480,9 +544,42 @@ function applyMapContent(map) {
     // exactly what the FAB's `resetView()` below already relies on. Same duration for consistency.
     map.fitBounds(cachedBounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
   }
-  // Empty FeatureCollection (no trips passed in): skip fitBounds and keep the style's default
-  // camera rather than fitting to a degenerate/undefined box.
+  // Empty FeatureCollection (no trips passed in) and no preserved camera: skip fitBounds and keep
+  // the style's default camera rather than fitting to a degenerate/undefined box.
   showAltitudeLegend(cachedAltScale);
+}
+
+/**
+ * Tap-to-download affordance on the chunk grid. Only MISSING/FAILED chunks are downloadable, so
+ * only those get the pointer cursor and forward a tap to `onChunkDownloadRequested`; QUEUED/
+ * DOWNLOADING chunks stay visible (the grid remains informative) but intentionally inert — tapping
+ * one would just spam the corridor manager with a request it can't act on twice. Re-wired on every
+ * [applyMapContent] call (initial build, context-loss rebuild, or a manual-download-triggered
+ * rebuild) since each is a fresh `Map` instance with its own event target — nothing here survives
+ * a rebuild on its own.
+ */
+function wireChunkInteractions(map) {
+  const downloadable = (feature) => {
+    const state = feature?.properties?.state;
+    return state === "MISSING" || state === "FAILED";
+  };
+  map.on("click", "chunks-fill", (e) => {
+    const feature = e.features && e.features[0];
+    const key = feature?.properties?.key;
+    if (key && downloadable(feature)) {
+      bridgeCall("onChunkDownloadRequested", key);
+    }
+  });
+  // Discreet tap affordance: pointer cursor only over chunks that would actually do something.
+  // No text label layer (e.g. "tap to download") — the cursor plus the grid's own state coloring
+  // is the whole affordance, kept deliberately quiet so it never competes with the track.
+  map.on("mousemove", "chunks-fill", (e) => {
+    const feature = e.features && e.features[0];
+    map.getCanvas().style.cursor = feature && downloadable(feature) ? "pointer" : "";
+  });
+  map.on("mouseleave", "chunks-fill", () => {
+    map.getCanvas().style.cursor = "";
+  });
 }
 
 /**
@@ -534,12 +631,16 @@ function wireContextLossRecovery(map) {
   });
 }
 
-/** Creates (or, after a context loss, recreates) the map from an already-resolved style.
- * [contextRebuildCount] is read at call time to label this build's watchdog reports: 0 means the
- * screen's first-ever build ("initial"), anything higher is a post-context-loss rebuild
- * ("rebuild-<n>") — see [scheduleWorkerWatchdog]. */
-function createMap(style) {
-  const phase = contextRebuildCount === 0 ? "initial" : `rebuild-${contextRebuildCount}`;
+/** Creates (or, after a context loss or a manual-download rebuild, recreates) the map from an
+ * already-resolved style. `options.preserveCamera`, when set, is threaded through to
+ * [applyMapContent] so it can `jumpTo` instead of `fitBounds` — see rebuildMapPreservingCamera.
+ * The watchdog phase label combines [contextRebuildCount] and [manualDownloadRebuildCount] (both
+ * 0 means the screen's first-ever build, "initial"; otherwise "rebuild-<n>") even though the two
+ * counters are kept separate for their own anti-loop/no-cap purposes — see [scheduleWorkerWatchdog]. */
+function createMap(style, options = {}) {
+  const { preserveCamera = null } = options;
+  const rebuildIndex = contextRebuildCount + manualDownloadRebuildCount;
+  const phase = rebuildIndex === 0 ? "initial" : `rebuild-${rebuildIndex}`;
   const map = new maplibregl.Map({
     container: "map",
     style,
@@ -554,7 +655,7 @@ function createMap(style) {
 
   map.on("error", (event) => reportError(event?.error?.message || "Unknown map error"));
   map.on("load", () => {
-    applyMapContent(map);
+    applyMapContent(map, { preserveCamera });
     bridgeCall("onMapReady");
     scheduleWorkerWatchdog(workerDiagnostic, phase);
   });
@@ -563,12 +664,111 @@ function createMap(style) {
   return map;
 }
 
+/**
+ * Fetches the current chunk-download manifest from the local route TerrainRequestRouter serves
+ * (`ChunkManifest`, plan A.1/B.1) — a GeoJSON FeatureCollection of chunk polygons, one per chunk
+ * Kotlin considers worth drawing right now (READY chunks may be omitted once they no longer need
+ * an overlay). Returns null on any fetch failure so callers can tell "nothing to show" apart from
+ * "couldn't reach the route this time" and keep the last known manifest instead of blanking the
+ * grid or misfiring the READY-transition diff below.
+ */
+async function loadChunkManifest() {
+  try {
+    const response = await fetch("/data/chunks.geojson");
+    if (response.ok) return await response.json();
+  } catch (_error) {
+    // local route not ready yet / transient failure — caller keeps the last known manifest
+  }
+  return null;
+}
+
+/**
+ * True if some chunk that was NOT ready in [previous] is ready in [next] — either because it is
+ * now explicitly listed with `state: "READY"`, or because it simply disappeared from the manifest
+ * (the contract allows Kotlin to stop listing READY chunks entirely once they need no overlay).
+ * `previous` is null only before the very first manifest has ever loaded, nothing to diff against.
+ */
+function hasNewlyReadyChunk(previous, next) {
+  if (!previous) return false;
+  const nextStateByKey = new Map((next.features || []).map((f) => [f.properties?.key, f.properties?.state]));
+  return (previous.features || []).some((f) => {
+    const key = f.properties?.key;
+    if (!key || f.properties?.state === "READY") return false;
+    const nowState = nextStateByKey.get(key);
+    return nowState === "READY" || nowState === undefined;
+  });
+}
+
+/**
+ * Applies a freshly fetched manifest: pushes it to the live `chunks` source via `setData` — a
+ * cheap, public, non-violent update, unlike the DEM/vector tile refresh below — and, if the diff
+ * reveals a chunk that just turned READY, schedules the camera-preserving rebuild that actually
+ * refreshes the real terrain/vector tiles. Always updates [cachedChunks] first so any later
+ * rebuild (context-loss or manual-download) re-adds the source with the latest known data instead
+ * of the stale snapshot from this screen's initial load.
+ */
+function applyChunkManifest(manifest) {
+  const previous = cachedChunks;
+  cachedChunks = manifest;
+  const source = liveMap && liveMap.getSource("chunks");
+  if (source) source.setData(manifest);
+  if (hasNewlyReadyChunk(previous, manifest)) {
+    scheduleManualRebuild();
+  }
+}
+
+/**
+ * Rebuild triggered by a chunk download completing (MISSING/FAILED -> READY), not by WebGL
+ * context loss. MapLibre GL JS has no public "reload this tile source" API for raster-dem/vector
+ * sources, so the only way to make the map actually re-request the now-locally-cached DEM/vector
+ * tiles is the same `map.remove()` + recreate [wireContextLossRecovery] already uses — but here
+ * the camera must be preserved instead of re-fitting to the track bounds, or every completed
+ * download would yank the user's view back to the trip overview mid-navigation.
+ *
+ * Uses [manualDownloadRebuildCount], deliberately SEPARATE from [contextRebuildCount] /
+ * [MAX_CONTEXT_REBUILDS]: a burst of legitimate manual downloads must never exhaust the
+ * context-loss safety net, and vice versa. No hard cap here — this is a rare, deliberate outcome
+ * of user action, not a crash loop.
+ */
+function rebuildMapPreservingCamera() {
+  if (!liveMap) return;
+  const preserveCamera = {
+    center: liveMap.getCenter(),
+    zoom: liveMap.getZoom(),
+    pitch: liveMap.getPitch(),
+    bearing: liveMap.getBearing(),
+  };
+  manualDownloadRebuildCount++;
+  try {
+    liveMap.remove();
+  } catch (_error) {
+    // already gone — proceed to rebuild regardless, same defensive pattern as wireContextLossRecovery
+  }
+  liveMap = createMap(cachedStyle, { preserveCamera });
+}
+
+/**
+ * Coalesces a burst of chunks completing close together into a single rebuild: if one is already
+ * scheduled, later calls are no-ops rather than pushing the deadline out further (a debounce that
+ * resets on every call could in theory never fire under a steady trickle of completions). This
+ * guarantees at most one rebuild per ~2s window while still batching rapid-fire completions that
+ * land inside it.
+ */
+function scheduleManualRebuild() {
+  if (manualRebuildTimer !== null) return;
+  manualRebuildTimer = setTimeout(() => {
+    manualRebuildTimer = null;
+    rebuildMapPreservingCamera();
+  }, 2000);
+}
+
 async function main() {
   workerDiagnostic = await installBundledWorker();
   cachedStyle = await resolveStyle(styleUrl);
   cachedTrack = await (await fetch("/data/track.geojson")).json();
   cachedAltScale = validAltScale(cachedTrack.altScale);
   cachedBounds = computeBounds(cachedTrack);
+  cachedChunks = (await loadChunkManifest()) || { type: "FeatureCollection", features: [] };
 
   liveMap = createMap(cachedStyle);
 
@@ -576,6 +776,15 @@ async function main() {
   window.resetView = () => {
     if (!cachedBounds || !liveMap) return;
     liveMap.fitBounds(cachedBounds, { padding: 64, pitch: +pitch, bearing: 0, duration: 600 });
+  };
+
+  // Exposed for Kotlin's debounced push (`webView.evaluateJavascript("terrainChunksUpdated()", null)`
+  // after CorridorPrefetchManager's chunk-state flow emits, plan B.1 protocol step 2-3). Kotlin
+  // only signals "something changed" — this pulls the actual manifest back over the local route.
+  window.terrainChunksUpdated = async () => {
+    const manifest = await loadChunkManifest();
+    if (!manifest) return; // fetch failed this time — keep showing the last known manifest
+    applyChunkManifest(manifest);
   };
 }
 

@@ -130,7 +130,7 @@ fun TripDetailScreen(
     if (showTerrain3d) {
         Terrain3dScreen(
             tracksByTrip = mapOf(tripId to points.toTrackPoints()),
-            demTileBytes = container.demTileStore::tileBytes,
+            container = container,
             onBack = { showTerrain3d = false },
             modifier = modifier,
         )
