@@ -62,6 +62,11 @@ function reportError(message) {
   bridgeCall("onError", String(message));
 }
 
+// Surfaces failures MapLibre itself never routes through `map.on("error")` — e.g. the worker
+// bootstrap above throwing, or any other uncaught error/rejection on this page.
+window.addEventListener("error", (e) => reportError(e.message));
+window.addEventListener("unhandledrejection", (e) => reportError(e.reason));
+
 /**
  * Validates the optional `altScale` foreign member emitted by `TerrainGeoJson` (see
  * `AltitudeColorScale.kt`): a finite min/max with max > min and at least 2 stops. Returns null on
@@ -99,6 +104,29 @@ function showAltitudeLegend(altScale) {
   legend.hidden = false;
 }
 
+/**
+ * WebView limitation: a dedicated/module Worker's own script fetch does NOT go through
+ * `shouldInterceptRequest` (unlike every `fetch()` this page makes, which IS intercepted). MapLibre
+ * boots its worker pool with `new Worker("https://appassets.androidplatform.net/.../maplibre-gl-worker.mjs",
+ * {type:"module"})`; that request leaves as a real network call to a synthetic, unresolvable host and
+ * fails silently (no `error` event — an unhandled rejection internal to MapLibre). Every task MapLibre
+ * offloads to a worker — vector tiles, DEM, this page's own track GeoJSON — then never renders, while
+ * `map.on("load")` still fires because it doesn't depend on the worker pool being alive.
+ * Fix: fetch the worker + its shared chunk ourselves (page-level fetch, which IS intercepted), patch the
+ * worker's static import of the shared chunk to point at a blob: URL instead of the unresolvable host,
+ * and hand the resulting blob: URL to `maplibregl.setWorkerUrl` so `new Worker(...)` never touches the
+ * network at all.
+ */
+async function installBundledWorker() {
+  const [sharedSrc, workerSrc] = await Promise.all([
+    fetch("./maplibre-gl-shared.mjs").then((r) => r.text()),
+    fetch("./maplibre-gl-worker.mjs").then((r) => r.text()),
+  ]);
+  const sharedUrl = URL.createObjectURL(new Blob([sharedSrc], { type: "text/javascript" }));
+  const patched = workerSrc.replace(/(["'`])\.\/maplibre-gl-shared\.mjs\1/g, JSON.stringify(sharedUrl));
+  maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([patched], { type: "text/javascript" })));
+}
+
 /** Bounds over every LineString coordinate in the collection, or null if it has none. */
 function computeBounds(featureCollection) {
   let bounds = null;
@@ -116,6 +144,7 @@ function computeBounds(featureCollection) {
 }
 
 async function main() {
+  await installBundledWorker();
   const style = await resolveStyle(styleUrl);
   const map = new maplibregl.Map({
     container: "map",

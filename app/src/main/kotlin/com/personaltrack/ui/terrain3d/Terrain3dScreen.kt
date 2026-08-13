@@ -1,5 +1,6 @@
 package com.personaltrack.ui.terrain3d
 
+import android.util.Log
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -109,8 +110,9 @@ fun Terrain3dScreen(
                     onMapReady = { phase = Phase.READY },
                     onStyleFallback = { offlineBannerVisible = true },
                     // Surfaced to the user only via onRenderGone/timeout below: a lone JS `error`
-                    // event doesn't necessarily mean the map died.
-                    onError = { },
+                    // event doesn't necessarily mean the map died. Still logged so logcat has the
+                    // message instead of the error silently vanishing.
+                    onError = { message -> Log.w("Terrain3d", "js error: $message") },
                     onRenderGone = { phase = Phase.ERROR },
                 )
             }.getOrNull()

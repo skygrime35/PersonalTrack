@@ -2,11 +2,15 @@ package com.personaltrack.ui.terrain3d
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -66,6 +70,11 @@ object Terrain3dWebView {
     ): WebView {
         val webView = WebView(context)
         configureSettings(webView, darkTheme)
+        // `com.personaltrack.BuildConfig.DEBUG` isn't available: `buildFeatures.buildConfig` is off
+        // in app/build.gradle.kts and enabling it is outside this fix's scope. The debuggable flag
+        // from the manifest (`android:debuggable`, set by AGP per build type) is the same signal.
+        val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebugBuild) WebView.setWebContentsDebuggingEnabled(true)
 
         val mainHandler = Handler(Looper.getMainLooper())
         val bridge = TerrainBridge(mainHandler, onMapReady, onStyleFallback, onError)
@@ -76,6 +85,16 @@ object Terrain3dWebView {
                 .addPathHandler("/assets/", AssetsPathHandler(context))
                 .build()
         webView.webViewClient = Terrain3dWebViewClient(assetLoader, demTileBytes, trackGeoJson, onRenderGone)
+        // This screen's page fails silently in ways `onError` above can't catch (e.g. the worker
+        // bootstrap described in app.js) — logcat via the console is the only channel left, so this
+        // is the first use of android.util.Log in the repo, scoped to that silent-failure class of bug.
+        webView.webChromeClient =
+            object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    Log.w("Terrain3d", "console: ${message.message()} @${message.sourceId()}:${message.lineNumber()}")
+                    return true
+                }
+            }
 
         webView.loadUrl(pageUrl(darkTheme))
         return webView
