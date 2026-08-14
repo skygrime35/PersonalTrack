@@ -4,5 +4,6 @@
     <string name="waypoint_sheet_photo_desc">Waypoint photo</string>
     <string name="waypoint_sheet_video_thumb_desc">Video thumbnail</string>
     <string name="waypoint_sheet_play_video">Play video</string>
-    <string name="waypoint_sheet_no_player">No app available to play this video</string>
+    <string name="media_viewer_close">Close</string>
+    <string name="media_viewer_video_error">Unable to play this video</string>
 </resources>
