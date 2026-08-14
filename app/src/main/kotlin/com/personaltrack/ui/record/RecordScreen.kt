@@ -13,24 +13,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditLocation
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -56,8 +64,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -71,10 +77,21 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.map.AltitudeColorScale
+import com.personaltrack.map.AltitudeTrackCalculator
+import com.personaltrack.map.AltitudeTrackRenderer
 import com.personaltrack.map.CurrentPositionLayer
 import com.personaltrack.map.DirectionRenderer
+import com.personaltrack.map.GradientTrackRenderer
+import com.personaltrack.map.HillshadeRenderer
+import com.personaltrack.map.LiveGradientGate
+import com.personaltrack.map.SpeedColorScale
+import com.personaltrack.map.SpeedTrackCalculator
+import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.PermissionsState
@@ -82,9 +99,21 @@ import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
+import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
+import com.personaltrack.ui.common.MapActionsMenu
+import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.heatmapModeHintRes
+import com.personaltrack.ui.common.heatmapModeIcon
+import com.personaltrack.ui.common.heatmapModeLabelRes
+import com.personaltrack.ui.common.mapModeHintRes
+import com.personaltrack.ui.common.mapModeLabelRes
+import com.personaltrack.ui.common.nextHeatmapMode
+import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
@@ -92,6 +121,7 @@ import com.personaltrack.ui.theme.SlateSurfaceDark
 import com.personaltrack.ui.theme.SlateSurfaceLight
 import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -118,9 +148,11 @@ fun RecordScreen(container: AppContainer) {
     val lastTrip by viewModel.lastCompletedTrip.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
-    // No hillshade wiring here (see AGENTS.md/0.5.0 notes): the map mode is still applied to the
-    // style so RecordScreen matches the user's chosen base map, TERRAIN just renders flat like STANDARD.
-    val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
+    val mapMode by viewModel.mapMode.collectAsStateWithLifecycle()
+    val map3dEnabled by viewModel.map3dEnabled.collectAsStateWithLifecycle()
+    val heatmapMode by viewModel.heatmapMode.collectAsStateWithLifecycle()
+    val showWaypoints by viewModel.showWaypoints.collectAsStateWithLifecycle()
+    val waypoints by viewModel.waypoints.collectAsStateWithLifecycle()
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -216,9 +248,17 @@ fun RecordScreen(container: AppContainer) {
                 tracesAboveRoads = tracesAboveRoads,
                 directionDisplay = directionDisplay,
                 mapMode = mapMode,
+                map3dEnabled = map3dEnabled,
+                heatmapMode = heatmapMode,
+                showWaypoints = showWaypoints,
+                waypoints = waypoints,
                 feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
+                onToggleMap3d = viewModel::toggleMap3d,
+                onToggleWaypoints = viewModel::toggleWaypoints,
+                onCycleMapMode = viewModel::cycleMapMode,
+                onCycleHeatmapMode = viewModel::cycleHeatmapMode,
             )
         } else {
             IdleContent(
@@ -348,6 +388,11 @@ private fun ApproximateLocationWarning(
     }
 }
 
+/** [TrackPointEntity] carries [TrackPointEntity.ts]/[TrackPointEntity.speedMps]/[TrackPointEntity.altitude] too —
+ * mirrors [com.personaltrack.ui.map.GlobalMapViewModel]'s private mapping, needed here (not just lat/lon/segment)
+ * because SPEED and ALTITUDE heatmap modes derive their color from those fields. */
+private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
+
 @Composable
 private fun RecordingContent(
     snapshot: RecordingSnapshot,
@@ -355,9 +400,17 @@ private fun RecordingContent(
     tracesAboveRoads: Boolean,
     directionDisplay: DirectionDisplay,
     mapMode: MapMode,
+    map3dEnabled: Boolean,
+    heatmapMode: HeatmapMode,
+    showWaypoints: Boolean,
+    waypoints: List<WaypointEntity>,
     feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
+    onToggleMap3d: () -> Unit,
+    onToggleWaypoints: () -> Unit,
+    onCycleMapMode: () -> Unit,
+    onCycleHeatmapMode: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -371,7 +424,14 @@ private fun RecordingContent(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    // Tracks the inputs that force a full clear + re-add (mode switch, anchor flip, hillshade
+    // presence flip, or the SPEED/ALTITUDE ramp itself moving) — kept as plain remember (NOT keyed
+    // on style) so a map-mode-triggered style reload doesn't lose track of what's already rendered.
+    var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
     var lastAboveRoads by remember { mutableStateOf<Boolean?>(null) }
+    var lastHillshadeActive by remember { mutableStateOf<Boolean?>(null) }
+    var speedBounds by remember { mutableStateOf(SpeedColorScale.bounds(emptyList())) }
+    var altitudeBounds by remember { mutableStateOf<AltitudeColorScale.Bounds?>(null) }
     // Measured live so the Snackbar sits just above the actual action-row height instead of a
     // magic constant — important once large font scale or nav-bar insets grow that row.
     var actionsHeightPx by remember { mutableIntStateOf(0) }
@@ -379,11 +439,26 @@ private fun RecordingContent(
     // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
     var followEnabled by remember { mutableStateOf(true) }
 
+    // Single conversion shared by the trip track, camera bounds, and SPEED/ALTITUDE computation —
+    // mirrors GlobalMapViewModel's own TrackPointEntity -> TrackRenderer.TrackPoint mapping.
+    val trackPoints = remember(points) { points.map { it.toTrackPoint() } }
+
+    // Hillshade is on whenever 3D relief is enabled, or the base map mode is TERRAIN (relief at a
+    // flat camera — see MapMode's doc): both drive the exact same DEM layer, so they're ORed here.
+    // Deliberately never drives the camera (owner's decision, see AGENTS.md) — it is a pure hillshade
+    // switch, the live auto-follow camera below is completely untouched by it.
+    val hillshadeActive = map3dEnabled || mapMode == MapMode.TERRAIN
+
     fun centerOn(
         lat: Double,
         lon: Double,
     ) {
-        if (!followEnabled) feedbackHints.show(context.getString(R.string.record_hint_follow_resumed))
+        // Unconditional, like every other menu-item hint (Relief/Waypoints/Map mode/Display mode all
+        // confirm their new state on every tap regardless of the prior one) — previously gated on
+        // `!followEnabled`, which silently swallowed the hint whenever "Center on me" was tapped
+        // while already following (e.g. right after a fresh recenter, or when follow was never
+        // paused in the first place), reported as "resumed hint doesn't reliably appear".
+        feedbackHints.show(context.getString(R.string.record_hint_follow_resumed))
         followEnabled = true
         map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), LIVE_POSITION_ZOOM))
     }
@@ -435,19 +510,101 @@ private fun RecordingContent(
             },
         )
 
-        // Re-adds the layer (instead of the usual incremental setGeoJson) whenever the setting flips,
-        // so the anchor point picks up the new aboveRoads value.
-        LaunchedEffect(style, points, tracesAboveRoads) {
-            style?.let { s ->
-                if (lastAboveRoads != null && lastAboveRoads != tracesAboveRoads) {
-                    TrackRenderer.removeTripTrack(s)
+        // Hillshade relief: added/removed before the track layers below so tracks always render on
+        // top of it, regardless of which order these effects happen to run in on a given frame.
+        LaunchedEffect(style, map3dEnabled, mapMode, darkTheme) {
+            val s = style ?: return@LaunchedEffect
+            if (hillshadeActive) {
+                HillshadeRenderer.ensure(s, darkTheme)
+            } else {
+                HillshadeRenderer.remove(s)
+            }
+        }
+
+        // Gates SPEED/ALTITUDE's recompute+re-render while the trip is live-growing: recomputing the
+        // full segment list (and re-running setGeoJson on up to PAIR_THRESHOLD mini-features) on
+        // every single GPS fix would visibly stall the UI — see LiveGradientGate's doc. Recreated on
+        // every style change: a fresh style has nothing rendered yet, so its ramp should always be
+        // (re)computed rather than reused from a superseded style's gate.
+        val speedGate: LiveGradientGate<SpeedTrackCalculator.SpeedSegment, SpeedColorScale.Bounds> =
+            remember(style) {
+                LiveGradientGate { pts ->
+                    val segments = SpeedTrackCalculator.speedSegments(mapOf(0L to pts))
+                    segments to SpeedColorScale.bounds(segments.map { it.speedMps })
                 }
-                lastAboveRoads = tracesAboveRoads
-                TrackRenderer.updateTripTrack(
-                    s,
-                    points.map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) },
-                    aboveRoads = tracesAboveRoads,
-                )
+            }
+        val altitudeGate: LiveGradientGate<AltitudeTrackCalculator.AltitudeSegment, AltitudeColorScale.Bounds> =
+            remember(style) {
+                LiveGradientGate { pts ->
+                    val segments = AltitudeTrackCalculator.altitudeSegments(mapOf(0L to pts))
+                    segments to AltitudeColorScale.bounds(segments.map { it.altitudeM })
+                }
+            }
+
+        LaunchedEffect(style, points, tracesAboveRoads, heatmapMode, hillshadeActive) {
+            val s = style ?: return@LaunchedEffect
+            // Forces an immediate render (bypassing the gate's rate limit) the instant the mode
+            // itself changes — the user just tapped the FAB, they shouldn't wait up to 5s to see it.
+            val force = lastRenderMode != heatmapMode
+            val now = System.currentTimeMillis()
+
+            fun needsClear(rampChanged: Boolean = false) =
+                lastRenderMode != heatmapMode ||
+                    (lastAboveRoads != null && lastAboveRoads != tracesAboveRoads) ||
+                    (lastHillshadeActive != null && lastHillshadeActive != hillshadeActive) ||
+                    rampChanged
+
+            when (heatmapMode) {
+                HeatmapMode.TRACES -> {
+                    if (needsClear()) TrackRenderer.clear(s)
+                    lastRenderMode = heatmapMode
+                    lastAboveRoads = tracesAboveRoads
+                    lastHillshadeActive = hillshadeActive
+                    TrackRenderer.updateTripTrack(s, trackPoints, aboveRoads = tracesAboveRoads)
+                }
+                HeatmapMode.HALO -> {
+                    if (needsClear()) TrackRenderer.clear(s)
+                    lastRenderMode = heatmapMode
+                    lastAboveRoads = tracesAboveRoads
+                    lastHillshadeActive = hillshadeActive
+                    TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads)
+                }
+                HeatmapMode.SPEED -> {
+                    val render = speedGate.onPoints(trackPoints, now, force = force) ?: return@LaunchedEffect
+                    if (needsClear(render.rampChanged)) TrackRenderer.clear(s)
+                    lastRenderMode = heatmapMode
+                    lastAboveRoads = tracesAboveRoads
+                    lastHillshadeActive = hillshadeActive
+                    val bounds = render.boundsKey ?: SpeedColorScale.bounds(emptyList())
+                    SpeedTrackRenderer.updateSpeedTracks(s, render.segments, bounds, aboveRoads = tracesAboveRoads)
+                    speedBounds = bounds
+                }
+                HeatmapMode.ALTITUDE -> {
+                    val render = altitudeGate.onPoints(trackPoints, now, force = force) ?: return@LaunchedEffect
+                    if (needsClear(render.rampChanged)) TrackRenderer.clear(s)
+                    lastRenderMode = heatmapMode
+                    lastAboveRoads = tracesAboveRoads
+                    lastHillshadeActive = hillshadeActive
+                    val bounds = render.boundsKey
+                    if (bounds != null) {
+                        AltitudeTrackRenderer.update(
+                            s,
+                            render.segments.map {
+                                GradientTrackRenderer.Segment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.altitudeM)
+                            },
+                            AltitudeColorScale.STOPS.map { stopSpec ->
+                                val altitudeAtStop = bounds.minM + stopSpec.fraction * (bounds.maxM - bounds.minM)
+                                altitudeAtStop.toFloat() to stopSpec.colorHex
+                            },
+                            bounds.minM,
+                            bounds.maxM,
+                            aboveRoads = tracesAboveRoads,
+                        )
+                    } else {
+                        AltitudeTrackRenderer.remove(s)
+                    }
+                    altitudeBounds = bounds
+                }
             }
         }
 
@@ -455,12 +612,13 @@ private fun RecordingContent(
         // whenever that source's geojson changes — no separate points sync needed here. `points`
         // is read via rememberUpdatedState below rather than as a DisposableEffect key: keying on
         // the full live track (which changes on nearly every GPS fix) would tear down and recreate
-        // this animated overlay every few seconds instead of just leaving it alone.
+        // this animated overlay every few seconds instead of just leaving it alone. Only applies in
+        // TRACES mode: the chevrons reference the trip source, which is absent in every other mode.
         val latestPoints = rememberUpdatedState(points)
-        DisposableEffect(style, tracesAboveRoads, directionDisplay) {
+        DisposableEffect(style, tracesAboveRoads, directionDisplay, heatmapMode) {
             val s = style
             val animator =
-                if (s != null && latestPoints.value.isNotEmpty()) {
+                if (s != null && heatmapMode == HeatmapMode.TRACES && latestPoints.value.isNotEmpty()) {
                     DirectionRenderer.apply(
                         context,
                         s,
@@ -500,6 +658,18 @@ private fun RecordingContent(
             }
         }
 
+        // Full rebuild only when the waypoint list itself (or the style) changes — not on a pure
+        // visibility toggle, which the effect below handles via a cheap layer-property flip.
+        LaunchedEffect(style, waypoints) {
+            val s = style ?: return@LaunchedEffect
+            WaypointMarkerRenderer.addOrUpdate(s, waypoints, showWaypoints)
+        }
+
+        LaunchedEffect(style, showWaypoints) {
+            val s = style ?: return@LaunchedEffect
+            WaypointMarkerRenderer.setVisible(s, showWaypoints)
+        }
+
         StatsBanner(
             snapshot = snapshot,
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
@@ -513,12 +683,6 @@ private fun RecordingContent(
             Text(stringResource(R.string.record_stop))
         }
 
-        RecenterFab(
-            followEnabled = followEnabled,
-            onClick = { recenterOnMe() },
-            modifier = Modifier.align(Alignment.BottomEnd).systemBarsPadding().padding(24.dp),
-        )
-
         RecordingActions(
             hasFix = snapshot.lastLat != null && snapshot.lastLon != null,
             onMarkPoint = onMarkPoint,
@@ -526,6 +690,124 @@ private fun RecordingContent(
                 Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp)
                     .onGloballyPositioned { actionsHeightPx = it.size.height },
         )
+
+        val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
+        val currentModeLabel = stringResource(heatmapModeLabelRes(heatmapMode))
+        MapActionsMenu(
+            modifier = Modifier.fillMaxSize(),
+            fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            items =
+                listOf(
+                    MapMenuItem(
+                        icon = Icons.Filled.RestartAlt,
+                        label = stringResource(R.string.map3d_reset_view),
+                        onClick = {
+                            val currentMap = map
+                            if (currentMap != null) {
+                                if (trackPoints.isNotEmpty()) {
+                                    TrackRenderer.cameraToBounds(currentMap, trackPoints, bearing = 0.0, tilt = 0.0)
+                                    followEnabled = false
+                                    feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
+                                } else {
+                                    val lat = snapshot.lastLat
+                                    val lon = snapshot.lastLon
+                                    if (lat != null && lon != null) {
+                                        val position =
+                                            CameraPosition.Builder()
+                                                .target(LatLng(lat, lon))
+                                                .zoom(LIVE_POSITION_ZOOM)
+                                                .bearing(0.0)
+                                                .tilt(0.0)
+                                                .build()
+                                        currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(position))
+                                        followEnabled = false
+                                        feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
+                                    }
+                                }
+                            }
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                        label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
+                        stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
+                        onClick = {
+                            onToggleMap3d()
+                            val hint = if (map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
+                            feedbackHints.show(context.getString(hint))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = if (showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        label = stringResource(R.string.global_map_menu_waypoints),
+                        stateDescription =
+                            stringResource(
+                                if (showWaypoints) {
+                                    R.string.global_map_state_waypoints_shown
+                                } else {
+                                    R.string.global_map_state_waypoints_hidden
+                                },
+                            ),
+                        onClick = {
+                            onToggleWaypoints()
+                            val hint =
+                                if (showWaypoints) {
+                                    R.string.global_map_hint_waypoints_hidden
+                                } else {
+                                    R.string.global_map_hint_waypoints_shown
+                                }
+                            feedbackHints.show(context.getString(hint))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = Icons.Filled.Map,
+                        label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                        stateDescription = currentMapModeLabel,
+                        dismissOnClick = false,
+                        onClick = {
+                            onCycleMapMode()
+                            feedbackHints.show(context.getString(mapModeHintRes(nextMapMode(mapMode))))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = heatmapModeIcon(heatmapMode),
+                        label = stringResource(R.string.global_map_menu_mode, currentModeLabel),
+                        stateDescription = currentModeLabel,
+                        dismissOnClick = false,
+                        onClick = {
+                            onCycleHeatmapMode()
+                            feedbackHints.show(context.getString(heatmapModeHintRes(nextHeatmapMode(heatmapMode))))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = Icons.Filled.MyLocation,
+                        label = stringResource(R.string.global_map_center_on_me),
+                        onClick = { recenterOnMe() },
+                    ),
+                ),
+        )
+
+        val legendModifier = Modifier.align(Alignment.BottomStart).systemBarsPadding().padding(start = 16.dp, bottom = 40.dp)
+        if (heatmapMode == HeatmapMode.SPEED) {
+            SpeedLegend(bounds = speedBounds, modifier = legendModifier)
+        } else if (heatmapMode == HeatmapMode.ALTITUDE) {
+            val currentAltitudeBounds = altitudeBounds
+            if (currentAltitudeBounds != null) {
+                AltitudeLegend(bounds = currentAltitudeBounds, modifier = legendModifier)
+            } else {
+                Surface(
+                    modifier = legendModifier,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        stringResource(R.string.altitude_no_data),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+            }
+        }
 
         val snackbarBottomPadding = with(density) { actionsHeightPx.toDp() } + SNACKBAR_GAP_DP.dp
         SnackbarHost(
@@ -536,39 +818,6 @@ private fun RecordingContent(
         FeedbackHintHost(
             state = feedbackHints,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
-        )
-    }
-}
-
-@Composable
-private fun RecenterFab(
-    followEnabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val stateDescriptionText =
-        stringResource(
-            if (followEnabled) R.string.record_recenter_state_on else R.string.record_recenter_state_off,
-        )
-    FloatingActionButton(
-        onClick = onClick,
-        modifier = modifier.semantics { stateDescription = stateDescriptionText },
-        containerColor =
-            if (followEnabled) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-        contentColor =
-            if (followEnabled) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-    ) {
-        Icon(
-            Icons.Filled.MyLocation,
-            contentDescription = stringResource(R.string.record_recenter),
         )
     }
 }
