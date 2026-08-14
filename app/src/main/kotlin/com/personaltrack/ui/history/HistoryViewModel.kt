@@ -16,9 +16,11 @@ import com.personaltrack.data.gpx.GpxImporter
 import com.personaltrack.data.gpx.GpxParseOutcome
 import com.personaltrack.data.gpx.GpxParser
 import com.personaltrack.data.gpx.GpxWriter
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.data.trips.TripOperations
+import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +63,15 @@ class HistoryViewModel(
 
     fun toggleMap3d() {
         viewModelScope.launch { settings.setMap3dEnabled(!map3dEnabled.value) }
+    }
+
+    /** Mirrors [SettingsRepository.mapMode] for [TripDetailScreen], which has no ViewModel of its own. */
+    val mapMode =
+        settings.mapMode
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapMode.STANDARD)
+
+    fun cycleMapMode() {
+        viewModelScope.launch { settings.setMapMode(nextMapMode(mapMode.value)) }
     }
 
     fun observeTrip(tripId: Long) = tripDao.observeTrip(tripId)

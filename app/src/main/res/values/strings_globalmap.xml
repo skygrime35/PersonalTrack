@@ -19,6 +19,16 @@
     <string name="global_map_menu_mode">Display: %1$s</string>
     <string name="global_map_state_waypoints_shown">Shown</string>
     <string name="global_map_state_waypoints_hidden">Hidden</string>
+
+    <string name="global_map_menu_map_mode">Map: %1$s</string>
+    <string name="global_map_mapmode_standard">Standard</string>
+    <string name="global_map_mapmode_terrain">Terrain</string>
+    <string name="global_map_mapmode_satellite">Satellite</string>
+    <string name="global_map_mapmode_minimal">Minimal</string>
+    <string name="global_map_hint_mapmode_standard">Map: standard</string>
+    <string name="global_map_hint_mapmode_terrain">Map: terrain</string>
+    <string name="global_map_hint_mapmode_satellite">Map: satellite</string>
+    <string name="global_map_hint_mapmode_minimal">Map: minimal</string>
     <string name="global_map_location_permission_denied">Location permission not granted. Enable it in system settings to center on your position.</string>
     <string name="global_map_no_known_position">No known position yet</string>
 

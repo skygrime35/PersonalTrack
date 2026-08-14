@@ -22,6 +22,13 @@ enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }
 /** App-wide colour scheme: follow the system setting, or force light/dark regardless of it. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/**
+ * Base-map mode, Google-Maps style. STANDARD = OpenFreeMap plan (liberty/dark per theme);
+ * TERRAIN = plan + always-on hillshade at flat camera; SATELLITE = Esri World Imagery raster
+ * (online-only, no offline coverage, no dark variant); MINIMAL = OpenFreeMap positron.
+ */
+enum class MapMode { STANDARD, TERRAIN, SATELLITE, MINIMAL }
+
 // The preferencesDataStore delegate is a process-wide singleton; tests inject an isolated store.
 class SettingsRepository(context: Context, private val dataStore: DataStore<Preferences> = context.dataStore) {
     private object Keys {
@@ -34,6 +41,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
         val directionDisplay = stringPreferencesKey("direction_display")
         val themeMode = stringPreferencesKey("theme_mode")
+        val mapMode = stringPreferencesKey("map_mode")
     }
 
     companion object {
@@ -117,6 +125,17 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
             it[Keys.themeMode]?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
                 ?: ThemeMode.SYSTEM
         }
+
+    /** Base-map mode (see [MapMode]). STANDARD by default; applies to every map surface. */
+    val mapMode: Flow<MapMode> =
+        dataStore.data.map {
+            it[Keys.mapMode]?.let { raw -> runCatching { MapMode.valueOf(raw) }.getOrNull() }
+                ?: MapMode.STANDARD
+        }
+
+    suspend fun setMapMode(mode: MapMode) {
+        dataStore.edit { it[Keys.mapMode] = mode.name }
+    }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.themeMode] = mode.name }

@@ -71,4 +71,5 @@
     <string name="settings_map_data_basemap">Basemap: OpenFreeMap · OpenMapTiles</string>
     <string name="settings_map_data_engine">Map engine: MapLibre GL (BSD)</string>
     <string name="settings_map_data_terrain">Terrain: Mapzen/Tilezen elevation tiles via AWS Open Data</string>
+    <string name="settings_map_data_satellite">Satellite: Esri, Maxar, Earthstar Geographics</string>
 </resources>

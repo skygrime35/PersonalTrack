@@ -149,6 +149,7 @@ fun OfflineMapsScreen(
             )
         OfflineRoute.AddCustom ->
             AddCustomAreaScreen(
+                container = container,
                 onBack = { route = OfflineRoute.AddChoice },
                 onDownload = { name, bounds, minZoom, maxZoom, selection ->
                     viewModel.startDownload(name, OfflineAreaKind.CUSTOM, bounds, minZoom, maxZoom, styleUrl, selection)

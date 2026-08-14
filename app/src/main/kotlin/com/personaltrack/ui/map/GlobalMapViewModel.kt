@@ -11,8 +11,10 @@ import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.WaypointDao
 import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.HeatmapMode
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -49,6 +51,7 @@ data class GlobalMapUiState(
     val periodFilter: PeriodFilter = PeriodFilter.AllTime,
     val showWaypoints: Boolean = false,
     val map3dEnabled: Boolean = false,
+    val mapMode: MapMode = MapMode.STANDARD,
     /** Present only in TRACES mode: one line per trip. Includes the active trip, if any, growing live. */
     val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>> = emptyMap(),
     /** Present in both modes: every displayed fix, flattened (used by HALO and for camera bounds). */
@@ -162,6 +165,9 @@ class GlobalMapViewModel(
         viewModelScope.launch {
             settings.map3dEnabled.collect { enabled -> _uiState.update { it.copy(map3dEnabled = enabled) } }
         }
+        viewModelScope.launch {
+            settings.mapMode.collect { mode -> _uiState.update { it.copy(mapMode = mode) } }
+        }
     }
 
     fun setPeriodFilter(filter: PeriodFilter) {
@@ -190,6 +196,12 @@ class GlobalMapViewModel(
     fun toggleMap3d() {
         val next = !_uiState.value.map3dEnabled
         viewModelScope.launch { settings.setMap3dEnabled(next) }
+    }
+
+    /** Cycles the base-map mode (see [MapMode] / [nextMapMode]): STANDARD -> TERRAIN -> SATELLITE -> MINIMAL -> STANDARD. */
+    fun cycleMapMode() {
+        val next = nextMapMode(_uiState.value.mapMode)
+        viewModelScope.launch { settings.setMapMode(next) }
     }
 
     /**

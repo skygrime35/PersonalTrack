@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
@@ -63,6 +64,7 @@ import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.map.CurrentPositionLayer
 import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.Map3dSpec
@@ -75,6 +77,9 @@ import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.mapModeHintRes
+import com.personaltrack.ui.common.mapModeLabelRes
+import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
@@ -170,17 +175,27 @@ fun GlobalMapScreen(container: AppContainer) {
     Box(Modifier.fillMaxSize()) {
         TrackMap(
             modifier = Modifier.fillMaxSize(),
+            mapMode = uiState.mapMode,
+            // See TrackMap's onStyleLoading doc: a mode switch invalidates the old Style the instant
+            // the reload starts, well before a new one is ready — every effect below already guards
+            // on `style == null`, so dropping the stale reference here is what keeps them from
+            // racing to mutate a style MapLibre has already superseded.
+            onStyleLoading = { style = null },
             onMapReady = { readyMap, readyStyle ->
                 map = readyMap
                 style = readyStyle
             },
         )
 
+        // Hillshade is on whenever 3D is enabled, or the base map mode is TERRAIN (relief at a flat
+        // camera — see MapMode's doc): both drive the exact same DEM layer, so they're ORed here.
+        val hillshadeActive = uiState.map3dEnabled || uiState.mapMode == MapMode.TERRAIN
+
         // Hillshade relief: added/removed before the track layers below so tracks always render on
         // top of it, regardless of which order these effects happen to run in on a given frame.
-        LaunchedEffect(style, uiState.map3dEnabled, darkTheme) {
+        LaunchedEffect(style, uiState.map3dEnabled, uiState.mapMode, darkTheme) {
             val currentStyle = style ?: return@LaunchedEffect
-            if (uiState.map3dEnabled) {
+            if (hillshadeActive) {
                 HillshadeRenderer.ensure(currentStyle, darkTheme)
             } else {
                 HillshadeRenderer.remove(currentStyle)
@@ -196,9 +211,10 @@ fun GlobalMapScreen(container: AppContainer) {
         var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
         var lastRenderAboveRoads by remember { mutableStateOf<Boolean?>(null) }
         var lastSpeedRampMaxMps by remember { mutableStateOf<Double?>(null) }
-        // Forces a clear + re-add on a 3D toggle: the hillshade layer above adds/removes itself on
-        // the same style, and the track layers must be re-added afterwards to stay on top of it.
-        var lastRender3d by remember { mutableStateOf<Boolean?>(null) }
+        // Forces a clear + re-add whenever hillshade presence flips (3D toggle, or entering/leaving
+        // TERRAIN mode): the hillshade layer above adds/removes itself on the same style, and the
+        // track layers must be re-added afterwards to stay on top of it.
+        var lastRenderHillshadeActive by remember { mutableStateOf<Boolean?>(null) }
 
         // Pure math (no MapLibre types): SPEED mode's per-pair segments and the legend/ramp bounds
         // derived from them (single source of truth shared with SpeedTrackRenderer's color
@@ -252,7 +268,7 @@ fun GlobalMapScreen(container: AppContainer) {
             uiState.heatmapMode,
             tracesAboveRoads,
             speedBounds,
-            uiState.map3dEnabled,
+            hillshadeActive,
         ) {
             val currentStyle = style ?: return@LaunchedEffect
             // The SPEED layer's color ramp is baked into the layer at creation time (MapLibre has no
@@ -262,13 +278,13 @@ fun GlobalMapScreen(container: AppContainer) {
             if (lastRenderMode != uiState.heatmapMode ||
                 (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads) ||
                 speedRampChanged ||
-                (lastRender3d != null && lastRender3d != uiState.map3dEnabled)
+                (lastRenderHillshadeActive != null && lastRenderHillshadeActive != hillshadeActive)
             ) {
                 TrackRenderer.clear(currentStyle)
             }
             lastRenderMode = uiState.heatmapMode
             lastRenderAboveRoads = tracesAboveRoads
-            lastRender3d = uiState.map3dEnabled
+            lastRenderHillshadeActive = hillshadeActive
             if (uiState.heatmapMode == HeatmapMode.SPEED) lastSpeedRampMaxMps = speedBounds.maxMps
             when (uiState.heatmapMode) {
                 HeatmapMode.TRACES ->
@@ -400,6 +416,7 @@ fun GlobalMapScreen(container: AppContainer) {
         }
 
         val currentModeLabel = stringResource(heatmapModeLabelRes(uiState.heatmapMode))
+        val currentMapModeLabel = stringResource(mapModeLabelRes(uiState.mapMode))
         MapActionsMenu(
             modifier = Modifier.fillMaxSize(),
             fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
@@ -462,6 +479,16 @@ fun GlobalMapScreen(container: AppContainer) {
                                     R.string.global_map_hint_waypoints_shown
                                 }
                             feedbackHints.show(context.getString(hint))
+                        },
+                    ),
+                    MapMenuItem(
+                        icon = Icons.Filled.Map,
+                        label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                        stateDescription = currentMapModeLabel,
+                        dismissOnClick = false,
+                        onClick = {
+                            viewModel.cycleMapMode()
+                            feedbackHints.show(context.getString(mapModeHintRes(nextMapMode(uiState.mapMode))))
                         },
                     ),
                     MapMenuItem(

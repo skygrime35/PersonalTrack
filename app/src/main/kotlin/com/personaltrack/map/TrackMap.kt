@@ -12,6 +12,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -23,32 +24,46 @@ import org.maplibre.android.maps.Style
 private const val SHOVE_MAX_ANGLE_DEGREES = 45f
 
 /**
- * MapLibre map surface wrapping [MapView] via [AndroidView], wired to the light/dark OpenFreeMap
- * style ([MapStyles]) and to the host [androidx.lifecycle.Lifecycle] so the native renderer starts
- * and stops in step with the composable's own lifecycle (Compose does not otherwise drive
- * `MapView.onStart`/`onResume`/etc. — [MapView] is a classic Android view, not a MapLibre-Compose
- * primitive, which does not ship in the 13.x artifact used here).
+ * MapLibre map surface wrapping [MapView] via [AndroidView], wired to a base-map style resolved by
+ * [MapStyles.forModeAndTheme] ([mapMode] × theme) and to the host [androidx.lifecycle.Lifecycle] so
+ * the native renderer starts and stops in step with the composable's own lifecycle (Compose does not
+ * otherwise drive `MapView.onStart`/`onResume`/etc. — [MapView] is a classic Android view, not a
+ * MapLibre-Compose primitive, which does not ship in the 13.x artifact used here).
  *
  * [onMapReady] fires once the style has finished loading, exposing both the [MapLibreMap] and the
  * loaded [Style] so callers (record/history/global-map screens) can hand them to [TrackRenderer]
  * without this composable needing to know what gets drawn.
  *
- * On-map attribution is off: OSM/ODbL (and Mapzen/Tilezen terrain) credit is centralized in
- * Settings > About instead — an owner's-choice for this personal, non-distributed app; see
- * AGENTS.md before reusing this composable in a context that ships to other users.
+ * [onStyleLoading] fires synchronously right before a (re)load starts — including every reload
+ * triggered by [mapMode]/[darkTheme] changing the resolved [styleUrl], not just the first one.
+ * MapLibre invalidates the *previous* [Style] object the instant a new one starts loading (any
+ * mutating call on it past that point throws `IllegalStateException("...newer style is
+ * loading/has loaded")`), which lands well before [onMapReady] delivers the new instance. A caller
+ * that stashes [Style] in its own state (every screen using this composable to draw tracks) MUST
+ * null that state out here, so its own effects bail out (`style ?: return@...`) instead of racing
+ * to mutate the now-dead object — see the SATELLITE/MINIMAL mode-cycling crash this was written to
+ * fix (0.5.0): switching base-map mode reloads the style far more often than a rare theme flip
+ * used to, which is what turned this from a latent race into a routine crash.
+ *
+ * On-map attribution is off: OSM/ODbL (and Mapzen/Tilezen terrain, and — SATELLITE mode — Esri)
+ * credit is centralized in Settings > About instead — an owner's-choice for this personal,
+ * non-distributed app; see AGENTS.md before reusing this composable in a context that ships to
+ * other users.
  *
  * Two-finger tilt/rotate stay available on every map; the 3D toggle only drives hillshade +
- * default camera pitch.
+ * default camera pitch (TERRAIN mode adds the same hillshade at a flat camera — see call sites).
  */
 @Composable
 fun TrackMap(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = LocalAppDarkTheme.current,
+    mapMode: MapMode = MapMode.STANDARD,
+    onStyleLoading: () -> Unit = {},
     onMapReady: (MapLibreMap, Style) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val styleUrl = MapStyles.forTheme(darkTheme)
+    val styleUrl = MapStyles.forModeAndTheme(mapMode, darkTheme)
 
     val mapView =
         remember {
@@ -92,12 +107,18 @@ fun TrackMap(
     }
 
     DisposableEffect(styleUrl) {
+        onStyleLoading()
         mapView.getMapAsync { map ->
             map.uiSettings.isAttributionEnabled = false
             map.uiSettings.isLogoEnabled = false
             map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
             map.setStyle(styleUrl) { style ->
-                if (darkTheme) DarkStyleLightener.apply(style)
+                // Only STANDARD/TERRAIN share the liberty/dark styles this lightening was built for;
+                // SATELLITE (near-black background by design) and MINIMAL (positron, already light in
+                // both themes) must not be touched.
+                if (darkTheme && (mapMode == MapMode.STANDARD || mapMode == MapMode.TERRAIN)) {
+                    DarkStyleLightener.apply(style)
+                }
                 onMapReady(map, style)
             }
         }

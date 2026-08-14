@@ -33,7 +33,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personaltrack.R
+import com.personaltrack.data.AppContainer
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.map.OfflineContentSelection
@@ -61,10 +64,15 @@ private val GeoBoundsSaver: Saver<GeoBounds?, List<Double>> =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddCustomAreaScreen(
+    container: AppContainer,
     onBack: () -> Unit,
     onDownload: (name: String, bounds: GeoBounds, minZoom: Int, maxZoom: Int, selection: OfflineContentSelection) -> Unit,
 ) {
     val context = LocalContext.current
+    // Display only: the picker's live preview follows the user's chosen base map mode, but the
+    // actual offline download always uses liberty/dark (see OfflineMapsScreen/MapStyles' doc) — no
+    // hillshade wiring here either, matching RecordScreen (see AGENTS.md/0.5.0 notes).
+    val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var visibleBounds by rememberSaveable(stateSaver = GeoBoundsSaver) { mutableStateOf<GeoBounds?>(null) }
     var maxZoom by rememberSaveable { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
@@ -104,6 +112,7 @@ fun AddCustomAreaScreen(
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 TrackMap(
                     modifier = Modifier.fillMaxSize(),
+                    mapMode = mapMode,
                     onMapReady = { map, _ ->
                         mapLibreMap = map
                         val region = map.projection.visibleRegion

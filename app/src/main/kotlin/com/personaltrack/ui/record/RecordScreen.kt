@@ -72,6 +72,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.map.CurrentPositionLayer
 import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.TrackMap
@@ -117,6 +118,9 @@ fun RecordScreen(container: AppContainer) {
     val lastTrip by viewModel.lastCompletedTrip.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
+    // No hillshade wiring here (see AGENTS.md/0.5.0 notes): the map mode is still applied to the
+    // style so RecordScreen matches the user's chosen base map, TERRAIN just renders flat like STANDARD.
+    val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -211,6 +215,7 @@ fun RecordScreen(container: AppContainer) {
                 points = points,
                 tracesAboveRoads = tracesAboveRoads,
                 directionDisplay = directionDisplay,
+                mapMode = mapMode,
                 feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
@@ -349,6 +354,7 @@ private fun RecordingContent(
     points: List<TrackPointEntity>,
     tracesAboveRoads: Boolean,
     directionDisplay: DirectionDisplay,
+    mapMode: MapMode,
     feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
@@ -412,6 +418,11 @@ private fun RecordingContent(
     Box(Modifier.fillMaxSize()) {
         TrackMap(
             modifier = Modifier.fillMaxSize(),
+            mapMode = mapMode,
+            // See TrackMap's onStyleLoading doc: drops the stale Style before a mode-triggered
+            // reload starts so the track effect below (already `style?.let { }` guarded) doesn't
+            // race to mutate an instance MapLibre has already superseded.
+            onStyleLoading = { style = null },
             onMapReady = { readyMap, readyStyle ->
                 map = readyMap
                 style = readyStyle

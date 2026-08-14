@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.outlined.Terrain
@@ -59,6 +60,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.HillshadeRenderer
@@ -70,6 +72,7 @@ import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
@@ -110,6 +113,7 @@ fun TripDetailScreen(
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val directionDisplay by container.settings.directionDisplay.collectAsStateWithLifecycle(initialValue = DirectionDisplay.OFF)
     val map3dEnabled by viewModel.map3dEnabled.collectAsStateWithLifecycle()
+    val mapMode by viewModel.mapMode.collectAsStateWithLifecycle()
     val darkTheme = LocalAppDarkTheme.current
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -142,11 +146,15 @@ fun TripDetailScreen(
             uri?.let { viewModel.exportGpx(tripId, it) }
         }
 
+    // Hillshade is on whenever 3D is enabled, or the base map mode is TERRAIN (relief at a flat
+    // camera — see MapMode's doc): both drive the exact same DEM layer, so they're ORed here.
+    val hillshadeActive = map3dEnabled || mapMode == MapMode.TERRAIN
+
     // Hillshade relief: added/removed before the track effects below so tracks always render on top
     // of it, regardless of which order these effects happen to run in on a given frame.
-    LaunchedEffect(style, map3dEnabled, darkTheme) {
+    LaunchedEffect(style, map3dEnabled, mapMode, darkTheme) {
         val s = style ?: return@LaunchedEffect
-        if (map3dEnabled) {
+        if (hillshadeActive) {
             HillshadeRenderer.ensure(s, darkTheme)
         } else {
             HillshadeRenderer.remove(s)
@@ -192,7 +200,7 @@ fun TripDetailScreen(
     // on splitFraction/cropStartIndex/cropEndIndex: those change continuously while dragging the
     // split/crop slider, and a full source/layer teardown+rebuild on every drag frame is expensive.
     // Their live updates are instead pushed incrementally by the LaunchedEffect below.
-    DisposableEffect(style, points, editMode, tracesAboveRoads, map3dEnabled) {
+    DisposableEffect(style, points, editMode, tracesAboveRoads, map3dEnabled, mapMode) {
         val s = style ?: return@DisposableEffect onDispose {}
         TrackRenderer.clear(s)
         SplitPreviewRenderer.clear(s)
@@ -316,12 +324,18 @@ fun TripDetailScreen(
 
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
             TrackMap(
+                mapMode = mapMode,
+                // See TrackMap's onStyleLoading doc: drops the stale Style before a mode-triggered
+                // reload starts so the effects below (already `style ?: return@...` guarded) don't
+                // race to mutate an instance MapLibre has already superseded.
+                onStyleLoading = { style = null },
                 onMapReady = { m, s ->
                     map = m
                     style = s
                 },
             )
 
+            val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
             MapActionsMenu(
                 modifier = Modifier.fillMaxSize(),
                 fabModifier = Modifier.padding(8.dp),
@@ -344,6 +358,13 @@ fun TripDetailScreen(
                             label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
                             stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
                             onClick = { viewModel.toggleMap3d() },
+                        ),
+                        MapMenuItem(
+                            icon = Icons.Filled.Map,
+                            label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                            stateDescription = currentMapModeLabel,
+                            dismissOnClick = false,
+                            onClick = { viewModel.cycleMapMode() },
                         ),
                     ),
             )

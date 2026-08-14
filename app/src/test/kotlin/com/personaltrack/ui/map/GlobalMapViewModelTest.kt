@@ -7,6 +7,7 @@ import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -216,6 +217,26 @@ class GlobalMapViewModelTest {
             viewModel.toggleMap3d()
             awaitCondition { !viewModel.uiState.value.map3dEnabled }
             assertTrue(!viewModel.uiState.value.map3dEnabled)
+        }
+
+    @Test
+    fun `mapMode defaults to STANDARD and cycleMapMode advances through the full loop back to STANDARD`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertEquals(MapMode.STANDARD, viewModel.uiState.value.mapMode)
+
+            viewModel.cycleMapMode()
+            awaitCondition { viewModel.uiState.value.mapMode == MapMode.TERRAIN }
+
+            viewModel.cycleMapMode()
+            awaitCondition { viewModel.uiState.value.mapMode == MapMode.SATELLITE }
+
+            viewModel.cycleMapMode()
+            awaitCondition { viewModel.uiState.value.mapMode == MapMode.MINIMAL }
+
+            viewModel.cycleMapMode()
+            awaitCondition { viewModel.uiState.value.mapMode == MapMode.STANDARD }
+            assertEquals(MapMode.STANDARD, viewModel.uiState.value.mapMode)
         }
 
     @Test
