@@ -20,7 +20,5 @@
     <string name="history_duration_label">Duration</string>
     <string name="history_moving_time_label">Moving time</string>
     <string name="history_avg_speed_label">Average speed</string>
-    <string name="history_waypoint_no_note">No note</string>
-    <string name="history_close">Close</string>
     <string name="history_too_few_points">This trip has too few points to split or crop.</string>
 </resources>

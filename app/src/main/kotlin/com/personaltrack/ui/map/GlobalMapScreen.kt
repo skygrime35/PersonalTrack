@@ -37,15 +37,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -75,6 +78,7 @@ import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
 import com.personaltrack.ui.common.heatmapModeIcon
 import com.personaltrack.ui.common.heatmapModeLabelRes
@@ -126,6 +130,9 @@ fun GlobalMapScreen(container: AppContainer) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
+    var selectedWaypointId by remember { mutableStateOf<Long?>(null) }
+    val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
+    val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
 
     fun centerOn(
         lat: Double,
@@ -389,6 +396,25 @@ fun GlobalMapScreen(container: AppContainer) {
             WaypointMarkerRenderer.setVisible(currentStyle, uiState.showWaypoints)
         }
 
+        // Waypoint tap-to-open: DisposableEffect(map), not onMapReady — onMapReady refires on every
+        // style reload (mode/theme switch), which would stack duplicate click listeners.
+        DisposableEffect(map) {
+            val currentMap = map ?: return@DisposableEffect onDispose {}
+            val listener =
+                MapLibreMap.OnMapClickListener { latLng ->
+                    if (!currentShowWaypoints.value) return@OnMapClickListener false
+                    val id = WaypointTap.findWaypointId(currentMap, latLng, tapTolerancePx)
+                    if (id != null) {
+                        selectedWaypointId = id
+                        true
+                    } else {
+                        false
+                    }
+                }
+            currentMap.addOnMapClickListener(listener)
+            onDispose { currentMap.removeOnMapClickListener(listener) }
+        }
+
         // Initial + per-filter camera fit: bounds of what is displayed, Europe fallback when empty.
         // Keyed on the set of trip ids shown (not on uiState.allPoints itself): a trip's own growth
         // — the active trip gaining fixes every few seconds — must not keep yanking the camera back
@@ -584,6 +610,10 @@ fun GlobalMapScreen(container: AppContainer) {
                 showCustomRangePicker = false
             },
         )
+    }
+
+    selectedWaypointId?.let { id ->
+        WaypointDetailSheet(waypointId = id, container = container, onDismiss = { selectedWaypointId = null })
     }
 }
 

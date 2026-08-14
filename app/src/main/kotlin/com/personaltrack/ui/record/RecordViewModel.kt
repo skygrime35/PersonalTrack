@@ -8,6 +8,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.db.WaypointMediaEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.recording.RecordingSnapshot
@@ -31,7 +32,8 @@ import kotlinx.coroutines.withContext
  * Backs [RecordScreen]. Owns nothing on its own: recording start/stop delegate straight to
  * [AppContainer.recordingController] (the singleton engine from wave 1), the live track is Room's
  * own [com.personaltrack.data.db.TripDao.observePoints] switched to the active trip id, and waypoint
- * saves go through [AppContainer.waypointDao]. [appContext] is only used for the photo file/URI.
+ * saves go through [AppContainer.waypointDao]. [appContext] is only used for [WaypointCapture]'s photo/
+ * video files and URIs.
  *
  * Map surface settings ([mapMode]/[map3dEnabled]/[heatmapMode]) mirror [AppContainer.settings], same
  * `stateIn(WhileSubscribed)` pattern as [com.personaltrack.ui.history.HistoryViewModel] — the live map
@@ -110,7 +112,14 @@ class RecordViewModel(
         _showWaypoints.value = !_showWaypoints.value
     }
 
-    fun preparePhotoCapture(): WaypointPhoto.Capture = WaypointPhoto.prepare(appContext)
+    fun preparePhotoCapture(): WaypointCapture.Capture = WaypointCapture.preparePhoto(appContext)
+
+    fun prepareVideoCapture(): WaypointCapture.Capture = WaypointCapture.prepareVideo(appContext)
+
+    /** Fire-and-forget cleanup for a capture the sheet discarded (removed draft, cancelled/failed capture, dismiss). */
+    fun discardCapture(relativePath: String) {
+        viewModelScope.launch(Dispatchers.IO) { WaypointCapture.discard(appContext, relativePath) }
+    }
 
     suspend fun saveWaypoint(
         tripId: Long?,
@@ -118,10 +127,10 @@ class RecordViewModel(
         lon: Double,
         name: String,
         note: String,
-        photoRelativePath: String?,
+        media: List<MediaDraft>,
     ) {
         withContext(Dispatchers.IO) {
-            container.waypointDao.insert(
+            container.waypointDao.insertWithMedia(
                 WaypointEntity(
                     tripId = tripId,
                     ts = System.currentTimeMillis(),
@@ -129,8 +138,17 @@ class RecordViewModel(
                     lon = lon,
                     name = name,
                     note = note,
-                    photoPath = photoRelativePath,
                 ),
+                media.mapIndexed { index, draft ->
+                    WaypointMediaEntity(
+                        waypointId = 0,
+                        type = draft.type,
+                        path = draft.relativePath,
+                        title = draft.title.trim(),
+                        description = draft.description.trim(),
+                        sortOrder = index,
+                    )
+                },
             )
         }
     }

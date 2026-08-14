@@ -105,6 +105,7 @@ import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
 import com.personaltrack.ui.common.heatmapModeIcon
 import com.personaltrack.ui.common.heatmapModeLabelRes
@@ -114,6 +115,7 @@ import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.map.WaypointMarkerRenderer
+import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
@@ -229,10 +231,12 @@ fun RecordScreen(container: AppContainer) {
             hasFix = lat != null && lon != null,
             onDismiss = { showMarkSheet = false },
             onPreparePhotoCapture = { viewModel.preparePhotoCapture() },
-            onSave = { name, note, photoPath ->
+            onPrepareVideoCapture = { viewModel.prepareVideoCapture() },
+            onDiscardCapture = { relativePath -> viewModel.discardCapture(relativePath) },
+            onSave = { name, note, media ->
                 if (lat != null && lon != null) {
                     scope.launch {
-                        viewModel.saveWaypoint(snapshot.tripId, lat, lon, name, note, photoPath)
+                        viewModel.saveWaypoint(snapshot.tripId, lat, lon, name, note, media)
                         showMarkSheet = false
                     }
                 }
@@ -243,6 +247,7 @@ fun RecordScreen(container: AppContainer) {
     Box(Modifier.fillMaxSize()) {
         if (snapshot.status == RecordingStatus.RECORDING) {
             RecordingContent(
+                container = container,
                 snapshot = snapshot,
                 points = points,
                 tracesAboveRoads = tracesAboveRoads,
@@ -395,6 +400,7 @@ private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRen
 
 @Composable
 private fun RecordingContent(
+    container: AppContainer,
     snapshot: RecordingSnapshot,
     points: List<TrackPointEntity>,
     tracesAboveRoads: Boolean,
@@ -438,6 +444,9 @@ private fun RecordingContent(
     // Auto-follow is on by default; a manual pan/zoom (REASON_API_GESTURE) suspends it so the user's
     // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
     var followEnabled by remember { mutableStateOf(true) }
+    var selectedWaypointId by remember { mutableStateOf<Long?>(null) }
+    val tapTolerancePx = with(density) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
+    val currentShowWaypoints = rememberUpdatedState(showWaypoints)
 
     // Single conversion shared by the trip track, camera bounds, and SPEED/ALTITUDE computation —
     // mirrors GlobalMapViewModel's own TrackPointEntity -> TrackRenderer.TrackPoint mapping.
@@ -670,6 +679,27 @@ private fun RecordingContent(
             WaypointMarkerRenderer.setVisible(s, showWaypoints)
         }
 
+        // Waypoint tap-to-open: DisposableEffect(map), not onMapReady — onMapReady refires on every
+        // style reload (mode/theme switch), which would stack duplicate click listeners. A tap that
+        // hits a marker doesn't move the camera (no easeCamera here), so it never interferes with
+        // auto-follow or REASON_API_GESTURE.
+        DisposableEffect(map) {
+            val currentMap = map ?: return@DisposableEffect onDispose {}
+            val listener =
+                MapLibreMap.OnMapClickListener { latLng ->
+                    if (!currentShowWaypoints.value) return@OnMapClickListener false
+                    val id = WaypointTap.findWaypointId(currentMap, latLng, tapTolerancePx)
+                    if (id != null) {
+                        selectedWaypointId = id
+                        true
+                    } else {
+                        false
+                    }
+                }
+            currentMap.addOnMapClickListener(listener)
+            onDispose { currentMap.removeOnMapClickListener(listener) }
+        }
+
         StatsBanner(
             snapshot = snapshot,
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
@@ -819,6 +849,10 @@ private fun RecordingContent(
             state = feedbackHints,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
         )
+    }
+
+    selectedWaypointId?.let { id ->
+        WaypointDetailSheet(waypointId = id, container = container, onDismiss = { selectedWaypointId = null })
     }
 }
 

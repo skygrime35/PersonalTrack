@@ -28,10 +28,14 @@
     <string name="record_mark_title">Mark point</string>
     <string name="record_mark_name_label">Name</string>
     <string name="record_mark_note_label">Note</string>
-    <string name="record_mark_take_photo">Take photo</string>
-    <string name="record_mark_retake_photo">Retake photo</string>
     <string name="record_mark_photo_preview_desc">Waypoint photo preview</string>
     <string name="record_mark_no_fix">Waiting for a GPS fix before you can mark a point.</string>
     <string name="record_mark_cancel">Cancel</string>
     <string name="record_mark_save">Save</string>
+    <string name="record_mark_add_photo">Add photo</string>
+    <string name="record_mark_add_video">Add video</string>
+    <string name="record_mark_media_title_label">Title</string>
+    <string name="record_mark_media_description_label">Description</string>
+    <string name="record_mark_remove_media">Remove media</string>
+    <string name="record_mark_video_preview_desc">Waypoint video preview</string>
 </resources>

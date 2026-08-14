@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -53,7 +51,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
@@ -71,13 +68,13 @@ import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
-import java.io.File
 
 private enum class EditMode { NONE, SPLIT, CROP }
 
@@ -419,7 +416,7 @@ fun TripDetailScreen(
     }
 
     selectedWaypoint?.let { waypoint ->
-        WaypointDialog(waypoint = waypoint, onDismiss = { selectedWaypoint = null })
+        WaypointDetailSheet(waypointId = waypoint.id, container = container, onDismiss = { selectedWaypoint = null })
     }
 }
 
@@ -551,32 +548,6 @@ private fun RenameDialog(
         },
         confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.history_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_cancel)) } },
-    )
-}
-
-@Composable
-private fun WaypointDialog(
-    waypoint: WaypointEntity,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(waypoint.name.ifBlank { stringResource(R.string.history_title) }) },
-        text = {
-            Column {
-                Text(waypoint.note.ifBlank { stringResource(R.string.history_waypoint_no_note) })
-                waypoint.photoPath?.let { path ->
-                    AsyncImage(
-                        model = File(context.filesDir, path),
-                        contentDescription = waypoint.name.ifBlank { stringResource(R.string.history_title) },
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_close)) } },
     )
 }
 

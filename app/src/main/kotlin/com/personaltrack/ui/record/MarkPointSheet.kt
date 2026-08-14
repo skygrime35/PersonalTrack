@@ -1,21 +1,29 @@
 package com.personaltrack.ui.record
 
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,41 +31,110 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
+import coil.request.ImageRequest
 import com.personaltrack.R
+import com.personaltrack.data.db.WaypointMediaType
+import java.io.File
+
+/** One captured-but-not-yet-saved media item, editable in the sheet before [MarkPointSheet.onSave] fires. */
+data class MediaDraft(
+    val type: WaypointMediaType,
+    val relativePath: String,
+    val title: String,
+    val description: String,
+)
+
+/** In-flight capture handed to the system camera/camcorder, not yet resolved into a [MediaDraft]. */
+private data class PendingCapture(val type: WaypointMediaType, val relativePath: String)
+
+private val MediaDraftListSaver: Saver<List<MediaDraft>, List<String>> =
+    Saver(
+        save = { drafts -> drafts.flatMap { listOf(it.type.name, it.relativePath, it.title, it.description) } },
+        restore = { flat ->
+            flat.chunked(4).map { (type, path, title, description) ->
+                MediaDraft(WaypointMediaType.valueOf(type), path, title, description)
+            }
+        },
+    )
+
+private val PendingCaptureSaver: Saver<PendingCapture?, List<String>> =
+    Saver(
+        save = { pending -> pending?.let { listOf(it.type.name, it.relativePath) } ?: emptyList() },
+        restore = { flat -> if (flat.isEmpty()) null else PendingCapture(WaypointMediaType.valueOf(flat[0]), flat[1]) },
+    )
 
 /**
- * "Mark point" bottom sheet: name, note, optional photo (system camera via [WaypointPhoto]/FileProvider).
- * [hasFix] gates both the photo/save actions and surfaces the "no GPS fix yet" explanation required by
- * SPECS must-have 6.
+ * "Mark point" bottom sheet: name, note, and any number of photos/videos (system camera/camcorder via
+ * [WaypointCapture]/FileProvider), each with its own title + description. [hasFix] gates the photo/video/
+ * save actions and surfaces the "no GPS fix yet" explanation required by SPECS must-have 6.
+ *
+ * [drafts] and the in-flight [PendingCapture] are kept in `rememberSaveable` (via the flat-string [Saver]s
+ * above, since a [android.net.Uri] itself isn't `Parcelable`-safe across process death) so a capture
+ * survives the trip to the system camera app being killed for memory — [WaypointCapture.uriFor] rebuilds
+ * the [android.net.Uri] from the persisted relative path wherever one is needed again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarkPointSheet(
     hasFix: Boolean,
     onDismiss: () -> Unit,
-    onPreparePhotoCapture: () -> WaypointPhoto.Capture,
-    onSave: (name: String, note: String, photoRelativePath: String?) -> Unit,
+    onPreparePhotoCapture: () -> WaypointCapture.Capture,
+    onPrepareVideoCapture: () -> WaypointCapture.Capture,
+    onDiscardCapture: (String) -> Unit,
+    onSave: (name: String, note: String, media: List<MediaDraft>) -> Unit,
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
-    var pendingCapture by remember { mutableStateOf<WaypointPhoto.Capture?>(null) }
-    var photoTaken by rememberSaveable { mutableStateOf(false) }
+    var drafts by rememberSaveable(stateSaver = MediaDraftListSaver) { mutableStateOf(emptyList()) }
+    var pendingCapture by rememberSaveable(stateSaver = PendingCaptureSaver) { mutableStateOf(null) }
 
-    val takePicture =
-        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-            photoTaken = success
+    fun onCaptureResult(success: Boolean) {
+        val pending = pendingCapture ?: return
+        pendingCapture = null
+        if (success) {
+            drafts = drafts + MediaDraft(pending.type, pending.relativePath, "", "")
+        } else {
+            // The provider may have created an empty file for the cancelled/failed capture — no orphan left behind.
+            onDiscardCapture(pending.relativePath)
         }
+    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    fun updateDraft(
+        index: Int,
+        transform: (MediaDraft) -> MediaDraft,
+    ) {
+        drafts = drafts.mapIndexed { i, draft -> if (i == index) transform(draft) else draft }
+    }
+
+    fun discardAllCaptures() {
+        drafts.forEach { onDiscardCapture(it.relativePath) }
+        pendingCapture?.let { onDiscardCapture(it.relativePath) }
+    }
+
+    fun dismiss() {
+        discardAllCaptures()
+        onDismiss()
+    }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), ::onCaptureResult)
+    val captureVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo(), ::onCaptureResult)
+
+    ModalBottomSheet(onDismissRequest = ::dismiss, sheetState = sheetState) {
         Column(
             Modifier
                 .imePadding()
@@ -88,45 +165,107 @@ fun MarkPointSheet(
                 enabled = hasFix,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            Button(
-                onClick = {
-                    val capture = onPreparePhotoCapture()
-                    pendingCapture = capture
-                    takePicture.launch(capture.uri)
-                },
-                enabled = hasFix,
-                modifier = Modifier.padding(top = 12.dp),
-            ) {
-                Text(
-                    stringResource(
-                        if (photoTaken) R.string.record_mark_retake_photo else R.string.record_mark_take_photo,
-                    ),
-                )
+            drafts.forEachIndexed { index, draft ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    MediaThumbnail(context = context, draft = draft)
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        OutlinedTextField(
+                            value = draft.title,
+                            onValueChange = { value -> updateDraft(index) { it.copy(title = value) } },
+                            label = { Text(stringResource(R.string.record_mark_media_title_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = draft.description,
+                            onValueChange = { value -> updateDraft(index) { it.copy(description = value) } },
+                            label = { Text(stringResource(R.string.record_mark_media_description_label)) },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
+                    }
+                    IconButton(onClick = {
+                        onDiscardCapture(draft.relativePath)
+                        drafts = drafts.filterIndexed { i, _ -> i != index }
+                    }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.record_mark_remove_media))
+                    }
+                }
             }
-            val capture = pendingCapture
-            if (photoTaken && capture != null) {
-                Image(
-                    painter = rememberAsyncImagePainter(capture.uri),
-                    contentDescription = stringResource(R.string.record_mark_photo_preview_desc),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val capture = onPreparePhotoCapture()
+                        pendingCapture = PendingCapture(WaypointMediaType.PHOTO, capture.relativePath)
+                        takePicture.launch(capture.uri)
+                    },
+                    enabled = hasFix,
+                ) {
+                    Text(stringResource(R.string.record_mark_add_photo))
+                }
+                OutlinedButton(
+                    onClick = {
+                        val capture = onPrepareVideoCapture()
+                        pendingCapture = PendingCapture(WaypointMediaType.VIDEO, capture.relativePath)
+                        captureVideo.launch(capture.uri)
+                    },
+                    enabled = hasFix,
+                ) {
+                    Text(stringResource(R.string.record_mark_add_video))
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.record_mark_cancel)) }
+                TextButton(onClick = ::dismiss) { Text(stringResource(R.string.record_mark_cancel)) }
                 Button(
-                    onClick = {
-                        onSave(name.trim(), note.trim(), pendingCapture?.relativePath.takeIf { photoTaken })
-                    },
+                    onClick = { onSave(name.trim(), note.trim(), drafts) },
                     enabled = hasFix && name.isNotBlank(),
                     modifier = Modifier.padding(start = 8.dp),
                 ) {
                     Text(stringResource(R.string.record_mark_save))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MediaThumbnail(
+    context: Context,
+    draft: MediaDraft,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.size(64.dp), contentAlignment = Alignment.Center) {
+        val model =
+            if (draft.type == WaypointMediaType.VIDEO) {
+                ImageRequest.Builder(context)
+                    .data(File(context.filesDir, draft.relativePath))
+                    .decoderFactory(VideoFrameDecoder.Factory())
+                    .build()
+            } else {
+                File(context.filesDir, draft.relativePath)
+            }
+        AsyncImage(
+            model = model,
+            contentDescription =
+                if (draft.type == WaypointMediaType.VIDEO) null else stringResource(R.string.record_mark_photo_preview_desc),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)),
+        )
+        if (draft.type == WaypointMediaType.VIDEO) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = stringResource(R.string.record_mark_video_preview_desc),
+                tint = Color.White,
+            )
         }
     }
 }

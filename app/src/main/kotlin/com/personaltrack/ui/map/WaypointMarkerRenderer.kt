@@ -25,7 +25,8 @@ import org.maplibre.geojson.Point
  */
 object WaypointMarkerRenderer {
     private const val SOURCE_ID = "global-map-waypoints-source"
-    private const val LAYER_ID = "global-map-waypoints-layer"
+    const val LAYER_ID = "global-map-waypoints-layer"
+    const val WAYPOINT_ID_PROP = "waypointId"
 
     private const val MARKER_RADIUS_DP = 5f
 
@@ -84,5 +85,6 @@ object WaypointMarkerRenderer {
         style.removeSource(SOURCE_ID)
     }
 
-    private fun WaypointEntity.toFeature(): Feature = Feature.fromGeometry(Point.fromLngLat(lon, lat))
+    private fun WaypointEntity.toFeature(): Feature =
+        Feature.fromGeometry(Point.fromLngLat(lon, lat)).also { it.addNumberProperty(WAYPOINT_ID_PROP, id) }
 }

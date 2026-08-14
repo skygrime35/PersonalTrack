@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waypoint_sheet_untitled">Waypoint</string>
+    <string name="waypoint_sheet_no_note">No note</string>
+    <string name="waypoint_sheet_photo_desc">Waypoint photo</string>
+    <string name="waypoint_sheet_video_thumb_desc">Video thumbnail</string>
+    <string name="waypoint_sheet_play_video">Play video</string>
+    <string name="waypoint_sheet_no_player">No app available to play this video</string>
+</resources>

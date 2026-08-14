@@ -2,4 +2,6 @@
 <paths>
     <!-- Waypoint photos live in filesDir/photos/<uuid>.jpg; see ui/record/WaypointPhoto.kt. -->
     <files-path name="photos" path="photos/" />
+    <!-- Waypoint videos live in filesDir/videos/<uuid>.mp4; see ui/record/WaypointPhoto.kt. -->
+    <files-path name="videos" path="videos/" />
 </paths>

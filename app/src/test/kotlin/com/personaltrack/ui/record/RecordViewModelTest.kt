@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import kotlinx.coroutines.CoroutineScope
@@ -143,12 +144,44 @@ class RecordViewModelTest {
             awaitCondition { viewModel.waypoints.value.isEmpty() }
 
             container.waypointDao.insert(
-                WaypointEntity(tripId = null, ts = 1_000L, lat = 45.0, lon = 5.0, name = "Summit", note = "", photoPath = null),
+                WaypointEntity(tripId = null, ts = 1_000L, lat = 45.0, lon = 5.0, name = "Summit", note = ""),
             )
 
             awaitCondition { viewModel.waypoints.value.isNotEmpty() }
             assertEquals(1, viewModel.waypoints.value.size)
             assertEquals("Summit", viewModel.waypoints.value.single().name)
+        }
+
+    @Test
+    fun `saveWaypoint inserts the waypoint and its media in order with trimmed titles and descriptions`() =
+        runBlocking {
+            awaitCondition { viewModel.waypoints.value.isEmpty() }
+
+            viewModel.saveWaypoint(
+                tripId = null,
+                lat = 45.0,
+                lon = 5.0,
+                name = "Summit",
+                note = "",
+                media =
+                    listOf(
+                        MediaDraft(WaypointMediaType.PHOTO, "photos/a.jpg", "  Peak  ", "  nice view  "),
+                        MediaDraft(WaypointMediaType.VIDEO, "videos/b.mp4", "Pan", "360"),
+                    ),
+            )
+
+            awaitCondition { viewModel.waypoints.value.isNotEmpty() }
+            val waypoint = viewModel.waypoints.value.single()
+            val media = container.waypointDao.getMediaForWaypoint(waypoint.id)
+            assertEquals(2, media.size)
+            assertEquals(WaypointMediaType.PHOTO, media[0].type)
+            assertEquals("photos/a.jpg", media[0].path)
+            assertEquals("Peak", media[0].title)
+            assertEquals("nice view", media[0].description)
+            assertEquals(0, media[0].sortOrder)
+            assertEquals(WaypointMediaType.VIDEO, media[1].type)
+            assertEquals("videos/b.mp4", media[1].path)
+            assertEquals(1, media[1].sortOrder)
         }
 
     private suspend fun awaitCondition(
