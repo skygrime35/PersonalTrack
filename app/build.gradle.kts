@@ -16,8 +16,8 @@ android {
         applicationId = "com.personaltrack"
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.5.0"
+        versionCode = 23
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
