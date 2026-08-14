@@ -5,8 +5,8 @@
 | Package | Role | Key entry points |
 |---|---|---|
 | `recording/` | Foreground GPS service, Quick Settings tile, auto-pause | `RecordingService`, `TrackingTileService`, `RecordingControllerImpl` |
-| `data/db/` | Room schema: trips, track_points, waypoints, offline_areas | `PersonalTrackDatabase`, `Daos.kt` |
-| `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
+| `data/db/` | Room schema: trips, track_points, waypoints, waypoint_media, offline_areas | `PersonalTrackDatabase`, `Daos.kt` |
+| `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip (db + photos + videos) | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
 | `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
 | `map/` (3D) | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
 | `stats/` | Pure engines: periods, records, rhythms, exploration grid | `StatsEngine`, `ExplorationEngine` |

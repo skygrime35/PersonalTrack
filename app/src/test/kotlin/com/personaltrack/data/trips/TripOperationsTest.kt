@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.WaypointEntity
+import com.personaltrack.data.db.WaypointMediaEntity
+import com.personaltrack.data.db.WaypointMediaType
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class TripOperationsTest {
@@ -133,5 +137,28 @@ class TripOperationsTest {
             assertNull(db.tripDao().getTrip(tripId))
             assertEquals(0, db.tripDao().getPoints(tripId).size)
             assertEquals(0, db.waypointDao().getForTrip(tripId).size)
+        }
+
+    @Test
+    fun `deleteTrip removes media files and waypoint_media rows`() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val tripId = seedTrip()
+            val waypointId =
+                db.waypointDao().insert(
+                    WaypointEntity(tripId = tripId, ts = 5_000L, lat = 45.0, lon = 5.0, name = "Spot"),
+                )
+            val videosDir = File(context.filesDir, "videos").apply { mkdirs() }
+            val videoFile = File(videosDir, "clip.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            db.waypointDao().insertMedia(
+                listOf(
+                    WaypointMediaEntity(waypointId = waypointId, type = WaypointMediaType.VIDEO, path = "videos/clip.mp4"),
+                ),
+            )
+
+            operations.deleteTrip(tripId)
+
+            assertFalse(videoFile.exists())
+            assertEquals(0, db.waypointDao().getMediaForWaypoint(waypointId).size)
         }
 }

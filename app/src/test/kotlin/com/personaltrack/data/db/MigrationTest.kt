@@ -205,6 +205,71 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `migrate 4 to 5 moves photoPath into waypoint_media and drops the column`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(TEST_DB)
+        val helper =
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(TEST_DB)
+                    .callback(V4Callback)
+                    .build(),
+            )
+
+        try {
+            val v4 = helper.writableDatabase
+            v4.execSQL(
+                "INSERT INTO waypoints (id, tripId, ts, lat, lon, name, note, photoPath) VALUES " +
+                    "(1, NULL, 1000, 45.0, 5.0, 'Summit', 'Nice view', 'photos/a.jpg')",
+            )
+            v4.execSQL(
+                "INSERT INTO waypoints (id, tripId, ts, lat, lon, name, note, photoPath) VALUES " +
+                    "(2, NULL, 2000, 46.0, 6.0, 'Lake', '', NULL)",
+            )
+
+            MIGRATION_4_5.migrate(v4)
+
+            assertTrue(tableNames(v4).contains("waypoint_media"))
+            assertTrue(indexNames(v4, "waypoint_media").contains("index_waypoint_media_waypointId"))
+            assertTrue(!tableInfoColumnNames(v4, "waypoints").contains("photoPath"))
+            assertTrue(
+                tableInfoColumnNames(v4, "waypoints").containsAll(
+                    listOf("id", "tripId", "ts", "lat", "lon", "name", "note"),
+                ),
+            )
+
+            v4.query("SELECT waypointId, type, path, title, description, sortOrder FROM waypoint_media").use { cursor ->
+                assertEquals(1, cursor.count)
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1L, cursor.getLong(0)) // waypointId = source waypoint id
+                assertEquals("PHOTO", cursor.getString(1))
+                assertEquals("photos/a.jpg", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals("", cursor.getString(4))
+                assertEquals(0, cursor.getInt(5))
+            }
+
+            v4.query("SELECT id, tripId, ts, lat, lon, name, note FROM waypoints ORDER BY id").use { cursor ->
+                assertEquals(2, cursor.count)
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1L, cursor.getLong(0))
+                assertEquals(1_000L, cursor.getLong(2))
+                assertEquals("Summit", cursor.getString(5))
+                assertEquals("Nice view", cursor.getString(6))
+                assertTrue(cursor.moveToNext())
+                assertEquals(2L, cursor.getLong(0))
+                assertEquals("Lake", cursor.getString(5))
+            }
+
+            assertTrue(indexNames(v4, "waypoints").contains("index_waypoints_tripId"))
+            assertTrue(indexNames(v4, "waypoints").contains("index_waypoints_ts"))
+        } finally {
+            helper.close()
+            context.deleteDatabase(TEST_DB)
+        }
+    }
+
     private fun tableNames(db: SupportSQLiteDatabase): Set<String> {
         val names = mutableSetOf<String>()
         db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
@@ -329,6 +394,25 @@ class MigrationTest {
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `index_corridor_chunks_state` ON `corridor_chunks` (`state`)",
             )
+        }
+
+        override fun onUpgrade(
+            db: SupportSQLiteDatabase,
+            oldVersion: Int,
+            newVersion: Int,
+        ) = Unit
+    }
+
+    /** Creates the `waypoints` table exactly as captured in `app/schemas/.../4.json`. */
+    private object V4Callback : SupportSQLiteOpenHelper.Callback(4) {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `waypoints` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`tripId` INTEGER, `ts` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, " +
+                    "`name` TEXT NOT NULL, `note` TEXT NOT NULL, `photoPath` TEXT)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_tripId` ON `waypoints` (`tripId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_ts` ON `waypoints` (`ts`)")
         }
 
         override fun onUpgrade(

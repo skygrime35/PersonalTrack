@@ -52,6 +52,12 @@ object GpxWriter {
         out.append("</gpx>\n")
     }
 
+    /**
+     * Writes `name`/`note`/`time` only. Attached media (photos/videos, their titles and
+     * descriptions, in `waypoint_media`) are deliberately not exported — GPX has no standard
+     * container for them, so a waypoint's media stays app-local and round-trips only via
+     * [com.personaltrack.data.backup.BackupManager].
+     */
     private fun writeWaypoint(
         waypoint: WaypointEntity,
         out: Appendable,

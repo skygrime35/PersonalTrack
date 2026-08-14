@@ -23,10 +23,13 @@ class TripOperations(
         tripDao.renameTrip(id, name)
     }
 
-    /** Deletes the trip, its points, its waypoints and the photo files those waypoints reference. */
+    /** Deletes the trip, its points, its waypoints and the media files those waypoints reference. */
     suspend fun deleteTrip(id: Long) {
         waypointDao.getForTrip(id).forEach { waypoint ->
-            waypoint.photoPath?.let { path -> File(context.filesDir, path).delete() }
+            waypointDao.getMediaForWaypoint(waypoint.id).forEach { media ->
+                File(context.filesDir, media.path).delete()
+            }
+            waypointDao.deleteMediaForWaypoint(waypoint.id)
             waypointDao.delete(waypoint)
         }
         tripDao.deleteTripWithPoints(id)

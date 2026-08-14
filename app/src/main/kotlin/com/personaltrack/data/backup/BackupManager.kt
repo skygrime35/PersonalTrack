@@ -19,22 +19,23 @@ sealed interface RestoreResult {
 }
 
 /**
- * Full-app backup (must-have #11): database + photos + manifest zipped together, and restored
- * back in place. The database is only closed/replaced once the archive has been validated, so an
- * invalid backup file never touches the live data. The DEM tile store under `filesDir/dem/`
- * (see [com.personaltrack.map.dem.DemTileStore]) is deliberately outside this backup's scope —
- * its content is public, re-downloadable elevation tiles, not user data.
+ * Full-app backup (must-have #11): database + photos + videos + manifest zipped together, and
+ * restored back in place. The database is only closed/replaced once the archive has been
+ * validated, so an invalid backup file never touches the live data. The DEM tile store under
+ * `filesDir/dem/` (see [com.personaltrack.map.dem.DemTileStore]) is deliberately outside this
+ * backup's scope — its content is public, re-downloadable elevation tiles, not user data.
  */
 class BackupManager(
     private val context: Context,
     private val database: PersonalTrackDatabase,
 ) {
-    /** Flushes the WAL into the main db file, then zips db + photos/ + manifest.json into [out]. */
+    /** Flushes the WAL into the main db file, then zips db + photos/ + videos/ + manifest.json into [out]. */
     suspend fun exportAll(out: OutputStream) {
         checkpointWal()
         ZipOutputStream(out).use { zip ->
             writeDbEntry(zip)
-            writePhotosEntries(zip)
+            writeDirEntries(zip, PHOTOS_DIR)
+            writeDirEntries(zip, VIDEOS_DIR)
             writeManifestEntry(zip)
         }
     }
@@ -115,11 +116,21 @@ class BackupManager(
         File(dbFile.path + "-shm").delete()
         File(stagingDir, ENTRY_DB).copyTo(dbFile, overwrite = true)
 
-        val photosSource = File(stagingDir, PHOTOS_DIR)
-        val photosDest = File(context.filesDir, PHOTOS_DIR)
-        if (photosSource.isDirectory) {
-            photosDest.deleteRecursively()
-            photosSource.copyRecursively(photosDest, overwrite = true)
+        restoreDir(stagingDir, PHOTOS_DIR)
+        restoreDir(stagingDir, VIDEOS_DIR)
+    }
+
+    /** Replaces `filesDir/[dirName]` with the staged copy, if the backup archive had one — an
+     * older zip written before videos existed simply has no `videos/` entry and is left untouched. */
+    private fun restoreDir(
+        stagingDir: File,
+        dirName: String,
+    ) {
+        val source = File(stagingDir, dirName)
+        val dest = File(context.filesDir, dirName)
+        if (source.isDirectory) {
+            dest.deleteRecursively()
+            source.copyRecursively(dest, overwrite = true)
         }
     }
 
@@ -133,11 +144,14 @@ class BackupManager(
         zip.closeEntry()
     }
 
-    private fun writePhotosEntries(zip: ZipOutputStream) {
-        val photosDir = File(context.filesDir, PHOTOS_DIR)
-        if (!photosDir.isDirectory) return
-        photosDir.walkTopDown().filter { it.isFile }.forEach { file ->
-            val relative = "$PHOTOS_DIR/${photosDir.toPath().relativize(file.toPath())}"
+    private fun writeDirEntries(
+        zip: ZipOutputStream,
+        dirName: String,
+    ) {
+        val dir = File(context.filesDir, dirName)
+        if (!dir.isDirectory) return
+        dir.walkTopDown().filter { it.isFile }.forEach { file ->
+            val relative = "$dirName/${dir.toPath().relativize(file.toPath())}"
             zip.putNextEntry(ZipEntry(relative))
             file.inputStream().use { it.copyTo(zip) }
             zip.closeEntry()
@@ -158,8 +172,15 @@ class BackupManager(
     }
 
     companion object {
-        private const val SCHEMA_VERSION = 2
+        /**
+         * Informational only — see [restore]'s KDoc: never compared against the restored file. A
+         * zip written before Room schema 5 (`waypoint_media`, videos) restores fine; Room replays
+         * `MIGRATION_4_5` and later against the restored db file on next launch, and a `videos/`
+         * entry absent from an old zip is simply skipped by [restoreDir].
+         */
+        private const val SCHEMA_VERSION = 5
         private const val PHOTOS_DIR = "photos"
+        private const val VIDEOS_DIR = "videos"
         private const val STAGING_DIR = "restore_staging"
         private const val ENTRY_DB = PersonalTrackDatabase.NAME
         private const val ENTRY_MANIFEST = "manifest.json"

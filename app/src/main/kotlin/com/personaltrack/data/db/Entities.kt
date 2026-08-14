@@ -42,7 +42,7 @@ data class TrackPointEntity(
     val segment: Int = 0,
 )
 
-/** A user-marked point of interest: name + note + optional photo, taken mid-trip or standalone. */
+/** A user-marked point of interest: name + note, taken mid-trip or standalone. Media (photos/videos) live in [WaypointMediaEntity]. */
 @Entity(
     tableName = "waypoints",
     indices = [Index("tripId"), Index("ts")],
@@ -55,9 +55,22 @@ data class WaypointEntity(
     val lon: Double,
     val name: String = "",
     val note: String = "",
-    /** Path relative to the app's files dir (photos/...), null when no photo. */
-    val photoPath: String? = null,
 )
+
+/** One media item attached to a waypoint. [path] is relative to filesDir (photos/... or videos/...). */
+@Entity(tableName = "waypoint_media", indices = [Index("waypointId")])
+data class WaypointMediaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val waypointId: Long,
+    val type: WaypointMediaType,
+    val path: String,
+    val title: String = "",
+    val description: String = "",
+    /** Capture order within the waypoint (0-based). */
+    val sortOrder: Int = 0,
+)
+
+enum class WaypointMediaType { PHOTO, VIDEO }
 
 /** A downloaded offline map area — either a predefined pack or a custom framed bbox. */
 @Entity(tableName = "offline_areas")

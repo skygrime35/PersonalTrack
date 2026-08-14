@@ -67,3 +67,43 @@ val MIGRATION_3_4 =
             db.execSQL("DROP TABLE IF EXISTS `corridor_chunks`")
         }
     }
+
+/**
+ * Waypoints move from a single [WaypointEntity.photoPath] column to N media items
+ * ([WaypointMediaEntity]: photos and videos, each with its own title/description/order). Any
+ * existing photo is carried over as one `waypoint_media` row (`type = 'PHOTO'`, `sortOrder = 0`),
+ * then `photoPath` is dropped from `waypoints` via the standard SQLite recreate-copy-drop dance
+ * (no native `DROP COLUMN` on the SQLite versions this app targets).
+ */
+val MIGRATION_4_5 =
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `waypoint_media` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`waypointId` INTEGER NOT NULL, `type` TEXT NOT NULL, `path` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                    "`description` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_waypoint_media_waypointId` ON `waypoint_media` (`waypointId`)",
+            )
+
+            db.execSQL(
+                "INSERT INTO waypoint_media (waypointId, type, path, title, description, sortOrder) " +
+                    "SELECT id, 'PHOTO', photoPath, '', '', 0 FROM waypoints WHERE photoPath IS NOT NULL",
+            )
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `waypoints_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`tripId` INTEGER, `ts` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, " +
+                    "`name` TEXT NOT NULL, `note` TEXT NOT NULL)",
+            )
+            db.execSQL(
+                "INSERT INTO waypoints_new (id, tripId, ts, lat, lon, name, note) " +
+                    "SELECT id, tripId, ts, lat, lon, name, note FROM waypoints",
+            )
+            db.execSQL("DROP TABLE waypoints")
+            db.execSQL("ALTER TABLE waypoints_new RENAME TO waypoints")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_tripId` ON `waypoints` (`tripId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_ts` ON `waypoints` (`ts`)")
+        }
+    }

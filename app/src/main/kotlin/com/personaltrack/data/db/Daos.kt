@@ -121,6 +121,28 @@ interface WaypointDao {
 
     @Query("SELECT * FROM waypoints WHERE tripId = :tripId ORDER BY ts ASC")
     fun observeForTrip(tripId: Long): Flow<List<WaypointEntity>>
+
+    @Insert
+    suspend fun insertMedia(media: List<WaypointMediaEntity>)
+
+    @Query("SELECT * FROM waypoint_media WHERE waypointId = :waypointId ORDER BY sortOrder ASC")
+    suspend fun getMediaForWaypoint(waypointId: Long): List<WaypointMediaEntity>
+
+    @Query("DELETE FROM waypoint_media WHERE waypointId = :waypointId")
+    suspend fun deleteMediaForWaypoint(waypointId: Long)
+
+    /** Inserts [waypoint] then its [media] (each stamped with the resulting waypoint id), atomically. */
+    @Transaction
+    suspend fun insertWithMedia(
+        waypoint: WaypointEntity,
+        media: List<WaypointMediaEntity>,
+    ): Long {
+        val id = insert(waypoint)
+        if (media.isNotEmpty()) {
+            insertMedia(media.map { it.copy(waypointId = id) })
+        }
+        return id
+    }
 }
 
 @Dao
