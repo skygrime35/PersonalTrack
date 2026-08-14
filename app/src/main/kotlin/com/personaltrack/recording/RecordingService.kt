@@ -95,8 +95,28 @@ class RecordingService : LifecycleService() {
             return
         }
         tripId = trip.id
-        startedAtTs = trip.startTs
-        processor.seed(app.container.tripDao.getPoints(trip.id))
+        // RecordingControllerImpl.resumeInternal already publishes a RECORDING snapshot for this same
+        // tripId before this service is even started (see its doc): preSeededForThisTrip gates both
+        // things that snapshot carries forward from a resume — startedAtTs (pinned to the resume
+        // moment, so the displayed duration counts only the new session, not the trip's full, possibly
+        // much older history) and `resumed` (a one-shot forced-segment-break signal, see seed() below).
+        // Any other path reaching here — a normal start() (already consistent, no-op either way) or a
+        // STICKY restart after a process death (snapshot reset to its IDLE default) — leaves both at
+        // their plain fallback: the trip's own startTs, and no forced break.
+        val preSeeded = RecordingState.snapshot.value
+        val preSeededForThisTrip = preSeeded.status == RecordingStatus.RECORDING && preSeeded.tripId == trip.id
+        startedAtTs =
+            if (preSeededForThisTrip && preSeeded.startedAtTs != null) {
+                preSeeded.startedAtTs
+            } else {
+                trip.startTs
+            }
+        // The GPS provider often replays a fix from right before the trip was paused, virtually
+        // identical to the old session's last stored position: the anchored minimum-displacement gate
+        // rejects it, but it still advances lastConsideredTs, hiding the real inter-session time gap
+        // from TrackPointProcessor's own time-based segment-break check. Force it explicitly for this
+        // one case instead (see TrackPointProcessor.seed's forceSegmentBreakOnNextFix).
+        processor.seed(app.container.tripDao.getPoints(trip.id), forceSegmentBreakOnNextFix = preSeededForThisTrip && preSeeded.resumed)
 
         val notification = buildOngoingNotification(elapsedMillis = 0L, distanceMeters = trip.distanceMeters, paused = false)
         ServiceCompat.startForeground(
@@ -109,8 +129,12 @@ class RecordingService : LifecycleService() {
             RecordingSnapshot(
                 status = RecordingStatus.RECORDING,
                 tripId = trip.id,
-                startedAtTs = trip.startTs,
+                startedAtTs = startedAtTs,
                 distanceMeters = trip.distanceMeters,
+                // Consumes resumeInternal's one-shot signal: a later STICKY restart of this same
+                // service must not force another break (its own preSeeded snapshot won't carry
+                // resumed=true by then).
+                resumed = false,
             )
 
         observeSettings()

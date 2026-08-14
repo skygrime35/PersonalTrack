@@ -92,6 +92,9 @@ class RecordViewModel(
 
     fun start() = container.recordingController.start()
 
+    /** Reopens [lastCompletedTrip] and appends new points to it — see [RecordScreen]'s resume dialog. */
+    fun resume(tripId: Long) = container.recordingController.resume(tripId)
+
     fun stop() = container.recordingController.stop()
 
     /** Cycles the base-map mode (see [MapMode] / [nextMapMode]): STANDARD -> TERRAIN -> SATELLITE -> IGN -> MINIMAL -> STANDARD. */

@@ -81,6 +81,7 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.AltitudeTrackCalculator
 import com.personaltrack.map.AltitudeTrackRenderer
@@ -162,6 +163,11 @@ fun RecordScreen(container: AppContainer) {
     var showBackgroundRationale by remember { mutableStateOf(false) }
     var showSettingsPrompt by remember { mutableStateOf(false) }
     var showMarkSheet by remember { mutableStateOf(false) }
+    var showResumeDialog by remember { mutableStateOf(false) }
+    // Set by the resume dialog's "Resume" choice, consumed (and reset) the moment the permission flow
+    // actually reaches Step.START — carries the choice across the fine/background permission requests,
+    // which the dialog itself may have to wait behind.
+    var pendingResumeTripId by remember { mutableStateOf<Long?>(null) }
 
     fun proceed() {
         val current = PermissionsState.from(context)
@@ -169,7 +175,11 @@ fun RecordScreen(container: AppContainer) {
         when (RecordPermissionFlow.nextStep(current, backgroundRationaleShown)) {
             RecordPermissionFlow.Step.REQUEST_FINE -> Unit // handled by the launcher below
             RecordPermissionFlow.Step.EXPLAIN_BACKGROUND -> showBackgroundRationale = true
-            RecordPermissionFlow.Step.START -> viewModel.start()
+            RecordPermissionFlow.Step.START -> {
+                val resumeTripId = pendingResumeTripId
+                pendingResumeTripId = null
+                if (resumeTripId != null) viewModel.resume(resumeTripId) else viewModel.start()
+            }
         }
     }
 
@@ -184,13 +194,22 @@ fun RecordScreen(container: AppContainer) {
             proceed()
         }
 
-    fun onStartClicked() {
+    fun beginPermissionFlow() {
         val current = PermissionsState.from(context)
         permissions = current
         if (RecordPermissionFlow.nextStep(current, backgroundRationaleShown) == RecordPermissionFlow.Step.REQUEST_FINE) {
             fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         } else {
             proceed()
+        }
+    }
+
+    fun onStartClicked() {
+        if (lastTrip != null) {
+            showResumeDialog = true
+        } else {
+            pendingResumeTripId = null
+            beginPermissionFlow()
         }
     }
 
@@ -222,6 +241,27 @@ fun RecordScreen(container: AppContainer) {
             },
             onDismiss = { showSettingsPrompt = false },
         )
+    }
+
+    if (showResumeDialog) {
+        val trip = lastTrip
+        if (trip != null) {
+            ResumeTripDialog(
+                tripName = trip.name ?: TripNaming.defaultName(trip.startTs),
+                tripDistance = formatDistance(trip.distanceMeters),
+                onResume = {
+                    showResumeDialog = false
+                    pendingResumeTripId = trip.id
+                    beginPermissionFlow()
+                },
+                onNewTrip = {
+                    showResumeDialog = false
+                    pendingResumeTripId = null
+                    beginPermissionFlow()
+                },
+                onDismiss = { showResumeDialog = false },
+            )
+        }
     }
 
     if (showMarkSheet) {
@@ -943,5 +983,24 @@ private fun LocationDeniedDialog(
         text = { Text(stringResource(R.string.record_permission_denied_body)) },
         confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.record_open_settings)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.record_mark_cancel)) } },
+    )
+}
+
+/** Offered on every Start tap while a finished trip exists (SPECS resume): reopen it and keep
+ *  appending to it, or leave it alone and start a brand-new trip. Dismissing cancels either way. */
+@Composable
+private fun ResumeTripDialog(
+    tripName: String,
+    tripDistance: String,
+    onResume: () -> Unit,
+    onNewTrip: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.record_resume_dialog_title)) },
+        text = { Text(stringResource(R.string.record_resume_dialog_text, tripName, tripDistance)) },
+        confirmButton = { TextButton(onClick = onResume) { Text(stringResource(R.string.record_resume_confirm)) } },
+        dismissButton = { TextButton(onClick = onNewTrip) { Text(stringResource(R.string.record_resume_new_trip)) } },
     )
 }

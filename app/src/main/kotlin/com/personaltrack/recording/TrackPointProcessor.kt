@@ -47,9 +47,12 @@ import com.personaltrack.data.db.TrackPointEntity
  * check (stored or not) — see the two-gap distinction below.
  *
  * [ProcessedPoint.segment] increments across GPS gaps/pauses (delta between *stored* points over
- * `3 * intervalMillis`), and keeps running totals. Distance accumulates across every consecutive
- * stored pair (segment gaps included); moving time only accumulates within the same segment, since
- * a segment break is exactly where "hors pauses" time must not be counted.
+ * `3 * intervalMillis`), and keeps running totals. Both distance and moving time only accumulate
+ * within the same segment: a segment break's `distance`/`gapMillis` span the PREVIOUS anchor across
+ * the gap (GPS loss, auto-pause, or a resumed trip's old-session-to-new-session jump), not real
+ * travelled distance or "hors pauses" time, so neither must be counted for that transition — only
+ * [TripFinalizer] (which mirrors this same segment-scoped summation over the persisted points) needs
+ * to agree with this live running total, not the other way around.
  *
  * Two distinct notions of "gap" feed those totals, and conflating them would either fabricate segment
  * breaks or blur moving time:
@@ -81,11 +84,38 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
      *  in [process]; see the class doc for why segment breaks must use this instead of the anchor gap. */
     private var lastConsideredTs: Long? = null
 
-    /** Rebuilds internal state from points already persisted for the trip (service restart mid-trip). */
-    fun seed(points: List<TrackPointEntity>) {
+    /** Set by [seed]'s `forceSegmentBreakOnNextFix`, consumed by the next fix that reaches the
+     *  segment-break decision in [process] (accepted or not — a fix rejected earlier, e.g. by the
+     *  minimum-displacement gate, never reaches that decision and leaves this flag untouched). Exists
+     *  because a resumed trip's very first live fix is often a provider replay of a position nearly
+     *  identical to the old session's last stored point: the displacement gate correctly rejects it,
+     *  but it still advances [lastConsideredTs] (by design, see the class doc), which silently hides
+     *  the real inter-session time gap from the ordinary `gapSinceLastConsidered` check. Forcing the
+     *  break explicitly instead of relying on that check sidesteps the masking entirely — the plain
+     *  recording/restart path never sets this, so its behaviour is untouched. */
+    private var pendingSegmentBreak: Boolean = false
+
+    /** Rebuilds internal state from points already persisted for the trip (service restart mid-trip, or
+     *  [RecordingControllerImpl.resumeInternal] reopening a COMPLETED trip). A resumed trip's points can
+     *  span two runs (old session, new session) separated by however long the trip sat completed in
+     *  between: distanceMeters, like movingTimeMillis right below, only sums within the same `segment`
+     *  so that gap is never counted as travelled distance — same segment-scoped semantics as
+     *  [TripFinalizer.finalize] and the live [process] path.
+     *
+     *  [forceSegmentBreakOnNextFix] additionally arms [pendingSegmentBreak] (see its own doc): pass true
+     *  only when reopening a COMPLETED trip ([RecordingControllerImpl.resumeInternal]'s case), never for
+     *  an ordinary mid-trip service restart, where the segment/distance state the persisted points
+     *  already encode is exactly right and forcing an extra break would be wrong. */
+    fun seed(
+        points: List<TrackPointEntity>,
+        forceSegmentBreakOnNextFix: Boolean = false,
+    ) {
         lastPoint = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts) }
         currentSegment = points.lastOrNull()?.segment ?: 0
-        totalDistanceMeters = Geo.pathLengthMeters(points.map { it.lat to it.lon })
+        totalDistanceMeters =
+            points.zipWithNext().sumOf { (a, b) ->
+                if (a.segment == b.segment) Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon) else 0.0
+            }
         totalMovingTimeMillis =
             points.zipWithNext().sumOf { (a, b) -> if (a.segment == b.segment) (b.ts - a.ts) else 0L }
         // Same base as lastPoint's ts. Accepted limitation: a restart mid-window forgets any pending
@@ -93,6 +123,7 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         // already not restored by seed() today) — at worst, one post-restart fix fabricates a segment
         // break it would not have triggered without the restart. Rare and bounded.
         lastConsideredTs = points.lastOrNull()?.ts
+        pendingSegmentBreak = forceSegmentBreakOnNextFix
     }
 
     /** The active hard ceiling for the current [precisionMode] (see [Thresholds]); exposed so callers
@@ -156,13 +187,22 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
             val storeThreshold = maxOf(MIN_STORE_DISPLACEMENT_METERS, STORE_DISPLACEMENT_ACCURACY_MULTIPLIER * (fix.accuracyMeters ?: 0f))
             if (distance < storeThreshold) return null
 
-            val isNewSegment = gapSinceLastConsidered > intervalMillis * SEGMENT_GAP_MULTIPLIER
+            // A segment break (GPS gap, auto-pause, or a resumed trip's old-session-to-new-session
+            // jump) must not count `distance` — that value is the span from the PREVIOUS anchor across
+            // the gap, not real travelled distance — same reasoning that already excludes it from
+            // totalMovingTimeMillis below. The point itself is still stored and becomes the new anchor
+            // either way (see lastPoint assignment after this block). pendingSegmentBreak (see its own
+            // doc) forces this independently of gapSinceLastConsidered, for the one case where that
+            // time-based check can be silently masked; it is consumed here, by whichever fix is the
+            // first to actually reach this point (accepted fixes only — see the early returns above).
+            val isNewSegment = pendingSegmentBreak || gapSinceLastConsidered > intervalMillis * SEGMENT_GAP_MULTIPLIER
+            pendingSegmentBreak = false
             if (isNewSegment) {
                 currentSegment++
             } else {
                 totalMovingTimeMillis += gapMillis
+                totalDistanceMeters += distance
             }
-            totalDistanceMeters += distance
         }
 
         val segment = currentSegment

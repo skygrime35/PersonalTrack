@@ -13,6 +13,10 @@ interface RecordingController {
     /** Starts a new trip (creates the RECORDING TripEntity, starts the foreground service). */
     fun start()
 
+    /** Reopens a COMPLETED trip and appends new points to it: flips it back to RECORDING (clearing
+     *  endTs) and starts the foreground service, which adopts it like any other RECORDING trip. */
+    fun resume(tripId: Long)
+
     /** Stops the current trip: finalizes distance/duration, marks it COMPLETED. */
     fun stop()
 }
@@ -28,6 +32,12 @@ data class RecordingSnapshot(
     val lastLon: Double? = null,
     /** True while auto-pause holds point storage because the user is stationary. */
     val autoPaused: Boolean = false,
+    /** Set by [RecordingControllerImpl.resumeInternal], consumed by [RecordingService.beginRecording]
+     *  (which republishes the snapshot with this back at false): a one-shot signal telling the service
+     *  to force a segment break on the next accepted fix ([TrackPointProcessor.seed]'s
+     *  `forceSegmentBreakOnNextFix`) instead of relying on the ordinary time-gap check, which a
+     *  provider-replayed near-duplicate fix right after resume can silently mask. */
+    val resumed: Boolean = false,
 )
 
 enum class RecordingStatus { IDLE, RECORDING }

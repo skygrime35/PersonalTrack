@@ -34,6 +34,10 @@ class RecordingControllerImpl(
         scope.launch { startInternal() }
     }
 
+    override fun resume(tripId: Long) {
+        scope.launch { resumeInternal(tripId) }
+    }
+
     override fun stop() {
         scope.launch { stopInternal() }
     }
@@ -57,6 +61,33 @@ class RecordingControllerImpl(
                 status = RecordingStatus.RECORDING,
                 tripId = tripId,
                 startedAtTs = now,
+            )
+        context.startForegroundService(Intent(context, RecordingService::class.java))
+    }
+
+    /**
+     * Reopens a COMPLETED trip: flips it back to RECORDING (clearing endTs so it reads as ongoing
+     * again), publishes a fresh RECORDING snapshot pinned to *this* resume moment (not the trip's
+     * original start), then starts [RecordingService], which adopts whatever trip is RECORDING —
+     * same mechanism a plain [startInternal] relies on. [RecordingService.beginRecording] preserves
+     * this snapshot's `startedAtTs` instead of overwriting it with the trip's original `startTs`, so
+     * the displayed duration counts only the new session, not the trip's full history.
+     */
+    internal suspend fun resumeInternal(tripId: Long) {
+        if (tripDao.getActiveTrip() != null) return
+        val trip = tripDao.getTrip(tripId) ?: return
+        tripDao.updateTrip(trip.copy(state = TripState.RECORDING, endTs = null))
+        RecordingState.snapshot.value =
+            RecordingSnapshot(
+                status = RecordingStatus.RECORDING,
+                tripId = trip.id,
+                startedAtTs = System.currentTimeMillis(),
+                distanceMeters = trip.distanceMeters,
+                // Consumed by RecordingService.beginRecording: forces a segment break on the next
+                // accepted fix, since the provider often replays one near-identical to the old
+                // session's last point, which would otherwise mask the resume gap (see
+                // TrackPointProcessor.pendingSegmentBreak's doc).
+                resumed = true,
             )
         context.startForegroundService(Intent(context, RecordingService::class.java))
     }

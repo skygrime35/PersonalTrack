@@ -20,9 +20,34 @@ object TripFinalizer {
         points: List<TrackPointEntity>,
     ): Result {
         val endTs = points.lastOrNull()?.ts ?: startTs
-        val distanceMeters = Geo.pathLengthMeters(points.map { it.lat to it.lon })
-        val movingTimeMillis =
-            points.zipWithNext().sumOf { (a, b) -> if (a.segment == b.segment) (b.ts - a.ts) else 0L }
+        var distanceMeters = 0.0
+        var movingTimeMillis = 0L
+        groupConsecutiveBySegment(points).forEach { segment ->
+            segment.zipWithNext().forEach { (a, b) ->
+                distanceMeters += Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon)
+                movingTimeMillis += b.ts - a.ts
+            }
+        }
         return Result(endTs, distanceMeters, movingTimeMillis)
+    }
+
+    /** Splits points already ordered by ts into contiguous runs sharing the same `segment` value —
+     *  same grouping as [com.personaltrack.data.trips.TripMetrics]'s private helper of the same name,
+     *  reimplemented locally rather than shared so this package's pure engines stay independent of
+     *  data/trips. A resumed trip's points span two runs (old session, new session) separated by
+     *  whatever gap elapsed in between; distance and moving time must both stop at that boundary
+     *  instead of counting the jump between the old trip's last fix and the resumed session's first.
+     */
+    private fun groupConsecutiveBySegment(points: List<TrackPointEntity>): List<List<TrackPointEntity>> {
+        val groups = mutableListOf<MutableList<TrackPointEntity>>()
+        for (point in points) {
+            val current = groups.lastOrNull()
+            if (current != null && current.last().segment == point.segment) {
+                current.add(point)
+            } else {
+                groups.add(mutableListOf(point))
+            }
+        }
+        return groups
     }
 }

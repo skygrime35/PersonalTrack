@@ -44,18 +44,38 @@ class TrackPointProcessorTest {
     }
 
     @Test
-    fun `a gap over 3x the interval increments the segment and does not count as moving time`() {
+    fun `a gap over 3x the interval increments the segment and does not count as moving time or gap distance`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        // 25s gap > 3 * 7s: new segment, no moving-time credit for the gap itself.
+        // 25s gap > 3 * 7s: new segment, no moving-time credit and no distance credit for the gap itself.
         val afterGap = processor.process(fix(45.0, 5.0001, 25_000L), intervalMillis)
         requireNotNull(afterGap)
         assertEquals(1, afterGap.segment)
         assertEquals(0L, afterGap.cumulativeMovingTimeMillis)
-        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), afterGap.cumulativeDistanceMeters, 0.001)
+        assertEquals(0.0, afterGap.cumulativeDistanceMeters, 0.001)
     }
 
     @Test
-    fun `seed restores segment, distance and moving time from persisted points`() {
+    fun `segment break does not add the gap distance, but tracking resumes normally afterwards`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // A long pause between fixes (e.g. a resumed trip's old-session-to-new-session gap) but only a
+        // small, physically plausible displacement — a large one would instead trip the implausible-jump
+        // rejection tested separately above, which is not what this case is about. ~11min gap (> 3*7s)
+        // triggers a new segment; the ~7.9m displacement itself must not be counted as distance.
+        val afterGap = processor.process(fix(45.0, 5.0001, 660_000L), intervalMillis)
+        requireNotNull(afterGap)
+        assertEquals(1, afterGap.segment)
+        assertEquals(0.0, afterGap.cumulativeDistanceMeters, 0.001)
+
+        // Next fix, still within the same (new) segment: distance accrues normally from the new anchor,
+        // i.e. (45.0, 5.0001) — the afterGap fix above, not the original (45.0, 5.0) point.
+        val next = processor.process(fix(45.0002, 5.0002, 667_000L), intervalMillis)
+        requireNotNull(next)
+        assertEquals(1, next.segment)
+        assertEquals(Geo.haversineMeters(45.0, 5.0001, 45.0002, 5.0002), next.cumulativeDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun `seed restores segment, distance and moving time from persisted points, excluding the inter-segment gap`() {
         val points =
             listOf(
                 TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
@@ -66,10 +86,30 @@ class TrackPointProcessorTest {
         val next = processor.process(fix(45.0, 5.0003, 47_000L), intervalMillis)
         requireNotNull(next)
         assertEquals(1, next.segment)
-        val seededDistance = Geo.pathLengthMeters(points.map { it.lat to it.lon })
+        // Seeded distance only sums the same-segment pair (points 0->1); the segment-1 boundary (points
+        // 1->2) is excluded — same segment-scoped semantics as TripFinalizer.finalize and the live
+        // process() path, so a resumed trip's old-session-to-new-session gap is never double-counted.
+        val seededDistance = Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001)
         assertEquals(seededDistance + Geo.haversineMeters(45.0, 5.0002, 45.0, 5.0003), next.cumulativeDistanceMeters, 0.001)
         // Seeded moving time (7s, same-segment pair) + the 7s delta to the new fix (still segment 1).
         assertEquals(14_000L, next.cumulativeMovingTimeMillis)
+    }
+
+    @Test
+    fun `seed does not count inter-segment gap distance`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0001, lon = 5.0001, segment = 0),
+                // Large jump into a new segment — e.g. a trip resumed after sitting COMPLETED for a
+                // while: this jump itself must never be counted as re-seeded distance.
+                TrackPointEntity(tripId = 1L, ts = 400_000L, lat = 46.0, lon = 6.0, segment = 1),
+                TrackPointEntity(tripId = 1L, ts = 407_000L, lat = 46.0001, lon = 6.0001, segment = 1),
+            )
+        processor.seed(points)
+        val expected =
+            Geo.haversineMeters(45.0, 5.0, 45.0001, 5.0001) + Geo.haversineMeters(46.0, 6.0, 46.0001, 6.0001)
+        assertEquals(expected, processor.currentDistanceMeters, 0.001)
     }
 
     @Test
@@ -365,6 +405,48 @@ class TrackPointProcessorTest {
         val ultra = TrackPointProcessor(TrackPointProcessor.PrecisionMode.ULTRA)
         // 28m clears ultra's hard ceiling (30m) but fails the mode-independent warmup cap (25m).
         assertNull(ultra.process(fix(45.0, 5.0, 0L, accuracy = 28f), intervalMillis))
+    }
+
+    // --- Forced segment break (RecordingControllerImpl.resumeInternal via seed's forceSegmentBreakOnNextFix) ---
+
+    @Test
+    fun `forced segment break applies on next accepted fix and skips gap distance`() {
+        val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
+        processor.seed(points, forceSegmentBreakOnNextFix = true)
+
+        // Ordinary same-segment gap by the time-based check alone (7s, well under 3*7s): the forced
+        // flag is the only thing making this a new segment.
+        val afterResume = processor.process(fix(45.0001, 5.0001, 7_000L), intervalMillis)
+        requireNotNull(afterResume)
+        assertEquals(1, afterResume.segment)
+        assertEquals(0.0, afterResume.cumulativeDistanceMeters, 0.001)
+        assertEquals(0L, afterResume.cumulativeMovingTimeMillis)
+
+        // Flag consumed: the next fix resumes normal same-segment accumulation from the new anchor.
+        val next = processor.process(fix(45.0002, 5.0002, 14_000L), intervalMillis)
+        requireNotNull(next)
+        assertEquals(1, next.segment)
+        assertEquals(Geo.haversineMeters(45.0001, 5.0001, 45.0002, 5.0002), next.cumulativeDistanceMeters, 0.001)
+        assertEquals(7_000L, next.cumulativeMovingTimeMillis)
+    }
+
+    @Test
+    fun `forced break survives a rejected near-duplicate fix first`() {
+        val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
+        processor.seed(points, forceSegmentBreakOnNextFix = true)
+
+        // Provider-replayed fix, virtually identical to the seeded anchor (~0.08m, far under the 6m
+        // floor): rejected by the anchored minimum-displacement gate before ever reaching the
+        // segment-break decision, so it must not consume the forced-break flag. It still advances
+        // lastConsideredTs though (see the class doc) — exactly the masking this flag exists to survive.
+        assertNull(processor.process(fix(45.0, 5.000001, 5_000L), intervalMillis))
+
+        // The next, genuinely-moved fix still carries the forced break, even though its own gap since
+        // lastConsideredTs (2s) is far under the ordinary 3x-interval threshold on its own.
+        val afterResume = processor.process(fix(45.0001, 5.0001, 7_000L), intervalMillis)
+        requireNotNull(afterResume)
+        assertEquals(1, afterResume.segment)
+        assertEquals(0.0, afterResume.cumulativeDistanceMeters, 0.001)
     }
 
     private fun fix(
