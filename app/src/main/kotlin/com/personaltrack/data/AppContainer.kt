@@ -3,19 +3,12 @@ package com.personaltrack.data
 import android.content.Context
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
-import com.personaltrack.map.ConnectivityMonitor
-import com.personaltrack.map.MapStyles
 import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.map.OfflineContentManager
-import com.personaltrack.map.corridor.CorridorPrefetchManager
 import com.personaltrack.map.dem.DemDownloader
 import com.personaltrack.map.dem.DemTileStore
 import com.personaltrack.map.dem.DemTileStoreApi
 import com.personaltrack.map.dem.OkHttpDemTileFetcher
-import com.personaltrack.map.vector.OkHttpVectorTileFetcher
-import com.personaltrack.map.vector.VectorTileDownloader
-import com.personaltrack.map.vector.VectorTileStore
-import com.personaltrack.map.vector.VectorTileStoreApi
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
 import okhttp3.OkHttpClient
@@ -53,32 +46,6 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** One client for every corridor/offline tile download — shared connection pool over three per-call clients. */
+    /** One client for every offline tile download — shared connection pool over per-call clients. */
     private val downloadHttpClient: OkHttpClient by lazy { OkHttpClient() }
-
-    /** Standalone vector (base-map) tile store serving the 3D WebView — mirror of [demTileStore]. */
-    val vectorTileStore: VectorTileStoreApi by lazy { VectorTileStore(context) }
-
-    val corridorChunkDao get() = database.corridorChunkDao()
-
-    /**
-     * Corridor prefetch engine. Eager like [recordingController]: AUTO mode must enqueue/drain from
-     * app start (its init runs reconcile and starts listening to the recording flow) — a lazy
-     * property would only exist once some screen happened to touch it.
-     */
-    val corridorPrefetchManager: CorridorPrefetchManager =
-        CorridorPrefetchManager(
-            recordingController = recordingController,
-            tripDao = tripDao,
-            corridorChunkDao = corridorChunkDao,
-            demTileStore = demTileStore,
-            vectorTileStore = vectorTileStore,
-            demDownloader = DemDownloader(demTileStore, OkHttpDemTileFetcher(downloadHttpClient)),
-            vectorTileDownloader =
-                VectorTileDownloader(vectorTileStore, OkHttpVectorTileFetcher(downloadHttpClient), downloadHttpClient),
-            connectivityMonitor = ConnectivityMonitor(context),
-            settings = settings,
-            // Corridor content is theme-independent: both OpenFreeMap styles share one vector source.
-            vectorStyleUrl = MapStyles.LIGHT_STYLE_URL,
-        )
 }

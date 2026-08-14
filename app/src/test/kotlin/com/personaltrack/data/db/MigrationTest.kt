@@ -158,6 +158,53 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `migrate 3 to 4 drops corridor_chunks and preserves offline_areas`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(TEST_DB)
+        val helper =
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(TEST_DB)
+                    .callback(V3Callback)
+                    .build(),
+            )
+
+        try {
+            val v3 = helper.writableDatabase
+            v3.execSQL(
+                """
+                INSERT INTO offline_areas
+                    (id, name, kind, minLat, minLon, maxLat, maxLon, minZoom, maxZoom, sizeBytes, filePath, state,
+                     createdTs, includeBaseMap, includeTerrain, terrainState, terrainSizeBytes, demMaxZoom)
+                VALUES
+                    (1, 'Alps', 'CUSTOM', 45.0, 5.0, 46.0, 6.0, 8, 14, 12345, 'areas/alps.mbtiles', 'READY',
+                     1000, 1, 0, NULL, 0, NULL)
+                """.trimIndent(),
+            )
+            v3.execSQL(
+                "INSERT INTO corridor_chunks (chunkKey, gridZ, gridX, gridY, state, demSizeBytes, vectorSizeBytes, " +
+                    "lastTraversedTs, createdTs, attempts) VALUES ('c/13/10/20', 13, 10, 20, 'QUEUED', 0, 0, 5000, 5000, 0)",
+            )
+            assertTrue(tableNames(v3).contains("corridor_chunks"))
+
+            MIGRATION_3_4.migrate(v3)
+
+            assertTrue(!tableNames(v3).contains("corridor_chunks"))
+
+            // Migration only drops corridor_chunks: pre-existing offline_areas row untouched.
+            v3.query("SELECT name, state, includeBaseMap FROM offline_areas WHERE id = 1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Alps", cursor.getString(0))
+                assertEquals("READY", cursor.getString(1))
+                assertEquals(1, cursor.getInt(2))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(TEST_DB)
+        }
+    }
+
     private fun tableNames(db: SupportSQLiteDatabase): Set<String> {
         val names = mutableSetOf<String>()
         db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
@@ -238,6 +285,49 @@ class MigrationTest {
                     "`state` TEXT NOT NULL, `createdTs` INTEGER NOT NULL, `includeBaseMap` INTEGER NOT NULL, " +
                     "`includeTerrain` INTEGER NOT NULL, `terrainState` TEXT, `terrainSizeBytes` INTEGER NOT NULL, " +
                     "`demMaxZoom` INTEGER)",
+            )
+        }
+
+        override fun onUpgrade(
+            db: SupportSQLiteDatabase,
+            oldVersion: Int,
+            newVersion: Int,
+        ) = Unit
+    }
+
+    /** Creates `offline_areas` + `corridor_chunks` exactly as captured in `app/schemas/.../3.json`. */
+    private object V3Callback : SupportSQLiteOpenHelper.Callback(3) {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `offline_areas` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `kind` TEXT NOT NULL, `minLat` REAL NOT NULL, `minLon` REAL NOT NULL, " +
+                    "`maxLat` REAL NOT NULL, `maxLon` REAL NOT NULL, `minZoom` INTEGER NOT NULL, " +
+                    "`maxZoom` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `filePath` TEXT, " +
+                    "`state` TEXT NOT NULL, `createdTs` INTEGER NOT NULL, `includeBaseMap` INTEGER NOT NULL, " +
+                    "`includeTerrain` INTEGER NOT NULL, `terrainState` TEXT, `terrainSizeBytes` INTEGER NOT NULL, " +
+                    "`demMaxZoom` INTEGER)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `corridor_chunks` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`chunkKey` TEXT NOT NULL, " +
+                    "`gridZ` INTEGER NOT NULL, " +
+                    "`gridX` INTEGER NOT NULL, " +
+                    "`gridY` INTEGER NOT NULL, " +
+                    "`state` TEXT NOT NULL, " +
+                    "`sourceTripIds` TEXT, " +
+                    "`demSizeBytes` INTEGER NOT NULL, " +
+                    "`vectorSizeBytes` INTEGER NOT NULL, " +
+                    "`lastTraversedTs` INTEGER NOT NULL, " +
+                    "`createdTs` INTEGER NOT NULL, " +
+                    "`attempts` INTEGER NOT NULL, " +
+                    "`lastAttemptTs` INTEGER)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_corridor_chunks_chunkKey` ON `corridor_chunks` (`chunkKey`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_corridor_chunks_state` ON `corridor_chunks` (`state`)",
             )
         }
 

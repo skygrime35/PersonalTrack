@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -71,7 +70,6 @@ import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
-import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
@@ -125,17 +123,6 @@ fun TripDetailScreen(
     var cropEndIndex by rememberSaveable { mutableIntStateOf(0) }
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var showTerrain3d by rememberSaveable { mutableStateOf(false) }
-
-    if (showTerrain3d) {
-        Terrain3dScreen(
-            tracksByTrip = mapOf(tripId to points.toTrackPoints()),
-            container = container,
-            onBack = { showTerrain3d = false },
-            modifier = modifier,
-        )
-        return
-    }
 
     BackHandler(enabled = true) {
         if (editMode != EditMode.NONE) {
@@ -329,7 +316,6 @@ fun TripDetailScreen(
 
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
             TrackMap(
-                gestures3d = map3dEnabled,
                 onMapReady = { m, s ->
                     map = m
                     style = s
@@ -342,12 +328,6 @@ fun TripDetailScreen(
                 compact = true,
                 items =
                     listOf(
-                        MapMenuItem(
-                            icon = Icons.Filled.ViewInAr,
-                            label = stringResource(R.string.terrain3d_open),
-                            visible = points.size >= 2,
-                            onClick = { showTerrain3d = true },
-                        ),
                         MapMenuItem(
                             icon = Icons.Filled.RestartAlt,
                             label = stringResource(R.string.map3d_reset_view),

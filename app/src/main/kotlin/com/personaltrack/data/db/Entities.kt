@@ -90,33 +90,3 @@ data class OfflineAreaEntity(
 enum class OfflineAreaKind { PACK, CUSTOM }
 
 enum class OfflineAreaState { DOWNLOADING, READY, FAILED }
-
-/**
- * A prefetched terrain/vector-tile chunk on the corridor grid — one XYZ tile at a fixed
- * `gridZ` covering the whole chunk's DEM (z0..corridorDemMaxZoom) and vector (z0..14) content.
- * Structurally separate from [OfflineAreaEntity]: corridor storage accounting and eviction never
- * touch `offline_areas`, and vice versa.
- */
-@Entity(
-    tableName = "corridor_chunks",
-    indices = [Index("chunkKey", unique = true), Index("state")],
-)
-data class CorridorChunkEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** "c/{gridZ}/{gridX}/{gridY}" — unique. */
-    val chunkKey: String,
-    val gridZ: Int,
-    val gridX: Long,
-    val gridY: Long,
-    val state: CorridorChunkState = CorridorChunkState.QUEUED,
-    /** JSON array of trip ids that touched this chunk — diagnostic only. */
-    val sourceTripIds: String? = null,
-    val demSizeBytes: Long = 0,
-    val vectorSizeBytes: Long = 0,
-    val lastTraversedTs: Long,
-    val createdTs: Long,
-    val attempts: Int = 0,
-    val lastAttemptTs: Long? = null,
-)
-
-enum class CorridorChunkState { QUEUED, DOWNLOADING, READY, FAILED }

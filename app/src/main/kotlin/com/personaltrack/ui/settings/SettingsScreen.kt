@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -65,17 +64,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
-import com.personaltrack.data.settings.ChunkSizeChoice
 import com.personaltrack.data.settings.DirectionDisplay
-import com.personaltrack.data.settings.DownloadConnection
 import com.personaltrack.data.settings.SettingsRepository
-import com.personaltrack.data.settings.Terrain3dDownloadMode
 import com.personaltrack.data.settings.ThemeMode
-import com.personaltrack.map.ContentProgress
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.rememberFeedbackHintState
-import com.personaltrack.ui.offline.formatBytes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,7 +90,6 @@ fun SettingsScreen(
                         SettingsViewModel(
                             container.settings,
                             BackupManager(context.applicationContext, container.database),
-                            container.corridorPrefetchManager,
                         )
                     }
                 },
@@ -147,8 +140,6 @@ fun SettingsScreen(
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
                 MapSection(viewModel, feedbackHints, onOpenOfflineMaps)
-                HorizontalDivider()
-                Terrain3dDownloadsSection(viewModel, feedbackHints)
                 HorizontalDivider()
                 HintsSection(viewModel, feedbackHints)
                 HorizontalDivider()
@@ -530,326 +521,6 @@ private fun directionDisplayHintRes(mode: DirectionDisplay): Int =
         DirectionDisplay.ANIMATED -> R.string.settings_hint_direction_display_animated
         DirectionDisplay.BOTH -> R.string.settings_hint_direction_display_both
     }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Terrain3dDownloadsSection(
-    viewModel: SettingsViewModel,
-    feedbackHints: FeedbackHintState,
-) {
-    val context = LocalContext.current
-    val mode by viewModel.terrain3dDownloadMode.collectAsStateWithLifecycle()
-    val connection by viewModel.downloadConnection.collectAsStateWithLifecycle()
-    val corridorRadiusMeters by viewModel.corridorRadiusMeters.collectAsStateWithLifecycle()
-    val chunkSizeChoice by viewModel.chunkSizeChoice.collectAsStateWithLifecycle()
-    val corridorDemMaxZoom by viewModel.corridorDemMaxZoom.collectAsStateWithLifecycle()
-    val storageCapBytes by viewModel.storageCapBytes.collectAsStateWithLifecycle()
-    val progress by viewModel.corridorProgress.collectAsStateWithLifecycle()
-    var advancedExpanded by remember { mutableStateOf(false) }
-    var showDownloadAllConfirm by remember { mutableStateOf(false) }
-    var showClearConfirm by remember { mutableStateOf(false) }
-
-    Column {
-        Text(stringResource(R.string.settings_section_3d_downloads), style = MaterialTheme.typography.titleMedium)
-
-        // ASK (the pre-first-access default) intentionally matches neither segment here — it is only
-        // ever resolved by the Terrain3dScreen first-access dialog, never re-selectable from Settings.
-        Text(
-            stringResource(R.string.settings_3d_downloads_mode_label),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            stringResource(R.string.settings_3d_downloads_mode_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            TERRAIN3D_MODE_CHOICES.forEachIndexed { index, choice ->
-                SegmentedButton(
-                    selected = choice == mode,
-                    onClick = {
-                        viewModel.setTerrain3dDownloadMode(choice)
-                        feedbackHints.show(context.getString(terrain3dModeHintRes(choice)))
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, TERRAIN3D_MODE_CHOICES.size),
-                ) {
-                    Text(stringResource(terrain3dModeLabelRes(choice)))
-                }
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_3d_downloads_connection_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_3d_downloads_connection_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = connection == DownloadConnection.WIFI_ONLY,
-                onCheckedChange = { wifiOnly ->
-                    val newConnection = if (wifiOnly) DownloadConnection.WIFI_ONLY else DownloadConnection.ANY
-                    viewModel.setDownloadConnection(newConnection)
-                    feedbackHints.show(
-                        context.getString(
-                            if (wifiOnly) R.string.settings_hint_3d_connection_wifi else R.string.settings_hint_3d_connection_any,
-                        ),
-                    )
-                },
-            )
-        }
-
-        Text(
-            stringResource(
-                R.string.settings_3d_downloads_storage_used,
-                formatBytes(progress.totalReadyBytes),
-                formatBytes(progress.capBytes),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-
-        progress.currentChunkKey?.let { key ->
-            val fraction = corridorChunkFraction(progress.currentChunkProgress)
-            Text(
-                stringResource(R.string.settings_3d_downloads_current_chunk, key),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            if (fraction != null) {
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            }
-        }
-
-        Button(onClick = { showDownloadAllConfirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            Text(stringResource(R.string.settings_3d_downloads_download_all))
-        }
-
-        OutlinedButton(onClick = { showClearConfirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(stringResource(R.string.settings_3d_downloads_clear))
-        }
-
-        Row(
-            Modifier.fillMaxWidth().clickable { advancedExpanded = !advancedExpanded }.padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.settings_3d_downloads_advanced), style = MaterialTheme.typography.bodyLarge)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        }
-
-        AnimatedVisibility(visible = advancedExpanded) {
-            Column {
-                Text(
-                    stringResource(R.string.settings_3d_downloads_corridor_radius_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    stringResource(R.string.settings_3d_downloads_corridor_radius_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(Modifier.selectableGroup().padding(top = 4.dp)) {
-                    CORRIDOR_RADIUS_CHOICES.forEach { meters ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = meters == corridorRadiusMeters,
-                                    onClick = { viewModel.setCorridorRadiusMeters(meters) },
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = meters == corridorRadiusMeters,
-                                onClick = { viewModel.setCorridorRadiusMeters(meters) },
-                            )
-                            Text(stringResource(R.string.settings_3d_downloads_corridor_radius_meters, meters))
-                        }
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.settings_3d_downloads_chunk_size_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(
-                    stringResource(R.string.settings_3d_downloads_chunk_size_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    CHUNK_SIZE_CHOICES.forEachIndexed { index, choice ->
-                        SegmentedButton(
-                            selected = choice == chunkSizeChoice,
-                            onClick = { viewModel.setChunkSizeChoice(choice) },
-                            shape = SegmentedButtonDefaults.itemShape(index, CHUNK_SIZE_CHOICES.size),
-                        ) {
-                            Text(stringResource(chunkSizeLabelRes(choice)))
-                        }
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.settings_3d_downloads_relief_quality_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(
-                    stringResource(R.string.settings_3d_downloads_relief_quality_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(Modifier.selectableGroup().padding(top = 4.dp)) {
-                    (SettingsRepository.MIN_CORRIDOR_DEM_MAX_ZOOM..SettingsRepository.MAX_CORRIDOR_DEM_MAX_ZOOM).forEach { zoom ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = zoom == corridorDemMaxZoom,
-                                    onClick = { viewModel.setCorridorDemMaxZoom(zoom) },
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = zoom == corridorDemMaxZoom, onClick = { viewModel.setCorridorDemMaxZoom(zoom) })
-                            Text(stringResource(R.string.settings_3d_downloads_relief_quality_zoom, zoom))
-                        }
-                    }
-                }
-                Text(
-                    stringResource(R.string.settings_3d_downloads_relief_quality_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-
-                Text(
-                    stringResource(R.string.settings_3d_downloads_storage_cap_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(
-                    stringResource(R.string.settings_3d_downloads_storage_cap_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(Modifier.selectableGroup().padding(top = 4.dp)) {
-                    STORAGE_CAP_CHOICES.forEach { bytes ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = bytes == storageCapBytes,
-                                    onClick = { viewModel.setStorageCapBytes(bytes) },
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = bytes == storageCapBytes, onClick = { viewModel.setStorageCapBytes(bytes) })
-                            Text(formatBytes(bytes))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showDownloadAllConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDownloadAllConfirm = false },
-            title = { Text(stringResource(R.string.settings_3d_downloads_download_all_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_3d_downloads_download_all_confirm_body,
-                        stringResource(connectionLabelRes(connection)),
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDownloadAllConfirm = false
-                    viewModel.downloadAllCorridors()
-                    feedbackHints.show(context.getString(R.string.settings_hint_3d_download_all_started))
-                }) { Text(stringResource(R.string.settings_3d_downloads_download_all_confirm_action)) }
-            },
-            dismissButton = { TextButton(onClick = { showDownloadAllConfirm = false }) { Text(stringResource(R.string.settings_cancel)) } },
-        )
-    }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.settings_3d_downloads_clear_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_3d_downloads_clear_confirm_body, formatBytes(progress.totalReadyBytes))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearConfirm = false
-                    viewModel.clearCorridorData()
-                    feedbackHints.show(context.getString(R.string.settings_hint_3d_clear_started))
-                }) { Text(stringResource(R.string.settings_3d_downloads_clear_confirm_action)) }
-            },
-            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.settings_cancel)) } },
-        )
-    }
-}
-
-private val TERRAIN3D_MODE_CHOICES = listOf(Terrain3dDownloadMode.AUTO, Terrain3dDownloadMode.MANUAL)
-
-private fun terrain3dModeLabelRes(mode: Terrain3dDownloadMode): Int =
-    when (mode) {
-        Terrain3dDownloadMode.AUTO -> R.string.settings_3d_downloads_mode_auto
-        Terrain3dDownloadMode.MANUAL -> R.string.settings_3d_downloads_mode_manual
-        Terrain3dDownloadMode.ASK -> R.string.settings_3d_downloads_mode_auto
-    }
-
-private fun terrain3dModeHintRes(mode: Terrain3dDownloadMode): Int =
-    when (mode) {
-        Terrain3dDownloadMode.AUTO -> R.string.settings_hint_3d_mode_auto
-        Terrain3dDownloadMode.MANUAL -> R.string.settings_hint_3d_mode_manual
-        Terrain3dDownloadMode.ASK -> R.string.settings_hint_3d_mode_auto
-    }
-
-private fun connectionLabelRes(connection: DownloadConnection): Int =
-    when (connection) {
-        DownloadConnection.WIFI_ONLY -> R.string.settings_3d_downloads_connection_wifi
-        DownloadConnection.ANY -> R.string.settings_3d_downloads_connection_any
-    }
-
-private val CORRIDOR_RADIUS_CHOICES = listOf(500, 1000, 2000)
-
-private val CHUNK_SIZE_CHOICES = listOf(ChunkSizeChoice.SMALL, ChunkSizeChoice.MEDIUM, ChunkSizeChoice.LARGE)
-
-private fun chunkSizeLabelRes(choice: ChunkSizeChoice): Int =
-    when (choice) {
-        ChunkSizeChoice.SMALL -> R.string.settings_3d_downloads_chunk_size_small
-        ChunkSizeChoice.MEDIUM -> R.string.settings_3d_downloads_chunk_size_medium
-        ChunkSizeChoice.LARGE -> R.string.settings_3d_downloads_chunk_size_large
-    }
-
-private const val GIGABYTE = 1024L * 1024 * 1024
-private val STORAGE_CAP_CHOICES = listOf(2L * GIGABYTE, 5L * GIGABYTE, 10L * GIGABYTE, 20L * GIGABYTE)
-
-/** Combined base+terrain fraction for the chunk currently downloading — same weighting as [com.personaltrack.ui.offline.OfflineAreaUi.aggregateFraction]. */
-private fun corridorChunkFraction(progress: ContentProgress?): Float? {
-    if (progress == null) return null
-    val progresses = listOfNotNull(progress.base, progress.terrain).filter { it.total > 0 }
-    if (progresses.isEmpty()) return null
-    val completed = progresses.sumOf { it.completed }
-    val total = progresses.sumOf { it.total }
-    return (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-}
 
 @Composable
 private fun HintsSection(

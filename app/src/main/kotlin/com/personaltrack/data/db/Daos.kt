@@ -3,7 +3,6 @@ package com.personaltrack.data.db
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -169,58 +168,4 @@ interface OfflineAreaDao {
         id: Long,
         state: OfflineAreaState,
     )
-}
-
-@Dao
-interface CorridorChunkDao {
-    /** Idempotent insert: returns -1 on a `chunkKey` conflict instead of throwing. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun tryInsert(entity: CorridorChunkEntity): Long
-
-    @Query("SELECT * FROM corridor_chunks WHERE chunkKey = :key")
-    suspend fun getByKey(key: String): CorridorChunkEntity?
-
-    @Query("UPDATE corridor_chunks SET lastTraversedTs = :ts WHERE id = :id")
-    suspend fun touchLastTraversed(
-        id: Long,
-        ts: Long,
-    )
-
-    @Query("SELECT * FROM corridor_chunks WHERE state IN ('QUEUED','FAILED') ORDER BY createdTs ASC")
-    suspend fun getDrainable(): List<CorridorChunkEntity>
-
-    @Query("UPDATE corridor_chunks SET state = :state WHERE id = :id")
-    suspend fun updateState(
-        id: Long,
-        state: CorridorChunkState,
-    )
-
-    @Query("UPDATE corridor_chunks SET state = :state, demSizeBytes = :dem, vectorSizeBytes = :vector WHERE id = :id")
-    suspend fun updateResult(
-        id: Long,
-        state: CorridorChunkState,
-        dem: Long,
-        vector: Long,
-    )
-
-    @Query("UPDATE corridor_chunks SET attempts = attempts + 1, lastAttemptTs = :ts WHERE id = :id")
-    suspend fun incrementAttempts(
-        id: Long,
-        ts: Long,
-    )
-
-    @Query("UPDATE corridor_chunks SET state = 'QUEUED' WHERE state = 'DOWNLOADING'")
-    suspend fun resetStuckDownloadingToQueued()
-
-    @Query("SELECT COALESCE(SUM(demSizeBytes + vectorSizeBytes), 0) FROM corridor_chunks WHERE state = 'READY'")
-    suspend fun totalReadyBytes(): Long
-
-    @Query("SELECT * FROM corridor_chunks WHERE state = 'READY' ORDER BY lastTraversedTs ASC LIMIT 1")
-    suspend fun oldestReady(): CorridorChunkEntity?
-
-    @Query("DELETE FROM corridor_chunks WHERE id = :id")
-    suspend fun deleteById(id: Long)
-
-    @Query("SELECT * FROM corridor_chunks ORDER BY createdTs DESC")
-    fun observeAll(): Flow<List<CorridorChunkEntity>>
 }

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terrain
@@ -48,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +76,6 @@ import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.rememberFeedbackHintState
-import com.personaltrack.ui.terrain3d.Terrain3dScreen
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
@@ -124,16 +121,6 @@ fun GlobalMapScreen(container: AppContainer) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
-    var showTerrain3d by rememberSaveable { mutableStateOf(false) }
-
-    if (showTerrain3d) {
-        Terrain3dScreen(
-            tracksByTrip = uiState.tracksByTrip,
-            container = container,
-            onBack = { showTerrain3d = false },
-        )
-        return
-    }
 
     fun centerOn(
         lat: Double,
@@ -183,7 +170,6 @@ fun GlobalMapScreen(container: AppContainer) {
     Box(Modifier.fillMaxSize()) {
         TrackMap(
             modifier = Modifier.fillMaxSize(),
-            gestures3d = uiState.map3dEnabled,
             onMapReady = { readyMap, readyStyle ->
                 map = readyMap
                 style = readyStyle
@@ -419,15 +405,6 @@ fun GlobalMapScreen(container: AppContainer) {
             fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
             items =
                 listOf(
-                    MapMenuItem(
-                        icon = Icons.Filled.ViewInAr,
-                        label = stringResource(R.string.terrain3d_open),
-                        visible = uiState.tracksByTrip.isNotEmpty(),
-                        onClick = {
-                            showTerrain3d = true
-                            feedbackHints.show(context.getString(R.string.terrain3d_hint_open))
-                        },
-                    ),
                     MapMenuItem(
                         icon = Icons.Filled.RestartAlt,
                         label = stringResource(R.string.map3d_reset_view),

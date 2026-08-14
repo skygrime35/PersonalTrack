@@ -36,12 +36,14 @@ private const val SHOVE_MAX_ANGLE_DEGREES = 45f
  * On-map attribution is off: OSM/ODbL (and Mapzen/Tilezen terrain) credit is centralized in
  * Settings > About instead — an owner's-choice for this personal, non-distributed app; see
  * AGENTS.md before reusing this composable in a context that ships to other users.
+ *
+ * Two-finger tilt/rotate stay available on every map; the 3D toggle only drives hillshade +
+ * default camera pitch.
  */
 @Composable
 fun TrackMap(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = LocalAppDarkTheme.current,
-    gestures3d: Boolean? = null,
     onMapReady: (MapLibreMap, Style) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -97,19 +99,6 @@ fun TrackMap(
             map.setStyle(styleUrl) { style ->
                 if (darkTheme) DarkStyleLightener.apply(style)
                 onMapReady(map, style)
-            }
-        }
-        onDispose { }
-    }
-
-    // Deliberately its own DisposableEffect, keyed only on gestures3d — not folded into the style
-    // effect above, whose key list must never include it: adding it there would reload the whole
-    // style (and every layer this composable's caller drew on it) on each 3D toggle.
-    DisposableEffect(gestures3d) {
-        if (gestures3d != null) {
-            mapView.getMapAsync { map ->
-                map.uiSettings.setTiltGesturesEnabled(gestures3d)
-                map.uiSettings.setRotateGesturesEnabled(gestures3d)
             }
         }
         onDispose { }

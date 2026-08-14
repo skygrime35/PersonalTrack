@@ -45,16 +45,4 @@ object Map3dSpec {
     const val MAX_ZOOM = 15f
     const val ENCODING = "terrarium"
     const val ATTRIBUTION = "Terrain tiles by Mapzen/Tilezen — DEM: SRTM/NASA/USGS, GMTED, ETOPO1 and others"
-
-    // --- True-3D screen (ui/terrain3d): GL JS `setTerrain`, not the hillshade above ---
-
-    /**
-     * Vertical exaggeration applied to the DEM in the true-3D screen. Above 1 so relief reads
-     * clearly on a tilted camera, but kept modest so valleys don't get distorted into a caricature
-     * of themselves.
-     */
-    const val TERRAIN_EXAGGERATION = 1.3f
-
-    /** Attribution for the vendored MapLibre GL JS engine itself, alongside [ATTRIBUTION]'s DEM credit. */
-    const val MAPLIBRE_ATTRIBUTION = "MapLibre"
 }

@@ -59,7 +59,6 @@ import com.personaltrack.map.DownloadProgress
 import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.MapStyles
 import com.personaltrack.map.TileEstimate
-import com.personaltrack.map.corridor.CorridorProgress
 import com.personaltrack.map.dem.DemSpec
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 
@@ -113,7 +112,6 @@ fun OfflineMapsScreen(
                 },
         )
     val styleUrl = MapStyles.forTheme(LocalAppDarkTheme.current)
-    val corridorProgress by container.corridorPrefetchManager.progress.collectAsStateWithLifecycle()
     var route by rememberSaveable(stateSaver = OfflineRouteSaver) { mutableStateOf<OfflineRoute>(OfflineRoute.AreaList) }
 
     BackHandler(enabled = route != OfflineRoute.AreaList) {
@@ -131,7 +129,6 @@ fun OfflineMapsScreen(
             OfflineAreaListScreen(
                 viewModel = viewModel,
                 styleUrl = styleUrl,
-                corridorProgress = corridorProgress,
                 onAdd = { route = OfflineRoute.AddChoice },
                 onBack = onBack,
             )
@@ -166,7 +163,6 @@ fun OfflineMapsScreen(
 private fun OfflineAreaListScreen(
     viewModel: OfflineMapsViewModel,
     styleUrl: String,
-    corridorProgress: CorridorProgress,
     onAdd: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -192,17 +188,6 @@ private fun OfflineAreaListScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // Informative only — no action here, all corridor controls live in Settings → 3D map downloads.
-            Text(
-                stringResource(
-                    R.string.settings_3d_downloads_corridor_status,
-                    corridorProgress.queuedCount,
-                    formatBytes(corridorProgress.totalReadyBytes),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
             if (areas.isEmpty()) {
                 EmptyOfflineAreas(Modifier.weight(1f))
             } else {

@@ -55,3 +55,15 @@ val MIGRATION_2_3 =
             )
         }
     }
+
+/**
+ * Drops `corridor_chunks`: the corridor 3D-terrain prefetch feature (True-3D screen + its chunk
+ * downloads) was removed — parked at git tag `terrain3d-v0.4.0`, see `AGENTS/terrain3d-parked.md`.
+ * `offline_areas` is untouched; the two tables were always structurally separate storage.
+ */
+val MIGRATION_3_4 =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `corridor_chunks`")
+        }
+    }
