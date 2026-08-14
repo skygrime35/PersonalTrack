@@ -89,6 +89,16 @@ interface TripDao {
     @Query("SELECT COUNT(*) FROM track_points WHERE tripId = :tripId")
     suspend fun countPoints(tripId: Long): Int
 
+    @Query("SELECT COALESCE(MAX(segment), -1) FROM track_points WHERE tripId = :tripId")
+    suspend fun maxSegment(tripId: Long): Int
+
+    @Query("UPDATE track_points SET tripId = :dstTripId, segment = segment + :segmentOffset WHERE tripId = :srcTripId")
+    suspend fun reassignAllPoints(
+        srcTripId: Long,
+        dstTripId: Long,
+        segmentOffset: Int,
+    )
+
     @Transaction
     suspend fun deleteTripWithPoints(id: Long) {
         deletePointsOfTrip(id)
@@ -121,6 +131,12 @@ interface WaypointDao {
 
     @Query("SELECT * FROM waypoints WHERE tripId = :tripId ORDER BY ts ASC")
     fun observeForTrip(tripId: Long): Flow<List<WaypointEntity>>
+
+    @Query("UPDATE waypoints SET tripId = :dstTripId WHERE tripId = :srcTripId")
+    suspend fun reassignToTrip(
+        srcTripId: Long,
+        dstTripId: Long,
+    )
 
     @Insert
     suspend fun insertMedia(media: List<WaypointMediaEntity>)

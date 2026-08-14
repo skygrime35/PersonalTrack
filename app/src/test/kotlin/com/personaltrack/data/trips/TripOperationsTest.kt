@@ -140,6 +140,147 @@ class TripOperationsTest {
         }
 
     @Test
+    fun `merge combines points with offset segments`() =
+        runTest {
+            val tripA = db.tripDao().insertTrip(TripEntity(name = "A", startTs = 0L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                    TrackPointEntity(tripId = tripA, ts = 10_000L, lat = 45.01, lon = 5.01, segment = 0),
+                    TrackPointEntity(tripId = tripA, ts = 20_000L, lat = 45.02, lon = 5.02, segment = 1),
+                ),
+            )
+            val tripB = db.tripDao().insertTrip(TripEntity(name = "B", startTs = 100_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripB, ts = 100_000L, lat = 46.0, lon = 6.0, segment = 0),
+                    TrackPointEntity(tripId = tripB, ts = 110_000L, lat = 46.01, lon = 6.01, segment = 0),
+                ),
+            )
+
+            val targetId = operations.mergeTrips(listOf(tripA, tripB))
+
+            requireNotNull(targetId)
+            assertEquals(tripA, targetId)
+            val points = db.tripDao().getPoints(targetId)
+            assertEquals(5, points.size)
+
+            val blockA = points.filter { it.ts < 100_000L }
+            val blockB = points.filter { it.ts >= 100_000L }
+            assertTrue(blockA.maxOf { it.segment } < blockB.minOf { it.segment })
+
+            val trip = db.tripDao().getTrip(targetId)!!
+            assertTrue(trip.distanceMeters > 0.0)
+            assertEquals(0L, trip.startTs)
+            assertEquals(110_000L, trip.endTs)
+        }
+
+    @Test
+    fun `merge reparents waypoints and deletes source trips`() =
+        runTest {
+            val tripA = db.tripDao().insertTrip(TripEntity(name = "A", startTs = 0L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0),
+                    TrackPointEntity(tripId = tripA, ts = 10_000L, lat = 45.01, lon = 5.01),
+                ),
+            )
+            val tripB = db.tripDao().insertTrip(TripEntity(name = "B", startTs = 100_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripB, ts = 100_000L, lat = 46.0, lon = 6.0),
+                    TrackPointEntity(tripId = tripB, ts = 110_000L, lat = 46.01, lon = 6.01),
+                ),
+            )
+            val waypointId =
+                db.waypointDao().insert(
+                    WaypointEntity(tripId = tripB, ts = 105_000L, lat = 46.0, lon = 6.0, name = "Spot"),
+                )
+
+            val targetId = operations.mergeTrips(listOf(tripA, tripB))
+
+            requireNotNull(targetId)
+            assertNull(db.tripDao().getTrip(tripB))
+            assertEquals(targetId, db.waypointDao().get(waypointId)?.tripId)
+            assertEquals(1, db.waypointDao().getForTrip(targetId).size)
+        }
+
+    @Test
+    fun `merge keeps oldest trip name`() =
+        runTest {
+            val older = db.tripDao().insertTrip(TripEntity(name = "Older", startTs = 0L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = older, ts = 0L, lat = 45.0, lon = 5.0),
+                    TrackPointEntity(tripId = older, ts = 10_000L, lat = 45.01, lon = 5.01),
+                ),
+            )
+            val newer = db.tripDao().insertTrip(TripEntity(name = "Newer", startTs = 100_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = newer, ts = 100_000L, lat = 46.0, lon = 6.0),
+                    TrackPointEntity(tripId = newer, ts = 110_000L, lat = 46.01, lon = 6.01),
+                ),
+            )
+
+            // Pass the newer trip first to prove the merge orders by startTs, not by list order.
+            val targetId = operations.mergeTrips(listOf(newer, older))
+
+            assertEquals(older, targetId)
+            assertEquals("Older", db.tripDao().getTrip(targetId!!)!!.name)
+        }
+
+    @Test
+    fun `merge of fewer than 2 existing trips returns null`() =
+        runTest {
+            val tripId = seedTrip()
+
+            assertNull(operations.mergeTrips(listOf(tripId)))
+            assertNull(operations.mergeTrips(listOf(tripId, 999_999L)))
+            assertNull(operations.mergeTrips(emptyList()))
+            assertEquals(4, db.tripDao().getPoints(tripId).size)
+        }
+
+    @Test
+    fun `merge of three trips chains offsets`() =
+        runTest {
+            val tripA = db.tripDao().insertTrip(TripEntity(name = "A", startTs = 0L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                    TrackPointEntity(tripId = tripA, ts = 10_000L, lat = 45.01, lon = 5.01, segment = 1),
+                ),
+            )
+            val tripB = db.tripDao().insertTrip(TripEntity(name = "B", startTs = 100_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripB, ts = 100_000L, lat = 46.0, lon = 6.0, segment = 0),
+                    TrackPointEntity(tripId = tripB, ts = 110_000L, lat = 46.01, lon = 6.01, segment = 1),
+                ),
+            )
+            val tripC = db.tripDao().insertTrip(TripEntity(name = "C", startTs = 200_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripC, ts = 200_000L, lat = 47.0, lon = 7.0, segment = 0),
+                    TrackPointEntity(tripId = tripC, ts = 210_000L, lat = 47.01, lon = 7.01, segment = 1),
+                ),
+            )
+
+            val targetId = operations.mergeTrips(listOf(tripA, tripB, tripC))
+
+            requireNotNull(targetId)
+            assertEquals(tripA, targetId)
+            val points = db.tripDao().getPoints(targetId)
+            assertEquals(6, points.size)
+
+            val blockA = points.filter { it.ts < 100_000L }
+            val blockB = points.filter { it.ts in 100_000L until 200_000L }
+            val blockC = points.filter { it.ts >= 200_000L }
+            assertTrue(blockA.maxOf { it.segment } < blockB.minOf { it.segment })
+            assertTrue(blockB.maxOf { it.segment } < blockC.minOf { it.segment })
+        }
+
+    @Test
     fun `deleteTrip removes media files and waypoint_media rows`() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()

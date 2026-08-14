@@ -152,6 +152,68 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun `deleteTrips removes all selected`() {
+        val latch = CountDownLatch(1)
+        var done = false
+        runBlocking {
+            val tripA = seedTrip()
+            val tripB = seedTrip()
+            viewModel.deleteTrips(setOf(tripA, tripB)) {
+                done = true
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertTrue(done)
+            assertNull(db.tripDao().getTrip(tripA))
+            assertNull(db.tripDao().getTrip(tripB))
+        }
+    }
+
+    @Test
+    fun `mergeTrips merges and completes`() {
+        val latch = CountDownLatch(1)
+        var targetId: Long? = null
+        runBlocking {
+            val tripA = seedTrip()
+            val tripB = seedTrip()
+            viewModel.mergeTrips(setOf(tripA, tripB)) { result ->
+                targetId = result
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            requireNotNull(targetId)
+            assertEquals(tripA, targetId)
+            assertNull(db.tripDao().getTrip(tripB))
+            assertEquals(8, db.tripDao().getPoints(targetId!!).size)
+        }
+    }
+
+    @Test
+    fun `mergeTrips refuses fewer than 2 trips and reports it via events`() {
+        val doneLatch = CountDownLatch(1)
+        val eventLatch = CountDownLatch(1)
+        var result: Long? = -1
+        var message: String? = null
+        runBlocking {
+            val tripId = seedTrip()
+            val job =
+                GlobalScope.launch {
+                    message = viewModel.events.first()
+                    eventLatch.countDown()
+                }
+            viewModel.mergeTrips(setOf(tripId)) {
+                result = it
+                doneLatch.countDown()
+            }
+            assertTrue(doneLatch.await(5, TimeUnit.SECONDS))
+            assertTrue(eventLatch.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            assertNull(result)
+            assertTrue(message.orEmpty().contains("Merge refused"))
+        }
+    }
+
+    @Test
     fun `cropRange refuses when fewer than 2 points would remain`() {
         val latch = CountDownLatch(1)
         var success = true

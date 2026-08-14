@@ -112,6 +112,29 @@ class HistoryViewModel(
         }
     }
 
+    /** Deletes every trip in [ids] (bulk history-list selection). */
+    fun deleteTrips(
+        ids: Set<Long>,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { ids.forEach { operations.deleteTrip(it) } }
+            onDone()
+        }
+    }
+
+    /** Merges [ids] chronologically into one trip; refusal (fewer than 2 resolve) is reported through [events]. */
+    fun mergeTrips(
+        ids: Set<Long>,
+        onDone: (Long?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val targetId = withContext(Dispatchers.IO) { operations.mergeTrips(ids.toList()) }
+            if (targetId == null) eventsChannel.send("Merge refused — select at least 2 trips.")
+            onDone(targetId)
+        }
+    }
+
     /** Crops both ends in one user action: drops points before [startTs] and after [endTs]. */
     fun cropRange(
         tripId: Long,

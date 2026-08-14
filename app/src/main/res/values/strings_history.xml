@@ -21,4 +21,11 @@
     <string name="history_moving_time_label">Moving time</string>
     <string name="history_avg_speed_label">Average speed</string>
     <string name="history_too_few_points">This trip has too few points to split or crop.</string>
+    <string name="history_selected_count">%1$d selected</string>
+    <string name="history_selection_cancel">Cancel selection</string>
+    <string name="history_merge">Merge</string>
+    <string name="history_merge_dialog_title">Merge %1$d trips?</string>
+    <string name="history_merge_dialog_text">This combines the selected trips chronologically into one trip — the oldest trip is kept, its tracks and waypoints merged in. This cannot be undone.</string>
+    <string name="history_delete_selected_dialog_title">Delete %1$d trips?</string>
+    <string name="history_delete_selected_dialog_text">This permanently deletes the selected trips, their tracks and their waypoints. This cannot be undone.</string>
 </resources>

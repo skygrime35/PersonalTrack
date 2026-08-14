@@ -1,8 +1,11 @@
 package com.personaltrack.ui.history
 
 import android.app.Application
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +19,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallMerge
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -30,12 +41,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,6 +61,13 @@ import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
+
+/** [rememberSaveable] has no built-in [Saver] for [Set]; stores the selection as a plain [List] instead. */
+private val SelectedIdsSaver: Saver<Set<Long>, Any> =
+    listSaver(
+        save = { it.toList() },
+        restore = { it.toSet() },
+    )
 
 /**
  * Trip history (must-haves #3-split, #7, #10): a date-descending list of completed trips with
@@ -78,6 +99,8 @@ fun HistoryScreen(container: AppContainer) {
                 trips = trips,
                 onOpenTrip = { selectedTripId = it },
                 onImportClick = { importLauncher.launch(arrayOf("*/*")) },
+                onDeleteTrips = viewModel::deleteTrips,
+                onMergeTrips = viewModel::mergeTrips,
                 modifier = Modifier.padding(padding),
             )
         } else {
@@ -93,24 +116,49 @@ fun HistoryScreen(container: AppContainer) {
     }
 }
 
+/**
+ * The trip list, plus its own multi-select mode (long-press a card to enter it): a contextual
+ * header replaces the title/import row, tapping toggles membership instead of opening the trip,
+ * and the header's Merge/Delete actions dispatch to [onMergeTrips]/[onDeleteTrips] after a
+ * confirmation dialog. Selection lives here rather than in [HistoryScreen] — it never needs to
+ * survive a switch to the detail screen, since opening a trip is itself disabled while selecting.
+ */
 @Composable
 private fun HistoryListScreen(
     trips: List<TripEntity>,
     onOpenTrip: (Long) -> Unit,
     onImportClick: () -> Unit,
+    onDeleteTrips: (Set<Long>, () -> Unit) -> Unit,
+    onMergeTrips: (Set<Long>, (Long?) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var selectedIds by rememberSaveable(stateSaver = SelectedIdsSaver) { mutableStateOf(emptySet<Long>()) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showMergeDialog by rememberSaveable { mutableStateOf(false) }
+    val selectionActive = selectedIds.isNotEmpty()
+
+    BackHandler(enabled = selectionActive) { selectedIds = emptySet() }
+
     Column(modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onImportClick) {
-                Icon(Icons.Filled.FileUpload, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.history_import_gpx))
+        if (selectionActive) {
+            SelectionTopBar(
+                count = selectedIds.size,
+                onCancel = { selectedIds = emptySet() },
+                onMergeClick = { showMergeDialog = true },
+                onDeleteClick = { showDeleteDialog = true },
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = onImportClick) {
+                    Icon(Icons.Filled.FileUpload, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.history_import_gpx))
+                }
             }
         }
         if (trips.isEmpty()) {
@@ -127,31 +175,135 @@ private fun HistoryListScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(trips, key = { it.id }) { trip ->
-                    TripListItem(trip, onClick = { onOpenTrip(trip.id) })
+                    TripListItem(
+                        trip = trip,
+                        selected = trip.id in selectedIds,
+                        selectionActive = selectionActive,
+                        onClick = {
+                            if (selectionActive) {
+                                selectedIds = if (trip.id in selectedIds) selectedIds - trip.id else selectedIds + trip.id
+                            } else {
+                                onOpenTrip(trip.id)
+                            }
+                        },
+                        onLongClick = { if (!selectionActive) selectedIds = setOf(trip.id) },
+                    )
                 }
+            }
+        }
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(stringResource(R.string.history_delete_selected_dialog_title, selectedIds.size)) },
+            text = { Text(stringResource(R.string.history_delete_selected_dialog_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    onDeleteTrips(selectedIds) { selectedIds = emptySet() }
+                }) { Text(stringResource(R.string.history_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.history_cancel)) }
+            },
+        )
+    }
+
+    if (showMergeDialog) {
+        AlertDialog(
+            onDismissRequest = { showMergeDialog = false },
+            title = { Text(stringResource(R.string.history_merge_dialog_title, selectedIds.size)) },
+            text = { Text(stringResource(R.string.history_merge_dialog_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMergeDialog = false
+                    onMergeTrips(selectedIds) { selectedIds = emptySet() }
+                }) { Text(stringResource(R.string.history_merge)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMergeDialog = false }) { Text(stringResource(R.string.history_cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    onCancel: () -> Unit,
+    onMergeClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.history_selection_cancel))
+            }
+            Text(stringResource(R.string.history_selected_count, count), style = MaterialTheme.typography.titleMedium)
+        }
+        Row {
+            IconButton(onClick = onMergeClick, enabled = count >= 2) {
+                Icon(Icons.Filled.CallMerge, contentDescription = stringResource(R.string.history_merge))
+            }
+            IconButton(onClick = onDeleteClick) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete))
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TripListItem(
     trip: TripEntity,
+    selected: Boolean,
+    selectionActive: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}) {
-            Text(trip.name ?: TripNaming.defaultName(trip.startTs), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = TripNaming.defaultName(trip.startTs),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.padding(top = 4.dp))
-            Text(
-                text = "${formatDistance(trip.distanceMeters)} · ${formatDuration((trip.endTs ?: trip.startTs) - trip.startTs)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+    Card(
+        modifier =
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors =
+            if (selected) {
+                CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            } else {
+                CardDefaults.cardColors()
+            },
+    ) {
+        Row(
+            modifier =
+                Modifier.padding(16.dp).semantics(mergeDescendants = true) {
+                    if (selectionActive) this.selected = selected
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selectionActive) {
+                Icon(
+                    imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column {
+                Text(trip.name ?: TripNaming.defaultName(trip.startTs), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = TripNaming.defaultName(trip.startTs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(top = 4.dp))
+                Text(
+                    text = "${formatDistance(trip.distanceMeters)} · ${formatDuration((trip.endTs ?: trip.startTs) - trip.startTs)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
