@@ -143,5 +143,7 @@ drifted out of sync. Treat it as dead until removed.
 - `AGENTS/adr/0002-dem-offline-store.md` — why DEM (relief) gets its own SQLite store + OkHttp
   downloader instead of OfflineManager.
 - `AGENTS/adr/0003-corridor-3d-chunks.md` — why 3D-corridor prefetch uses a persistent chunk queue +
-  two refcounted stores instead of on-open downloads.
+  two refcounted stores instead of on-open downloads. (Feature parked — see below.)
+- `AGENTS/terrain3d-parked.md` — the true-3D screen + corridor downloads were removed in 0.4.1;
+  full inventory, hard-won lessons, and the reinstatement runbook (git tag `terrain3d-v0.4.0`).
 - `SPECS.md` — original brief, must-haves with acceptance criteria, orchestration table.
