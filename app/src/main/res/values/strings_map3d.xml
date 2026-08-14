@@ -1,7 +1,7 @@
 <resources>
-    <string name="map3d_toggle_on">Switch to 3D view</string>
-    <string name="map3d_toggle_off">Switch to 2D view</string>
-    <string name="map3d_reset_view">Reset 3D view</string>
-    <string name="map3d_hint_on">3D view on</string>
-    <string name="map3d_hint_off">3D view off</string>
+    <string name="map3d_toggle_on">Turn on relief shading</string>
+    <string name="map3d_toggle_off">Turn off relief shading</string>
+    <string name="map3d_reset_view">Reset view</string>
+    <string name="map3d_hint_on">Relief shading on</string>
+    <string name="map3d_hint_off">Relief shading off</string>
 </resources>

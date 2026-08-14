@@ -2,6 +2,8 @@ package com.personaltrack.data.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,5 +72,30 @@ class SettingsRepositoryTest {
             settings.setIntervalSeconds(30)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(12, settings.intervalSeconds.first { it == 12 })
+        }
+
+    @Test
+    fun `heatmapMode round-trips ALTITUDE and falls back to TRACES for an unknown stored value`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val heatmapModeKey = stringPreferencesKey("heatmap_mode")
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(HeatmapMode.TRACES, settings.heatmapMode.first())
+
+            settings.setHeatmapMode(HeatmapMode.ALTITUDE)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(HeatmapMode.ALTITUDE, settings.heatmapMode.first())
+
+            // A value the current enum doesn't recognize (a legacy build's removed mode, or a future
+            // one this build predates) must degrade to the default rather than crash — the same
+            // runCatching(valueOf) guard every enum-backed setting here relies on.
+            store.edit { it[heatmapModeKey] = "NOT_A_REAL_MODE" }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(HeatmapMode.TRACES, settings.heatmapMode.first())
         }
 }

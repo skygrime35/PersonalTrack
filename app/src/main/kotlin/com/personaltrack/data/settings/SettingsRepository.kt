@@ -13,8 +13,13 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
-/** Heatmap rendering mode on the global map (switchable, must-have #8). */
-enum class HeatmapMode { TRACES, HALO, SPEED }
+/**
+ * Heatmap rendering mode on the global map (switchable, must-have #8). TRACES overlays every trip
+ * as a line; HALO renders a density heatmap; SPEED and ALTITUDE color per-pair segments by their
+ * speed/elevation (see [SpeedColorScale][com.personaltrack.map.SpeedColorScale] /
+ * [AltitudeColorScale][com.personaltrack.map.AltitudeColorScale]).
+ */
+enum class HeatmapMode { TRACES, HALO, SPEED, ALTITUDE }
 
 /** Direction-of-travel rendering on track lines: chevron arrows, animated flow, or both. */
 enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }
@@ -24,10 +29,11 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
  * Base-map mode, Google-Maps style. STANDARD = OpenFreeMap plan (liberty/dark per theme);
- * TERRAIN = plan + always-on hillshade at flat camera; SATELLITE = Esri World Imagery raster
- * (online-only, no offline coverage, no dark variant); MINIMAL = OpenFreeMap positron.
+ * TERRAIN = plan + always-on hillshade; SATELLITE = Esri World Imagery raster (online-only,
+ * no offline coverage, no dark variant); IGN = Géoplateforme Plan IGN v2 raster (online-only,
+ * France coverage, no dark variant); MINIMAL = OpenFreeMap positron.
  */
-enum class MapMode { STANDARD, TERRAIN, SATELLITE, MINIMAL }
+enum class MapMode { STANDARD, TERRAIN, SATELLITE, IGN, MINIMAL }
 
 // The preferencesDataStore delegate is a process-wide singleton; tests inject an isolated store.
 class SettingsRepository(context: Context, private val dataStore: DataStore<Preferences> = context.dataStore) {

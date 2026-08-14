@@ -94,9 +94,11 @@ to the work — no shortcut on tests, verification, or flagged risks.
 
 - **All user data stays on the device.** Never add a network call except map-tile
   traffic: OpenFreeMap base styles, AWS elevation-tiles-prod Terrarium DEM tiles for
-  the 3D hillshade, and — SATELLITE map mode only, owner's-choice decision (0.5.0) —
-  Esri World Imagery (`server.arcgisonline.com` `World_Imagery/MapServer`) — three
-  endpoints total — no telemetry, no accounts, no cloud sync of any kind.
+  the 3D hillshade, — SATELLITE map mode only, owner's-choice decision (0.5.0) —
+  Esri World Imagery (`server.arcgisonline.com` `World_Imagery/MapServer`), and — IGN
+  map mode only, owner's-choice decision (0.6.0) — Géoplateforme Plan IGN
+  (`data.geopf.fr` WMTS) — four endpoints total — no telemetry, no accounts, no cloud
+  sync of any kind.
 - **Never commit secrets**: `release.keystore`, `keystore.properties`,
   `.keystore-pass.txt`, `local.properties` are gitignored and must stay out of git.
 - **Do not raise Gradle memory settings** in `gradle.properties`. This project builds on

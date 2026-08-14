@@ -64,7 +64,6 @@ import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.HillshadeRenderer
-import com.personaltrack.map.Map3dSpec
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.stats.formatDistance
@@ -75,8 +74,6 @@ import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
@@ -162,36 +159,17 @@ fun TripDetailScreen(
     }
 
     // Camera framing: fit once per data load, not on every slider drag during split/crop preview.
-    // Preserves the user's current orientation while in 3D instead of snapping back to north-up/flat.
-    LaunchedEffect(style, points, map3dEnabled) {
+    // Always preserves the user's current orientation instead of snapping back to north-up/flat —
+    // the 3D toggle is a pure hillshade switch and never moves the camera.
+    LaunchedEffect(style, points) {
         val m = map
         if (m != null && points.isNotEmpty()) {
-            if (map3dEnabled) {
-                TrackRenderer.cameraToBounds(
-                    m,
-                    points.toTrackPoints(),
-                    bearing = m.cameraPosition.bearing,
-                    tilt = m.cameraPosition.tilt,
-                )
-            } else {
-                TrackRenderer.cameraToBounds(m, points.toTrackPoints())
-            }
-        }
-    }
-
-    // 3D entry/exit camera motion: eases to the default pitch when 3D turns on, and back to a flat
-    // north-up view when it turns off. lastApplied3d starts null so the very first composition (3D
-    // already on from a restored setting) also gets its pitch applied.
-    var lastApplied3d by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(map, map3dEnabled) {
-        val m = map ?: return@LaunchedEffect
-        if (lastApplied3d == map3dEnabled) return@LaunchedEffect
-        lastApplied3d = map3dEnabled
-        if (map3dEnabled) {
-            m.easeCamera(CameraUpdateFactory.tiltTo(Map3dSpec.DEFAULT_PITCH), 600)
-        } else {
-            val flat = CameraPosition.Builder(m.cameraPosition).tilt(0.0).bearing(0.0).build()
-            m.easeCamera(CameraUpdateFactory.newCameraPosition(flat), 600)
+            TrackRenderer.cameraToBounds(
+                m,
+                points.toTrackPoints(),
+                bearing = m.cameraPosition.bearing,
+                tilt = m.cameraPosition.tilt,
+            )
         }
     }
 
@@ -345,11 +323,10 @@ fun TripDetailScreen(
                         MapMenuItem(
                             icon = Icons.Filled.RestartAlt,
                             label = stringResource(R.string.map3d_reset_view),
-                            visible = map3dEnabled,
                             onClick = {
                                 val m = map
                                 if (m != null && points.isNotEmpty()) {
-                                    TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = Map3dSpec.DEFAULT_PITCH)
+                                    TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
                                 }
                             },
                         ),

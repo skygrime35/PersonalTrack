@@ -48,8 +48,9 @@ object TrackRenderer {
     /**
      * A single fix as the renderer needs it: no DB/entity coupling. [ts]/[speedMps] are optional —
      * only [SpeedTrackRenderer] (SPEED heatmap mode) needs them, to derive a per-pair speed via
-     * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; [altitude] is only consumed by
-     * the terrain-3D GeoJSON serializer (altitude coloring); every other mode ignores all three.
+     * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; [altitude] is consumed by the
+     * ALTITUDE heatmap mode (see `AltitudeTrackRenderer`/`AltitudeTrackCalculator`) and the
+     * terrain-3D GeoJSON serializer; every other mode ignores all three.
      */
     data class TrackPoint(
         val lat: Double,
@@ -294,6 +295,7 @@ object TrackRenderer {
         removeAllTracksOverlay(style)
         removeHeatmapHalo(style)
         SpeedTrackRenderer.remove(style)
+        AltitudeTrackRenderer.remove(style)
     }
 
     // --- shared helpers ---

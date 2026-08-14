@@ -2,7 +2,6 @@ package com.personaltrack.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -23,12 +20,9 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terrain
-import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
@@ -51,7 +45,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -65,20 +58,29 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.map.AltitudeColorScale
+import com.personaltrack.map.AltitudeTrackCalculator
+import com.personaltrack.map.AltitudeTrackRenderer
 import com.personaltrack.map.CurrentPositionLayer
+import com.personaltrack.map.GradientTrackRenderer
 import com.personaltrack.map.HillshadeRenderer
-import com.personaltrack.map.Map3dSpec
 import com.personaltrack.map.SpeedColorScale
 import com.personaltrack.map.SpeedTrackCalculator
 import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.heatmapModeHintRes
+import com.personaltrack.ui.common.heatmapModeIcon
+import com.personaltrack.ui.common.heatmapModeLabelRes
 import com.personaltrack.ui.common.mapModeHintRes
 import com.personaltrack.ui.common.mapModeLabelRes
+import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -86,7 +88,6 @@ import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
 import com.personaltrack.ui.theme.SlateSurfaceDark
 import com.personaltrack.ui.theme.SlateSurfaceLight
-import com.personaltrack.ui.theme.hexToComposeColor
 import com.personaltrack.ui.theme.toMapLibreHex
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
@@ -94,7 +95,6 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
-import kotlin.math.roundToInt
 
 /** Fallback camera when nothing is displayed yet: roughly the center of continental Europe. */
 private val EUROPE_FALLBACK = LatLng(50.0, 10.0)
@@ -211,6 +211,7 @@ fun GlobalMapScreen(container: AppContainer) {
         var lastRenderMode by remember { mutableStateOf<HeatmapMode?>(null) }
         var lastRenderAboveRoads by remember { mutableStateOf<Boolean?>(null) }
         var lastSpeedRampMaxMps by remember { mutableStateOf<Double?>(null) }
+        var lastAltitudeRampBounds by remember { mutableStateOf<AltitudeColorScale.Bounds?>(null) }
         // Forces a clear + re-add whenever hillshade presence flips (3D toggle, or entering/leaving
         // TERRAIN mode): the hillshade layer above adds/removes itself on the same style, and the
         // track layers must be re-added afterwards to stay on top of it.
@@ -254,6 +255,26 @@ fun GlobalMapScreen(container: AppContainer) {
         val speedSegments = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheSegments else emptyList()
         val speedBounds = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheBounds else SpeedColorScale.bounds(emptyList())
 
+        // Mirrors the SPEED cache immediately above (see its REGRESSION comment for the full
+        // rationale): a plain remember(tracksByTrip, heatmapMode) would evict this result on every
+        // intervening tap through TRACES/HALO/SPEED while cycling towards ALTITUDE, forcing a full
+        // O(n) recompute on every re-entry. Cached by tracksByTrip's identity alone, independent of
+        // mode, in state that survives across mode changes.
+        var altitudeCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
+        var altitudeCacheSegments by remember { mutableStateOf<List<AltitudeTrackCalculator.AltitudeSegment>>(emptyList()) }
+        var altitudeCacheBounds by remember { mutableStateOf<AltitudeColorScale.Bounds?>(null) }
+        if (uiState.heatmapMode == HeatmapMode.ALTITUDE && altitudeCacheSourceTracks !== uiState.tracksByTrip) {
+            val freshSegments = AltitudeTrackCalculator.altitudeSegments(uiState.tracksByTrip)
+            altitudeCacheSegments = freshSegments
+            altitudeCacheBounds = AltitudeColorScale.bounds(freshSegments.map { it.altitudeM })
+            altitudeCacheSourceTracks = uiState.tracksByTrip
+        }
+        val altitudeSegments = if (uiState.heatmapMode == HeatmapMode.ALTITUDE) altitudeCacheSegments else emptyList()
+        // Null (not a zero-span Bounds, unlike SPEED): distinguishes "ALTITUDE mode but no point
+        // carries an altitude" from "a real, if narrow, altitude spread" — see the "No altitude
+        // data" placard below, which reads this same value.
+        val altitudeBounds = if (uiState.heatmapMode == HeatmapMode.ALTITUDE) altitudeCacheBounds else null
+
         // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build
         // their FeatureCollection and mutate the MapLibre Style (addSource/addLayer/setGeoJson) in
         // the same call, with no split point exposed by that API. MapLibre's Style/GeoJsonSource
@@ -268,16 +289,24 @@ fun GlobalMapScreen(container: AppContainer) {
             uiState.heatmapMode,
             tracesAboveRoads,
             speedBounds,
+            altitudeBounds,
             hillshadeActive,
         ) {
             val currentStyle = style ?: return@LaunchedEffect
-            // The SPEED layer's color ramp is baked into the layer at creation time (MapLibre has no
-            // "update just the paint expression" call exposed here), so a full clear+rebuild is also
-            // needed whenever the adaptive upper bound itself moves — not only on a mode/anchor switch.
+            // The SPEED/ALTITUDE layers' color ramps are baked into the layer at creation time
+            // (MapLibre has no "update just the paint expression" call exposed here), so a full
+            // clear+rebuild is also needed whenever the adaptive bounds themselves move — not only
+            // on a mode/anchor switch.
             val speedRampChanged = uiState.heatmapMode == HeatmapMode.SPEED && lastSpeedRampMaxMps != speedBounds.maxMps
+            // Unlike SPEED (which only ever moves its upper bound — the lower bound is pinned to 0),
+            // ALTITUDE's lower bound moves too (a climb's floor shifts as much as its ceiling), so the
+            // ramp key must be the whole Bounds, not just one field — comparing maxM alone would miss
+            // a min-only shift and leave the ramp's absolute stop values stale.
+            val altitudeRampChanged = uiState.heatmapMode == HeatmapMode.ALTITUDE && lastAltitudeRampBounds != altitudeBounds
             if (lastRenderMode != uiState.heatmapMode ||
                 (lastRenderAboveRoads != null && lastRenderAboveRoads != tracesAboveRoads) ||
                 speedRampChanged ||
+                altitudeRampChanged ||
                 (lastRenderHillshadeActive != null && lastRenderHillshadeActive != hillshadeActive)
             ) {
                 TrackRenderer.clear(currentStyle)
@@ -286,6 +315,7 @@ fun GlobalMapScreen(container: AppContainer) {
             lastRenderAboveRoads = tracesAboveRoads
             lastRenderHillshadeActive = hillshadeActive
             if (uiState.heatmapMode == HeatmapMode.SPEED) lastSpeedRampMaxMps = speedBounds.maxMps
+            if (uiState.heatmapMode == HeatmapMode.ALTITUDE) lastAltitudeRampBounds = altitudeBounds
             when (uiState.heatmapMode) {
                 HeatmapMode.TRACES ->
                     TrackRenderer.updateAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
@@ -293,6 +323,24 @@ fun GlobalMapScreen(container: AppContainer) {
                     TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
                 HeatmapMode.SPEED ->
                     SpeedTrackRenderer.updateSpeedTracks(currentStyle, speedSegments, speedBounds, aboveRoads = tracesAboveRoads)
+                HeatmapMode.ALTITUDE ->
+                    if (altitudeBounds != null) {
+                        AltitudeTrackRenderer.update(
+                            currentStyle,
+                            altitudeSegments.map {
+                                GradientTrackRenderer.Segment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.altitudeM)
+                            },
+                            AltitudeColorScale.STOPS.map { stopSpec ->
+                                val altitudeAtStop = altitudeBounds.minM + stopSpec.fraction * (altitudeBounds.maxM - altitudeBounds.minM)
+                                altitudeAtStop.toFloat() to stopSpec.colorHex
+                            },
+                            altitudeBounds.minM,
+                            altitudeBounds.maxM,
+                            aboveRoads = tracesAboveRoads,
+                        )
+                    } else {
+                        AltitudeTrackRenderer.remove(currentStyle)
+                    }
             }
         }
 
@@ -351,33 +399,17 @@ fun GlobalMapScreen(container: AppContainer) {
             if (style == null) return@LaunchedEffect
             if (uiState.allPoints.isEmpty()) {
                 currentMap.easeCamera(CameraUpdateFactory.newLatLngZoom(EUROPE_FALLBACK, EUROPE_FALLBACK_ZOOM))
-            } else if (uiState.map3dEnabled) {
-                // Preserves the user's current orientation instead of snapping back to north-up/flat,
-                // which a plain cameraToBounds() call would otherwise do on every filter/trip change.
+            } else {
+                // Always preserves the user's current orientation instead of snapping back to
+                // north-up/flat, which a plain cameraToBounds() call would otherwise do on every
+                // filter/trip change — same behavior whether or not 3D is on (see TripDetailScreen's
+                // identical camera-fit effect).
                 TrackRenderer.cameraToBounds(
                     currentMap,
                     uiState.allPoints,
                     bearing = currentMap.cameraPosition.bearing,
                     tilt = currentMap.cameraPosition.tilt,
                 )
-            } else {
-                TrackRenderer.cameraToBounds(currentMap, uiState.allPoints)
-            }
-        }
-
-        // 3D entry/exit camera motion: eases to the default pitch when 3D turns on, and back to a
-        // flat north-up view when it turns off. lastApplied3d starts null so the very first
-        // composition (3D already on from a restored setting) also gets its pitch applied.
-        var lastApplied3d by remember { mutableStateOf<Boolean?>(null) }
-        LaunchedEffect(map, uiState.map3dEnabled) {
-            val currentMap = map ?: return@LaunchedEffect
-            if (lastApplied3d == uiState.map3dEnabled) return@LaunchedEffect
-            lastApplied3d = uiState.map3dEnabled
-            if (uiState.map3dEnabled) {
-                currentMap.easeCamera(CameraUpdateFactory.tiltTo(Map3dSpec.DEFAULT_PITCH), 600)
-            } else {
-                val flat = CameraPosition.Builder(currentMap.cameraPosition).tilt(0.0).bearing(0.0).build()
-                currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat), 600)
             }
         }
 
@@ -425,7 +457,6 @@ fun GlobalMapScreen(container: AppContainer) {
                     MapMenuItem(
                         icon = Icons.Filled.RestartAlt,
                         label = stringResource(R.string.map3d_reset_view),
-                        visible = uiState.map3dEnabled,
                         onClick = {
                             val currentMap = map
                             if (currentMap != null) {
@@ -435,7 +466,7 @@ fun GlobalMapScreen(container: AppContainer) {
                                             .target(EUROPE_FALLBACK)
                                             .zoom(EUROPE_FALLBACK_ZOOM)
                                             .bearing(0.0)
-                                            .tilt(Map3dSpec.DEFAULT_PITCH)
+                                            .tilt(0.0)
                                             .build()
                                     currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(flat))
                                 } else {
@@ -443,7 +474,7 @@ fun GlobalMapScreen(container: AppContainer) {
                                         currentMap,
                                         uiState.allPoints,
                                         bearing = 0.0,
-                                        tilt = Map3dSpec.DEFAULT_PITCH,
+                                        tilt = 0.0,
                                     )
                                 }
                             }
@@ -509,15 +540,29 @@ fun GlobalMapScreen(container: AppContainer) {
                 ),
         )
 
+        val legendModifier =
+            Modifier
+                .align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 16.dp, bottom = 40.dp)
         if (uiState.heatmapMode == HeatmapMode.SPEED) {
-            SpeedLegend(
-                bounds = speedBounds,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(start = 16.dp, bottom = 40.dp),
-            )
+            SpeedLegend(bounds = speedBounds, modifier = legendModifier)
+        } else if (uiState.heatmapMode == HeatmapMode.ALTITUDE) {
+            if (altitudeBounds != null) {
+                AltitudeLegend(bounds = altitudeBounds, modifier = legendModifier)
+            } else {
+                Surface(
+                    modifier = legendModifier,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        stringResource(R.string.altitude_no_data),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+            }
         }
 
         SnackbarHost(
@@ -541,76 +586,6 @@ fun GlobalMapScreen(container: AppContainer) {
         )
     }
 }
-
-/** The mode the FAB switches *to* on the next tap — cycle mirrors [GlobalMapViewModel.toggleHeatmapMode]. */
-private fun nextHeatmapMode(mode: HeatmapMode): HeatmapMode =
-    when (mode) {
-        HeatmapMode.TRACES -> HeatmapMode.HALO
-        HeatmapMode.HALO -> HeatmapMode.SPEED
-        HeatmapMode.SPEED -> HeatmapMode.TRACES
-    }
-
-private fun heatmapModeHintRes(mode: HeatmapMode): Int =
-    when (mode) {
-        HeatmapMode.TRACES -> R.string.global_map_hint_mode_traces
-        HeatmapMode.HALO -> R.string.global_map_hint_mode_halo
-        HeatmapMode.SPEED -> R.string.global_map_hint_mode_speed
-    }
-
-private fun heatmapModeLabelRes(mode: HeatmapMode): Int =
-    when (mode) {
-        HeatmapMode.TRACES -> R.string.global_map_mode_traces
-        HeatmapMode.HALO -> R.string.global_map_mode_halo
-        HeatmapMode.SPEED -> R.string.global_map_mode_speed
-    }
-
-private fun heatmapModeIcon(mode: HeatmapMode) =
-    when (mode) {
-        HeatmapMode.TRACES -> Icons.Outlined.Whatshot
-        HeatmapMode.HALO -> Icons.Filled.Whatshot
-        HeatmapMode.SPEED -> Icons.Filled.Speed
-    }
-
-/**
- * SPEED mode's on-screen legend: a gradient bar plus min/mid/max labels, built from the exact same
- * [SpeedColorScale.STOPS]/[bounds] the MapLibre ramp uses (see [SpeedTrackRenderer]) — a color on
- * the map always matches the same speed range shown here.
- */
-@Composable
-private fun SpeedLegend(
-    bounds: SpeedColorScale.Bounds,
-    modifier: Modifier = Modifier,
-) {
-    val gradientColors = remember { SpeedColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Box(
-                modifier =
-                    Modifier
-                        .width(SPEED_LEGEND_WIDTH)
-                        .height(8.dp)
-                        .background(Brush.horizontalGradient(gradientColors), shape = MaterialTheme.shapes.small),
-            )
-            Row(
-                modifier = Modifier.width(SPEED_LEGEND_WIDTH).padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Compact integer labels: three full "12.4 km/h" strings overlap on a narrow bar.
-                Text(compactKmh(bounds.minMps), style = MaterialTheme.typography.labelSmall)
-                Text(compactKmh((bounds.minMps + bounds.maxMps) / 2.0), style = MaterialTheme.typography.labelSmall)
-                Text(compactKmh(bounds.maxMps) + " km/h", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-private fun compactKmh(mps: Double): String = (mps * 3.6).roundToInt().toString()
-
-private val SPEED_LEGEND_WIDTH = 172.dp
 
 @Composable
 private fun PeriodFilterRow(

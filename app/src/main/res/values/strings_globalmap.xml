@@ -8,9 +8,12 @@
     <string name="global_map_mode_traces">Traces</string>
     <string name="global_map_mode_halo">Heatmap</string>
     <string name="global_map_mode_speed">Speed</string>
+    <string name="global_map_mode_altitude">Altitude</string>
     <string name="global_map_hint_mode_traces">Traces mode</string>
     <string name="global_map_hint_mode_halo">Heatmap mode</string>
     <string name="global_map_hint_mode_speed">Speed mode</string>
+    <string name="global_map_hint_mode_altitude">Altitude mode</string>
+    <string name="altitude_no_data">No altitude data</string>
     <string name="global_map_hint_waypoints_shown">Waypoints shown</string>
     <string name="global_map_hint_waypoints_hidden">Waypoints hidden</string>
     <string name="global_map_toggle_waypoints">Show or hide waypoint pins</string>
@@ -24,10 +27,12 @@
     <string name="global_map_mapmode_standard">Standard</string>
     <string name="global_map_mapmode_terrain">Terrain</string>
     <string name="global_map_mapmode_satellite">Satellite</string>
+    <string name="global_map_mapmode_ign">IGN</string>
     <string name="global_map_mapmode_minimal">Minimal</string>
     <string name="global_map_hint_mapmode_standard">Map: standard</string>
     <string name="global_map_hint_mapmode_terrain">Map: terrain</string>
     <string name="global_map_hint_mapmode_satellite">Map: satellite</string>
+    <string name="global_map_hint_mapmode_ign">IGN map</string>
     <string name="global_map_hint_mapmode_minimal">Map: minimal</string>
     <string name="global_map_location_permission_denied">Location permission not granted. Enable it in system settings to center on your position.</string>
     <string name="global_map_no_known_position">No known position yet</string>

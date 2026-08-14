@@ -8,12 +8,13 @@ import com.personaltrack.data.settings.MapMode
 // them (GlobalMapViewModel, HistoryViewModel) — kept in one place so the cycle order and its
 // labels/hints can never drift apart between call sites.
 
-/** The mode the menu item switches *to* on the next tap: STANDARD -> TERRAIN -> SATELLITE -> MINIMAL -> STANDARD. */
+/** The mode the menu item switches *to* on the next tap: STANDARD -> TERRAIN -> SATELLITE -> IGN -> MINIMAL -> STANDARD. */
 fun nextMapMode(mode: MapMode): MapMode =
     when (mode) {
         MapMode.STANDARD -> MapMode.TERRAIN
         MapMode.TERRAIN -> MapMode.SATELLITE
-        MapMode.SATELLITE -> MapMode.MINIMAL
+        MapMode.SATELLITE -> MapMode.IGN
+        MapMode.IGN -> MapMode.MINIMAL
         MapMode.MINIMAL -> MapMode.STANDARD
     }
 
@@ -22,6 +23,7 @@ fun mapModeLabelRes(mode: MapMode): Int =
         MapMode.STANDARD -> R.string.global_map_mapmode_standard
         MapMode.TERRAIN -> R.string.global_map_mapmode_terrain
         MapMode.SATELLITE -> R.string.global_map_mapmode_satellite
+        MapMode.IGN -> R.string.global_map_mapmode_ign
         MapMode.MINIMAL -> R.string.global_map_mapmode_minimal
     }
 
@@ -30,5 +32,6 @@ fun mapModeHintRes(mode: MapMode): Int =
         MapMode.STANDARD -> R.string.global_map_hint_mapmode_standard
         MapMode.TERRAIN -> R.string.global_map_hint_mapmode_terrain
         MapMode.SATELLITE -> R.string.global_map_hint_mapmode_satellite
+        MapMode.IGN -> R.string.global_map_hint_mapmode_ign
         MapMode.MINIMAL -> R.string.global_map_hint_mapmode_minimal
     }

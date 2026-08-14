@@ -14,6 +14,7 @@ import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -183,13 +184,9 @@ class GlobalMapViewModel(
         showWaypoints.value = !showWaypoints.value
     }
 
+    /** Cycles the heatmap mode (see [HeatmapMode] / [nextHeatmapMode]): TRACES -> HALO -> SPEED -> ALTITUDE -> TRACES. */
     fun toggleHeatmapMode() {
-        val next =
-            when (_uiState.value.heatmapMode) {
-                HeatmapMode.TRACES -> HeatmapMode.HALO
-                HeatmapMode.HALO -> HeatmapMode.SPEED
-                HeatmapMode.SPEED -> HeatmapMode.TRACES
-            }
+        val next = nextHeatmapMode(_uiState.value.heatmapMode)
         viewModelScope.launch { settings.setHeatmapMode(next) }
     }
 

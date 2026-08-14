@@ -25,6 +25,12 @@ class MapStylesTest {
     }
 
     @Test
+    fun `IGN always resolves to the local asset style, regardless of theme`() {
+        assertEquals(MapStyles.IGN_STYLE_URL, MapStyles.forModeAndTheme(MapMode.IGN, darkTheme = false))
+        assertEquals(MapStyles.IGN_STYLE_URL, MapStyles.forModeAndTheme(MapMode.IGN, darkTheme = true))
+    }
+
+    @Test
     fun `MINIMAL always resolves to positron, regardless of theme — no dark variant exists`() {
         assertEquals(MapStyles.MINIMAL_STYLE_URL, MapStyles.forModeAndTheme(MapMode.MINIMAL, darkTheme = false))
         assertEquals(MapStyles.MINIMAL_STYLE_URL, MapStyles.forModeAndTheme(MapMode.MINIMAL, darkTheme = true))

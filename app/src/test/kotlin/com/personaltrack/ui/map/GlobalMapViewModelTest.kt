@@ -7,6 +7,7 @@ import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
+import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -232,11 +233,34 @@ class GlobalMapViewModelTest {
             awaitCondition { viewModel.uiState.value.mapMode == MapMode.SATELLITE }
 
             viewModel.cycleMapMode()
+            awaitCondition { viewModel.uiState.value.mapMode == MapMode.IGN }
+
+            viewModel.cycleMapMode()
             awaitCondition { viewModel.uiState.value.mapMode == MapMode.MINIMAL }
 
             viewModel.cycleMapMode()
             awaitCondition { viewModel.uiState.value.mapMode == MapMode.STANDARD }
             assertEquals(MapMode.STANDARD, viewModel.uiState.value.mapMode)
+        }
+
+    @Test
+    fun `heatmapMode defaults to TRACES and toggleHeatmapMode advances through the full loop back to TRACES`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            assertEquals(HeatmapMode.TRACES, viewModel.uiState.value.heatmapMode)
+
+            viewModel.toggleHeatmapMode()
+            awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.HALO }
+
+            viewModel.toggleHeatmapMode()
+            awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.SPEED }
+
+            viewModel.toggleHeatmapMode()
+            awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.ALTITUDE }
+
+            viewModel.toggleHeatmapMode()
+            awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.TRACES }
+            assertEquals(HeatmapMode.TRACES, viewModel.uiState.value.heatmapMode)
         }
 
     @Test
