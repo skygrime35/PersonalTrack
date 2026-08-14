@@ -3,6 +3,7 @@ package com.personaltrack.ui.common
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,11 +92,13 @@ fun WaypointDetailSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Text(
-                currentWaypoint.note.ifBlank { stringResource(R.string.waypoint_sheet_no_note) },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-            )
+            if (currentWaypoint.note.isNotBlank()) {
+                Text(
+                    currentWaypoint.note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                )
+            }
             media.forEach { item ->
                 MediaItem(item)
             }
@@ -108,6 +111,7 @@ private fun MediaItem(media: WaypointMediaEntity) {
     val context = LocalContext.current
     val file = remember(media.path) { File(context.filesDir, media.path) }
 
+    val noPlayerMessage = stringResource(R.string.waypoint_sheet_no_player)
     Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         when (media.type) {
             WaypointMediaType.PHOTO ->
@@ -115,7 +119,9 @@ private fun MediaItem(media: WaypointMediaEntity) {
                     model = file,
                     contentDescription = stringResource(R.string.waypoint_sheet_photo_desc),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    modifier =
+                        Modifier.fillMaxWidth().height(200.dp)
+                            .clickable { openMedia(context, media, "image/jpeg", noPlayerMessage) },
                 )
             WaypointMediaType.VIDEO -> {
                 val request =
@@ -129,12 +135,13 @@ private fun MediaItem(media: WaypointMediaEntity) {
                     model = request,
                     contentDescription = stringResource(R.string.waypoint_sheet_video_thumb_desc),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    modifier =
+                        Modifier.fillMaxWidth().height(200.dp)
+                            .clickable { openMedia(context, media, "video/mp4", noPlayerMessage) },
                 )
                 val playDesc = stringResource(R.string.waypoint_sheet_play_video)
-                val noPlayerMessage = stringResource(R.string.waypoint_sheet_no_player)
                 IconButton(
-                    onClick = { playVideo(context, media, noPlayerMessage) },
+                    onClick = { openMedia(context, media, "video/mp4", noPlayerMessage) },
                     modifier = Modifier.align(Alignment.Center),
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = playDesc, tint = MaterialTheme.colorScheme.onPrimary)
@@ -150,23 +157,30 @@ private fun MediaItem(media: WaypointMediaEntity) {
     }
 }
 
-private fun playVideo(
+private fun mediaViewIntent(
     context: Context,
     media: WaypointMediaEntity,
-    noPlayerMessage: String,
-) {
+    mimeType: String,
+): Intent {
     val uri =
         FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             File(context.filesDir, media.path),
         )
-    val intent =
-        Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "video/mp4")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    runCatching { context.startActivity(intent) }
+    return Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+private fun openMedia(
+    context: Context,
+    media: WaypointMediaEntity,
+    mimeType: String,
+    noPlayerMessage: String,
+) {
+    runCatching { context.startActivity(mediaViewIntent(context, media, mimeType)) }
         .onFailure { Toast.makeText(context, noPlayerMessage, Toast.LENGTH_SHORT).show() }
 }
 
