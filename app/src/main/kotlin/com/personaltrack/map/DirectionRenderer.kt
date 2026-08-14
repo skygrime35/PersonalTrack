@@ -66,6 +66,18 @@ object DirectionRenderer {
         accentColorHex: String,
         aboveRoads: Boolean = true,
     ): ValueAnimator? {
+        // MapLibre constraint (lesson 0.5.0): Style.setStyle() invalidates the OLD Style instance
+        // synchronously, on the map's own thread — strictly before Compose has a chance to run the
+        // onDispose/effect-cleanup of any DisposableEffect still holding that instance (a map-mode
+        // switch race, not something TrackMap's onStyleLoading null-out can close: it flips a
+        // *different* mutableStateOf that Compose only observes on its own schedule). Every
+        // Style mutation/query method (removeLayer, addLayer, getSource, addImage, ...) calls a
+        // private validateState() that throws IllegalStateException("Calling %s when a newer style
+        // is loading/has loaded.") whenever the style has been superseded — isFullyLoaded() returns
+        // the exact same backing flag validateState() checks (confirmed by decompiling Style.class
+        // from the cached org.maplibre.gl:android-sdk-opengl:13.4.1 AAR), so this guard is a
+        // reliable way to detect "already invalidated" without triggering the throw.
+        if (!style.isFullyLoaded) return null
         clear(style)
         if (mode == DirectionDisplay.OFF) return null
         // The trip source may not exist yet (track layers are added from a coroutine that can run
@@ -78,6 +90,15 @@ object DirectionRenderer {
 
     /** Removes every layer this object may have added; the chevron icon stays registered (cheap, re-added idempotently). */
     fun clear(style: Style) {
+        // Same MapLibre constraint as apply() above (lesson 0.5.0) — this is the guard that matters
+        // most in practice: called from every call site's DisposableEffect onDispose (RecordScreen,
+        // GlobalMapScreen, TripDetailScreen), which can run AFTER setStyle() has already invalidated
+        // this exact Style instance (e.g. a map-mode switch mid-recording). Without it, removeLayer
+        // throws IllegalStateException("Calling removeLayer when a newer style is loading/has
+        // loaded.") — reproduced 100% of the time by: start recording -> open the speed-dial -> tap
+        // "Map: ...". A no-op here is safe: an invalidated style's layers are being discarded with
+        // it, there is nothing left to actually clean up.
+        if (!style.isFullyLoaded) return
         style.removeLayer(CHEVRON_LAYER_ID)
         style.removeLayer(ANIMATED_LAYER_ID)
     }
