@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.TripState
 import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -227,6 +228,27 @@ class HistoryViewModelTest {
             assertTrue(!success)
             assertEquals(4, db.tripDao().getPoints(tripId).size)
         }
+    }
+
+    @Test
+    fun `activeTrip emits the RECORDING trip and null when completed`() {
+        // stateIn(WhileSubscribed) only starts collecting the DAO flow once someone subscribes —
+        // keep a collector alive for the whole test so `.value` reflects the DB in real time.
+        val job = GlobalScope.launch { viewModel.activeTrip.collect {} }
+        runBlocking {
+            assertNull(viewModel.activeTrip.value)
+
+            val tripId = db.tripDao().insertTrip(TripEntity(name = "Live", startTs = 0L, state = TripState.RECORDING))
+            awaitCondition { viewModel.activeTrip.value?.id == tripId }
+            assertEquals(tripId, viewModel.activeTrip.value?.id)
+
+            db.tripDao().updateTrip(
+                db.tripDao().getTrip(tripId)!!.copy(state = TripState.COMPLETED, endTs = 10_000L),
+            )
+            awaitCondition { viewModel.activeTrip.value == null }
+            assertNull(viewModel.activeTrip.value)
+        }
+        job.cancel()
     }
 
     private suspend fun awaitCondition(

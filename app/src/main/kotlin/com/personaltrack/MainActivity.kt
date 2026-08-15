@@ -148,9 +148,31 @@ fun AppShell(container: AppContainer) {
             modifier = Modifier.padding(padding),
         ) {
             composable(Destination.Record.route) { RecordScreen(container) }
-            composable(Destination.History.route) { HistoryScreen(container) }
+            composable(Destination.History.route) {
+                HistoryScreen(
+                    container,
+                    onOpenRecord = {
+                        navController.navigate(Destination.Record.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
             composable(Destination.Map.route) { GlobalMapScreen(container) }
-            composable(Destination.Stats.route) { StatsScreen(container) }
+            composable(Destination.Stats.route) {
+                StatsScreen(
+                    container,
+                    onOpenRecord = {
+                        navController.navigate(Destination.Record.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
             composable(Destination.OfflineMaps.route) {
                 OfflineMapsScreen(container, onBack = { navController.popBackStack() })
             }

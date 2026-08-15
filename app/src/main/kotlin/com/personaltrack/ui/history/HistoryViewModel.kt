@@ -56,6 +56,11 @@ class HistoryViewModel(
         tripDao.observeCompletedTrips()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The trip currently RECORDING, if any — surfaced as a live card at the top of the history list. */
+    val activeTrip =
+        tripDao.observeActiveTrip()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Mirrors [SettingsRepository.map3dEnabled] for [TripDetailScreen], which has no ViewModel of its own. */
     val map3dEnabled =
         settings.map3dEnabled

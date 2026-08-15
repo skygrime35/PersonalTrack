@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +17,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallMerge
 import androidx.compose.material.icons.filled.CheckCircle
@@ -59,6 +63,7 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.trips.TripNaming
+import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 
@@ -76,10 +81,15 @@ private val SelectedIdsSaver: Saver<Set<Long>, Any> =
  * is involved, so this screen is a single, self-contained destination in the app's bottom nav.
  */
 @Composable
-fun HistoryScreen(container: AppContainer) {
+fun HistoryScreen(
+    container: AppContainer,
+    onOpenRecord: () -> Unit,
+) {
     val application = LocalContext.current.applicationContext as Application
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.factory(application, container))
     val trips by viewModel.trips.collectAsStateWithLifecycle()
+    val activeTrip by viewModel.activeTrip.collectAsStateWithLifecycle()
+    val snapshot by container.recordingController.state.collectAsStateWithLifecycle()
     var selectedTripId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -95,8 +105,13 @@ fun HistoryScreen(container: AppContainer) {
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         val currentTripId = selectedTripId
         if (currentTripId == null) {
+            val recordingTrip = activeTrip?.takeIf { snapshot.status == RecordingStatus.RECORDING }
             HistoryListScreen(
                 trips = trips,
+                recordingTrip = recordingTrip,
+                recordingDistanceMeters = snapshot.distanceMeters,
+                recordingElapsedMillis = snapshot.elapsedMillis,
+                onOpenRecord = onOpenRecord,
                 onOpenTrip = { selectedTripId = it },
                 onImportClick = { importLauncher.launch(arrayOf("*/*")) },
                 onDeleteTrips = viewModel::deleteTrips,
@@ -126,6 +141,10 @@ fun HistoryScreen(container: AppContainer) {
 @Composable
 private fun HistoryListScreen(
     trips: List<TripEntity>,
+    recordingTrip: TripEntity?,
+    recordingDistanceMeters: Double,
+    recordingElapsedMillis: Long,
+    onOpenRecord: () -> Unit,
     onOpenTrip: (Long) -> Unit,
     onImportClick: () -> Unit,
     onDeleteTrips: (Set<Long>, () -> Unit) -> Unit,
@@ -161,7 +180,7 @@ private fun HistoryListScreen(
                 }
             }
         }
-        if (trips.isEmpty()) {
+        if (trips.isEmpty() && recordingTrip == null) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.history_empty),
@@ -174,6 +193,16 @@ private fun HistoryListScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (recordingTrip != null) {
+                    item(key = "recording") {
+                        RecordingNowCard(
+                            trip = recordingTrip,
+                            distanceMeters = recordingDistanceMeters,
+                            elapsedMillis = recordingElapsedMillis,
+                            onClick = onOpenRecord,
+                        )
+                    }
+                }
                 items(trips, key = { it.id }) { trip ->
                     TripListItem(
                         trip = trip,
@@ -301,6 +330,49 @@ private fun TripListItem(
                 Spacer(Modifier.padding(top = 4.dp))
                 Text(
                     text = "${formatDistance(trip.distanceMeters)} · ${formatDuration((trip.endTs ?: trip.startTs) - trip.startTs)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Live card for the trip currently RECORDING (feature: in-progress recordings surfaced in
+ * History): no long-press, no selection checkbox even while selection mode is active elsewhere —
+ * this trip is never a selection candidate, only a shortcut back to the Record screen.
+ */
+@Composable
+private fun RecordingNowCard(
+    trip: TripEntity,
+    distanceMeters: Double,
+    elapsedMillis: Long,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier =
+                    Modifier.size(10.dp)
+                        .background(MaterialTheme.colorScheme.error, CircleShape),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.history_recording_now),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = trip.name ?: TripNaming.defaultName(trip.startTs),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.padding(top = 4.dp))
+                Text(
+                    text = "${formatDistance(distanceMeters)} · ${formatDuration(elapsedMillis)}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

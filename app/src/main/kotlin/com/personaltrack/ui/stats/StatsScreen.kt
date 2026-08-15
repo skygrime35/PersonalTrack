@@ -6,7 +6,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,9 +16,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
+import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
@@ -51,19 +60,77 @@ import com.personaltrack.ui.stats.components.StatTile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(container: AppContainer) {
+fun StatsScreen(
+    container: AppContainer,
+    onOpenRecord: () -> Unit,
+) {
     val viewModel: StatsViewModel = viewModel(factory = StatsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snapshot by container.recordingController.state.collectAsStateWithLifecycle()
+    val recording = snapshot.status == RecordingStatus.RECORDING
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.stats_title)) }) }) { padding ->
-        when (val current = state) {
-            is StatsUiState.Loading -> StatsLoadingSkeleton(Modifier.padding(padding).fillMaxSize())
-            is StatsUiState.Loaded ->
-                StatsContent(
-                    state = current,
-                    onGranularitySelected = viewModel::selectGranularity,
-                    modifier = Modifier.padding(padding).fillMaxSize(),
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            if (recording) {
+                RecordingNowBanner(
+                    distanceMeters = snapshot.distanceMeters,
+                    elapsedMillis = snapshot.elapsedMillis,
+                    onClick = onOpenRecord,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                 )
+            }
+            when (val current = state) {
+                is StatsUiState.Loading -> StatsLoadingSkeleton(Modifier.fillMaxSize())
+                is StatsUiState.Loaded ->
+                    StatsContent(
+                        state = current,
+                        onGranularitySelected = viewModel::selectGranularity,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+            }
+        }
+    }
+}
+
+/**
+ * Full-width live banner for the trip currently RECORDING (feature: in-progress recording
+ * surfaced in Stats): sits above [StatsContent]/[StatsLoadingSkeleton], never touches
+ * [StatsViewModel]'s aggregates, which stay computed over completed trips only.
+ */
+@Composable
+private fun RecordingNowBanner(
+    distanceMeters: Double,
+    elapsedMillis: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier =
+                    Modifier.size(10.dp)
+                        .background(MaterialTheme.colorScheme.error, CircleShape),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.stats_recording_now),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = "${formatDistance(distanceMeters)} · ${formatDuration(elapsedMillis)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.stats_recording_now_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
         }
     }
 }
