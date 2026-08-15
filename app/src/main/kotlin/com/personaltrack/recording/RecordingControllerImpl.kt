@@ -7,6 +7,7 @@ import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -26,8 +27,14 @@ class RecordingControllerImpl(
 
     override val state: StateFlow<RecordingSnapshot> = RecordingState.snapshot
 
+    /** The `init` block's own orphan-recovery launch is exactly the fire-and-forget timing the class
+     *  doc above tells tests to avoid — but this one runs unconditionally from the constructor, so
+     *  there is no twin to call directly instead. Exposed so a test can [Job.join] it in `setUp()`,
+     *  before inserting any trip of its own, rather than racing an arbitrary IO-dispatcher delay. */
+    internal val orphanRecoveryJob: Job
+
     init {
-        scope.launch { recoverOrphanTripIfAny() }
+        orphanRecoveryJob = scope.launch { recoverOrphanTripIfAny() }
     }
 
     override fun start() {
@@ -83,6 +90,7 @@ class RecordingControllerImpl(
                 tripId = trip.id,
                 startedAtTs = System.currentTimeMillis(),
                 distanceMeters = trip.distanceMeters,
+                movingTimeMillis = trip.movingTimeMillis,
                 // Consumed by RecordingService.beginRecording: forces a segment break on the next
                 // accepted fix, since the provider often replays one near-identical to the old
                 // session's last point, which would otherwise mask the resume gap (see

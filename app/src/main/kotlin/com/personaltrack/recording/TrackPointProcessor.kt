@@ -139,6 +139,12 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     val currentDistanceMeters: Double
         get() = totalDistanceMeters
 
+    /** Current cumulative moving time, i.e. what the next [ProcessedPoint] would report; same
+     *  re-sync use case as [currentDistanceMeters] (see there) — a caller re-[seed]ing from a
+     *  cleaned-up point list reads this back instead of recomputing it separately. */
+    val currentMovingTimeMillis: Long
+        get() = totalMovingTimeMillis
+
     private val thresholds: Thresholds
         get() =
             when (precisionMode) {

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,6 +43,11 @@ class RecordingControllerImplTest {
                 .allowMainThreadQueries()
                 .build()
         controller = RecordingControllerImpl(context, db.tripDao())
+        // Joins the constructor's own fire-and-forget orphan-recovery coroutine (see its KDoc) before
+        // any test body inserts a trip of its own: otherwise that unconditional, unstructured launch
+        // can land arbitrarily late on the IO dispatcher, read a trip a test only just inserted to
+        // simulate "another trip active", and wrongly finalize it as if it were orphaned.
+        runBlocking { controller.orphanRecoveryJob.join() }
     }
 
     @After
@@ -77,6 +83,28 @@ class RecordingControllerImplTest {
             // relies on this to display only the new session's duration, not the trip's full history).
             assertEquals(250.0, snapshot.distanceMeters, 0.0)
             assertTrue((snapshot.startedAtTs ?: 0L) > 0L)
+        }
+
+    @Test
+    fun `resumeInternal seeds movingTimeMillis`() =
+        runTest {
+            val tripId =
+                db.tripDao().insertTrip(
+                    TripEntity(
+                        startTs = 0L,
+                        endTs = 10_000L,
+                        distanceMeters = 250.0,
+                        movingTimeMillis = 9_000L,
+                        state = TripState.COMPLETED,
+                    ),
+                )
+
+            controller.resumeInternal(tripId)
+
+            // Same pre-seed pattern as distanceMeters above: carried over from the trip's own stored
+            // total, immediately superseded once RecordingService.beginRecording republishes the
+            // snapshot from the processor re-seeded off the trip's persisted points.
+            assertEquals(9_000L, RecordingState.snapshot.value.movingTimeMillis)
         }
 
     @Test

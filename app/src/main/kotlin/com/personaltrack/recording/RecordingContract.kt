@@ -27,6 +27,9 @@ data class RecordingSnapshot(
     val tripId: Long? = null,
     val startedAtTs: Long? = null,
     val distanceMeters: Double = 0.0,
+    /** Live cumulative moving time, mirroring [TrackPointProcessor]'s own segment-scoped running
+     *  total (see its class doc) — kept in step with [distanceMeters] at every propagation point. */
+    val movingTimeMillis: Long = 0,
     val elapsedMillis: Long = 0,
     val lastLat: Double? = null,
     val lastLon: Double? = null,

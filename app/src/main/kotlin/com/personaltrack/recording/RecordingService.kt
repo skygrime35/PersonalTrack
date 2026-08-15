@@ -131,6 +131,11 @@ class RecordingService : LifecycleService() {
                 tripId = trip.id,
                 startedAtTs = startedAtTs,
                 distanceMeters = trip.distanceMeters,
+                // processor.seed() just above recomputed this from the trip's own persisted points
+                // (segment-scoped, same summation TripFinalizer uses) — more accurate than
+                // trip.movingTimeMillis, which the TripEntity row only carries for COMPLETED trips
+                // (finalizeTrip's job); a RECORDING trip's own field is stale/zero.
+                movingTimeMillis = processor.currentMovingTimeMillis,
                 // Consumes resumeInternal's one-shot signal: a later STICKY restart of this same
                 // service must not force another break (its own preSeeded snapshot won't carry
                 // resumed=true by then).
@@ -301,6 +306,7 @@ class RecordingService : LifecycleService() {
         RecordingState.snapshot.value =
             RecordingState.snapshot.value.copy(
                 distanceMeters = processed.cumulativeDistanceMeters,
+                movingTimeMillis = processed.cumulativeMovingTimeMillis,
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
             )
     }
@@ -313,7 +319,8 @@ class RecordingService : LifecycleService() {
      * [processor] from what remains so its running distance/segment/last-point state matches the
      * cleaned database exactly, the same reconstruction already used for a service restart mid-trip.
      * [TripFinalizer] reads fresh from the database at `stop()` time, so moving-time correctness for
-     * the finished trip follows from the deletion alone — no separate snapshot field to patch there.
+     * the finished trip follows from the deletion alone; the live snapshot's `distanceMeters`/
+     * `movingTimeMillis` are re-synced from the re-seeded [processor] below purely for display.
      *
      * Deliberately not dispatched on [Dispatchers.IO]: it mutates [processor] after the suspend point,
      * and Room's suspend DAO calls are already main-safe, so staying on the (single-threaded) default
@@ -336,7 +343,11 @@ class RecordingService : LifecycleService() {
             app.container.tripDao.deletePointsAfter(tripId, anchorTs)
             val remaining = app.container.tripDao.getPoints(tripId)
             processor.seed(remaining)
-            RecordingState.snapshot.value = RecordingState.snapshot.value.copy(distanceMeters = processor.currentDistanceMeters)
+            RecordingState.snapshot.value =
+                RecordingState.snapshot.value.copy(
+                    distanceMeters = processor.currentDistanceMeters,
+                    movingTimeMillis = processor.currentMovingTimeMillis,
+                )
         }
     }
 

@@ -36,5 +36,4 @@
     <string name="stats_exploration_novelty">%1$s of this month\'s ground was new</string>
     <string name="stats_exploration_empty">Explore a bit — new ground will show up here.</string>
     <string name="stats_recording_now">Recording now</string>
-    <string name="stats_recording_now_hint">Not yet counted in the totals below — finish the recording to include it.</string>
 </resources>

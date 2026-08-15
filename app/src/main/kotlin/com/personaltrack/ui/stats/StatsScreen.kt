@@ -94,8 +94,9 @@ fun StatsScreen(
 
 /**
  * Full-width live banner for the trip currently RECORDING (feature: in-progress recording
- * surfaced in Stats): sits above [StatsContent]/[StatsLoadingSkeleton], never touches
- * [StatsViewModel]'s aggregates, which stay computed over completed trips only.
+ * surfaced in Stats): sits above [StatsContent]/[StatsLoadingSkeleton] as an indicator and
+ * navigation shortcut. [StatsViewModel]'s totals below already include this same trip live (see
+ * its class doc), so there is nothing left to caveat here.
  */
 @Composable
 private fun RecordingNowBanner(
@@ -124,11 +125,6 @@ private fun RecordingNowBanner(
                 Text(
                     text = "${formatDistance(distanceMeters)} · ${formatDuration(elapsedMillis)}",
                     style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(R.string.stats_recording_now_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             }
         }
