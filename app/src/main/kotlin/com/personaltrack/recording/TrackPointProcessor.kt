@@ -75,6 +75,10 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     private var totalDistanceMeters: Double = 0.0
     private var totalMovingTimeMillis: Long = 0L
 
+    /** Max of [RawFix.speedMps] across every *accepted* fix of the session/trip (device-reported
+     *  value only, never a derived one — see [currentTopSpeedMps]). */
+    private var topSpeedMps: Double = 0.0
+
     private var warmupStartTs: Long? = null
     private var pendingOutlier: StoredFix? = null
     private var outlierStreak: Int = 0
@@ -114,10 +118,18 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         currentSegment = points.lastOrNull()?.segment ?: 0
         totalDistanceMeters =
             points.zipWithNext().sumOf { (a, b) ->
-                if (a.segment == b.segment) Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon) else 0.0
+                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): unlike live process(),
+                // which rejects a whole implausible fix outright, this only ever sees points already
+                // persisted, so it can only choose whether to count a pair — same protection against a
+                // single corrupted stored point inflating the re-seeded running total.
+                if (a.segment == b.segment) Geo.plausibleDistanceMeters(a.lat, a.lon, a.ts, b.lat, b.lon, b.ts) else 0.0
             }
         totalMovingTimeMillis =
             points.zipWithNext().sumOf { (a, b) -> if (a.segment == b.segment) (b.ts - a.ts) else 0L }
+        // Max of the persisted points' own device-reported speed — mirrors process()'s accepted-fix
+        // rule (see topSpeedMps's own doc): only non-null readings count, nulls are skipped rather
+        // than treated as zero.
+        topSpeedMps = points.mapNotNull { it.speedMps }.maxOfOrNull { it.toDouble() } ?: 0.0
         // Same base as lastPoint's ts. Accepted limitation: a restart mid-window forgets any pending
         // below-threshold skip streak (same class of limitation as pendingOutlier/outlierStreak below,
         // already not restored by seed() today) — at worst, one post-restart fix fabricates a segment
@@ -144,6 +156,15 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
      *  cleaned-up point list reads this back instead of recomputing it separately. */
     val currentMovingTimeMillis: Long
         get() = totalMovingTimeMillis
+
+    /** Max device-reported [RawFix.speedMps] across every fix [process] has accepted so far (or that
+     *  [seed] restored from persisted points) — powers the Stats screen's real-time Speed section
+     *  (see [com.personaltrack.recording.RecordingSnapshot.topSpeedMps]). Deliberately not a derived
+     *  (position/Δt) speed: a rejected fix (bad accuracy, implausible jump, below the
+     *  minimum-displacement floor) never reaches this, so it inherits the same protection against a
+     *  single corrupted fix that the rest of this class already gives distance/moving time. */
+    val currentTopSpeedMps: Double
+        get() = topSpeedMps
 
     private val thresholds: Thresholds
         get() =
@@ -213,6 +234,9 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
 
         val segment = currentSegment
         lastPoint = StoredFix(fix.lat, fix.lon, fix.ts)
+        // Every early return above happens before this line, so only a genuinely accepted fix ever
+        // reaches it — see currentTopSpeedMps's own doc for why that matters.
+        fix.speedMps?.let { topSpeedMps = maxOf(topSpeedMps, it.toDouble()) }
         return ProcessedPoint(
             lat = fix.lat,
             lon = fix.lon,
@@ -312,8 +336,10 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         const val WARMUP_MAX_ACCURACY_METERS = 25f
         const val WARMUP_WINDOW_MILLIS = 30_000L
 
-        /** ~252 km/h: generous enough for any mode of transport a personal tracker realistically sees. */
-        const val MAX_IMPLIED_SPEED_MPS = 70.0
+        /** Same cap [Geo.plausibleDistanceMeters] applies to stored-point distance summation — kept as
+         *  its own named constant (this file's KDoc/tests read better locally-named) but defined in
+         *  terms of the canonical value so the number itself lives in one place. */
+        const val MAX_IMPLIED_SPEED_MPS = Geo.MAX_PLAUSIBLE_SPEED_MPS
         const val OUTLIER_RECOVERY_STREAK = 2
 
         const val SEGMENT_GAP_MULTIPLIER = 3

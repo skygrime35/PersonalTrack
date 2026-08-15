@@ -48,6 +48,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val directionDisplay = stringPreferencesKey("direction_display")
         val themeMode = stringPreferencesKey("theme_mode")
         val mapMode = stringPreferencesKey("map_mode")
+        val metricsHealVersion = intPreferencesKey("metrics_heal_version")
     }
 
     companion object {
@@ -145,5 +146,14 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.themeMode] = mode.name }
+    }
+
+    /** One-shot data-heal tracking (see [com.personaltrack.data.trips.MetricsHealer]): 0 (default)
+     *  means no heal pass has ever run on this device. */
+    val metricsHealVersion: Flow<Int> =
+        dataStore.data.map { it[Keys.metricsHealVersion] ?: 0 }
+
+    suspend fun setMetricsHealVersion(version: Int) {
+        dataStore.edit { it[Keys.metricsHealVersion] = version }
     }
 }

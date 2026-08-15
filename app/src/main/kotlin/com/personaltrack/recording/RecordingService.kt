@@ -136,6 +136,9 @@ class RecordingService : LifecycleService() {
                 // trip.movingTimeMillis, which the TripEntity row only carries for COMPLETED trips
                 // (finalizeTrip's job); a RECORDING trip's own field is stale/zero.
                 movingTimeMillis = processor.currentMovingTimeMillis,
+                // Same re-sync rationale as movingTimeMillis just above: seed() just recomputed this
+                // from the trip's own persisted points, more accurate than any pre-resume placeholder.
+                topSpeedMps = processor.currentTopSpeedMps,
                 // Consumes resumeInternal's one-shot signal: a later STICKY restart of this same
                 // service must not force another break (its own preSeeded snapshot won't carry
                 // resumed=true by then).
@@ -307,6 +310,7 @@ class RecordingService : LifecycleService() {
             RecordingState.snapshot.value.copy(
                 distanceMeters = processed.cumulativeDistanceMeters,
                 movingTimeMillis = processed.cumulativeMovingTimeMillis,
+                topSpeedMps = processor.currentTopSpeedMps,
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
             )
     }
@@ -347,6 +351,7 @@ class RecordingService : LifecycleService() {
                 RecordingState.snapshot.value.copy(
                     distanceMeters = processor.currentDistanceMeters,
                     movingTimeMillis = processor.currentMovingTimeMillis,
+                    topSpeedMps = processor.currentTopSpeedMps,
                 )
         }
     }

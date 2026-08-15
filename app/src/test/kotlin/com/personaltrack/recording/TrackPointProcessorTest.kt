@@ -113,6 +113,23 @@ class TrackPointProcessorTest {
     }
 
     @Test
+    fun `seed excludes a teleported intra-segment pair, healthy pairs around it still count`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                // ~1000 km away in 10 s: implied speed is absurdly above the plausibility cap — e.g. a
+                // service restart re-seeding from a persisted point corrupted before the gate existed.
+                // Must contribute zero distance, not the raw haversine.
+                TrackPointEntity(tripId = 1L, ts = 10_000L, lat = 45.0, lon = 16.0, segment = 0),
+                // Healthy pair right after the corrupted one: still counts normally.
+                TrackPointEntity(tripId = 1L, ts = 20_000L, lat = 45.0001, lon = 16.0001, segment = 0),
+            )
+        processor.seed(points)
+        val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
+        assertEquals(expected, processor.currentDistanceMeters, 0.001)
+    }
+
+    @Test
     fun `seeding with existing points skips the warmup gate entirely`() {
         val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
         processor.seed(points)
@@ -447,6 +464,56 @@ class TrackPointProcessorTest {
         requireNotNull(afterResume)
         assertEquals(1, afterResume.segment)
         assertEquals(0.0, afterResume.cumulativeDistanceMeters, 0.001)
+    }
+
+    // --- currentTopSpeedMps -----------------------------------------------------------------------
+
+    @Test
+    fun `currentTopSpeedMps tracks the max device-reported speed among accepted fixes`() {
+        processor.process(fix(45.0, 5.0, 0L, speedMps = 3f), intervalMillis)
+        assertEquals(3.0, processor.currentTopSpeedMps, 0.0001)
+
+        processor.process(fix(45.0, 5.0001, 7_000L, speedMps = 12.5f), intervalMillis)
+        assertEquals(12.5, processor.currentTopSpeedMps, 0.0001)
+
+        // A slower accepted fix afterwards must not lower the running max.
+        processor.process(fix(45.0, 5.0002, 14_000L, speedMps = 5f), intervalMillis)
+        assertEquals(12.5, processor.currentTopSpeedMps, 0.0001)
+    }
+
+    @Test
+    fun `currentTopSpeedMps ignores a fix with no reported speed`() {
+        processor.process(fix(45.0, 5.0, 0L, speedMps = 8f), intervalMillis)
+        // No speedMps at all: must not reset the running max to some implicit zero/null.
+        processor.process(fix(45.0, 5.0001, 7_000L), intervalMillis)
+        assertEquals(8.0, processor.currentTopSpeedMps, 0.0001)
+    }
+
+    @Test
+    fun `currentTopSpeedMps ignores a rejected fix`() {
+        processor.process(fix(45.0, 5.0, 0L, speedMps = 3f), intervalMillis)
+        // Implausible jump: rejected outright, its speedMps must not count.
+        assertNull(processor.process(fix(45.0, 5.02, 7_000L, speedMps = 50f), intervalMillis))
+        assertEquals(3.0, processor.currentTopSpeedMps, 0.0001)
+    }
+
+    @Test
+    fun `seed initializes currentTopSpeedMps from the max non-null speedMps among persisted points`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0, speedMps = 4f),
+                TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0001, lon = 5.0001, segment = 0, speedMps = null),
+                TrackPointEntity(tripId = 1L, ts = 14_000L, lat = 45.0002, lon = 5.0002, segment = 0, speedMps = 9f),
+            )
+        processor.seed(points)
+        assertEquals(9.0, processor.currentTopSpeedMps, 0.0001)
+    }
+
+    @Test
+    fun `seed with no non-null speedMps among persisted points defaults currentTopSpeedMps to zero`() {
+        val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
+        processor.seed(points)
+        assertEquals(0.0, processor.currentTopSpeedMps, 0.0)
     }
 
     private fun fix(

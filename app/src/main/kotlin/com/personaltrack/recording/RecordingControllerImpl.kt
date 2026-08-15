@@ -91,6 +91,11 @@ class RecordingControllerImpl(
                 startedAtTs = System.currentTimeMillis(),
                 distanceMeters = trip.distanceMeters,
                 movingTimeMillis = trip.movingTimeMillis,
+                // Unlike distanceMeters/movingTimeMillis above, TripEntity carries no stored top-speed
+                // field to pre-seed from (it's derived from points, not persisted on the trip row):
+                // left at its 0.0 default, corrected moments later once RecordingService.beginRecording
+                // adopts the trip and re-seeds TrackPointProcessor from its persisted points.
+                topSpeedMps = 0.0,
                 // Consumed by RecordingService.beginRecording: forces a segment break on the next
                 // accepted fix, since the provider often replays one near-identical to the old
                 // session's last point, which would otherwise mask the resume gap (see

@@ -139,6 +139,24 @@ class SpeedEngineTest {
         assertEquals(0.0, SpeedEngine.topSpeedMps(emptyList()), 0.0)
     }
 
+    // --- fastestTrip (trip-only path, no points — see StatsViewModel's light recompute tier) ---
+
+    @Test
+    fun `fastestTrip matches speedRecords fastestTrip for the same trips`() {
+        val short = trip(2026, 1, 1, distanceMeters = 100.0, movingTimeMillis = 10_000L)
+        val long = trip(2026, 1, 2, distanceMeters = 2_000.0, movingTimeMillis = 1_000_000L)
+        val trips = listOf(short, long)
+        assertEquals(SpeedEngine.speedRecords(trips, emptyList(), UTC).fastestTrip?.id, SpeedEngine.fastestTrip(trips)?.id)
+        assertEquals(long.id, SpeedEngine.fastestTrip(trips)?.id)
+    }
+
+    @Test
+    fun `fastestTrip is null for no trips or when none qualify`() {
+        assertNull(SpeedEngine.fastestTrip(emptyList()))
+        val short = trip(2026, 1, 1, distanceMeters = 50.0, movingTimeMillis = 10_000L)
+        assertNull(SpeedEngine.fastestTrip(listOf(short)))
+    }
+
     // --- speedRecords ---
 
     @Test

@@ -16,8 +16,11 @@ object SpeedEngine {
     /** Below this gap, consecutive fixes are too close together for a stable derived speed (GPS jitter). */
     const val MIN_SAMPLE_DT_SECONDS = 2.0
 
-    /** ~252 km/h: above this, a raw or derived sample is treated as a GPS spike, not real movement. */
-    const val MAX_PLAUSIBLE_SPEED_MPS = 70.0
+    /** Above this, a raw or derived sample is treated as a GPS spike, not real movement. Kept as its
+     *  own named constant (this file's KDoc/tests read better locally-named) but defined in terms of
+     *  [Geo.MAX_PLAUSIBLE_SPEED_MPS] so the canonical ~252 km/h value itself lives in one place —
+     *  same cap [Geo.plausibleDistanceMeters] applies to distance summation elsewhere. */
+    const val MAX_PLAUSIBLE_SPEED_MPS = Geo.MAX_PLAUSIBLE_SPEED_MPS
 
     /** Trips shorter than this never compete for "fastest trip" — a 50 m sprint isn't a meaningful average. */
     private const val MIN_FASTEST_TRIP_DISTANCE_METERS = 200.0
@@ -92,6 +95,19 @@ object SpeedEngine {
     /** Highest plausible speed observed across [points], filtered for GPS noise. 0.0 when none. */
     fun topSpeedMps(points: List<TrackPointEntity>): Double = plausibleSpeedSamples(points).maxOfOrNull { it.second } ?: 0.0
 
+    /**
+     * Fastest trip by average moving speed (see [MIN_FASTEST_TRIP_DISTANCE_METERS]), or null if none
+     * qualify. Trip-only — needs no points, unlike [topSpeedMps]/[speedRecords]'s `topSpeedMps`/
+     * `topSpeedDate` fields — so [com.personaltrack.ui.stats.StatsViewModel]'s light, per-fix
+     * recompute tier (which overlays a synthetic trip mirroring the live recording, the same way it
+     * already does for [StatsEngine.records]) can call this directly instead of the full,
+     * points-needing [speedRecords].
+     */
+    fun fastestTrip(trips: List<TripEntity>): TripEntity? =
+        trips
+            .filter { it.distanceMeters >= MIN_FASTEST_TRIP_DISTANCE_METERS && it.movingTimeMillis > 0 }
+            .maxByOrNull { avgMovingSpeedMps(it) }
+
     /** Headline speed records. Never throws: an empty [trips] list yields [SpeedRecords.EMPTY]. */
     fun speedRecords(
         trips: List<TripEntity>,
@@ -100,10 +116,7 @@ object SpeedEngine {
     ): SpeedRecords {
         if (trips.isEmpty()) return SpeedRecords.EMPTY
 
-        val fastestTrip =
-            trips
-                .filter { it.distanceMeters >= MIN_FASTEST_TRIP_DISTANCE_METERS && it.movingTimeMillis > 0 }
-                .maxByOrNull { avgMovingSpeedMps(it) }
+        val fastest = fastestTrip(trips)
 
         val topSample = plausibleSpeedSamples(points).maxByOrNull { it.second }
         val topSpeedTripDate =
@@ -113,8 +126,8 @@ object SpeedEngine {
 
         return SpeedRecords(
             globalAvgMovingSpeedMps = globalAvgMovingSpeedMps(trips),
-            fastestTrip = fastestTrip,
-            fastestTripAvgSpeedMps = fastestTrip?.let { avgMovingSpeedMps(it) } ?: 0.0,
+            fastestTrip = fastest,
+            fastestTripAvgSpeedMps = fastest?.let { avgMovingSpeedMps(it) } ?: 0.0,
             topSpeedMps = topSample?.second ?: 0.0,
             topSpeedDate = topSpeedTripDate,
         )

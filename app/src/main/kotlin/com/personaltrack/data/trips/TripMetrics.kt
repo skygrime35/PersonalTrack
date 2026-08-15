@@ -25,7 +25,12 @@ object TripMetrics {
         var movingTime = 0L
         groupConsecutiveBySegment(points).forEach { segment ->
             segment.zipWithNext().forEach { (a, b) ->
-                distance += Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon)
+                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): this recompute backs
+                // every point-set edit (GPX import, split, crop, merge) — a single corrupted point
+                // (e.g. a stray near-(0,0) GPX fix) must not inject an absurd distance into the trip's
+                // stored total, which would then contaminate records/"biggest day" — the "1400 km"
+                // bug, seen on real device data.
+                distance += Geo.plausibleDistanceMeters(a.lat, a.lon, a.ts, b.lat, b.lon, b.ts)
                 val delta = b.ts - a.ts
                 if (delta in 0..MAX_MOVING_GAP_MILLIS) movingTime += delta
             }

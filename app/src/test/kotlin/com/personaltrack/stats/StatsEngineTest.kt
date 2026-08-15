@@ -147,6 +147,20 @@ class StatsEngineTest {
     }
 
     @Test
+    fun `hourlyProfile excludes a teleported intra-segment pair`() {
+        val t = trip(2026, 1, 1, hour = 10, distanceMeters = 0.0)
+        val points =
+            listOf(
+                point(t.id, 2026, 1, 1, 10, 0, lat = 45.0, lon = 5.0),
+                // ~1000 km away 10 minutes later, same segment: implied speed is absurdly above the
+                // plausibility cap — e.g. a corrupted fix. Must contribute zero, not the raw haversine.
+                point(t.id, 2026, 1, 1, 10, 10, lat = 45.0, lon = 16.0),
+            )
+        val profile = StatsEngine.hourlyProfile(listOf(t), points, UTC)
+        assertEquals(0.0, profile.sum(), 0.0)
+    }
+
+    @Test
     fun `hourlyProfile skips distance across a segment break`() {
         val t = trip(2026, 1, 1, hour = 10, distanceMeters = 0.0)
         val points =

@@ -124,6 +124,22 @@ class RecordingControllerImplTest {
         }
 
     @Test
+    fun `resumeInternal leaves topSpeedMps at its default, corrected once the service adopts the trip`() =
+        runTest {
+            val tripId =
+                db.tripDao().insertTrip(
+                    TripEntity(startTs = 0L, endTs = 10_000L, distanceMeters = 100.0, state = TripState.COMPLETED),
+                )
+
+            controller.resumeInternal(tripId)
+
+            // Unlike distanceMeters/movingTimeMillis, TripEntity carries no stored top-speed to
+            // pre-seed from: RecordingService.beginRecording re-seeds it from the trip's persisted
+            // points once it adopts the trip, not resumeInternal's job.
+            assertEquals(0.0, RecordingState.snapshot.value.topSpeedMps, 0.0)
+        }
+
+    @Test
     fun `resumeInternal refuses when another trip is active`() =
         runTest {
             db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))

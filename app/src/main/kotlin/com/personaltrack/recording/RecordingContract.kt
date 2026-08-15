@@ -31,6 +31,11 @@ data class RecordingSnapshot(
      *  total (see its class doc) — kept in step with [distanceMeters] at every propagation point. */
     val movingTimeMillis: Long = 0,
     val elapsedMillis: Long = 0,
+    /** Live mirror of [TrackPointProcessor.currentTopSpeedMps] — max device-reported speed across
+     *  accepted fixes of the current session/trip. Powers Stats' Speed section in real time: the
+     *  displayed top speed is `max(last heavy recompute's stored value, this)` — see
+     *  [com.personaltrack.ui.stats.StatsViewModel]'s class doc. */
+    val topSpeedMps: Double = 0.0,
     val lastLat: Double? = null,
     val lastLon: Double? = null,
     /** True while auto-pause holds point storage because the user is stationary. */

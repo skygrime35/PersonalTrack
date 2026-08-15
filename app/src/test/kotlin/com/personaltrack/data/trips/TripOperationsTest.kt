@@ -45,10 +45,12 @@ class TripOperationsTest {
         val tripId = db.tripDao().insertTrip(TripEntity(name = "Ride", startTs = 0L))
         db.tripDao().insertPoints(
             listOf(
+                // ~68 m per 10 s pair (~6.8 m/s): comfortably under TripMetrics' plausibility cap, so
+                // recomputed distances stay nonzero — see Geo.plausibleDistanceMeters.
                 TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0),
-                TrackPointEntity(tripId = tripId, ts = 10_000L, lat = 45.01, lon = 5.01),
-                TrackPointEntity(tripId = tripId, ts = 20_000L, lat = 45.02, lon = 5.02),
-                TrackPointEntity(tripId = tripId, ts = 30_000L, lat = 45.03, lon = 5.03),
+                TrackPointEntity(tripId = tripId, ts = 10_000L, lat = 45.0005, lon = 5.0005),
+                TrackPointEntity(tripId = tripId, ts = 20_000L, lat = 45.001, lon = 5.001),
+                TrackPointEntity(tripId = tripId, ts = 30_000L, lat = 45.0015, lon = 5.0015),
             ),
         )
         return tripId
@@ -145,16 +147,18 @@ class TripOperationsTest {
             val tripA = db.tripDao().insertTrip(TripEntity(name = "A", startTs = 0L))
             db.tripDao().insertPoints(
                 listOf(
+                    // ~68 m per 10 s (~6.8 m/s): comfortably under TripMetrics' plausibility cap — see
+                    // Geo.plausibleDistanceMeters — so the same-segment pair's distance stays nonzero.
                     TrackPointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                    TrackPointEntity(tripId = tripA, ts = 10_000L, lat = 45.01, lon = 5.01, segment = 0),
-                    TrackPointEntity(tripId = tripA, ts = 20_000L, lat = 45.02, lon = 5.02, segment = 1),
+                    TrackPointEntity(tripId = tripA, ts = 10_000L, lat = 45.0005, lon = 5.0005, segment = 0),
+                    TrackPointEntity(tripId = tripA, ts = 20_000L, lat = 45.001, lon = 5.001, segment = 1),
                 ),
             )
             val tripB = db.tripDao().insertTrip(TripEntity(name = "B", startTs = 100_000L))
             db.tripDao().insertPoints(
                 listOf(
                     TrackPointEntity(tripId = tripB, ts = 100_000L, lat = 46.0, lon = 6.0, segment = 0),
-                    TrackPointEntity(tripId = tripB, ts = 110_000L, lat = 46.01, lon = 6.01, segment = 0),
+                    TrackPointEntity(tripId = tripB, ts = 110_000L, lat = 46.0005, lon = 6.0005, segment = 0),
                 ),
             )
 

@@ -24,7 +24,10 @@ object TripFinalizer {
         var movingTimeMillis = 0L
         groupConsecutiveBySegment(points).forEach { segment ->
             segment.zipWithNext().forEach { (a, b) ->
-                distanceMeters += Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon)
+                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): a single corrupted
+                // stored point must not inject an absurd distance into this trip's finalized total —
+                // the "biggest day: 1400 km" bug, seen on real device data.
+                distanceMeters += Geo.plausibleDistanceMeters(a.lat, a.lon, a.ts, b.lat, b.lon, b.ts)
                 movingTimeMillis += b.ts - a.ts
             }
         }

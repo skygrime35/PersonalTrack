@@ -56,6 +56,22 @@ class TripFinalizerTest {
     }
 
     @Test
+    fun `a teleported intra-segment pair is excluded, healthy pairs around it still count`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                // ~1000 km away in 10 s: implied speed is absurdly above the plausibility cap — e.g. a
+                // corrupted fix. Must contribute zero distance, not the raw haversine.
+                TrackPointEntity(tripId = 1L, ts = 10_000L, lat = 45.0, lon = 16.0, segment = 0),
+                // Healthy pair right after the corrupted one: still counts normally.
+                TrackPointEntity(tripId = 1L, ts = 20_000L, lat = 45.0001, lon = 16.0001, segment = 0),
+            )
+        val result = TripFinalizer.finalize(startTs = 0L, points = points)
+        val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
+        assertEquals(expected, result.distanceMeters, 0.001)
+    }
+
+    @Test
     fun `moving time excludes the delta across a segment boundary`() {
         val points =
             listOf(

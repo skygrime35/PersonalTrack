@@ -3,6 +3,7 @@ package com.personaltrack.data
 import android.content.Context
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.trips.MetricsHealer
 import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.map.OfflineContentManager
 import com.personaltrack.map.dem.DemDownloader
@@ -11,6 +12,11 @@ import com.personaltrack.map.dem.DemTileStoreApi
 import com.personaltrack.map.dem.OkHttpDemTileFetcher
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 /**
@@ -27,6 +33,17 @@ class AppContainer(context: Context) {
 
     /** Singleton recording engine: built eagerly so its orphan-trip recovery (crash/reboot) runs right at app init. */
     val recordingController: RecordingController = RecordingControllerImpl(context, tripDao)
+
+    /** One-shot healing pass over every COMPLETED trip's stored distance (see [MetricsHealer]):
+     *  corrects trips whose distanceMeters was inflated by a corrupted point before
+     *  [com.personaltrack.core.Geo]'s plausibility gate existed. Launched eagerly at container
+     *  construction, same fire-and-forget-with-an-exposed-job pattern as
+     *  [RecordingControllerImpl.orphanRecoveryJob] — exposed so a test can [Job.join] it instead of
+     *  racing an arbitrary IO-dispatcher delay. Asynchronous and idempotent by design: never blocks
+     *  app boot, and [MetricsHealer]'s own version gate makes a second launch (e.g. a second
+     *  [AppContainer] built in a test) a no-op once healed. */
+    internal val metricsHealJob: Job =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { MetricsHealer.healIfNeeded(tripDao, settings) }
 
     /** Standalone DEM (relief) tile store — see `map/dem/DemTileStore.kt` for why it isn't Room. */
     val demTileStore: DemTileStoreApi by lazy { DemTileStore(context) }

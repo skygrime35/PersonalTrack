@@ -115,6 +115,44 @@ class StatsViewModelTest {
         }
 
     @Test
+    fun `speed records include the live recording`() =
+        runBlocking {
+            // Completed trip: 1000 m / 500 s = 2 m/s average.
+            db.tripDao().insertTrip(
+                TripEntity(
+                    startTs = 0L,
+                    endTs = 500_000L,
+                    distanceMeters = 1_000.0,
+                    movingTimeMillis = 500_000L,
+                    state = TripState.COMPLETED,
+                ),
+            )
+            val recordingTripId = seedRecordingTrip()
+            // Live: 2000 m / 200 s = 10 m/s average — faster than the completed trip, and above the
+            // 200 m fastest-trip floor. Top speed (15.0) also beats the stored one (0.0, no points).
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = 0L,
+                    distanceMeters = 2_000.0,
+                    movingTimeMillis = 200_000L,
+                    topSpeedMps = 15.0,
+                )
+
+            awaitCondition { (viewModel.state.value as? StatsUiState.Loaded)?.speedRecords?.fastestTrip?.id == recordingTripId }
+
+            val loaded = viewModel.state.value as StatsUiState.Loaded
+            assertEquals(recordingTripId, loaded.speedRecords.fastestTrip?.id)
+            assertEquals(10.0, loaded.speedRecords.fastestTripAvgSpeedMps, 0.0001)
+            // globalAvg = (1000 + 2000) / (500 + 200) s = 3000 / 700 ≈ 4.2857 m/s.
+            assertEquals(3_000.0 / 700.0, loaded.speedRecords.globalAvgMovingSpeedMps, 0.0001)
+            // topSpeed: max(stored 0.0, live 15.0) -> live wins, dated today.
+            assertEquals(15.0, loaded.speedRecords.topSpeedMps, 0.0001)
+            assertEquals(java.time.LocalDate.now(), loaded.speedRecords.topSpeedDate)
+        }
+
+    @Test
     fun `granularity reselect keeps the live overlay`() =
         runBlocking {
             seedCompletedTrip(1000.0)

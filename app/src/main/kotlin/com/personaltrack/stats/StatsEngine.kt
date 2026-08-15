@@ -160,7 +160,10 @@ object StatsEngine {
                 val prev = sorted[i - 1]
                 val curr = sorted[i]
                 if (prev.segment != curr.segment) continue
-                val distance = Geo.haversineMeters(prev.lat, prev.lon, curr.lat, curr.lon)
+                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): a single corrupted
+                // stored point must not inject an absurd distance into one hour's bucket — same class
+                // of bug as "biggest day: 1400 km", seen on real device data.
+                val distance = Geo.plausibleDistanceMeters(prev.lat, prev.lon, prev.ts, curr.lat, curr.lon, curr.ts)
                 val hour = Instant.ofEpochMilli(curr.ts).atZone(zone).hour
                 result[hour] += distance
             }

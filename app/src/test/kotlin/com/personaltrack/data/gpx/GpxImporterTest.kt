@@ -40,8 +40,10 @@ class GpxImporterTest {
                     name = "Imported",
                     points =
                         listOf(
+                            // ~19 m over 1 s (~19 m/s): comfortably under the plausibility cap, so this
+                            // pair's distance is actually counted — see Geo.plausibleDistanceMeters.
                             GpxPoint(ts = 1_000L, lat = 45.0, lon = 5.0, ele = null, segment = 0),
-                            GpxPoint(ts = 2_000L, lat = 45.001, lon = 5.001, ele = null, segment = 0),
+                            GpxPoint(ts = 2_000L, lat = 45.0001, lon = 5.0001, ele = null, segment = 0),
                         ),
                 )
             val importer = GpxImporter(db.tripDao())
