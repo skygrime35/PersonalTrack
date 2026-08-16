@@ -64,6 +64,10 @@ interface TripDao {
         toTs: Long,
     ): List<TrackPointEntity>
 
+    /** Backs [TripDisplayFilter.Selection] (must-have #8): points for an explicit set of trips, chosen by the user. */
+    @Query("SELECT * FROM track_points WHERE tripId IN (:tripIds) ORDER BY ts ASC")
+    suspend fun getPointsForTrips(tripIds: Set<Long>): List<TrackPointEntity>
+
     @Query("DELETE FROM track_points WHERE tripId = :tripId")
     suspend fun deletePointsOfTrip(tripId: Long)
 

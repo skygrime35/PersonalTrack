@@ -7,6 +7,7 @@ import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
+import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
@@ -198,11 +199,94 @@ class GlobalMapViewModelTest {
             db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 3L, lat = 46.0, lon = 6.0))
             awaitCondition { viewModel.uiState.value.allPoints.size == 3 }
 
-            viewModel.setPeriodFilter(PeriodFilter.Custom(fromTs = 9_000_000_000_000L, toTs = 9_999_999_999_999L))
+            viewModel.setDisplayFilter(
+                TripDisplayFilter.Period(PeriodFilter.Custom(fromTs = 9_000_000_000_000L, toTs = 9_999_999_999_999L)),
+            )
 
             // The old completed trip drops out of range, but the active trip's single fix remains.
             awaitCondition { viewModel.uiState.value.allPoints.size == 1 }
             assertEquals(activeTripId, viewModel.uiState.value.tracksByTrip.keys.single())
+        }
+
+    @Test
+    fun `Selection loads only the chosen trips' points`() =
+        runBlocking {
+            val tripA =
+                completeTrip(
+                    startTs = 0L,
+                    points =
+                        listOf(
+                            TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0),
+                            TrackPointEntity(tripId = 0, ts = 1_000L, lat = 45.01, lon = 5.01),
+                        ),
+                )
+            val tripB =
+                completeTrip(
+                    startTs = 2_000L,
+                    points =
+                        listOf(
+                            TrackPointEntity(tripId = 0, ts = 2_000L, lat = 46.0, lon = 6.0),
+                            TrackPointEntity(tripId = 0, ts = 3_000L, lat = 46.01, lon = 6.01),
+                        ),
+                )
+            completeTrip(
+                startTs = 4_000L,
+                points = listOf(TrackPointEntity(tripId = 0, ts = 4_000L, lat = 47.0, lon = 7.0)),
+            )
+            awaitCondition { viewModel.uiState.value.allPoints.size == 5 }
+
+            viewModel.setDisplayFilter(TripDisplayFilter.Selection(setOf(tripA, tripB)))
+
+            awaitCondition { viewModel.uiState.value.allPoints.size == 4 }
+            assertEquals(setOf(tripA, tripB), viewModel.uiState.value.tracksByTrip.keys)
+        }
+
+    @Test
+    fun `ActiveOnly keeps only the active pipeline, historical points disappear`() =
+        runBlocking {
+            completeTrip(
+                startTs = 0L,
+                points =
+                    listOf(
+                        TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0),
+                        TrackPointEntity(tripId = 0, ts = 1_000L, lat = 45.01, lon = 5.01),
+                    ),
+            )
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 5_000L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 5_000L, lat = 46.0, lon = 6.0))
+            awaitCondition { viewModel.uiState.value.allPoints.size == 3 }
+
+            viewModel.setDisplayFilter(TripDisplayFilter.ActiveOnly)
+
+            // The completed trip drops out entirely; the live recording keeps showing.
+            awaitCondition { viewModel.uiState.value.allPoints.size == 1 }
+            assertEquals(setOf(activeTripId), viewModel.uiState.value.tracksByTrip.keys)
+
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 6_000L, lat = 46.001, lon = 6.001))
+            awaitCondition { viewModel.uiState.value.allPoints.size == 2 }
+        }
+
+    @Test
+    fun `waypoints follow the selection`() =
+        runBlocking {
+            val tripA =
+                completeTrip(
+                    startTs = 0L,
+                    points = listOf(TrackPointEntity(tripId = 0, ts = 0L, lat = 45.0, lon = 5.0)),
+                )
+            val tripB =
+                completeTrip(
+                    startTs = 2_000L,
+                    points = listOf(TrackPointEntity(tripId = 0, ts = 2_000L, lat = 46.0, lon = 6.0)),
+                )
+            db.waypointDao().insert(WaypointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0, name = "A"))
+            db.waypointDao().insert(WaypointEntity(tripId = tripB, ts = 2_000L, lat = 46.0, lon = 6.0, name = "B"))
+            awaitCondition { viewModel.uiState.value.waypoints.size == 2 }
+
+            viewModel.setDisplayFilter(TripDisplayFilter.Selection(setOf(tripA)))
+
+            awaitCondition { viewModel.uiState.value.waypoints.size == 1 }
+            assertEquals("A", viewModel.uiState.value.waypoints.single().name)
         }
 
     @Test

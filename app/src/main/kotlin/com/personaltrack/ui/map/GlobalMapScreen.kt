@@ -2,7 +2,7 @@ package com.personaltrack.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
@@ -23,12 +26,16 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +54,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -59,8 +67,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.AltitudeTrackCalculator
 import com.personaltrack.map.AltitudeTrackRenderer
@@ -117,6 +127,7 @@ fun GlobalMapScreen(container: AppContainer) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val recordingSnapshot by container.recordingController.state.collectAsStateWithLifecycle()
+    val completedTrips by viewModel.completedTrips.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -130,6 +141,8 @@ fun GlobalMapScreen(container: AppContainer) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var showChooseTripsDialog by remember { mutableStateOf(false) }
     var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
@@ -420,7 +433,7 @@ fun GlobalMapScreen(container: AppContainer) {
         // — the active trip gaining fixes every few seconds — must not keep yanking the camera back
         // to a full re-fit, only a trip appearing/disappearing (period filter change, a trip
         // completing, recording starting) should.
-        LaunchedEffect(style, uiState.periodFilter, uiState.tracksByTrip.keys) {
+        LaunchedEffect(style, uiState.displayFilter, uiState.tracksByTrip.keys) {
             val currentMap = map ?: return@LaunchedEffect
             if (style == null) return@LaunchedEffect
             if (uiState.allPoints.isEmpty()) {
@@ -439,20 +452,29 @@ fun GlobalMapScreen(container: AppContainer) {
             }
         }
 
-        PeriodFilterRow(
+        val currentFilterLabel =
+            when (val filter = uiState.displayFilter) {
+                is TripDisplayFilter.Period ->
+                    when (filter.period) {
+                        PeriodFilter.AllTime -> stringResource(R.string.global_map_filter_all_time)
+                        PeriodFilter.ThisYear -> stringResource(R.string.global_map_filter_this_year)
+                        PeriodFilter.ThisMonth -> stringResource(R.string.global_map_filter_this_month)
+                        PeriodFilter.ThisWeek -> stringResource(R.string.global_map_filter_this_week)
+                        is PeriodFilter.Custom -> stringResource(R.string.global_map_filter_custom)
+                    }
+                TripDisplayFilter.ActiveOnly -> stringResource(R.string.global_map_filter_button_recording)
+                is TripDisplayFilter.Selection -> stringResource(R.string.global_map_filter_button_trips, filter.tripIds.size)
+            }
+        FilterChip(
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(top = 8.dp),
-            selected = uiState.periodFilter,
-            onSelect = { filter ->
-                if (filter is PeriodFilter.Custom) {
-                    showCustomRangePicker = true
-                } else {
-                    viewModel.setPeriodFilter(filter)
-                }
-            },
+            selected = uiState.displayFilter != TripDisplayFilter.Period(PeriodFilter.AllTime),
+            onClick = { showFilterDialog = true },
+            leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null) },
+            label = { Text(currentFilterLabel) },
         )
 
         if (uiState.isLoading) {
@@ -469,7 +491,7 @@ fun GlobalMapScreen(container: AppContainer) {
                 body = stringResource(R.string.global_map_empty_no_points_in_period_body),
                 modifier = Modifier.align(Alignment.Center),
                 actionLabel = stringResource(R.string.global_map_reset_filter),
-                onAction = viewModel::resetPeriodFilter,
+                onAction = viewModel::resetDisplayFilter,
             )
         }
 
@@ -606,8 +628,44 @@ fun GlobalMapScreen(container: AppContainer) {
         CustomRangePickerDialog(
             onDismiss = { showCustomRangePicker = false },
             onConfirm = { fromTs, toTs ->
-                viewModel.setPeriodFilter(PeriodFilter.Custom(fromTs, toTs))
+                viewModel.setDisplayFilter(TripDisplayFilter.Period(PeriodFilter.Custom(fromTs, toTs)))
                 showCustomRangePicker = false
+            },
+        )
+    }
+
+    if (showFilterDialog) {
+        TripDisplayFilterDialog(
+            current = uiState.displayFilter,
+            recordingActive = recordingSnapshot.status == RecordingStatus.RECORDING,
+            onDismiss = { showFilterDialog = false },
+            onSelectPeriod = { period ->
+                viewModel.setDisplayFilter(TripDisplayFilter.Period(period))
+                showFilterDialog = false
+            },
+            onSelectCustomRange = {
+                showFilterDialog = false
+                showCustomRangePicker = true
+            },
+            onSelectActiveOnly = {
+                viewModel.setDisplayFilter(TripDisplayFilter.ActiveOnly)
+                showFilterDialog = false
+            },
+            onSelectChooseTrips = {
+                showFilterDialog = false
+                showChooseTripsDialog = true
+            },
+        )
+    }
+
+    if (showChooseTripsDialog) {
+        ChooseTripsDialog(
+            trips = completedTrips,
+            initiallySelected = (uiState.displayFilter as? TripDisplayFilter.Selection)?.tripIds ?: emptySet(),
+            onDismiss = { showChooseTripsDialog = false },
+            onApply = { ids ->
+                viewModel.setDisplayFilter(TripDisplayFilter.Selection(ids))
+                showChooseTripsDialog = false
             },
         )
     }
@@ -617,43 +675,135 @@ fun GlobalMapScreen(container: AppContainer) {
     }
 }
 
+/**
+ * Single entry point for what the map shows (must-have #8): a time period, only the trip
+ * currently recording, or an explicit set of completed trips. Replaces the former standalone
+ * period-filter chip row — the map's [FilterChip] button above opens this.
+ */
 @Composable
-private fun PeriodFilterRow(
-    selected: PeriodFilter,
-    onSelect: (PeriodFilter) -> Unit,
-    modifier: Modifier = Modifier,
+private fun TripDisplayFilterDialog(
+    current: TripDisplayFilter,
+    recordingActive: Boolean,
+    onDismiss: () -> Unit,
+    onSelectPeriod: (PeriodFilter) -> Unit,
+    onSelectCustomRange: () -> Unit,
+    onSelectActiveOnly: () -> Unit,
+    onSelectChooseTrips: () -> Unit,
 ) {
-    val chips =
-        listOf(
-            PeriodFilter.AllTime to stringResource(R.string.global_map_filter_all_time),
-            PeriodFilter.ThisYear to stringResource(R.string.global_map_filter_this_year),
-            PeriodFilter.ThisMonth to stringResource(R.string.global_map_filter_this_month),
-            PeriodFilter.ThisWeek to stringResource(R.string.global_map_filter_this_week),
-        )
-    val customLabel = stringResource(R.string.global_map_filter_custom)
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-    ) {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            chips.forEach { (filter, label) ->
-                FilterChip(
-                    selected = selected == filter,
-                    onClick = { onSelect(filter) },
-                    label = { Text(label) },
+    val currentPeriod = (current as? TripDisplayFilter.Period)?.period
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.global_map_filter_dialog_title)) },
+        text = {
+            Column {
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_all_time),
+                    selected = currentPeriod == PeriodFilter.AllTime,
+                    onClick = { onSelectPeriod(PeriodFilter.AllTime) },
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_this_year),
+                    selected = currentPeriod == PeriodFilter.ThisYear,
+                    onClick = { onSelectPeriod(PeriodFilter.ThisYear) },
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_this_month),
+                    selected = currentPeriod == PeriodFilter.ThisMonth,
+                    onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_this_week),
+                    selected = currentPeriod == PeriodFilter.ThisWeek,
+                    onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_custom_range),
+                    selected = currentPeriod is PeriodFilter.Custom,
+                    onClick = onSelectCustomRange,
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_current_recording),
+                    selected = current is TripDisplayFilter.ActiveOnly,
+                    enabled = recordingActive,
+                    onClick = onSelectActiveOnly,
+                )
+                FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_choose_trips),
+                    selected = current is TripDisplayFilter.Selection,
+                    onClick = onSelectChooseTrips,
                 )
             }
-            FilterChip(
-                selected = selected is PeriodFilter.Custom,
-                onClick = { onSelect(PeriodFilter.Custom(0L, 0L)) },
-                label = { Text(customLabel) },
-            )
-        }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.global_map_date_range_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun FilterOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick)
+                .alpha(if (enabled) 1f else 0.38f)
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
+        Text(label, modifier = Modifier.padding(start = 8.dp))
     }
+}
+
+/** Second-level dialog opened from "Choose trips...": a checkbox list of every completed trip. */
+@Composable
+private fun ChooseTripsDialog(
+    trips: List<TripEntity>,
+    initiallySelected: Set<Long>,
+    onDismiss: () -> Unit,
+    onApply: (Set<Long>) -> Unit,
+) {
+    var selected by remember(trips) { mutableStateOf(initiallySelected) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.global_map_filter_choose_trips)) },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                trips.forEach { trip ->
+                    val label = trip.name ?: TripNaming.defaultName(trip.startTs)
+                    val checked = trip.id in selected
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { selected = if (checked) selected - trip.id else selected + trip.id }
+                                .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { isChecked -> selected = if (isChecked) selected + trip.id else selected - trip.id },
+                        )
+                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected.isNotEmpty(), onClick = { onApply(selected) }) {
+                Text(stringResource(R.string.global_map_filter_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.global_map_date_range_cancel)) }
+        },
+    )
 }
 
 @Composable

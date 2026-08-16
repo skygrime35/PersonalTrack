@@ -39,3 +39,18 @@ sealed interface PeriodFilter {
         return fromTs..toTs
     }
 }
+
+/**
+ * What the global map actually draws (must-have #8): a time-bounded [Period] (the former
+ * standalone chip row), only the trip currently recording ([ActiveOnly] — the recording still
+ * shows live, nothing else does), or an explicit set of completed trips ([Selection]). The trip
+ * currently recording, if any, is never subject to this filter — it's "now" by definition and is
+ * always merged in by [GlobalMapViewModel] regardless of which case is selected here.
+ */
+sealed interface TripDisplayFilter {
+    data class Period(val period: PeriodFilter) : TripDisplayFilter
+
+    data object ActiveOnly : TripDisplayFilter
+
+    data class Selection(val tripIds: Set<Long>) : TripDisplayFilter
+}
