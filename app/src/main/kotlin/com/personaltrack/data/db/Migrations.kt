@@ -107,3 +107,17 @@ val MIGRATION_4_5 =
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_ts` ON `waypoints` (`ts`)")
         }
     }
+
+/**
+ * Adds pin customization to `waypoints`: an optional [WaypointEntity.colorHex] override, a
+ * [WaypointEntity.shape] (defaults to `CIRCLE`, matching every pre-existing pin), and an optional
+ * [WaypointEntity.emoji] that replaces the shape at display time when set. Purely additive.
+ */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE waypoints ADD COLUMN colorHex TEXT")
+            db.execSQL("ALTER TABLE waypoints ADD COLUMN shape TEXT NOT NULL DEFAULT 'CIRCLE'")
+            db.execSQL("ALTER TABLE waypoints ADD COLUMN emoji TEXT")
+        }
+    }

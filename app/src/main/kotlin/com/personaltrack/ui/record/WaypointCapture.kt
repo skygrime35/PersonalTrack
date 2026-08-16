@@ -3,6 +3,7 @@ package com.personaltrack.ui.record
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.personaltrack.data.db.WaypointMediaType
 import java.io.File
 import java.util.UUID
 
@@ -15,7 +16,13 @@ import java.util.UUID
 object WaypointCapture {
     data class Capture(val uri: Uri, val relativePath: String)
 
+    /** Result of [importFromUri]: the resolved media kind and the file's path relative to `filesDir`. */
+    data class Imported(val type: WaypointMediaType, val relativePath: String)
+
     private const val AUTHORITY_SUFFIX = ".fileprovider"
+    private const val MIME_IMAGE_PREFIX = "image/"
+    private const val MIME_VIDEO_PREFIX = "video/"
+    private const val COPY_BUFFER_SIZE = 8 * 1024
 
     /** Pure naming rule, unit-tested; [preparePhoto] below needs a real [Context] so it is exercised at the emulator pass instead. */
     fun photoRelativePathFor(uuid: String): String = "photos/$uuid.jpg"
@@ -57,5 +64,52 @@ object WaypointCapture {
         relativePath: String,
     ) {
         File(context.filesDir, relativePath).delete()
+    }
+
+    /**
+     * Copies a gallery item picked via the Photo Picker (`PickVisualMedia`, wired by the caller) into
+     * app storage, resolving its kind from [android.content.ContentResolver.getType]. Image mimes
+     * (`image` + any subtype) are copied to [photoRelativePathFor], video mimes (`video` + any subtype)
+     * to [videoRelativePathFor]; any other mime (or a null one the resolver can't determine) yields
+     * `null` without touching the filesystem.
+     *
+     * The internal extension is always `.jpg`/`.mp4` regardless of the source format (e.g. a picked PNG
+     * or HEIC still lands as `.jpg`) — Coil and VideoView decode by content/sniffing, not by extension,
+     * so the extension only needs to be a stable, predictable marker for our own directory layout.
+     *
+     * Copies by stream in [COPY_BUFFER_SIZE]-byte chunks; any failure (unreadable uri, I/O error) is
+     * caught and returns `null`, deleting whatever partial file was written.
+     */
+    fun importFromUri(
+        context: Context,
+        uri: Uri,
+    ): Imported? {
+        val mime = context.contentResolver.getType(uri) ?: return null
+        val type =
+            when {
+                mime.startsWith(MIME_IMAGE_PREFIX) -> WaypointMediaType.PHOTO
+                mime.startsWith(MIME_VIDEO_PREFIX) -> WaypointMediaType.VIDEO
+                else -> return null
+            }
+        val relativePath =
+            when (type) {
+                WaypointMediaType.PHOTO -> photoRelativePathFor(UUID.randomUUID().toString())
+                WaypointMediaType.VIDEO -> videoRelativePathFor(UUID.randomUUID().toString())
+            }
+        val destination = File(context.filesDir, relativePath)
+        val copied =
+            runCatching {
+                destination.parentFile?.mkdirs()
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    destination.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = COPY_BUFFER_SIZE)
+                    }
+                } ?: error("contentResolver.openInputStream returned null for $uri")
+            }
+        if (copied.isFailure) {
+            destination.delete()
+            return null
+        }
+        return Imported(type, relativePath)
     }
 }

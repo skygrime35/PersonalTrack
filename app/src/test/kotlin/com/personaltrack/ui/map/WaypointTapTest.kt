@@ -45,4 +45,25 @@ class WaypointTapTest {
         assertEquals(-40f, box.right, 0f)
         assertEquals(-20f, box.bottom, 0f)
     }
+
+    @Test
+    fun `featureIds sorts ascending, dedupes and drops nulls`() {
+        val ids = WaypointTap.featureIds(listOf(5L, null, 2L, 5L, 1L, null, 3L))
+
+        assertEquals(listOf(1L, 2L, 3L, 5L), ids)
+    }
+
+    @Test
+    fun `featureIds on empty input returns empty list`() {
+        val ids = WaypointTap.featureIds(emptyList())
+
+        assertEquals(emptyList<Long>(), ids)
+    }
+
+    @Test
+    fun `featureIds on all-null input returns empty list`() {
+        val ids = WaypointTap.featureIds(listOf(null, null))
+
+        assertEquals(emptyList<Long>(), ids)
+    }
 }

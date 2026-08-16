@@ -273,10 +273,10 @@ fun RecordScreen(container: AppContainer) {
             onPreparePhotoCapture = { viewModel.preparePhotoCapture() },
             onPrepareVideoCapture = { viewModel.prepareVideoCapture() },
             onDiscardCapture = { relativePath -> viewModel.discardCapture(relativePath) },
-            onSave = { name, note, media ->
+            onSave = { name, note, style, media ->
                 if (lat != null && lon != null) {
                     scope.launch {
-                        viewModel.saveWaypoint(snapshot.tripId, lat, lon, name, note, media)
+                        viewModel.saveWaypoint(snapshot.tripId, lat, lon, name, note, style, media)
                         showMarkSheet = false
                     }
                 }
@@ -484,7 +484,7 @@ private fun RecordingContent(
     // Auto-follow is on by default; a manual pan/zoom (REASON_API_GESTURE) suspends it so the user's
     // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
     var followEnabled by remember { mutableStateOf(true) }
-    var selectedWaypointId by remember { mutableStateOf<Long?>(null) }
+    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(density) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(showWaypoints)
 
@@ -711,7 +711,7 @@ private fun RecordingContent(
         // visibility toggle, which the effect below handles via a cheap layer-property flip.
         LaunchedEffect(style, waypoints) {
             val s = style ?: return@LaunchedEffect
-            WaypointMarkerRenderer.addOrUpdate(s, waypoints, showWaypoints)
+            WaypointMarkerRenderer.addOrUpdate(context, s, waypoints, showWaypoints)
         }
 
         LaunchedEffect(style, showWaypoints) {
@@ -728,9 +728,9 @@ private fun RecordingContent(
             val listener =
                 MapLibreMap.OnMapClickListener { latLng ->
                     if (!currentShowWaypoints.value) return@OnMapClickListener false
-                    val id = WaypointTap.findWaypointId(currentMap, latLng, tapTolerancePx)
-                    if (id != null) {
-                        selectedWaypointId = id
+                    val ids = WaypointTap.findWaypointIds(currentMap, latLng, tapTolerancePx)
+                    if (ids.isNotEmpty()) {
+                        selectedWaypointIds = ids
                         true
                     } else {
                         false
@@ -891,8 +891,8 @@ private fun RecordingContent(
         )
     }
 
-    selectedWaypointId?.let { id ->
-        WaypointDetailSheet(waypointId = id, container = container, onDismiss = { selectedWaypointId = null })
+    selectedWaypointIds?.let { ids ->
+        WaypointDetailSheet(waypointIds = ids, container = container, onDismiss = { selectedWaypointIds = null })
     }
 }
 

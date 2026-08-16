@@ -2,6 +2,7 @@ package com.personaltrack.ui.record
 
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +49,13 @@ import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import com.personaltrack.R
 import com.personaltrack.data.db.WaypointMediaType
+import com.personaltrack.data.db.WaypointShape
+import com.personaltrack.ui.common.PinStyle
+import com.personaltrack.ui.common.WaypointShapeSaver
+import com.personaltrack.ui.common.WaypointStylePicker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One captured-but-not-yet-saved media item, editable in the sheet before [MarkPointSheet.onSave] fires. */
@@ -77,9 +86,11 @@ private val PendingCaptureSaver: Saver<PendingCapture?, List<String>> =
     )
 
 /**
- * "Mark point" bottom sheet: name, note, and any number of photos/videos (system camera/camcorder via
- * [WaypointCapture]/FileProvider), each with its own title + description. [hasFix] gates the photo/video/
- * save actions and surfaces the "no GPS fix yet" explanation required by SPECS must-have 6.
+ * "Mark point" bottom sheet: name, note, pin style (color/shape or emoji, via
+ * [com.personaltrack.ui.common.WaypointStylePicker]), and any number of photos/videos (system
+ * camera/camcorder via [WaypointCapture]/FileProvider), each with its own title + description.
+ * [hasFix] gates the photo/video/save actions and surfaces the "no GPS fix yet" explanation required
+ * by SPECS must-have 6.
  *
  * [drafts] and the in-flight [PendingCapture] are kept in `rememberSaveable` (via the flat-string [Saver]s
  * above, since a [android.net.Uri] itself isn't `Parcelable`-safe across process death) so a capture
@@ -94,12 +105,16 @@ fun MarkPointSheet(
     onPreparePhotoCapture: () -> WaypointCapture.Capture,
     onPrepareVideoCapture: () -> WaypointCapture.Capture,
     onDiscardCapture: (String) -> Unit,
-    onSave: (name: String, note: String, media: List<MediaDraft>) -> Unit,
+    onSave: (name: String, note: String, style: PinStyle, media: List<MediaDraft>) -> Unit,
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var pinColorHex by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinShape by rememberSaveable(stateSaver = WaypointShapeSaver) { mutableStateOf(WaypointShape.CIRCLE) }
+    var pinEmoji by rememberSaveable { mutableStateOf<String?>(null) }
     var drafts by rememberSaveable(stateSaver = MediaDraftListSaver) { mutableStateOf(emptyList()) }
     var pendingCapture by rememberSaveable(stateSaver = PendingCaptureSaver) { mutableStateOf(null) }
 
@@ -133,6 +148,17 @@ fun MarkPointSheet(
 
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), ::onCaptureResult)
     val captureVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo(), ::onCaptureResult)
+    val pickFromGallery =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+            coroutineScope.launch {
+                val imported =
+                    withContext(Dispatchers.IO) {
+                        uris.mapNotNull { uri -> WaypointCapture.importFromUri(context, uri) }
+                    }
+                drafts = drafts + imported.map { MediaDraft(it.type, it.relativePath, "", "") }
+            }
+        }
 
     ModalBottomSheet(onDismissRequest = ::dismiss, sheetState = sheetState) {
         Column(
@@ -164,6 +190,16 @@ fun MarkPointSheet(
                 minLines = 2,
                 enabled = hasFix,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            WaypointStylePicker(
+                colorHex = pinColorHex,
+                shape = pinShape,
+                emoji = pinEmoji,
+                onChange = { newColorHex, newShape, newEmoji ->
+                    pinColorHex = newColorHex
+                    pinShape = newShape
+                    pinEmoji = newEmoji
+                },
             )
             drafts.forEachIndexed { index, draft ->
                 Row(
@@ -221,12 +257,27 @@ fun MarkPointSheet(
                 }
             }
             Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        pickFromGallery.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                        )
+                    },
+                    enabled = hasFix,
+                ) {
+                    Text(stringResource(R.string.record_mark_from_gallery))
+                }
+            }
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(onClick = ::dismiss) { Text(stringResource(R.string.record_mark_cancel)) }
                 Button(
-                    onClick = { onSave(name.trim(), note.trim(), drafts) },
+                    onClick = { onSave(name.trim(), note.trim(), PinStyle(pinColorHex, pinShape, pinEmoji), drafts) },
                     enabled = hasFix && name.isNotBlank(),
                     modifier = Modifier.padding(start = 8.dp),
                 ) {

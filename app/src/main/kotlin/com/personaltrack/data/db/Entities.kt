@@ -55,7 +55,15 @@ data class WaypointEntity(
     val lon: Double,
     val name: String = "",
     val note: String = "",
+    /** Pin color as `#RRGGBB`/`#AARRGGBB`; null falls back to the theme's default pin color. */
+    val colorHex: String? = null,
+    /** Pin shape, used unless [emoji] overrides it. */
+    val shape: WaypointShape = WaypointShape.CIRCLE,
+    /** When non-null, replaces [shape] at display time with this emoji glyph. */
+    val emoji: String? = null,
 )
+
+enum class WaypointShape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, STAR }
 
 /** One media item attached to a waypoint. [path] is relative to filesDir (photos/... or videos/...). */
 @Entity(tableName = "waypoint_media", indices = [Index("waypointId")])

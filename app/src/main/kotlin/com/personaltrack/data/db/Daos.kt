@@ -141,6 +141,12 @@ interface WaypointDao {
     @Insert
     suspend fun insertMedia(media: List<WaypointMediaEntity>)
 
+    @Update
+    suspend fun updateMedia(media: WaypointMediaEntity)
+
+    @Delete
+    suspend fun deleteMedia(media: WaypointMediaEntity)
+
     @Query("SELECT * FROM waypoint_media WHERE waypointId = :waypointId ORDER BY sortOrder ASC")
     suspend fun getMediaForWaypoint(waypointId: Long): List<WaypointMediaEntity>
 
@@ -158,6 +164,37 @@ interface WaypointDao {
             insertMedia(media.map { it.copy(waypointId = id) })
         }
         return id
+    }
+
+    /**
+     * Edits a waypoint atomically: updates [waypoint] itself, inserts [newMedia] (already stamped
+     * with [WaypointEntity.id] and id=0), updates [updatedMedia] in place, and deletes [removedMedia]
+     * rows. The caller is responsible for deleting the underlying files of [removedMedia] — this only
+     * touches the database.
+     */
+    @Transaction
+    suspend fun updateWithMedia(
+        waypoint: WaypointEntity,
+        newMedia: List<WaypointMediaEntity>,
+        updatedMedia: List<WaypointMediaEntity>,
+        removedMedia: List<WaypointMediaEntity>,
+    ) {
+        update(waypoint)
+        if (newMedia.isNotEmpty()) {
+            insertMedia(newMedia)
+        }
+        updatedMedia.forEach { updateMedia(it) }
+        removedMedia.forEach { deleteMedia(it) }
+    }
+
+    /**
+     * Deletes [waypoint] and all its `waypoint_media` rows atomically. The caller is responsible
+     * for deleting the underlying media files — this only touches the database.
+     */
+    @Transaction
+    suspend fun deleteWithMedia(waypoint: WaypointEntity) {
+        deleteMediaForWaypoint(waypoint.id)
+        delete(waypoint)
     }
 }
 

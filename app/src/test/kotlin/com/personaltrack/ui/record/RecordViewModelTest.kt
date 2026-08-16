@@ -5,8 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.db.WaypointMediaType
+import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.ui.common.PinStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -163,6 +165,7 @@ class RecordViewModelTest {
                 lon = 5.0,
                 name = "Summit",
                 note = "",
+                style = PinStyle(colorHex = "#1E88E5", shape = WaypointShape.STAR, emoji = null),
                 media =
                     listOf(
                         MediaDraft(WaypointMediaType.PHOTO, "photos/a.jpg", "  Peak  ", "  nice view  "),
@@ -172,6 +175,9 @@ class RecordViewModelTest {
 
             awaitCondition { viewModel.waypoints.value.isNotEmpty() }
             val waypoint = viewModel.waypoints.value.single()
+            assertEquals("#1E88E5", waypoint.colorHex)
+            assertEquals(WaypointShape.STAR, waypoint.shape)
+            assertEquals(null, waypoint.emoji)
             val media = container.waypointDao.getMediaForWaypoint(waypoint.id)
             assertEquals(2, media.size)
             assertEquals(WaypointMediaType.PHOTO, media[0].type)

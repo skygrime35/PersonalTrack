@@ -12,6 +12,7 @@ import com.personaltrack.data.db.WaypointMediaEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.recording.RecordingSnapshot
+import com.personaltrack.ui.common.PinStyle
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +131,7 @@ class RecordViewModel(
         lon: Double,
         name: String,
         note: String,
+        style: PinStyle,
         media: List<MediaDraft>,
     ) {
         withContext(Dispatchers.IO) {
@@ -141,6 +143,9 @@ class RecordViewModel(
                     lon = lon,
                     name = name,
                     note = note,
+                    colorHex = style.colorHex,
+                    shape = style.shape,
+                    emoji = style.emoji,
                 ),
                 media.mapIndexed { index, draft ->
                     WaypointMediaEntity(

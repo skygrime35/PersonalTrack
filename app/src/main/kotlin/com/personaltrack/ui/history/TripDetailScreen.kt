@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -55,7 +56,6 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
-import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
@@ -70,9 +70,9 @@ import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.mapModeLabelRes
+import com.personaltrack.ui.map.WaypointMarkerRenderer
+import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
-import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 
@@ -112,8 +112,8 @@ fun TripDetailScreen(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    var markerIndex by remember { mutableStateOf<Map<Long, WaypointEntity>>(emptyMap()) }
-    var selectedWaypoint by remember { mutableStateOf<WaypointEntity?>(null) }
+    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
+    val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
 
     var editMode by rememberSaveable(stateSaver = EditModeSaver) { mutableStateOf(EditMode.NONE) }
     var splitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
@@ -268,24 +268,31 @@ fun TripDetailScreen(
         }
     }
 
-    LaunchedEffect(map, waypoints) {
-        val m = map ?: return@LaunchedEffect
-        m.markers.toList().forEach { m.removeMarker(it) }
-        val index = mutableMapOf<Long, WaypointEntity>()
-        waypoints.forEach { waypoint ->
-            val marker =
-                m.addMarker(
-                    MarkerOptions()
-                        .position(LatLng(waypoint.lat, waypoint.lon))
-                        .title(waypoint.name.ifBlank { null }),
-                )
-            index[marker.id] = waypoint
-        }
-        markerIndex = index
-        m.setOnMarkerClickListener { marker ->
-            selectedWaypoint = markerIndex[marker.id]
-            selectedWaypoint != null
-        }
+    // Waypoint pins: same shared renderer as GlobalMapScreen ([WaypointMarkerRenderer]) instead of the
+    // native Marker/annotation API, so a waypoint's color/shape/emoji styling shows here too. Always
+    // visible on the trip detail — unlike the global map, there's no toggle for this screen.
+    LaunchedEffect(style, waypoints) {
+        val s = style ?: return@LaunchedEffect
+        WaypointMarkerRenderer.addOrUpdate(context, s, waypoints, visible = true)
+    }
+
+    // Waypoint tap-to-open: DisposableEffect(map), not onMapReady — onMapReady refires on every style
+    // reload (mode/theme switch), which would stack duplicate click listeners (same lesson as
+    // GlobalMapScreen's identical effect).
+    DisposableEffect(map) {
+        val currentMap = map ?: return@DisposableEffect onDispose {}
+        val listener =
+            MapLibreMap.OnMapClickListener { latLng ->
+                val ids = WaypointTap.findWaypointIds(currentMap, latLng, tapTolerancePx)
+                if (ids.isNotEmpty()) {
+                    selectedWaypointIds = ids
+                    true
+                } else {
+                    false
+                }
+            }
+        currentMap.addOnMapClickListener(listener)
+        onDispose { currentMap.removeOnMapClickListener(listener) }
     }
 
     Column(modifier.fillMaxSize()) {
@@ -415,8 +422,18 @@ fun TripDetailScreen(
         )
     }
 
-    selectedWaypoint?.let { waypoint ->
-        WaypointDetailSheet(waypointId = waypoint.id, container = container, onDismiss = { selectedWaypoint = null })
+    selectedWaypointIds?.let { tappedIds ->
+        // Preserves the pre-migration semantics: the sheet navigates the WHOLE trip's waypoints
+        // (chevrons walk every waypoint on this trip, not just the ones stacked under the tap), only
+        // opening on whichever one was actually tapped first.
+        val ids = waypoints.map { it.id }
+        val initialIndex = ids.indexOf(tappedIds.first()).coerceAtLeast(0)
+        WaypointDetailSheet(
+            waypointIds = ids,
+            initialIndex = initialIndex,
+            container = container,
+            onDismiss = { selectedWaypointIds = null },
+        )
     }
 }
 

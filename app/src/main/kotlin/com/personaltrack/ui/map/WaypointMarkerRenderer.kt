@@ -1,18 +1,16 @@
 package com.personaltrack.ui.map
 
+import android.content.Context
 import com.personaltrack.data.db.WaypointEntity
-import com.personaltrack.ui.theme.SlateSurfaceDark
-import com.personaltrack.ui.theme.SlateSurfaceLight
-import com.personaltrack.ui.theme.toMapLibreHex
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.layers.Property.NONE
 import org.maplibre.android.style.layers.Property.VISIBLE
-import org.maplibre.android.style.layers.PropertyFactory.circleColor
-import org.maplibre.android.style.layers.PropertyFactory.circleRadius
-import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
-import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.visibility
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -20,29 +18,41 @@ import org.maplibre.geojson.Point
 
 /**
  * Small toggleable waypoint markers on the global map (must-have #8: "waypoints affichables,
- * toggle"). Kept separate from [com.personaltrack.map.TrackRenderer] (outside this screen's zone):
- * simple circle dots, no custom icon needed.
+ * toggle"). Kept separate from [com.personaltrack.map.TrackRenderer] (outside this screen's zone).
+ *
+ * Rendered as a `SymbolLayer` of bitmap icons ([WaypointPinBitmaps]), not a `CircleLayer`: a
+ * waypoint can carry a custom color/shape OR an emoji, and MapLibre's bundled fonts don't have
+ * emoji glyphs — only a locally-rasterized bitmap (Android `Canvas`/`Paint.drawText`) can draw one.
+ * An unstyled waypoint (no colorHex/emoji, default CIRCLE shape) renders visually equivalent to the
+ * previous CircleLayer dot: [WaypointPinBitmaps] reuses the exact same radius/stroke/color constants.
  */
 object WaypointMarkerRenderer {
     private const val SOURCE_ID = "global-map-waypoints-source"
     const val LAYER_ID = "global-map-waypoints-layer"
     const val WAYPOINT_ID_PROP = "waypointId"
 
-    private const val MARKER_RADIUS_DP = 5f
+    /** Feature property carrying the [WaypointPinBitmaps.styleKey] of the waypoint's pin — doubles as the registered style image name. */
+    const val PIN_ICON_PROP = "pinIcon"
 
-    // Theme-owned tokens (see Theme.kt) rather than independent hex literals: the stroke color is
-    // the same value as SlateSurfaceDark by design, so it is derived instead of duplicated. A single
-    // scheme is kept (not threaded per dark/light map style) — it already contrasts correctly against
-    // both OpenFreeMap styles, matching the marker's previous fixed appearance.
-    private val MARKER_COLOR = SlateSurfaceLight.toMapLibreHex()
-    private val MARKER_STROKE_COLOR = SlateSurfaceDark.toMapLibreHex()
-    private const val MARKER_STROKE_WIDTH_DP = 1.5f
-
+    /**
+     * Rebuilds the GeoJSON source and (re-)registers one style image per distinct pin style
+     * present in [waypoints]. Images are registered by [WaypointPinBitmaps.styleKey] and left
+     * registered across calls — `style.getImage` is checked first so an unchanged style key isn't
+     * re-rasterized on every recomposition; on a brand-new [Style] (map-mode/theme cycle) the cache
+     * starts empty again, so every key is (cheaply) re-registered, same as the source/layer below.
+     *
+     * Guarded by [Style.isFullyLoaded] like [com.personaltrack.map.DirectionRenderer]: any Style
+     * mutation/query call throws once a newer style has superseded this reference (lesson from
+     * 0.5.0 — style-cycling can invalidate a `style` a caller still holds mid-effect).
+     */
     fun addOrUpdate(
+        context: Context,
         style: Style,
         waypoints: List<WaypointEntity>,
         visible: Boolean,
     ) {
+        if (!style.isFullyLoaded) return
+        registerPinImages(context, style, waypoints)
         val featureCollection = FeatureCollection.fromFeatures(waypoints.map { it.toFeature() })
         val existingSource = style.getSourceAs<GeoJsonSource>(SOURCE_ID)
         if (existingSource != null) {
@@ -50,19 +60,31 @@ object WaypointMarkerRenderer {
         } else {
             style.addSource(GeoJsonSource(SOURCE_ID, featureCollection))
         }
-        val layer = style.getLayer(LAYER_ID) as? CircleLayer
+        val layer = style.getLayer(LAYER_ID) as? SymbolLayer
         if (layer != null) {
             layer.setProperties(visibility(if (visible) VISIBLE else NONE))
         } else {
             style.addLayer(
-                CircleLayer(LAYER_ID, SOURCE_ID).withProperties(
-                    circleRadius(MARKER_RADIUS_DP),
-                    circleColor(MARKER_COLOR),
-                    circleStrokeColor(MARKER_STROKE_COLOR),
-                    circleStrokeWidth(MARKER_STROKE_WIDTH_DP),
+                SymbolLayer(LAYER_ID, SOURCE_ID).withProperties(
+                    iconImage(get(PIN_ICON_PROP)),
+                    iconAllowOverlap(true),
+                    iconIgnorePlacement(true),
                     visibility(if (visible) VISIBLE else NONE),
                 ),
             )
+        }
+    }
+
+    private fun registerPinImages(
+        context: Context,
+        style: Style,
+        waypoints: List<WaypointEntity>,
+    ) {
+        val byKey = waypoints.associateBy { WaypointPinBitmaps.styleKey(it.colorHex, it.shape, it.emoji) }
+        byKey.forEach { (key, waypoint) ->
+            if (style.getImage(key) == null) {
+                style.addImage(key, WaypointPinBitmaps.render(context, waypoint.colorHex, waypoint.shape, waypoint.emoji))
+            }
         }
     }
 
@@ -76,15 +98,20 @@ object WaypointMarkerRenderer {
         style: Style,
         visible: Boolean,
     ) {
-        val layer = style.getLayer(LAYER_ID) as? CircleLayer ?: return
+        if (!style.isFullyLoaded) return
+        val layer = style.getLayer(LAYER_ID) as? SymbolLayer ?: return
         layer.setProperties(visibility(if (visible) VISIBLE else NONE))
     }
 
     fun remove(style: Style) {
+        if (!style.isFullyLoaded) return
         style.removeLayer(LAYER_ID)
         style.removeSource(SOURCE_ID)
     }
 
     private fun WaypointEntity.toFeature(): Feature =
-        Feature.fromGeometry(Point.fromLngLat(lon, lat)).also { it.addNumberProperty(WAYPOINT_ID_PROP, id) }
+        Feature.fromGeometry(Point.fromLngLat(lon, lat)).also {
+            it.addNumberProperty(WAYPOINT_ID_PROP, id)
+            it.addStringProperty(PIN_ICON_PROP, WaypointPinBitmaps.styleKey(colorHex, shape, emoji))
+        }
 }

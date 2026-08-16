@@ -130,7 +130,7 @@ fun GlobalMapScreen(container: AppContainer) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var showCustomRangePicker by remember { mutableStateOf(false) }
-    var selectedWaypointId by remember { mutableStateOf<Long?>(null) }
+    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
 
@@ -388,7 +388,7 @@ fun GlobalMapScreen(container: AppContainer) {
         // visibility toggle, which the effect below handles via a cheap layer-property flip.
         LaunchedEffect(style, uiState.waypoints) {
             val currentStyle = style ?: return@LaunchedEffect
-            WaypointMarkerRenderer.addOrUpdate(currentStyle, uiState.waypoints, uiState.showWaypoints)
+            WaypointMarkerRenderer.addOrUpdate(context, currentStyle, uiState.waypoints, uiState.showWaypoints)
         }
 
         LaunchedEffect(style, uiState.showWaypoints) {
@@ -403,9 +403,9 @@ fun GlobalMapScreen(container: AppContainer) {
             val listener =
                 MapLibreMap.OnMapClickListener { latLng ->
                     if (!currentShowWaypoints.value) return@OnMapClickListener false
-                    val id = WaypointTap.findWaypointId(currentMap, latLng, tapTolerancePx)
-                    if (id != null) {
-                        selectedWaypointId = id
+                    val ids = WaypointTap.findWaypointIds(currentMap, latLng, tapTolerancePx)
+                    if (ids.isNotEmpty()) {
+                        selectedWaypointIds = ids
                         true
                     } else {
                         false
@@ -612,8 +612,8 @@ fun GlobalMapScreen(container: AppContainer) {
         )
     }
 
-    selectedWaypointId?.let { id ->
-        WaypointDetailSheet(waypointId = id, container = container, onDismiss = { selectedWaypointId = null })
+    selectedWaypointIds?.let { ids ->
+        WaypointDetailSheet(waypointIds = ids, container = container, onDismiss = { selectedWaypointIds = null })
     }
 }
 

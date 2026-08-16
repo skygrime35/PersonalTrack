@@ -270,6 +270,51 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `migrate 5 to 6 adds pin customization columns and preserves existing rows`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(TEST_DB)
+        val helper =
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(TEST_DB)
+                    .callback(V5Callback)
+                    .build(),
+            )
+
+        try {
+            val v5 = helper.writableDatabase
+            v5.execSQL(
+                "INSERT INTO waypoints (id, tripId, ts, lat, lon, name, note) VALUES " +
+                    "(1, NULL, 1000, 45.0, 5.0, 'Summit', 'Nice view')",
+            )
+
+            MIGRATION_5_6.migrate(v5)
+
+            val columns = tableInfoColumnNames(v5, "waypoints")
+            assertTrue(columns.containsAll(listOf("colorHex", "shape", "emoji")))
+
+            v5.query(
+                "SELECT colorHex, shape, emoji, tripId, ts, lat, lon, name, note FROM waypoints WHERE id = 1",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                // New columns: default values applied to the pre-existing row.
+                assertTrue(cursor.isNull(0)) // colorHex
+                assertEquals("CIRCLE", cursor.getString(1)) // shape
+                assertTrue(cursor.isNull(2)) // emoji
+                // Pre-existing row untouched.
+                assertEquals(1_000L, cursor.getLong(4))
+                assertEquals(45.0, cursor.getDouble(5), 0.0)
+                assertEquals(5.0, cursor.getDouble(6), 0.0)
+                assertEquals("Summit", cursor.getString(7))
+                assertEquals("Nice view", cursor.getString(8))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(TEST_DB)
+        }
+    }
+
     private fun tableNames(db: SupportSQLiteDatabase): Set<String> {
         val names = mutableSetOf<String>()
         db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
@@ -410,6 +455,25 @@ class MigrationTest {
                 "CREATE TABLE IF NOT EXISTS `waypoints` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                     "`tripId` INTEGER, `ts` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, " +
                     "`name` TEXT NOT NULL, `note` TEXT NOT NULL, `photoPath` TEXT)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_tripId` ON `waypoints` (`tripId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_ts` ON `waypoints` (`ts`)")
+        }
+
+        override fun onUpgrade(
+            db: SupportSQLiteDatabase,
+            oldVersion: Int,
+            newVersion: Int,
+        ) = Unit
+    }
+
+    /** Creates the `waypoints` table exactly as captured in `app/schemas/.../5.json`. */
+    private object V5Callback : SupportSQLiteOpenHelper.Callback(5) {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `waypoints` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`tripId` INTEGER, `ts` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, " +
+                    "`name` TEXT NOT NULL, `note` TEXT NOT NULL)",
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_tripId` ON `waypoints` (`tripId`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_waypoints_ts` ON `waypoints` (`ts`)")

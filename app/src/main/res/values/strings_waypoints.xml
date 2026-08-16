@@ -6,4 +6,24 @@
     <string name="waypoint_sheet_play_video">Play video</string>
     <string name="media_viewer_close">Close</string>
     <string name="media_viewer_video_error">Unable to play this video</string>
+    <string name="waypoint_sheet_previous">Previous</string>
+    <string name="waypoint_sheet_next">Next</string>
+    <string name="waypoint_sheet_counter">%1$d / %2$d</string>
+    <string name="waypoint_sheet_edit">Edit</string>
+    <string name="waypoint_sheet_save">Save</string>
+    <string name="waypoint_sheet_cancel">Cancel</string>
+    <string name="waypoint_sheet_name_label">Name</string>
+    <string name="waypoint_sheet_note_label">Note</string>
+    <string name="waypoint_sheet_remove_media">Remove media</string>
+    <string name="waypoint_media_title_label">Title</string>
+    <string name="waypoint_media_description_label">Description</string>
+    <string name="waypoint_media_add_photo">Add photo</string>
+    <string name="waypoint_media_add_video">Add video</string>
+    <string name="waypoint_media_from_gallery">From gallery</string>
+    <string name="waypoint_sheet_delete">Delete</string>
+    <string name="waypoint_delete_dialog_title">Delete waypoint?</string>
+    <string name="waypoint_delete_dialog_text">This waypoint and its photos/videos will be permanently deleted. This can\'t be undone.</string>
+    <string name="waypoint_style_section">Pin style</string>
+    <string name="waypoint_style_emoji_label">Emoji (optional)</string>
+    <string name="waypoint_style_emoji_clear">Clear emoji</string>
 </resources>
