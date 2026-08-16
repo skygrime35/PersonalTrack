@@ -5,12 +5,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCut
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +35,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +68,7 @@ import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.TrackThinning
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
@@ -75,6 +81,7 @@ import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import kotlin.math.ceil
 
 private enum class EditMode { NONE, SPLIT, CROP }
 
@@ -84,6 +91,15 @@ private val EditModeSaver: Saver<EditMode, String> =
         save = { it.name },
         restore = { EditMode.valueOf(it) },
     )
+
+/**
+ * Map height cap in landscape: a fraction of the available screen height (see [TripDetailScreen]'s
+ * [BoxWithConstraints]), so a wide/short layout never lets the map push stats/edit controls off-screen.
+ */
+private const val MAP_HEIGHT_FRACTION = 0.45f
+
+/** Points above which the map render/preview gets thinned — see [thinnedForPreview]. */
+internal const val PREVIEW_POINT_THRESHOLD = 3000
 
 /**
  * Trip detail: track map (+ waypoint markers), stats and the rename/delete/export/split/crop
@@ -184,7 +200,7 @@ fun TripDetailScreen(
                 if (points.isNotEmpty()) {
                     TrackRenderer.addTripTrack(
                         s,
-                        points.toTrackPoints(),
+                        points.toTrackPoints().thinnedForPreview(),
                         TrackRenderer.DEFAULT_OVERLAY_COLOR,
                         aboveRoads = tracesAboveRoads,
                     )
@@ -193,8 +209,8 @@ fun TripDetailScreen(
                 val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
                 SplitPreviewRenderer.show(
                     s,
-                    points.take(idx).toTrackPoints(),
-                    points.drop(idx).toTrackPoints(),
+                    points.take(idx).toTrackPoints().thinnedForPreview(),
+                    points.drop(idx).toTrackPoints().thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
@@ -209,7 +225,12 @@ fun TripDetailScreen(
                         )
                     }
                 val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
-                SplitPreviewRenderer.show(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
+                SplitPreviewRenderer.show(
+                    s,
+                    removed.toTrackPoints().thinnedForPreview(),
+                    kept.toTrackPoints().thinnedForPreview(),
+                    aboveRoads = tracesAboveRoads,
+                )
             }
         }
         onDispose {}
@@ -226,8 +247,8 @@ fun TripDetailScreen(
                 val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
                 SplitPreviewRenderer.update(
                     s,
-                    points.take(idx).toTrackPoints(),
-                    points.drop(idx).toTrackPoints(),
+                    points.take(idx).toTrackPoints().thinnedForPreview(),
+                    points.drop(idx).toTrackPoints().thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
@@ -235,7 +256,12 @@ fun TripDetailScreen(
                 val kept =
                     points.subList(cropStartIndex, (cropEndIndex + 1).coerceAtMost(points.size))
                 val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
-                SplitPreviewRenderer.update(s, removed.toTrackPoints(), kept.toTrackPoints(), aboveRoads = tracesAboveRoads)
+                SplitPreviewRenderer.update(
+                    s,
+                    removed.toTrackPoints().thinnedForPreview(),
+                    kept.toTrackPoints().thinnedForPreview(),
+                    aboveRoads = tracesAboveRoads,
+                )
             }
             EditMode.NONE -> Unit
         }
@@ -295,102 +321,114 @@ fun TripDetailScreen(
         onDispose { currentMap.removeOnMapClickListener(listener) }
     }
 
-    Column(modifier.fillMaxSize()) {
-        DetailTopBar(
-            title = trip?.name ?: trip?.let { TripNaming.defaultName(it.startTs) } ?: "",
-            onBack = onBack,
-            onRename = { showRenameDialog = true },
-            onDelete = { showDeleteDialog = true },
-            onExport = { trip?.let { exportLauncher.launch(viewModel.suggestedFileName(it)) } },
-        )
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Map height: 4:3 of the available width when that fits (portrait — visually unchanged from
+        // before), capped to MAP_HEIGHT_FRACTION of the screen so a wide/short landscape layout never
+        // lets the map push the stats/edit controls below the fold. The map stays OUTSIDE the
+        // scrollable column below on purpose: it's an interactive MapLibre view, and a pan-drag inside
+        // a scrollable column would fight the column's own drag-to-scroll gesture.
+        val mapHeight = (maxWidth / (4f / 3f)).coerceAtMost(maxHeight * MAP_HEIGHT_FRACTION)
 
-        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
-            TrackMap(
-                mapMode = mapMode,
-                // See TrackMap's onStyleLoading doc: drops the stale Style before a mode-triggered
-                // reload starts so the effects below (already `style ?: return@...` guarded) don't
-                // race to mutate an instance MapLibre has already superseded.
-                onStyleLoading = { style = null },
-                onMapReady = { m, s ->
-                    map = m
-                    style = s
-                },
+        Column(Modifier.fillMaxSize()) {
+            DetailTopBar(
+                title = trip?.name ?: trip?.let { TripNaming.defaultName(it.startTs) } ?: "",
+                onBack = onBack,
+                onRename = { showRenameDialog = true },
+                onDelete = { showDeleteDialog = true },
+                onExport = { trip?.let { exportLauncher.launch(viewModel.suggestedFileName(it)) } },
             )
 
-            val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
-            MapActionsMenu(
-                modifier = Modifier.fillMaxSize(),
-                fabModifier = Modifier.padding(8.dp),
-                compact = true,
-                items =
-                    listOf(
-                        MapMenuItem(
-                            icon = Icons.Filled.RestartAlt,
-                            label = stringResource(R.string.map3d_reset_view),
-                            onClick = {
-                                val m = map
-                                if (m != null && points.isNotEmpty()) {
-                                    TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
+            Box(Modifier.fillMaxWidth().height(mapHeight)) {
+                TrackMap(
+                    mapMode = mapMode,
+                    // See TrackMap's onStyleLoading doc: drops the stale Style before a mode-triggered
+                    // reload starts so the effects below (already `style ?: return@...` guarded) don't
+                    // race to mutate an instance MapLibre has already superseded.
+                    onStyleLoading = { style = null },
+                    onMapReady = { m, s ->
+                        map = m
+                        style = s
+                    },
+                )
+
+                val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
+                MapActionsMenu(
+                    modifier = Modifier.fillMaxSize(),
+                    fabModifier = Modifier.padding(8.dp),
+                    compact = true,
+                    items =
+                        listOf(
+                            MapMenuItem(
+                                icon = Icons.Filled.RestartAlt,
+                                label = stringResource(R.string.map3d_reset_view),
+                                onClick = {
+                                    val m = map
+                                    if (m != null && points.isNotEmpty()) {
+                                        TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
+                                    }
+                                },
+                            ),
+                            MapMenuItem(
+                                icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+                                label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
+                                stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
+                                onClick = { viewModel.toggleMap3d() },
+                            ),
+                            MapMenuItem(
+                                icon = Icons.Filled.Map,
+                                label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                                stateDescription = currentMapModeLabel,
+                                dismissOnClick = false,
+                                onClick = { viewModel.cycleMapMode() },
+                            ),
+                        ),
+                )
+            }
+
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                trip?.let { TripStatsRow(it) }
+
+                EditActionsRow(
+                    editMode = editMode,
+                    canEdit = points.size >= 2,
+                    onSelectMode = { mode -> editMode = if (editMode == mode) EditMode.NONE else mode },
+                )
+
+                when (editMode) {
+                    EditMode.SPLIT ->
+                        SplitControls(
+                            fraction = splitFraction,
+                            onFractionChange = { splitFraction = it },
+                            onCancel = { editMode = EditMode.NONE },
+                            onConfirm = {
+                                val idx =
+                                    TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
+                                val atTs = points.getOrNull(idx)?.ts
+                                if (atTs != null) {
+                                    viewModel.split(tripId, atTs) { success -> if (success) editMode = EditMode.NONE }
                                 }
                             },
-                        ),
-                        MapMenuItem(
-                            icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                            label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                            stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
-                            onClick = { viewModel.toggleMap3d() },
-                        ),
-                        MapMenuItem(
-                            icon = Icons.Filled.Map,
-                            label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
-                            stateDescription = currentMapModeLabel,
-                            dismissOnClick = false,
-                            onClick = { viewModel.cycleMapMode() },
-                        ),
-                    ),
-            )
-        }
-
-        trip?.let { TripStatsRow(it) }
-
-        EditActionsRow(
-            editMode = editMode,
-            canEdit = points.size >= 2,
-            onSelectMode = { mode -> editMode = if (editMode == mode) EditMode.NONE else mode },
-        )
-
-        when (editMode) {
-            EditMode.SPLIT ->
-                SplitControls(
-                    fraction = splitFraction,
-                    onFractionChange = { splitFraction = it },
-                    onCancel = { editMode = EditMode.NONE },
-                    onConfirm = {
-                        val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
-                        val atTs = points.getOrNull(idx)?.ts
-                        if (atTs != null) {
-                            viewModel.split(tripId, atTs) { success -> if (success) editMode = EditMode.NONE }
-                        }
-                    },
-                )
-            EditMode.CROP ->
-                CropControls(
-                    range = cropStartIndex.toFloat()..cropEndIndex.toFloat(),
-                    valueRange = 0f..(points.size - 1).coerceAtLeast(0).toFloat(),
-                    onRangeChange = { range ->
-                        cropStartIndex = TripEditMath.clampCropStart(range.start.toInt(), cropEndIndex)
-                        cropEndIndex = TripEditMath.clampCropEnd(range.endInclusive.toInt(), cropStartIndex, points.size)
-                    },
-                    onCancel = { editMode = EditMode.NONE },
-                    onConfirm = {
-                        val startTs = points.getOrNull(cropStartIndex)?.ts
-                        val endTs = points.getOrNull(cropEndIndex)?.ts
-                        if (startTs != null && endTs != null) {
-                            viewModel.cropRange(tripId, startTs, endTs) { success -> if (success) editMode = EditMode.NONE }
-                        }
-                    },
-                )
-            EditMode.NONE -> Unit
+                        )
+                    EditMode.CROP ->
+                        CropControls(
+                            range = cropStartIndex.toFloat()..cropEndIndex.toFloat(),
+                            valueRange = 0f..(points.size - 1).coerceAtLeast(0).toFloat(),
+                            onRangeChange = { range ->
+                                cropStartIndex = TripEditMath.clampCropStart(range.start.toInt(), cropEndIndex)
+                                cropEndIndex = TripEditMath.clampCropEnd(range.endInclusive.toInt(), cropStartIndex, points.size)
+                            },
+                            onCancel = { editMode = EditMode.NONE },
+                            onConfirm = {
+                                val startTs = points.getOrNull(cropStartIndex)?.ts
+                                val endTs = points.getOrNull(cropEndIndex)?.ts
+                                if (startTs != null && endTs != null) {
+                                    viewModel.cropRange(tripId, startTs, endTs) { success -> if (success) editMode = EditMode.NONE }
+                                }
+                            },
+                        )
+                    EditMode.NONE -> Unit
+                }
+            }
         }
     }
 
@@ -437,6 +475,7 @@ fun TripDetailScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailTopBar(
     title: String,
@@ -445,23 +484,21 @@ private fun DetailTopBar(
     onDelete: () -> Unit,
     onExport: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        IconButton(
-            onClick = onBack,
-        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back)) }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.history_rename)) }
-        IconButton(onClick = onExport) { Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.history_export_gpx)) }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete)) }
-    }
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back))
+            }
+        },
+        actions = {
+            IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.history_rename)) }
+            IconButton(onClick = onExport) {
+                Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.history_export_gpx))
+            }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete)) }
+        },
+    )
 }
 
 @Composable
@@ -572,3 +609,19 @@ private fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoin
     map {
         TrackRenderer.TrackPoint(it.lat, it.lon, it.segment, it.ts, it.speedMps, it.altitude)
     }
+
+/**
+ * Thins [this] for what actually reaches the map's GeoJSON layer: the plain track render and the
+ * live split/crop preview (rebuilt on entering edit mode, then updated on every slider drag frame —
+ * the only map-render path in the app with no point-count guard). Reuses [TrackThinning]'s
+ * per-segment uniform stride, the same technique [com.personaltrack.map.SpeedTrackCalculator] and
+ * [com.personaltrack.map.AltitudeTrackCalculator] already apply above their own thresholds, so
+ * segment boundaries and endpoints always survive. Split/crop INDICES (see [TripEditMath]) and the
+ * timestamps used at confirm time are computed separately, straight off the full, untouched point
+ * list — only the rendered preview is thinned, never the operation itself.
+ */
+internal fun List<TrackRenderer.TrackPoint>.thinnedForPreview(threshold: Int = PREVIEW_POINT_THRESHOLD): List<TrackRenderer.TrackPoint> {
+    if (size <= threshold) return this
+    val stride = ceil(size.toDouble() / threshold).toInt().coerceAtLeast(2)
+    return TrackThinning.thin(this, stride)
+}

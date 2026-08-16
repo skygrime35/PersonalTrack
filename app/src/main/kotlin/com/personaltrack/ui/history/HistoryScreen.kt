@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,6 +143,7 @@ fun HistoryScreen(
  * confirmation dialog. Selection lives here rather than in [HistoryScreen] — it never needs to
  * survive a switch to the detail screen, since opening a trip is itself disabled while selecting.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryListScreen(
     trips: List<TripEntity>,
@@ -171,23 +174,21 @@ private fun HistoryListScreen(
                 onDeleteClick = { showDeleteDialog = true },
             )
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.history_title)) },
+                navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back))
                     }
-                    Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall)
-                }
-                TextButton(onClick = onImportClick) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.history_import_gpx))
-                }
-            }
+                },
+                actions = {
+                    TextButton(onClick = onImportClick) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.history_import_gpx))
+                    }
+                },
+            )
         }
         if (trips.isEmpty() && recordingTrip == null) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -266,6 +267,7 @@ private fun HistoryListScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionTopBar(
     count: Int,
@@ -273,26 +275,22 @@ private fun SelectionTopBar(
     onMergeClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.history_selected_count, count)) },
+        navigationIcon = {
             IconButton(onClick = onCancel) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.history_selection_cancel))
             }
-            Text(stringResource(R.string.history_selected_count, count), style = MaterialTheme.typography.titleMedium)
-        }
-        Row {
+        },
+        actions = {
             IconButton(onClick = onMergeClick, enabled = count >= 2) {
                 Icon(Icons.Filled.CallMerge, contentDescription = stringResource(R.string.history_merge))
             }
             IconButton(onClick = onDeleteClick) {
                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete))
             }
-        }
-    }
+        },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
