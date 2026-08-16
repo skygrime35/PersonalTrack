@@ -106,7 +106,8 @@ class StatsViewModelTest {
         db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = ts, lat = lat, lon = lon, segment = segment, speedMps = speedMps))
     }
 
-    /** A timestamp at [hour]:[minute]:[second] today, in the JVM's default zone — matching
+    /** A timestamp at [hour]:[minute]:[second] on [dayOffset] days from today (0 = today, -1 =
+     *  yesterday), in the JVM's default zone — matching
      *  [com.personaltrack.stats.StatsEngine.hourlyProfile]/[com.personaltrack.stats.SpeedEngine.speedRecords]'s
      *  own default `zone = ZoneId.systemDefault()`, so hour/date assertions don't depend on which
      *  timezone the test happens to run in. */
@@ -114,9 +115,10 @@ class StatsViewModelTest {
         hour: Int,
         minute: Int = 0,
         second: Int = 0,
+        dayOffset: Long = 0,
     ): Long {
         val zone = ZoneId.systemDefault()
-        return LocalDate.now(zone).atTime(hour, minute, second).atZone(zone).toInstant().toEpochMilli()
+        return LocalDate.now(zone).plusDays(dayOffset).atTime(hour, minute, second).atZone(zone).toInstant().toEpochMilli()
     }
 
     @Test
@@ -162,6 +164,39 @@ class StatsViewModelTest {
             val loaded = viewModel.state.value as StatsUiState.Loaded
             assertEquals(1000.0, loaded.records.totalDistanceMeters, 0.0)
             assertEquals(1, loaded.records.totalTrips)
+        }
+
+    @Test
+    fun `biggestDayByDistance splits a live recording resumed across a day boundary`() =
+        runBlocking {
+            // Recording started yesterday evening and is still going today - mirrors the real bug
+            // report (a multi-day trip whose whole distance used to land on the day it started).
+            val recordingTripId = seedRecordingTrip(startTs = tsAt(hour = 20, dayOffset = -1))
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = tsAt(hour = 20, dayOffset = -1),
+                    distanceMeters = 2_000.0,
+                    movingTimeMillis = 5_000L,
+                )
+            awaitCondition { viewModel.state.value is StatsUiState.Loaded }
+
+            // Yesterday 20:00 and today 08:00, ~2 km apart, same segment: the pair's distance is
+            // attributed to TODAY (the second point's day) - not yesterday, the trip's startTs day.
+            seedPoint(recordingTripId, ts = tsAt(hour = 20, dayOffset = -1), lat = 45.0, lon = 5.0)
+            seedPoint(recordingTripId, ts = tsAt(hour = 8, dayOffset = 0), lat = 45.018, lon = 5.0)
+
+            awaitCondition {
+                (viewModel.state.value as? StatsUiState.Loaded)?.records?.biggestDayByDistance?.date == LocalDate.now()
+            }
+
+            val loaded = viewModel.state.value as StatsUiState.Loaded
+            assertEquals(LocalDate.now(), loaded.records.biggestDayByDistance?.date)
+            assertTrue(
+                "today's biggest-day distance must be the live pair's, not zero",
+                loaded.records.biggestDayByDistance!!.distanceMeters > 0.0,
+            )
         }
 
     @Test

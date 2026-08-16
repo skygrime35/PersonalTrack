@@ -136,10 +136,10 @@ class StatsViewModel(
         val points = currentPoints()
         return StatsUiState.Loaded(
             granularity = granularity,
-            periodSeries = StatsEngine.periodSeries(trips, granularity),
-            records = StatsEngine.records(trips),
+            periodSeries = StatsEngine.periodSeries(trips, points, granularity),
+            records = StatsEngine.records(trips, points),
             hourlyProfile = StatsEngine.hourlyProfile(trips, points),
-            weekdayProfile = StatsEngine.weekdayProfile(trips),
+            weekdayProfile = StatsEngine.weekdayProfile(trips, points),
             exploration = ExplorationEngine.explorationStats(points),
             speedRecords = liveBoostedSpeedRecords(SpeedEngine.speedRecords(trips, points)),
         )
@@ -150,7 +150,8 @@ class StatsViewModel(
         if (granularity == newGranularity || current !is StatsUiState.Loaded) return
         granularity = newGranularity
         viewModelScope.launch {
-            val newSeries = withContext(Dispatchers.Default) { StatsEngine.periodSeries(currentTrips(), newGranularity) }
+            val newSeries =
+                withContext(Dispatchers.Default) { StatsEngine.periodSeries(currentTrips(), currentPoints(), newGranularity) }
             _state.value = current.copy(granularity = newGranularity, periodSeries = newSeries)
         }
     }
