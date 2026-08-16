@@ -84,11 +84,21 @@ object Geo {
      *
      * Two cases:
      *  - **usable Δt** (`ts2 > ts1`): the pair's implied speed (`distance / Δt` seconds) must not
-     *    exceed [maxSpeedMps]; a faster pair contributes zero instead of its raw distance.
+     *    exceed [maxSpeedMps] — UNLESS [distance] itself is still under
+     *    [TELEPORT_DISTANCE_METERS_WITHOUT_DT], see below.
      *  - **no usable Δt** (`ts2 <= ts1` — equal or, from unordered/duplicate timestamps, reversed):
-     *    speed is undefined, so distance alone decides — kept when under
-     *    [TELEPORT_DISTANCE_METERS_WITHOUT_DT] (ordinary rounding/duplicate-fix jitter), dropped
-     *    above it (a same-instant multi-hundred-meter jump is corrupted data, not real movement).
+     *    speed is undefined, so distance alone decides.
+     *
+     * Both cases share the same [TELEPORT_DISTANCE_METERS_WITHOUT_DT] backstop: kept when under it
+     * (ordinary rounding/duplicate-fix jitter for the no-Δt case; for the usable-Δt case, a stored pair
+     * a few hundred metres apart that merely reads "too fast" is far more likely a **decimation
+     * artifact** — the anchored minimum-displacement gate, provider-side update throttling, or a
+     * temporary GPS gap can all silently drop one or more real fixes *between* two points that DO get
+     * stored, stretching their distance without proportionally stretching Δt, since a fix's timestamp
+     * reflects when it was captured/delivered, not how many prior fixes were skipped to reach it — than
+     * a genuinely implausible one), dropped above it (a several-hundred-metre-plus jump reading faster
+     * than [maxSpeedMps] is corrupted data — e.g. the "biggest day: 1400 km" bug this guard exists for —
+     * not decimated real movement, no matter which case produced it.
      */
     fun plausibleDistanceMeters(
         lat1: Double,
@@ -101,9 +111,7 @@ object Geo {
     ): Double {
         val distance = haversineMeters(lat1, lon1, lat2, lon2)
         val dtSeconds = (ts2 - ts1) / 1000.0
-        if (dtSeconds <= 0.0) {
-            return if (distance > TELEPORT_DISTANCE_METERS_WITHOUT_DT) 0.0 else distance
-        }
-        return if (distance / dtSeconds > maxSpeedMps) 0.0 else distance
+        val impliesTooFast = dtSeconds <= 0.0 || distance / dtSeconds > maxSpeedMps
+        return if (impliesTooFast && distance > TELEPORT_DISTANCE_METERS_WITHOUT_DT) 0.0 else distance
     }
 }

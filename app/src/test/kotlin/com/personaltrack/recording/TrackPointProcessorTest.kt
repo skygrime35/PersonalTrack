@@ -130,6 +130,30 @@ class TrackPointProcessorTest {
     }
 
     @Test
+    fun `seed recovers a decimated same-segment pair a few hundred metres apart instead of zeroing it`() {
+        // Same real E2E fixture as TripFinalizerTest's equivalent case, exercised through seed() this
+        // time -- the path RecordingService actually uses to resync the LIVE running total after a
+        // service restart or a stationary-jitter purge, so this bug hit the on-screen counter too, not
+        // just the value persisted at Stop.
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.100, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 6_000L, lat = 45.102, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 12_000L, lat = 45.105, lon = 5.0, segment = 0),
+                // Segment break (zone A -> zone B): its own gap distance is correctly excluded either way.
+                TrackPointEntity(tripId = 1L, ts = 93_000L, lat = 45.112, lon = 5.0, segment = 1),
+                // ~220.9m from the point above but only 3s later: an intermediate raw fix was dropped in
+                // between (provider throttling / the min-displacement gate), stretching distance without
+                // stretching ts. ~73.6 m/s, just over the 70 m/s cap -- must still count, not be zeroed.
+                TrackPointEntity(tripId = 1L, ts = 96_000L, lat = 45.1139846, lon = 5.0, segment = 1),
+            )
+        processor.seed(points)
+        val zoneAIntra = Geo.pathLengthMeters(points.take(3).map { it.lat to it.lon })
+        val zoneBIntra = Geo.haversineMeters(45.112, 5.0, 45.1139846, 5.0)
+        assertEquals(zoneAIntra + zoneBIntra, processor.currentDistanceMeters, 0.001)
+    }
+
+    @Test
     fun `seeding with existing points skips the warmup gate entirely`() {
         val points = listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0))
         processor.seed(points)

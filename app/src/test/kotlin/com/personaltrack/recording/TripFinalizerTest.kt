@@ -3,6 +3,7 @@ package com.personaltrack.recording
 import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TripFinalizerTest {
@@ -69,6 +70,41 @@ class TripFinalizerTest {
         val result = TripFinalizer.finalize(startTs = 0L, points = points)
         val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
         assertEquals(expected, result.distanceMeters, 0.001)
+    }
+
+    @Test
+    fun `a decimated same-segment pair a few hundred metres apart is not zeroed by the speed cap`() {
+        // Reproduces the real E2E data-loss bug: zone A (segment 0, 3 stored points out of 6 raw fixes,
+        // decimated by the anchored minimum-displacement gate / provider throttling but each pair still
+        // well under the speed cap) followed by zone B (segment 1) where exactly the same kind of
+        // decimation left only 2 stored points ~220.9m apart but only 3s apart in ts (an intermediate
+        // fix was dropped between them, stretching distance without stretching Δt) -- ~73.6 m/s, just
+        // over the 70 m/s cap. Before the Geo.plausibleDistanceMeters fix, this pair contributed zero,
+        // so the finalized total matched zone A alone; the fix must recover the missing zone-B distance.
+        val zoneA =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.100, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 6_000L, lat = 45.102, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 12_000L, lat = 45.105, lon = 5.0, segment = 0),
+            )
+        val zoneB =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 93_000L, lat = 45.112, lon = 5.0, segment = 1),
+                TrackPointEntity(tripId = 1L, ts = 96_000L, lat = 45.1139846, lon = 5.0, segment = 1),
+            )
+        val points = zoneA + zoneB
+        val zoneAIntra = Geo.pathLengthMeters(zoneA.map { it.lat to it.lon })
+        val zoneBIntra = Geo.haversineMeters(zoneB[0].lat, zoneB[0].lon, zoneB[1].lat, zoneB[1].lon)
+        // Sanity: this pair really is over the raw speed cap, so the fixture actually exercises the
+        // fix -- a regression that makes it pass the cap outright would prove nothing.
+        assertTrue(
+            "fixture speed should exceed the cap",
+            zoneBIntra / ((zoneB[1].ts - zoneB[0].ts) / 1000.0) > Geo.MAX_PLAUSIBLE_SPEED_MPS,
+        )
+
+        val result = TripFinalizer.finalize(startTs = 0L, points = points)
+
+        assertEquals(zoneAIntra + zoneBIntra, result.distanceMeters, 0.001)
     }
 
     @Test

@@ -56,6 +56,11 @@ class RecordingControllerImpl(
      */
     internal suspend fun recoverOrphanTripIfAny() {
         val active = tripDao.getActiveTrip() ?: return
+        // Cold start: this runs once from the constructor, before any RecordingService has run in this
+        // process, so PendingWrites.lastInsert is at its fresh default (null) -- nothing in flight to
+        // wait for. Joined anyway for symmetry with stopInternal below and because it is a correct
+        // no-op either way (see PendingWrites' own doc).
+        PendingWrites.lastInsert?.join()
         finalizeTrip(active)
     }
 
@@ -109,6 +114,11 @@ class RecordingControllerImpl(
         val tripId = RecordingState.snapshot.value.tripId ?: tripDao.getActiveTrip()?.id
         val active = tripId?.let { tripDao.getTrip(it) }
         if (active != null) {
+            // Wait out whatever point insert RecordingService still has in flight before reading points
+            // back for finalizeTrip: without this, a fix mid-insert when Stop is pressed can land in
+            // the DB after the trip is already finalized, silently missing from distanceMeters/endTs
+            // (and, downstream, from StatsViewModel's completed-trip cache). See PendingWrites' own doc.
+            PendingWrites.lastInsert?.join()
             finalizeTrip(active)
         }
         RecordingState.snapshot.value = RecordingSnapshot()

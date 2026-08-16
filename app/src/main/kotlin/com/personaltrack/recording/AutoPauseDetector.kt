@@ -136,6 +136,42 @@ class AutoPauseDetector(
         return distance <= threshold
     }
 
+    /**
+     * Snaps the stationary anchor straight to [lat]/[lon]/[ts], as if a resume had just been confirmed
+     * there, for a caller with independent, more authoritative evidence that real movement occurred at
+     * this exact fix — [RecordingService.handleFix] calls this for every fix [TrackPointProcessor]
+     * accepts within a segment that started via a genuine break (see its own `segmentNeedingAnchorSync`
+     * doc for why a single one-shot call on just the break's first fix is not enough), regardless of
+     * what this detector's own drift/Doppler heuristics concluded about that very same fix.
+     *
+     * Necessary because this detector's own anchor is driven by a DIFFERENT, coarser threshold than
+     * [TrackPointProcessor]'s storage gate (a `max(driftThresholdMeters, accuracy-scaled)` radius, up to
+     * [AMBIGUOUS_BAND_MULTIPLIER] wide and gated behind [DRIFT_RESUME_STREAK] consecutive fixes, versus
+     * [TrackPointProcessor.MIN_STORE_DISPLACEMENT_METERS]'s few metres) and can legitimately lag behind
+     * real, already-stored movement — most visibly right after a resumed trip's session gap or this same
+     * detector's own long stationary window, where a Doppler-median window still full of near-zero
+     * samples from JUST BEFORE the gap can veto this detector's own resume confirmation ([onFix]'s
+     * `stationaryByDoppler`) well past the point [TrackPointProcessor] already committed a whole new
+     * segment to disk — and can keep vetoing it fix after fix for as long as no fix in the burst reports
+     * a fresh, non-null speed to flush that stale window. Left uncorrected, a later purge keyed off
+     * [anchorTimestampMillis] (see `RecordingService.cleanUpStationaryJitter`) would delete that entire
+     * new segment's real points as if they were stale jitter accumulated before a pause.
+     * [StationaryPurgeAnchor] is the purge's own, independent backstop for whatever this call does not
+     * already cover (in particular, a segment that gains more real points via a timing race while the
+     * purge coroutine is itself in flight — see that class's own doc).
+     */
+    fun forceAnchor(
+        lat: Double,
+        lon: Double,
+        ts: Long,
+    ) {
+        anchor(lat, lon, ts)
+        isCandidateStationary = false
+        highSpeedStreak = 0
+        driftStreak = 0
+        isPaused = false
+    }
+
     fun reset() {
         anchorLat = null
         anchorLon = null

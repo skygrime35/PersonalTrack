@@ -157,6 +157,16 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     val currentMovingTimeMillis: Long
         get() = totalMovingTimeMillis
 
+    /** The segment already committed to [lastPoint], i.e. what a fix would need to differ from to
+     *  count as starting a NEW one. Exposed so a caller (see [RecordingService.handleFix]) can capture
+     *  this immediately before calling [process] and diff it against the returned
+     *  [ProcessedPoint.segment] afterwards, to detect precisely when THIS fix is the one that just
+     *  started a new segment — needed to keep [AutoPauseDetector]'s own, independently-thresholded
+     *  anchor from lagging behind real, already-stored movement across that break (see
+     *  [AutoPauseDetector.forceAnchor]'s doc for why that lag is possible at all). */
+    val activeSegment: Int
+        get() = currentSegment
+
     /** Max device-reported [RawFix.speedMps] across every fix [process] has accepted so far (or that
      *  [seed] restored from persisted points) — powers the Stats screen's real-time Speed section
      *  (see [com.personaltrack.recording.RecordingSnapshot.topSpeedMps]). Deliberately not a derived

@@ -64,6 +64,19 @@ class RecordingService : LifecycleService() {
      *  per pause, not on every fix while already paused. */
     private var wasAutoPaused = false
 
+    /** The most recent segment [processor] started via a genuine break (GPS gap, auto-pause, or a
+     *  resumed trip's session gap) — `-1` before any break has occurred this run. While the CURRENT
+     *  fix's stored segment still matches this, every accepted fix keeps resyncing [autoPause]'s own
+     *  anchor via [AutoPauseDetector.forceAnchor], not just the first one: [autoPause]'s drift/Doppler
+     *  heuristics can fail to reconfirm resume fix-by-fix even while [processor] keeps accepting real,
+     *  physically-plausible forward movement (see [AutoPauseDetector.forceAnchor]'s doc for the concrete
+     *  failure — a Doppler-median window still full of near-zero samples from just before the break,
+     *  vetoing resume confirmation for an entire short movement burst). Left at a single one-shot force
+     *  on the break's own first fix, later same-segment points would stay just as exposed to a stale
+     *  purge anchor as if this never ran at all. Segment 0 is never "entered via a break", so ordinary
+     *  same-segment indoor-jitter cleanup (this class's whole reason to exist) is untouched by this. */
+    private var segmentNeedingAnchorSync = -1
+
     /** Tail of a small sequential queue of point-insert jobs: each new insert joins the previous one
      *  before running, and [cleanUpStationaryJitter] joins the last one before its DELETE — see there
      *  for why fire-and-forget inserts race the cleanup without this. */
@@ -284,7 +297,15 @@ class RecordingService : LifecycleService() {
                 altitude = if (location.hasAltitude()) location.altitude else null,
                 speedMps = speedMps,
             )
+        val activeSegmentBeforeFix = processor.activeSegment
         val processed = processor.process(rawFix, effectiveIntervalMillis) ?: return
+        if (autoPauseEnabled) {
+            // A genuine break: start (or continue) trusting processor's own storage decisions over
+            // autoPause's per-fix confirmation for the rest of this segment — see
+            // segmentNeedingAnchorSync's own doc for why a single one-shot force is not enough.
+            if (processed.segment != activeSegmentBeforeFix) segmentNeedingAnchorSync = processed.segment
+            if (processed.segment == segmentNeedingAnchorSync) autoPause.forceAnchor(rawFix.lat, rawFix.lon, rawFix.ts)
+        }
 
         val previousInsert = pendingInsertJob
         pendingInsertJob =
@@ -306,6 +327,10 @@ class RecordingService : LifecycleService() {
                     ),
                 )
             }
+        // Published for RecordingControllerImpl.stopInternal (outside this service's own lifecycle) to
+        // join before it reads points back for finalizeTrip — see PendingWrites' own doc for the race
+        // this closes.
+        PendingWrites.lastInsert = pendingInsertJob
         RecordingState.snapshot.value =
             RecordingState.snapshot.value.copy(
                 distanceMeters = processed.cumulativeDistanceMeters,
@@ -340,11 +365,21 @@ class RecordingService : LifecycleService() {
      * `stop()`) would still count in full — silently undoing this cleanup at trip close. Joining
      * [pendingInsertJob] first waits out that job, which itself already joined its own predecessor, so
      * transitively every insert emitted before this point is guaranteed to have completed.
+     *
+     * [anchorTs] (`autoPause.anchorTimestampMillis` at the pause edge) is [StationaryPurgeAnchor]'s
+     * input, not the DELETE's boundary directly: [segmentNeedingAnchorSync]'s resync keeps it honest in
+     * the common case, but [StationaryPurgeAnchor] is the independent backstop for whatever that does
+     * not already cover — most importantly the *timing* variant of the same race described just above,
+     * where a whole new segment of real movement forms while this coroutine is suspended waiting on
+     * [pendingInsertJob] or the DELETE itself, entirely unknown to the (already-captured) [anchorTs].
+     * See [StationaryPurgeAnchor]'s own doc for exactly what it refuses to guess.
      */
     private fun cleanUpStationaryJitter(anchorTs: Long) {
         lifecycleScope.launch {
             pendingInsertJob?.join()
-            app.container.tripDao.deletePointsAfter(tripId, anchorTs)
+            val beforeDelete = app.container.tripDao.getPoints(tripId)
+            val safeAfterTs = StationaryPurgeAnchor.computeSafeAfterTs(beforeDelete, anchorTs)
+            app.container.tripDao.deletePointsAfter(tripId, safeAfterTs)
             val remaining = app.container.tripDao.getPoints(tripId)
             processor.seed(remaining)
             RecordingState.snapshot.value =

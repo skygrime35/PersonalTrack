@@ -4,8 +4,12 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
+import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -34,9 +38,11 @@ class RecordingControllerImplTest {
 
     @Before
     fun setUp() {
-        // RecordingState is a process-wide singleton (see its own doc): reset it so a previous test's
-        // published snapshot never leaks into this one, regardless of run order.
+        // RecordingState and PendingWrites are both process-wide singletons (see their own docs):
+        // reset them so a previous test's published snapshot / in-flight-insert reference never leaks
+        // into this one, regardless of run order.
         RecordingState.snapshot.value = RecordingSnapshot()
+        PendingWrites.lastInsert = null
         val context = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(context, PersonalTrackDatabase::class.java)
@@ -54,7 +60,37 @@ class RecordingControllerImplTest {
     fun tearDown() {
         db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
+        PendingWrites.lastInsert = null
     }
+
+    @Test
+    fun `stopInternal waits out a point insert still in flight before finalizing the trip`() =
+        runTest {
+            val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            RecordingState.snapshot.value =
+                RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = tripId, startedAtTs = 0L)
+
+            // Stands in for RecordingService.handleFix's own insert coroutine still in flight when Stop
+            // is pressed: a point that lands in the DB slightly AFTER stopInternal starts, referenced
+            // through PendingWrites exactly like the real service does (see its own doc for the race).
+            // A real dispatcher (Dispatchers.Default) with a real delay -- not runTest's virtual-time
+            // dispatcher -- so this is a genuine race, not an artifact of the test scheduler's own
+            // coroutine-interleaving order.
+            PendingWrites.lastInsert =
+                launch(Dispatchers.Default) {
+                    delay(50)
+                    db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = 5_000L, lat = 45.0, lon = 5.0, segment = 0))
+                }
+
+            controller.stopInternal()
+
+            val trip = db.tripDao().getTrip(tripId)!!
+            assertEquals(TripState.COMPLETED, trip.state)
+            // Proves finalizeTrip's own tripDao.getPoints() read happened AFTER the in-flight insert
+            // landed: without PendingWrites.lastInsert?.join() in stopInternal, this point is not yet in
+            // the DB when finalizeTrip reads, and endTs falls back to trip.startTs (0L) instead.
+            assertEquals(5_000L, trip.endTs)
+        }
 
     @Test
     fun `resumeInternal reopens a completed trip as RECORDING with a fresh session snapshot`() =
