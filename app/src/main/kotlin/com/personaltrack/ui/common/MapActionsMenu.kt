@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -170,7 +171,7 @@ private fun MapMenuItemRow(
         SmallFloatingActionButton(
             onClick = onClick,
             modifier =
-                Modifier.padding(start = 8.dp).semantics {
+                Modifier.padding(start = 8.dp).sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
                     item.stateDescription?.let { stateDescription = it }
                 },
         ) {

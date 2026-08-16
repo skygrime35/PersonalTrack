@@ -27,4 +27,19 @@
     <string name="waypoint_style_emoji_label">Emoji (optional)</string>
     <string name="waypoint_style_emoji_clear">Clear emoji</string>
     <string name="waypoint_style_done">Done</string>
+    <string name="waypoint_style_color_default">Default color</string>
+    <string name="waypoint_style_color_red">Red</string>
+    <string name="waypoint_style_color_orange">Orange</string>
+    <string name="waypoint_style_color_yellow">Yellow</string>
+    <string name="waypoint_style_color_green">Green</string>
+    <string name="waypoint_style_color_turquoise">Turquoise</string>
+    <string name="waypoint_style_color_blue">Blue</string>
+    <string name="waypoint_style_color_purple">Purple</string>
+    <string name="waypoint_style_shape_circle">Circle</string>
+    <string name="waypoint_style_shape_square">Square</string>
+    <string name="waypoint_style_shape_triangle">Triangle</string>
+    <string name="waypoint_style_shape_diamond">Diamond</string>
+    <string name="waypoint_style_shape_star">Star</string>
+    <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
+    <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
 </resources>

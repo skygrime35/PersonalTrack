@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +40,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.data.db.WaypointShape
@@ -56,6 +62,29 @@ private const val COLOR_BLUE = "#1E88E5"
 private const val COLOR_PURPLE = "#8E24AA"
 
 private val PALETTE_COLORS = listOf(COLOR_RED, COLOR_ORANGE, COLOR_YELLOW, COLOR_GREEN, COLOR_TURQUOISE, COLOR_BLUE, COLOR_PURPLE)
+
+/** Maps a palette hex (or `null` for the theme-default swatch) to its accessibility label. */
+private fun colorNameRes(hex: String?): Int =
+    when (hex) {
+        null -> R.string.waypoint_style_color_default
+        COLOR_RED -> R.string.waypoint_style_color_red
+        COLOR_ORANGE -> R.string.waypoint_style_color_orange
+        COLOR_YELLOW -> R.string.waypoint_style_color_yellow
+        COLOR_GREEN -> R.string.waypoint_style_color_green
+        COLOR_TURQUOISE -> R.string.waypoint_style_color_turquoise
+        COLOR_BLUE -> R.string.waypoint_style_color_blue
+        COLOR_PURPLE -> R.string.waypoint_style_color_purple
+        else -> R.string.waypoint_style_color_default
+    }
+
+private fun WaypointShape.nameRes(): Int =
+    when (this) {
+        WaypointShape.CIRCLE -> R.string.waypoint_style_shape_circle
+        WaypointShape.SQUARE -> R.string.waypoint_style_shape_square
+        WaypointShape.TRIANGLE -> R.string.waypoint_style_shape_triangle
+        WaypointShape.DIAMOND -> R.string.waypoint_style_shape_diamond
+        WaypointShape.STAR -> R.string.waypoint_style_shape_star
+    }
 
 private const val SWATCH_SIZE_DP = 28
 private const val SHAPE_PREVIEW_SIZE_DP = 32
@@ -97,9 +126,18 @@ fun WaypointStyleButton(
     val context = LocalContext.current
     var showDialog by remember { mutableStateOf(false) }
     val previewBitmap = remember(colorHex, shape, emoji) { WaypointPinBitmaps.render(context, colorHex, shape, emoji) }
+    val styleSummary =
+        if (!emoji.isNullOrBlank()) {
+            stringResource(R.string.waypoint_style_button_summary_emoji, emoji)
+        } else {
+            val colorName = stringResource(colorNameRes(colorHex))
+            val shapeName = stringResource(shape.nameRes())
+            stringResource(R.string.waypoint_style_button_summary_color, colorName, shapeName)
+        }
 
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { showDialog = true },
+        modifier =
+            Modifier.fillMaxWidth().clickable { showDialog = true }.semantics { stateDescription = styleSummary },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -168,17 +206,23 @@ fun WaypointStylePicker(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f),
+            modifier =
+                Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // isNullOrBlank, not == null: the app itself only ever stores null or a palette hex,
+            // but externally-written rows (backup restore, manual seeding) may carry "" — a blank
+            // must still select the default swatch so the radio group never reads as "none selected".
             ColorSwatch(
                 swatchColor = SlateSurfaceLight,
-                selected = colorHex == null,
+                contentDescription = stringResource(colorNameRes(null)),
+                selected = colorHex.isNullOrBlank(),
                 onClick = { onChange(null, shape, emoji) },
             )
             PALETTE_COLORS.forEach { hex ->
                 ColorSwatch(
                     swatchColor = hex.hexToComposeColor(),
+                    contentDescription = stringResource(colorNameRes(hex)),
                     selected = colorHex?.equals(hex, ignoreCase = true) == true,
                     onClick = { onChange(hex, shape, emoji) },
                 )
@@ -186,13 +230,15 @@ fun WaypointStylePicker(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f),
+            modifier =
+                Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WaypointShape.entries.forEach { candidate ->
                 ShapeSwatch(
                     colorHex = colorHex,
                     shape = candidate,
+                    contentDescription = stringResource(candidate.nameRes()),
                     selected = !hasEmoji && shape == candidate,
                     onClick = { onChange(colorHex, candidate, null) },
                 )
@@ -219,6 +265,7 @@ fun WaypointStylePicker(
 @Composable
 private fun ColorSwatch(
     swatchColor: Color,
+    contentDescription: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -230,7 +277,8 @@ private fun ColorSwatch(
                 .clip(CircleShape)
                 .background(swatchColor)
                 .border(width = if (selected) 2.dp else 1.dp, color = borderColor, shape = CircleShape)
-                .clickable(onClick = onClick),
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .semantics { this.contentDescription = contentDescription },
     )
 }
 
@@ -238,6 +286,7 @@ private fun ColorSwatch(
 private fun ShapeSwatch(
     colorHex: String?,
     shape: WaypointShape,
+    contentDescription: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -250,10 +299,10 @@ private fun ShapeSwatch(
                 .size(SHAPE_PREVIEW_SIZE_DP.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .border(width = 2.dp, color = borderColor, shape = RoundedCornerShape(8.dp))
-                .clickable(onClick = onClick),
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Image(bitmap = bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit)
+        Image(bitmap = bitmap.asImageBitmap(), contentDescription = contentDescription, contentScale = ContentScale.Fit)
     }
 }
 
