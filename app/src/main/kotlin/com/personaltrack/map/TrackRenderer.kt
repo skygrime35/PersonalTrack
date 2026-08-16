@@ -239,15 +239,18 @@ object TrackRenderer {
                         stop(16, literal(24f)),
                     ),
                 ),
+                // rgba()'s alpha is 0..1 (not 0..255): an out-of-range 'a' makes the native side
+                // reject the whole heatmap-color property silently (logcat-only Mbgl error) and
+                // fall back to MapLibre's default ramp — which is what shipped until this fix.
                 heatmapColor(
                     interpolate(
                         linear(),
                         heatmapDensity(),
-                        stop(0.0, rgba(0, 0, 255, 0)),
-                        stop(0.25, rgba(0, 0, 255, 200)),
-                        stop(0.5, rgba(0, 220, 0, 200)),
-                        stop(0.75, rgba(255, 220, 0, 220)),
-                        stop(1.0, rgba(255, 0, 0, 255)),
+                        stop(0.0, rgba(0, 0, 255, 0f)),
+                        stop(0.25, rgba(0, 0, 255, 0.78f)),
+                        stop(0.5, rgba(0, 220, 0, 0.78f)),
+                        stop(0.75, rgba(255, 220, 0, 0.86f)),
+                        stop(1.0, rgba(255, 0, 0, 1f)),
                     ),
                 ),
                 // Intensity compensates density pile-up when zooming out — ratios track the inverse

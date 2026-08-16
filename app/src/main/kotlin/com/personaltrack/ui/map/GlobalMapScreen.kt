@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
@@ -58,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -117,6 +121,14 @@ private const val EUROPE_FALLBACK_ZOOM = 3.5
 
 /** Zoom applied when centering the camera on the user's own position. */
 private const val CENTER_ON_ME_ZOOM = 15.0
+
+/**
+ * Minimum interval between SPEED/ALTITUDE segment-cache recomputes that are triggered by a live GPS
+ * tick alone (the active trip growing) rather than by a genuine historical change — see the
+ * LIVE-TICK THROTTLE comment further down. Mirrors [com.personaltrack.map.LiveGradientGate]'s
+ * default, applied here to the merged multi-trip history instead of a single live trip.
+ */
+private const val LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS = 5_000L
 
 /**
  * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
@@ -237,6 +249,16 @@ fun GlobalMapScreen(container: AppContainer) {
         // TERRAIN mode): the hillshade layer above adds/removes itself on the same style, and the
         // track layers must be re-added afterwards to stay on top of it.
         var lastRenderHillshadeActive by remember { mutableStateOf<Boolean?>(null) }
+        // Companion to the LIVE-TICK THROTTLE below: the render effect re-fires on every ~1s live
+        // tick (tracksByTrip's identity changes), but the throttled caches only produce a fresh
+        // segment list every LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS — in between, the SPEED/ALTITUDE
+        // branches would re-upload the exact same features via setGeoJson, which is the dominant cost
+        // (LiveGradientGate's doc). Guarded by the segment list's identity AND the Style instance
+        // (a reloaded style has lost its sources and must be re-fed even with identical segments);
+        // any pass through TrackRenderer.clear voids the guard so the rebuild always re-uploads.
+        var lastUploadedSpeedSegments by remember { mutableStateOf<List<SpeedTrackCalculator.SpeedSegment>?>(null) }
+        var lastUploadedAltitudeSegments by remember { mutableStateOf<List<AltitudeTrackCalculator.AltitudeSegment>?>(null) }
+        var lastUploadedGradientStyle by remember { mutableStateOf<Style?>(null) }
 
         // Pure math (no MapLibre types): SPEED mode's per-pair segments and the legend/ramp bounds
         // derived from them (single source of truth shared with SpeedTrackRenderer's color
@@ -264,31 +286,64 @@ fun GlobalMapScreen(container: AppContainer) {
         // SPEED still costs nothing extra beyond the FIRST time for a given tracksByTrip; cycling
         // through the other modes and back is then free, matching the FAB's actual usage pattern.
         // TRACES/HALO still never pay this walk at all — audit #3's fix is preserved unchanged.
+        //
+        // LIVE-TICK THROTTLE (second perf fix, same underlying walk): tracksByTrip also gets a brand
+        // new identity on every ~1s live GPS tick while recording (GlobalMapViewModel.applySnapshot
+        // merges the active trip's growing points into a fresh map every time), so the cache-by-
+        // identity fix above still re-pays the SAME full O(n) walk over the WHOLE history (up to
+        // ~200k points) once per second while a recording is in progress and SPEED/ALTITUDE is on
+        // screen — exactly the pattern LiveGradientGate throttles for the single-trip Record screen
+        // (see its doc). Telling "the history actually changed" (filter/trip added/removed — must
+        // recompute immediately) apart from "only the active trip grew" (must throttle) needs a
+        // signal the merged tracksByTrip map can't provide by itself, since both cases change its
+        // identity the same way — GlobalMapUiState.historicalDataVersion is that signal, bumped by
+        // the ViewModel only on a genuine historical reload. A live-tick-only identity change instead
+        // waits for LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS since the last recompute before paying the
+        // walk again, using whatever tracksByTrip has grown to by then.
         var speedCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
+        var speedCacheHistoricalVersion by remember { mutableStateOf<Int?>(null) }
+        var speedCacheRecomputedAtMs by remember { mutableStateOf(0L) }
         var speedCacheSegments by remember { mutableStateOf<List<SpeedTrackCalculator.SpeedSegment>>(emptyList()) }
         var speedCacheBounds by remember { mutableStateOf(SpeedColorScale.bounds(emptyList())) }
         if (uiState.heatmapMode == HeatmapMode.SPEED && speedCacheSourceTracks !== uiState.tracksByTrip) {
-            val freshSegments = SpeedTrackCalculator.speedSegments(uiState.tracksByTrip)
-            speedCacheSegments = freshSegments
-            speedCacheBounds = SpeedColorScale.bounds(freshSegments.map { it.speedMps })
-            speedCacheSourceTracks = uiState.tracksByTrip
+            val historicalChanged = speedCacheHistoricalVersion != uiState.historicalDataVersion
+            val liveTickThrottled =
+                speedCacheSourceTracks != null && !historicalChanged &&
+                    System.currentTimeMillis() - speedCacheRecomputedAtMs < LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS
+            if (!liveTickThrottled) {
+                val freshSegments = SpeedTrackCalculator.speedSegments(uiState.tracksByTrip)
+                speedCacheSegments = freshSegments
+                speedCacheBounds = SpeedColorScale.bounds(freshSegments.map { it.speedMps })
+                speedCacheSourceTracks = uiState.tracksByTrip
+                speedCacheHistoricalVersion = uiState.historicalDataVersion
+                speedCacheRecomputedAtMs = System.currentTimeMillis()
+            }
         }
         val speedSegments = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheSegments else emptyList()
         val speedBounds = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheBounds else SpeedColorScale.bounds(emptyList())
 
-        // Mirrors the SPEED cache immediately above (see its REGRESSION comment for the full
-        // rationale): a plain remember(tracksByTrip, heatmapMode) would evict this result on every
-        // intervening tap through TRACES/HALO/SPEED while cycling towards ALTITUDE, forcing a full
-        // O(n) recompute on every re-entry. Cached by tracksByTrip's identity alone, independent of
-        // mode, in state that survives across mode changes.
+        // Mirrors the SPEED cache immediately above (see its REGRESSION and LIVE-TICK THROTTLE
+        // comments for the full rationale): cached by tracksByTrip's identity, independent of mode, in
+        // state that survives across mode changes, and throttled the same way on live-tick-only
+        // changes to that identity.
         var altitudeCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
+        var altitudeCacheHistoricalVersion by remember { mutableStateOf<Int?>(null) }
+        var altitudeCacheRecomputedAtMs by remember { mutableStateOf(0L) }
         var altitudeCacheSegments by remember { mutableStateOf<List<AltitudeTrackCalculator.AltitudeSegment>>(emptyList()) }
         var altitudeCacheBounds by remember { mutableStateOf<AltitudeColorScale.Bounds?>(null) }
         if (uiState.heatmapMode == HeatmapMode.ALTITUDE && altitudeCacheSourceTracks !== uiState.tracksByTrip) {
-            val freshSegments = AltitudeTrackCalculator.altitudeSegments(uiState.tracksByTrip)
-            altitudeCacheSegments = freshSegments
-            altitudeCacheBounds = AltitudeColorScale.bounds(freshSegments.map { it.altitudeM })
-            altitudeCacheSourceTracks = uiState.tracksByTrip
+            val historicalChanged = altitudeCacheHistoricalVersion != uiState.historicalDataVersion
+            val liveTickThrottled =
+                altitudeCacheSourceTracks != null && !historicalChanged &&
+                    System.currentTimeMillis() - altitudeCacheRecomputedAtMs < LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS
+            if (!liveTickThrottled) {
+                val freshSegments = AltitudeTrackCalculator.altitudeSegments(uiState.tracksByTrip)
+                altitudeCacheSegments = freshSegments
+                altitudeCacheBounds = AltitudeColorScale.bounds(freshSegments.map { it.altitudeM })
+                altitudeCacheSourceTracks = uiState.tracksByTrip
+                altitudeCacheHistoricalVersion = uiState.historicalDataVersion
+                altitudeCacheRecomputedAtMs = System.currentTimeMillis()
+            }
         }
         val altitudeSegments = if (uiState.heatmapMode == HeatmapMode.ALTITUDE) altitudeCacheSegments else emptyList()
         // Null (not a zero-span Bounds, unlike SPEED): distinguishes "ALTITUDE mode but no point
@@ -331,6 +386,8 @@ fun GlobalMapScreen(container: AppContainer) {
                 (lastRenderHillshadeActive != null && lastRenderHillshadeActive != hillshadeActive)
             ) {
                 TrackRenderer.clear(currentStyle)
+                lastUploadedSpeedSegments = null
+                lastUploadedAltitudeSegments = null
             }
             lastRenderMode = uiState.heatmapMode
             lastRenderAboveRoads = tracesAboveRoads
@@ -343,24 +400,34 @@ fun GlobalMapScreen(container: AppContainer) {
                 HeatmapMode.HALO ->
                     TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
                 HeatmapMode.SPEED ->
-                    SpeedTrackRenderer.updateSpeedTracks(currentStyle, speedSegments, speedBounds, aboveRoads = tracesAboveRoads)
+                    if (lastUploadedSpeedSegments !== speedSegments || lastUploadedGradientStyle !== currentStyle) {
+                        SpeedTrackRenderer.updateSpeedTracks(currentStyle, speedSegments, speedBounds, aboveRoads = tracesAboveRoads)
+                        lastUploadedSpeedSegments = speedSegments
+                        lastUploadedGradientStyle = currentStyle
+                    }
                 HeatmapMode.ALTITUDE ->
                     if (altitudeBounds != null) {
-                        AltitudeTrackRenderer.update(
-                            currentStyle,
-                            altitudeSegments.map {
-                                GradientTrackRenderer.Segment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.altitudeM)
-                            },
-                            AltitudeColorScale.STOPS.map { stopSpec ->
-                                val altitudeAtStop = altitudeBounds.minM + stopSpec.fraction * (altitudeBounds.maxM - altitudeBounds.minM)
-                                altitudeAtStop.toFloat() to stopSpec.colorHex
-                            },
-                            altitudeBounds.minM,
-                            altitudeBounds.maxM,
-                            aboveRoads = tracesAboveRoads,
-                        )
+                        if (lastUploadedAltitudeSegments !== altitudeSegments || lastUploadedGradientStyle !== currentStyle) {
+                            AltitudeTrackRenderer.update(
+                                currentStyle,
+                                altitudeSegments.map {
+                                    GradientTrackRenderer.Segment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.altitudeM)
+                                },
+                                AltitudeColorScale.STOPS.map { stopSpec ->
+                                    val altitudeAtStop =
+                                        altitudeBounds.minM + stopSpec.fraction * (altitudeBounds.maxM - altitudeBounds.minM)
+                                    altitudeAtStop.toFloat() to stopSpec.colorHex
+                                },
+                                altitudeBounds.minM,
+                                altitudeBounds.maxM,
+                                aboveRoads = tracesAboveRoads,
+                            )
+                            lastUploadedAltitudeSegments = altitudeSegments
+                            lastUploadedGradientStyle = currentStyle
+                        }
                     } else {
                         AltitudeTrackRenderer.remove(currentStyle)
+                        lastUploadedAltitudeSegments = null
                     }
             }
         }
@@ -702,7 +769,7 @@ private fun TripDisplayFilterDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_map_filter_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterOptionSurface(
                     selected = currentPeriod == PeriodFilter.AllTime,
                     onClick = { onSelectPeriod(PeriodFilter.AllTime) },
@@ -794,7 +861,12 @@ private fun TripDisplayFilterDialog(
 
 /**
  * Selectable option surface shared by the trip-display filter and the choose-trips dialogs:
- * selection is conveyed by a color tint on the surface itself, never by a checkbox or radio mark.
+ * selection is conveyed by a color tint on the surface itself, never by a checkbox or radio mark —
+ * that rendering is a deliberate, unchanged visual choice. [asCheckbox] only changes what TalkBack
+ * announces: false (default, [TripDisplayFilterDialog]) exposes a mutually-exclusive
+ * [Role.RadioButton] via [Modifier.selectable]; true ([ChooseTripsDialog]) exposes a
+ * [Role.Checkbox] via [Modifier.toggleable] for its independent multi-selection. Either way the
+ * click itself is carried by that selection modifier, not by [Surface], so it isn't handled twice.
  */
 @Composable
 private fun FilterOptionSurface(
@@ -803,12 +875,17 @@ private fun FilterOptionSurface(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     horizontalPadding: Dp = 12.dp,
+    asCheckbox: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val selectionModifier =
+        if (asCheckbox) {
+            Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
+        } else {
+            Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        }
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.alpha(if (enabled) 1f else 0.38f),
+        modifier = modifier.alpha(if (enabled) 1f else 0.38f).then(selectionModifier),
         shape = RoundedCornerShape(12.dp),
         color =
             if (selected) {
@@ -839,17 +916,18 @@ private fun ChooseTripsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_map_filter_choose_trips)) },
         text = {
-            Column(
-                modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 400.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                trips.forEach { trip ->
+                items(trips, key = { it.id }) { trip ->
                     val label = trip.name ?: TripNaming.defaultName(trip.startTs)
                     val checked = trip.id in selected
                     FilterOptionSurface(
                         selected = checked,
                         onClick = { selected = if (checked) selected - trip.id else selected + trip.id },
                         modifier = Modifier.fillMaxWidth(),
+                        asCheckbox = true,
                     ) {
                         Text(label, modifier = Modifier.padding(start = 4.dp))
                     }

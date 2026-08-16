@@ -348,6 +348,31 @@ class GlobalMapViewModelTest {
         }
 
     @Test
+    fun `historicalDataVersion bumps when a trip starts or the filter changes, but not on further live ticks`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            val initialVersion = viewModel.uiState.value.historicalDataVersion
+
+            // Starting a recording changes which trip id `historical` must exclude, so it reloads —
+            // same trigger as today's tracksByTrip identity change, only now also surfaced here.
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 0L, lat = 48.0, lon = 2.0))
+            awaitCondition { viewModel.uiState.value.allPoints.isNotEmpty() }
+            val versionAfterTripStart = viewModel.uiState.value.historicalDataVersion
+            assertTrue(versionAfterTripStart > initialVersion)
+
+            // Further points on the SAME active trip are live-only ticks: GlobalMapScreen's throttle
+            // relies on this NOT bumping again, or it would recompute SPEED/ALTITUDE on every one.
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 1_000L, lat = 48.001, lon = 2.001))
+            awaitCondition { viewModel.uiState.value.allPoints.size == 2 }
+            assertEquals(versionAfterTripStart, viewModel.uiState.value.historicalDataVersion)
+
+            // A real historical change (the display filter) bumps it again, immediately.
+            viewModel.setDisplayFilter(TripDisplayFilter.Period(PeriodFilter.ThisWeek))
+            awaitCondition { viewModel.uiState.value.historicalDataVersion > versionAfterTripStart }
+        }
+
+    @Test
     fun `toggleWaypoints flips the visibility flag`() =
         runBlocking {
             awaitCondition { !viewModel.uiState.value.isLoading }

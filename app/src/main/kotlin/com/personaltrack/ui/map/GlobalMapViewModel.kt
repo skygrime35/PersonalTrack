@@ -63,6 +63,15 @@ data class GlobalMapUiState(
     val waypoints: List<WaypointEntity> = emptyList(),
     /** Whether any trip exists at all (completed, or currently recording), regardless of the period filter. */
     val hasAnyTripEver: Boolean = false,
+    /**
+     * Bumped once per genuine historical reload (display filter change, a trip starting/completing,
+     * the completed-trip list changing) — NEVER on a live GPS tick, which only ever grows the active
+     * trip's own points inside [tracksByTrip]. GlobalMapScreen uses this as the "recompute the
+     * SPEED/ALTITUDE segment cache right now" signal, since [tracksByTrip] itself gets a fresh
+     * identity on both kinds of change and can't distinguish them on its own — a live-tick-only
+     * change is throttled instead (see the throttle comment there).
+     */
+    val historicalDataVersion: Int = 0,
 )
 
 /** The trip currently being recorded, if any, paired with its points — always "now", never period-filtered. */
@@ -103,6 +112,15 @@ class GlobalMapViewModel(
     private val showWaypoints = MutableStateFlow(false)
     private val _uiState = MutableStateFlow(GlobalMapUiState())
     val uiState: StateFlow<GlobalMapUiState> = _uiState.asStateFlow()
+
+    // Backs GlobalMapUiState.historicalDataVersion (see its doc). [historical] only ever emits a
+    // NEW HistoricalSnapshot instance on a genuine reload (mapLatest re-running loadHistorical); on
+    // a live-only tick, combine() in the init block reuses the same cached instance it already has
+    // for [historical], so reference identity alone is enough to tell the two apart here — read and
+    // written only from applySnapshot, itself only ever invoked by the single collector below, so
+    // there is no concurrent access to guard against.
+    private var lastHistoricalSnapshot: HistoricalSnapshot? = null
+    private var historicalDataVersion = 0
 
     /** Backs the "Choose trips..." dialog: every completed trip, for the user to pick from. */
     val completedTrips: StateFlow<List<TripEntity>> =
@@ -282,6 +300,10 @@ class GlobalMapViewModel(
      */
     private fun applySnapshot(snapshot: Snapshot) {
         val (hist, active, waypoints, hasAnyTripEver) = snapshot
+        if (hist !== lastHistoricalSnapshot) {
+            lastHistoricalSnapshot = hist
+            historicalDataVersion++
+        }
         val activePoints = active.points.map { it.toTrackPoint() }
         val historicalTracks = if (active.tripId != null) hist.tracksByTrip - active.tripId else hist.tracksByTrip
         val historicalHeatmap = if (active.tripId != null) hist.heatmapByTrip - active.tripId else hist.heatmapByTrip
@@ -303,6 +325,7 @@ class GlobalMapViewModel(
                 allPoints = historicalHeatmap.values.flatten() + activePoints,
                 waypoints = waypoints,
                 hasAnyTripEver = hasAnyTripEver,
+                historicalDataVersion = historicalDataVersion,
             )
         }
     }
