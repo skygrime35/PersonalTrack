@@ -36,6 +36,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -701,36 +704,38 @@ private fun TripDisplayFilterDialog(
                     selected = currentPeriod == PeriodFilter.AllTime,
                     onClick = { onSelectPeriod(PeriodFilter.AllTime) },
                 )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_this_year),
-                    selected = currentPeriod == PeriodFilter.ThisYear,
-                    onClick = { onSelectPeriod(PeriodFilter.ThisYear) },
-                )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_this_month),
-                    selected = currentPeriod == PeriodFilter.ThisMonth,
-                    onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
-                )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_this_week),
-                    selected = currentPeriod == PeriodFilter.ThisWeek,
-                    onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
-                )
+                val shortPeriods =
+                    listOf(
+                        PeriodFilter.ThisYear to stringResource(R.string.global_map_filter_this_year),
+                        PeriodFilter.ThisMonth to stringResource(R.string.global_map_filter_this_month),
+                        PeriodFilter.ThisWeek to stringResource(R.string.global_map_filter_this_week),
+                    )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    shortPeriods.forEachIndexed { index, (period, label) ->
+                        SegmentedButton(
+                            selected = currentPeriod == period,
+                            onClick = { onSelectPeriod(period) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = shortPeriods.size),
+                        ) {
+                            Text(label)
+                        }
+                    }
+                }
                 FilterOptionRow(
                     label = stringResource(R.string.global_map_filter_custom_range),
                     selected = currentPeriod is PeriodFilter.Custom,
                     onClick = onSelectCustomRange,
                 )
                 FilterOptionRow(
+                    label = stringResource(R.string.global_map_filter_choose_trips),
+                    selected = current is TripDisplayFilter.Selection,
+                    onClick = onSelectChooseTrips,
+                )
+                FilterOptionRow(
                     label = stringResource(R.string.global_map_filter_current_recording),
                     selected = current is TripDisplayFilter.ActiveOnly,
                     enabled = recordingActive,
                     onClick = onSelectActiveOnly,
-                )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_choose_trips),
-                    selected = current is TripDisplayFilter.Selection,
-                    onClick = onSelectChooseTrips,
                 )
             }
         },
