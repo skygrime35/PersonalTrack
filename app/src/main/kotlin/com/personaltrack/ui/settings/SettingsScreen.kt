@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +82,7 @@ import android.provider.Settings as SystemSettings
 fun SettingsScreen(
     container: AppContainer,
     onOpenOfflineMaps: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenStats: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -141,7 +143,7 @@ fun SettingsScreen(
                 HorizontalDivider()
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
-                MapSection(viewModel, feedbackHints, onOpenOfflineMaps, onOpenStats)
+                MapSection(viewModel, feedbackHints, onOpenOfflineMaps, onOpenHistory, onOpenStats)
                 HorizontalDivider()
                 HintsSection(viewModel, feedbackHints)
                 HorizontalDivider()
@@ -428,6 +430,7 @@ private fun MapSection(
     viewModel: SettingsViewModel,
     feedbackHints: FeedbackHintState,
     onOpenOfflineMaps: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenStats: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -497,6 +500,23 @@ private fun MapSection(
                 Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.bodyLarge)
                 Text(
                     stringResource(R.string.settings_offline_maps_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_open_history), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_open_history_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

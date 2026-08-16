@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallMerge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -84,6 +85,7 @@ private val SelectedIdsSaver: Saver<Set<Long>, Any> =
 fun HistoryScreen(
     container: AppContainer,
     onOpenRecord: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val application = LocalContext.current.applicationContext as Application
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.factory(application, container))
@@ -116,6 +118,7 @@ fun HistoryScreen(
                 onImportClick = { importLauncher.launch(arrayOf("*/*")) },
                 onDeleteTrips = viewModel::deleteTrips,
                 onMergeTrips = viewModel::mergeTrips,
+                onBack = onBack,
                 modifier = Modifier.padding(padding),
             )
         } else {
@@ -149,6 +152,7 @@ private fun HistoryListScreen(
     onImportClick: () -> Unit,
     onDeleteTrips: (Set<Long>, () -> Unit) -> Unit,
     onMergeTrips: (Set<Long>, (Long?) -> Unit) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedIds by rememberSaveable(stateSaver = SelectedIdsSaver) { mutableStateOf(emptySet<Long>()) }
@@ -172,7 +176,12 @@ private fun HistoryListScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.history_back))
+                    }
+                    Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall)
+                }
                 TextButton(onClick = onImportClick) {
                     Icon(Icons.Filled.FileUpload, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
