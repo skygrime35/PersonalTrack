@@ -32,6 +32,39 @@ val AccentOrangeLight = Color(0xFFC2410C)
 val AccentOrangeDark = Color(0xFFF97316)
 val DangerRed = Color(0xFFDC2626)
 
+// secondaryContainer/onSecondaryContainer: the app's "selected" tint (GlobalMapScreen and
+// HistoryScreen "Show on map" state) — a second, distinct tone from the same green family as
+// primaryContainer rather than a reused value, so selection reads as its own state.
+val SelectedContainerLight = Color(0xFFBBF7D0)
+val OnSelectedContainerLight = Color(0xFF14532D)
+val SelectedContainerDark = Color(0xFF14532D)
+val OnSelectedContainerDark = Color(0xFFDCFCE7)
+
+// tertiary/tertiaryContainer/onTertiaryContainer: orange-accent family, reserved for the "live
+// recording" banner (HistoryScreen, StatsScreen) so it reads distinctly from the green
+// primary/secondary roles instead of falling back to Material's baseline mauve tertiary.
+val LiveTertiaryContainerLight = Color(0xFFFFEDD5)
+val OnLiveTertiaryContainerLight = Color(0xFF7C2D12)
+val LiveTertiaryContainerDark = Color(0xFF7C2D12)
+val OnLiveTertiaryContainerDark = Color(0xFFFED7AA)
+
+// Neutral surface/outline tokens: Material's baseline neutrals carry a violet tint even after the
+// accent colors above are wired in. These are plain slate greys (no green or violet bias) so
+// dividers, disabled text and variant surfaces stay neutral instead of drifting mauve.
+val SurfaceVariantLight = Color(0xFFE2E8F0)
+val OnSurfaceVariantLight = Color(0xFF334155)
+val OutlineLight = Color(0xFF64748B)
+val OutlineVariantLight = Color(0xFFCBD5E1)
+val SurfaceVariantDark = Color(0xFF334155)
+val OnSurfaceVariantDark = Color(0xFFCBD5E1)
+val OutlineDark = Color(0xFF94A3B8)
+val OutlineVariantDark = Color(0xFF475569)
+
+val ErrorContainerLight = Color(0xFFFEE2E2)
+val OnErrorContainerLight = Color(0xFF7F1D1D)
+val ErrorContainerDark = Color(0xFF7F1D1D)
+val OnErrorContainerDark = Color(0xFFFEE2E2)
+
 // Map-layer tokens: native MapLibre paint properties take hex strings, not Compose Color, and
 // can't read MaterialTheme at style-build time. These are still theme-owned single sources of
 // truth — call sites derive their hex via [toMapLibreHex] instead of redeclaring literals.
@@ -56,9 +89,24 @@ private val LightColors =
         primaryContainer = TrailGreenContainerLight,
         onPrimaryContainer = OnTrailGreenContainerLight,
         secondary = AccentOrangeLight,
+        onSecondary = Color.White,
+        secondaryContainer = SelectedContainerLight,
+        onSecondaryContainer = OnSelectedContainerLight,
+        tertiary = AccentOrangeLight,
+        tertiaryContainer = LiveTertiaryContainerLight,
+        onTertiaryContainer = OnLiveTertiaryContainerLight,
         background = SlateLight,
         surface = SlateSurfaceLight,
+        onSurface = SlateDark,
+        surfaceVariant = SurfaceVariantLight,
+        onSurfaceVariant = OnSurfaceVariantLight,
+        outline = OutlineLight,
+        outlineVariant = OutlineVariantLight,
+        inverseSurface = SlateSurfaceDark,
+        inverseOnSurface = SlateLight,
         error = DangerRed,
+        errorContainer = ErrorContainerLight,
+        onErrorContainer = OnErrorContainerLight,
     )
 
 private val DarkColors =
@@ -68,9 +116,24 @@ private val DarkColors =
         primaryContainer = TrailGreenContainerDark,
         onPrimaryContainer = OnTrailGreenContainerDark,
         secondary = AccentOrangeDark,
+        onSecondary = SlateDark,
+        secondaryContainer = SelectedContainerDark,
+        onSecondaryContainer = OnSelectedContainerDark,
+        tertiary = AccentOrangeDark,
+        tertiaryContainer = LiveTertiaryContainerDark,
+        onTertiaryContainer = OnLiveTertiaryContainerDark,
         background = SlateDark,
         surface = SlateSurfaceDark,
+        onSurface = SlateLight,
+        surfaceVariant = SurfaceVariantDark,
+        onSurfaceVariant = OnSurfaceVariantDark,
+        outline = OutlineDark,
+        outlineVariant = OutlineVariantDark,
+        inverseSurface = SlateLight,
+        inverseOnSurface = SlateDark,
         error = Color(0xFFF87171),
+        errorContainer = ErrorContainerDark,
+        onErrorContainer = OnErrorContainerDark,
     )
 
 /**
