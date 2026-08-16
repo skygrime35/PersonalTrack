@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
+import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
 import com.personaltrack.recording.RecordingSnapshot
@@ -23,14 +24,22 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
- * Exercises [StatsViewModel]'s live overlay: completed trips (heavy recompute, triggered once per
- * change) plus the trip currently RECORDING mirrored from [RecordingState.snapshot] (light
- * recompute, [com.personaltrack.stats.StatsEngine.periodSeries]/[com.personaltrack.stats.StatsEngine.records]
- * only). Same Robolectric + in-memory Room pattern as
- * [com.personaltrack.ui.history.HistoryViewModelTest]. [RecordingState.snapshot] is a process-wide
- * singleton (see its own doc) — reset before/after each test so no snapshot leaks across tests.
+ * Exercises [StatsViewModel]'s unified live recompute: completed trips (cached points, rebuilt only
+ * when the completed list changes) plus the trip currently RECORDING — both its trip-only fields
+ * (mirrored from [RecordingState.snapshot]) and its actual stored points (via
+ * [com.personaltrack.data.db.TripDao.observePoints], inserted directly through the DAO here since no
+ * recording service exists in this test) — feeding every section, including the points-based ones
+ * ([com.personaltrack.stats.StatsEngine.hourlyProfile]/[com.personaltrack.stats.ExplorationEngine]/
+ * [com.personaltrack.stats.SpeedEngine]'s points-needing fields). Same Robolectric + in-memory Room
+ * pattern as [com.personaltrack.ui.history.HistoryViewModelTest]. `liveSampleMillis = 0` disables the
+ * real-time throttling cooldown (see [StatsViewModel]'s class doc) so every test tick lands
+ * immediately instead of waiting out a real 2 s cooldown. [RecordingState.snapshot] is a
+ * process-wide singleton (see its own doc) — reset before/after each test so no snapshot leaks
+ * across tests.
  */
 @RunWith(RobolectricTestRunner::class)
 class StatsViewModelTest {
@@ -46,7 +55,7 @@ class StatsViewModelTest {
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot)
+        viewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, liveSampleMillis = 0L)
     }
 
     @After
@@ -67,7 +76,48 @@ class StatsViewModelTest {
             ),
         )
 
-    private suspend fun seedRecordingTrip(): Long = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+    private suspend fun seedRecordingTrip(startTs: Long = 0L): Long =
+        db.tripDao().insertTrip(TripEntity(startTs = startTs, state = TripState.RECORDING))
+
+    private suspend fun seedCompletedTripAtHour(
+        hour: Int,
+        distanceMeters: Double,
+    ): Long {
+        val start = tsAt(hour)
+        return db.tripDao().insertTrip(
+            TripEntity(
+                startTs = start,
+                endTs = start + 10_000L,
+                distanceMeters = distanceMeters,
+                movingTimeMillis = 10_000L,
+                state = TripState.COMPLETED,
+            ),
+        )
+    }
+
+    private suspend fun seedPoint(
+        tripId: Long,
+        ts: Long,
+        lat: Double,
+        lon: Double,
+        segment: Int = 0,
+        speedMps: Float? = null,
+    ) {
+        db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = ts, lat = lat, lon = lon, segment = segment, speedMps = speedMps))
+    }
+
+    /** A timestamp at [hour]:[minute]:[second] today, in the JVM's default zone — matching
+     *  [com.personaltrack.stats.StatsEngine.hourlyProfile]/[com.personaltrack.stats.SpeedEngine.speedRecords]'s
+     *  own default `zone = ZoneId.systemDefault()`, so hour/date assertions don't depend on which
+     *  timezone the test happens to run in. */
+    private fun tsAt(
+        hour: Int,
+        minute: Int = 0,
+        second: Int = 0,
+    ): Long {
+        val zone = ZoneId.systemDefault()
+        return LocalDate.now(zone).atTime(hour, minute, second).atZone(zone).toInstant().toEpochMilli()
+    }
 
     @Test
     fun `loaded totals include the live recording`() =
@@ -174,6 +224,81 @@ class StatsViewModelTest {
             assertEquals(Granularity.MONTH, loaded.granularity)
             assertEquals(1500.0, loaded.records.totalDistanceMeters, 0.0)
             assertEquals(2, loaded.records.totalTrips)
+        }
+
+    @Test
+    fun `hourly profile includes the live recording's points`() =
+        runBlocking {
+            seedCompletedTripAtHour(hour = 8, distanceMeters = 1_000.0)
+            val recordingTripId = seedRecordingTrip()
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = tsAt(14),
+                    distanceMeters = 50.0,
+                    movingTimeMillis = 5_000L,
+                )
+            awaitCondition { (viewModel.state.value as? StatsUiState.Loaded)?.records?.totalTrips == 2 }
+
+            // Two same-segment fixes 5 s apart, ~44 m apart (~9 m/s, plausible) at hour 14 — a lone
+            // point would contribute nothing (hourlyProfile needs a same-segment pair to derive a
+            // distance), so this is the minimal live signal that should move the bucket.
+            seedPoint(recordingTripId, ts = tsAt(14, second = 0), lat = 45.0, lon = 5.0)
+            seedPoint(recordingTripId, ts = tsAt(14, second = 5), lat = 45.0004, lon = 5.0)
+
+            awaitCondition { ((viewModel.state.value as? StatsUiState.Loaded)?.hourlyProfile?.get(14) ?: 0.0) > 0.0 }
+
+            val loaded = viewModel.state.value as StatsUiState.Loaded
+            assertTrue("hour 8 (completed trip, no points) keeps its start-hour fallback", loaded.hourlyProfile[8] > 0.0)
+            assertTrue("hour 14 (live recording's own points) is non-zero while RECORDING", loaded.hourlyProfile[14] > 0.0)
+        }
+
+    @Test
+    fun `exploration counts live points`() =
+        runBlocking {
+            val recordingTripId = seedRecordingTrip()
+            RecordingState.snapshot.value =
+                RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = recordingTripId, startedAtTs = 0L)
+            awaitCondition { viewModel.state.value is StatsUiState.Loaded }
+            assertEquals(0, (viewModel.state.value as StatsUiState.Loaded).exploration.uniqueCellCount)
+
+            seedPoint(recordingTripId, ts = 1_000L, lat = 45.0, lon = 5.0)
+            awaitCondition { ((viewModel.state.value as? StatsUiState.Loaded)?.exploration?.uniqueCellCount ?: 0) >= 1 }
+
+            // ~1.4 km away: several ~500 m grid cells over, so it lands in a distinct cell.
+            seedPoint(recordingTripId, ts = 2_000L, lat = 45.01, lon = 5.01)
+            awaitCondition { ((viewModel.state.value as? StatsUiState.Loaded)?.exploration?.uniqueCellCount ?: 0) >= 2 }
+
+            val loaded = viewModel.state.value as StatsUiState.Loaded
+            assertEquals(2, loaded.exploration.uniqueCellCount)
+        }
+
+    @Test
+    fun `top speed reflects live points`() =
+        runBlocking {
+            val recordingTripId = seedRecordingTrip(startTs = tsAt(12))
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = tsAt(12),
+                    distanceMeters = 50.0,
+                    movingTimeMillis = 5_000L,
+                    // Deliberately lower than the live point's own speed below, so the assertion can
+                    // only pass if the points-based recompute itself picked up the live point — not
+                    // via the liveBoostedSpeedRecords snapshot fallback.
+                    topSpeedMps = 5.0,
+                )
+            awaitCondition { viewModel.state.value is StatsUiState.Loaded }
+
+            seedPoint(recordingTripId, ts = tsAt(12), lat = 45.0, lon = 5.0, speedMps = 15.0f)
+
+            awaitCondition { ((viewModel.state.value as? StatsUiState.Loaded)?.speedRecords?.topSpeedMps ?: 0.0) >= 15.0 }
+
+            val loaded = viewModel.state.value as StatsUiState.Loaded
+            assertEquals(15.0, loaded.speedRecords.topSpeedMps, 0.0001)
+            assertEquals(LocalDate.now(), loaded.speedRecords.topSpeedDate)
         }
 
     private suspend fun awaitCondition(

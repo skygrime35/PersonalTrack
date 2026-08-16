@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.recording.RecordingSnapshot
@@ -14,51 +15,76 @@ import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.StatsEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
- * Observes completed trips so the screen refreshes whenever a new trip lands, running
- * [StatsEngine]/[ExplorationEngine] off the main thread. Also overlays the trip currently
- * RECORDING (if any) onto the totals in real time, without paying for a heavy recompute on every
- * GPS fix.
+ * Every Stats section — including the points-based ones (hourly/weekday rhythms, exploration, top
+ * speed) — updates live while a trip is RECORDING, not just once it lands as a completed trip.
+ * Two data sources feed one unified recompute, run entirely off the main thread:
  *
- * Two recompute tiers, both driven by the same `combine` collector (never two concurrent
- * collectors, so a heavy recompute in flight can never be raced/overwritten by a lighter one that
- * started after it):
- *  - **heavy**: [StatsEngine.hourlyProfile]/[StatsEngine.weekdayProfile]/[ExplorationEngine], plus
- *    [SpeedEngine.speedRecords]'s points-needing `topSpeedMps`/`topSpeedDate` fields — all need
- *    [TripDao.getAllPoints] — every stored point of every completed trip. Runs only when the
- *    completed-trips list actually changed (reference check against the previous emission), i.e.
- *    once per finished/edited trip, never per fix.
- *  - **light**: [StatsEngine.periodSeries]/[StatsEngine.records], plus [SpeedRecords]'s trip-only
- *    fields ([SpeedEngine.globalAvgMovingSpeedMps]/[SpeedEngine.fastestTrip]) — all only need each
- *    trip's startTs/distanceMeters/movingTimeMillis, no points at all. Cheap enough to re-run on
- *    every [recordingState] tick (each GPS fix while RECORDING): re-derived over `completed trips +
- *    a synthetic trip mirroring the live snapshot`, so the totals/period chart/speed records reflect
- *    the in-progress trip immediately. Re-running [StatsEngine.hourlyProfile] et al. per fix would
- *    mean an [TripDao.getAllPoints] database read on every fix — a contresens this split avoids.
+ *  - **Completed-trip cache** ([completedPoints]): rebuilt only when [TripDao.observeCompletedTrips]
+ *    emits a *new* list reference (once per finished/edited/deleted trip, never per fix) via a
+ *    single [TripDao.getAllPoints] read, filtered down to points whose `tripId` belongs to a
+ *    completed trip. The filter is load-bearing, not defensive: [TripDao.getAllPoints] returns
+ *    every stored point regardless of the owning trip's state, including a RECORDING trip's
+ *    already-persisted points, and [com.personaltrack.recording.RecordingController.resume] flips a
+ *    previously COMPLETED trip back to RECORDING (same id, points kept) — without the filter, that
+ *    trip's history would sit in both this cache and the live flow below at once and get counted
+ *    twice.
+ *  - **Live flow** ([TripDao.observePoints]): [TripDao.observeActiveTrip] mapped to just the active
+ *    trip's id, `distinctUntilChanged`, then `flatMapLatest`'d to [TripDao.observePoints] (empty flow
+ *    when there is none). Keying on the id alone — not on every [recordingState] tick — means the
+ *    query only resubscribes on start/stop/resume; Room's own invalidation tracker pushes a fresh
+ *    emission each time the recording service inserts a point while RECORDING, with no polling.
  *
- * `topSpeedMps`/`topSpeedDate` sit in neither tier alone: the *stored* value only ever comes from
- * the heavy, points-based recompute (real fixes, real noise-filtering — see [SpeedEngine.topSpeedMps]),
- * but a session in progress can already be faster than any completed trip. [liveBoostedSpeedRecords]
- * folds [RecordingSnapshot.topSpeedMps] — [com.personaltrack.recording.TrackPointProcessor]'s own
- * live running max, propagated fix by fix — into whichever tier just ran, so the displayed record is
- * always `max(last heavy recompute's stored value, the live snapshot's)`, dated today when the live
- * value wins. It never lowers the record: a fresh session starts its own max at 0 and simply doesn't
- * raise the bar until it actually beats the standing one.
+ * Every combine tick (completed trips + active trip + live points + [recordingState]) reruns *all*
+ * engines — [StatsEngine.periodSeries]/[StatsEngine.records]/[StatsEngine.hourlyProfile]/
+ * [StatsEngine.weekdayProfile], [ExplorationEngine.explorationStats], [SpeedEngine.speedRecords] —
+ * over `completed trips + a synthetic trip mirroring the live snapshot` and `completedPoints
+ * (cached) + live points (current session only)`. No code path outside the cache-rebuild branch
+ * ever calls [TripDao.getAllPoints]: a GPS fix only ever grows the small, already-loaded live-points
+ * list, never triggers a full-table read.
+ *
+ * **Throttling**: recomputing every engine on every fix would mean re-deriving hourly/weekday/
+ * exploration/speed profiles (all O(total points)) many times a second. The combine flow is
+ * throttled with a hand-rolled `conflate()` + post-emission `delay([liveSampleMillis])` loop rather
+ * than `Flow.sample()`: `sample()` ticks on a fixed wall-clock timer, so it would delay even the
+ * very first, cold-start emission by up to a full period before the screen shows anything; `debounce`
+ * never fires while fixes keep arriving continuously (a few seconds apart, well under any reasonable
+ * debounce window), defeating the point entirely. `conflate()` + `delay()` processes the first tick
+ * immediately, then guarantees at least [liveSampleMillis] between recomputes while always resuming
+ * from the freshest buffered emission once the cooldown ends.
+ *
+ * `topSpeedMps` is the one field that can still legitimately diverge from the points-based recompute:
+ * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live running max
+ * propagated fix by fix by [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
+ * DB commit and the `observePoints` re-emission it triggers — as a `maxOf` safety net over whatever
+ * [SpeedEngine.speedRecords] just derived from points. It never lowers the record.
  */
 class StatsViewModel(
     private val tripDao: TripDao,
     private val recordingState: StateFlow<RecordingSnapshot>,
+    /** Floor between two unified recomputes, in ms — see class doc's "Throttling" section. Exposed
+     *  so tests can pass 0 (`delay(0)` returns without suspending, no virtual-clock dispatcher
+     *  needed) and get a recompute on every combine tick instead of waiting out the real cooldown. */
+    private val liveSampleMillis: Long = 2_000L,
 ) : ViewModel() {
     private var completedTrips: List<TripEntity> = emptyList()
+    private var completedPoints: List<TrackPointEntity> = emptyList()
     private var activeTrip: TripEntity? = null
+    private var livePoints: List<TrackPointEntity> = emptyList()
     private var snapshot: RecordingSnapshot = RecordingSnapshot()
     private var granularity: Granularity = Granularity.WEEK
 
@@ -67,45 +93,56 @@ class StatsViewModel(
 
     init {
         viewModelScope.launch {
+            val livePointsFlow =
+                tripDao.observeActiveTrip()
+                    .map { it?.id }
+                    .distinctUntilChanged()
+                    .flatMapLatest { id -> id?.let { tripDao.observePoints(it) } ?: flowOf(emptyList()) }
+
             combine(
                 tripDao.observeCompletedTrips(),
                 tripDao.observeActiveTrip(),
+                livePointsFlow,
                 recordingState,
-            ) { completed, active, liveSnapshot -> Triple(completed, active, liveSnapshot) }
-                .collect { (completed, active, liveSnapshot) ->
-                    val tripsChanged = completed !== completedTrips
-                    completedTrips = completed
-                    activeTrip = active
-                    snapshot = liveSnapshot
-
-                    if (tripsChanged) {
-                        val points = withContext(Dispatchers.IO) { tripDao.getAllPoints() }
-                        _state.value =
-                            withContext(Dispatchers.Default) {
-                                StatsUiState.Loaded(
-                                    granularity = granularity,
-                                    periodSeries = StatsEngine.periodSeries(currentTrips(), granularity),
-                                    records = StatsEngine.records(currentTrips()),
-                                    hourlyProfile = StatsEngine.hourlyProfile(completed, points),
-                                    weekdayProfile = StatsEngine.weekdayProfile(completed),
-                                    exploration = ExplorationEngine.explorationStats(points),
-                                    speedRecords = liveBoostedSpeedRecords(SpeedEngine.speedRecords(completed, points)),
-                                )
-                            }
-                    } else {
-                        val current = _state.value
-                        if (current !is StatsUiState.Loaded) return@collect
-                        _state.value =
-                            withContext(Dispatchers.Default) {
-                                current.copy(
-                                    periodSeries = StatsEngine.periodSeries(currentTrips(), granularity),
-                                    records = StatsEngine.records(currentTrips()),
-                                    speedRecords = liveBoostedSpeedRecords(current.speedRecords),
-                                )
-                            }
-                    }
+            ) { completed, active, points, liveSnapshot -> LiveTick(completed, active, points, liveSnapshot) }
+                .conflate()
+                .collect { tick ->
+                    applyTick(tick)
+                    if (liveSampleMillis > 0) delay(liveSampleMillis)
                 }
         }
+    }
+
+    private suspend fun applyTick(tick: LiveTick) {
+        val tripsChanged = tick.completed !== completedTrips
+        completedTrips = tick.completed
+        activeTrip = tick.active
+        livePoints = tick.livePoints
+        snapshot = tick.liveSnapshot
+
+        if (tripsChanged) {
+            val completedIds = tick.completed.mapTo(mutableSetOf()) { it.id }
+            completedPoints =
+                withContext(Dispatchers.IO) { tripDao.getAllPoints() }
+                    .filter { it.tripId in completedIds }
+        }
+
+        _state.value = withContext(Dispatchers.Default) { recompute() }
+    }
+
+    /** Reruns every engine over [currentTrips]/[currentPoints] — see class doc. */
+    private fun recompute(): StatsUiState.Loaded {
+        val trips = currentTrips()
+        val points = currentPoints()
+        return StatsUiState.Loaded(
+            granularity = granularity,
+            periodSeries = StatsEngine.periodSeries(trips, granularity),
+            records = StatsEngine.records(trips),
+            hourlyProfile = StatsEngine.hourlyProfile(trips, points),
+            weekdayProfile = StatsEngine.weekdayProfile(trips),
+            exploration = ExplorationEngine.explorationStats(points),
+            speedRecords = liveBoostedSpeedRecords(SpeedEngine.speedRecords(trips, points)),
+        )
     }
 
     fun selectGranularity(newGranularity: Granularity) {
@@ -118,14 +155,14 @@ class StatsViewModel(
         }
     }
 
-    /** Completed trips, plus a synthetic trip mirroring the live snapshot while a trip is
-     *  RECORDING — consumed only by the light tier ([StatsEngine.periodSeries]/[StatsEngine.records]/
-     *  [liveBoostedSpeedRecords]'s trip-only fields), never by the heavy, points-based engines (see
-     *  class doc). */
+    /** Completed trips, plus a synthetic trip mirroring the live snapshot while a trip is RECORDING. */
     private fun currentTrips(): List<TripEntity> {
         val overlay = liveOverlay() ?: return completedTrips
         return completedTrips + overlay
     }
+
+    /** [completedPoints] (cached) plus the active trip's own points (live, current session only). */
+    private fun currentPoints(): List<TrackPointEntity> = completedPoints + livePoints
 
     private fun liveOverlay(): TripEntity? {
         val active = activeTrip ?: return null
@@ -133,26 +170,21 @@ class StatsViewModel(
         return active.copy(distanceMeters = snapshot.distanceMeters, movingTimeMillis = snapshot.movingTimeMillis)
     }
 
-    /** Recomputes [base]'s trip-only fields ([SpeedRecords.globalAvgMovingSpeedMps]/[SpeedRecords.fastestTrip]/
-     *  [SpeedRecords.fastestTripAvgSpeedMps]) over [currentTrips] — same light-tier treatment as
-     *  [StatsEngine.records] — and folds the live snapshot's own top speed into
-     *  [SpeedRecords.topSpeedMps]/[SpeedRecords.topSpeedDate] (see class doc). [base] is either a
-     *  fresh heavy recompute's output (ground truth, no live boost yet) or the previous tick's
-     *  already-boosted [SpeedRecords]; either way `maxOf` against it is safe — never lowers the
-     *  displayed record, only ever raises it once the live session actually exceeds it. */
+    /** Folds [RecordingSnapshot.topSpeedMps] into [base] as a `maxOf` safety net — see class doc's
+     *  last paragraph for why the points-based value in [base] can still lag it. Never lowers the
+     *  displayed record. */
     private fun liveBoostedSpeedRecords(base: SpeedRecords): SpeedRecords {
-        val trips = currentTrips()
-        val fastest = SpeedEngine.fastestTrip(trips)
         val liveTopSpeedMps = if (snapshot.status == RecordingStatus.RECORDING) snapshot.topSpeedMps else 0.0
         val topSpeedMps = maxOf(base.topSpeedMps, liveTopSpeedMps)
-        return base.copy(
-            globalAvgMovingSpeedMps = SpeedEngine.globalAvgMovingSpeedMps(trips),
-            fastestTrip = fastest,
-            fastestTripAvgSpeedMps = fastest?.let { SpeedEngine.avgMovingSpeedMps(it) } ?: 0.0,
-            topSpeedMps = topSpeedMps,
-            topSpeedDate = if (topSpeedMps > base.topSpeedMps) LocalDate.now() else base.topSpeedDate,
-        )
+        return if (topSpeedMps == base.topSpeedMps) base else base.copy(topSpeedMps = topSpeedMps, topSpeedDate = LocalDate.now())
     }
+
+    private data class LiveTick(
+        val completed: List<TripEntity>,
+        val active: TripEntity?,
+        val livePoints: List<TrackPointEntity>,
+        val liveSnapshot: RecordingSnapshot,
+    )
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
