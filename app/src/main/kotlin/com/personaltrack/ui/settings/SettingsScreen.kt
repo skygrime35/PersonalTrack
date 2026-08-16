@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,6 +81,7 @@ import android.provider.Settings as SystemSettings
 fun SettingsScreen(
     container: AppContainer,
     onOpenOfflineMaps: () -> Unit,
+    onOpenStats: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel =
@@ -139,7 +141,7 @@ fun SettingsScreen(
                 HorizontalDivider()
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
-                MapSection(viewModel, feedbackHints, onOpenOfflineMaps)
+                MapSection(viewModel, feedbackHints, onOpenOfflineMaps, onOpenStats)
                 HorizontalDivider()
                 HintsSection(viewModel, feedbackHints)
                 HorizontalDivider()
@@ -426,6 +428,7 @@ private fun MapSection(
     viewModel: SettingsViewModel,
     feedbackHints: FeedbackHintState,
     onOpenOfflineMaps: () -> Unit,
+    onOpenStats: () -> Unit,
 ) {
     val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
@@ -494,6 +497,23 @@ private fun MapSection(
                 Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.bodyLarge)
                 Text(
                     stringResource(R.string.settings_offline_maps_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenStats).padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.BarChart, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_open_stats), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_open_stats_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -104,7 +104,7 @@ enum class Destination(
     Record("record", R.string.nav_record, Icons.Filled.FiberManualRecord),
     History("history", R.string.nav_history, Icons.Filled.History),
     Map("map", R.string.nav_map, Icons.Filled.Map),
-    Stats("stats", R.string.nav_stats, Icons.Filled.BarChart),
+    Stats("stats", R.string.nav_stats, Icons.Filled.BarChart, inBottomBar = false),
     OfflineMaps("offline", R.string.nav_maps, Icons.Filled.Layers, inBottomBar = false),
     Settings("settings", R.string.nav_settings, Icons.Filled.Settings),
 }
@@ -127,7 +127,13 @@ fun AppShell(container: AppContainer) {
                     NavigationBarItem(
                         selected =
                             currentDestination?.hierarchy?.any { it.route == dest.route } == true ||
-                                (dest == Destination.Settings && currentDestination?.route == Destination.OfflineMaps.route),
+                                (
+                                    dest == Destination.Settings &&
+                                        (
+                                            currentDestination?.route == Destination.OfflineMaps.route ||
+                                                currentDestination?.route == Destination.Stats.route
+                                        )
+                                ),
                         onClick = {
                             navController.navigate(dest.route) {
                                 popUpTo(navController.graph.startDestinationId) { saveState = true }
@@ -171,6 +177,7 @@ fun AppShell(container: AppContainer) {
                             restoreState = true
                         }
                     },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(Destination.OfflineMaps.route) {
@@ -180,6 +187,7 @@ fun AppShell(container: AppContainer) {
                 SettingsScreen(
                     container,
                     onOpenOfflineMaps = { navController.navigate(Destination.OfflineMaps.route) { launchSingleTop = true } },
+                    onOpenStats = { navController.navigate(Destination.Stats.route) { launchSingleTop = true } },
                 )
             }
         }
