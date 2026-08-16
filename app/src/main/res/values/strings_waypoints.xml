@@ -26,4 +26,5 @@
     <string name="waypoint_style_section">Pin style</string>
     <string name="waypoint_style_emoji_label">Emoji (optional)</string>
     <string name="waypoint_style_emoji_clear">Clear emoji</string>
+    <string name="waypoint_style_done">Done</string>
 </resources>

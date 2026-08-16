@@ -52,7 +52,7 @@ import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.ui.common.PinStyle
 import com.personaltrack.ui.common.WaypointShapeSaver
-import com.personaltrack.ui.common.WaypointStylePicker
+import com.personaltrack.ui.common.WaypointStyleButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -191,7 +191,7 @@ fun MarkPointSheet(
                 enabled = hasFix,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            WaypointStylePicker(
+            WaypointStyleButton(
                 colorHex = pinColorHex,
                 shape = pinShape,
                 emoji = pinEmoji,

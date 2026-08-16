@@ -15,14 +15,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,6 +60,7 @@ private val PALETTE_COLORS = listOf(COLOR_RED, COLOR_ORANGE, COLOR_YELLOW, COLOR
 private const val SWATCH_SIZE_DP = 28
 private const val SHAPE_PREVIEW_SIZE_DP = 32
 private const val PREVIEW_SIZE_DP = 40
+private const val BUTTON_PREVIEW_SIZE_DP = 32
 private const val DIMMED_ALPHA = 0.4f
 
 /** The three pin-style fields [WaypointStylePicker] edits, bundled for callers that carry them across
@@ -72,6 +79,56 @@ val WaypointShapeSaver: Saver<WaypointShape, String> =
         save = { it.name },
         restore = { WaypointShape.valueOf(it) },
     )
+
+/**
+ * Compact, clickable summary of the current pin style (bitmap preview + "Pin style" label + edit
+ * icon) that opens [WaypointStylePicker] in a [AlertDialog] instead of leaving it inline in the
+ * sheet. Changes apply live via [onChange] as soon as they're made — there is no staged/cancelable
+ * state, "Done" only dismisses the dialog. Used by both [com.personaltrack.ui.record.MarkPointSheet]
+ * and [com.personaltrack.ui.common.WaypointDetailSheet]'s EDIT mode.
+ */
+@Composable
+fun WaypointStyleButton(
+    colorHex: String?,
+    shape: WaypointShape,
+    emoji: String?,
+    onChange: (colorHex: String?, shape: WaypointShape, emoji: String?) -> Unit,
+) {
+    val context = LocalContext.current
+    var showDialog by remember { mutableStateOf(false) }
+    val previewBitmap = remember(colorHex, shape, emoji) { WaypointPinBitmaps.render(context, colorHex, shape, emoji) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { showDialog = true },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            bitmap = previewBitmap.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier.size(BUTTON_PREVIEW_SIZE_DP.dp),
+        )
+        Text(
+            stringResource(R.string.waypoint_style_section),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
+        Icon(Icons.Filled.Edit, contentDescription = null)
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            text = {
+                WaypointStylePicker(colorHex = colorHex, shape = shape, emoji = emoji, onChange = onChange)
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(R.string.waypoint_style_done))
+                }
+            },
+        )
+    }
+}
 
 /**
  * Shared pin-style editor: color (+ default), shape, or an emoji override. Used both at waypoint

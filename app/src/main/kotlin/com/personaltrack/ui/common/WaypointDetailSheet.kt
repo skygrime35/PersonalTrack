@@ -370,7 +370,7 @@ fun WaypointDetailSheet(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                WaypointStylePicker(
+                WaypointStyleButton(
                     colorHex = editColorHex,
                     shape = editShape,
                     emoji = editEmoji,
