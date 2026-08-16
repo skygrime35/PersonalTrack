@@ -5,8 +5,14 @@
     <string name="global_map_filter_this_week">This week</string>
     <string name="global_map_filter_custom">Custom</string>
     <string name="global_map_filter_custom_range">Custom range…</string>
+    <string name="global_map_filter_year_short">Year</string>
+    <string name="global_map_filter_month_short">Month</string>
+    <string name="global_map_filter_week_short">Week</string>
     <string name="global_map_filter_button_recording">Recording</string>
-    <string name="global_map_filter_button_trips">%1$d trips</string>
+    <plurals name="global_map_filter_button_trips">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
     <string name="global_map_filter_dialog_title">Show on map</string>
     <string name="global_map_filter_current_recording">Current recording</string>
     <string name="global_map_filter_choose_trips">Choose trips…</string>

@@ -2,11 +2,11 @@ package com.personaltrack.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
@@ -28,17 +29,12 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,7 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -466,7 +464,12 @@ fun GlobalMapScreen(container: AppContainer) {
                         is PeriodFilter.Custom -> stringResource(R.string.global_map_filter_custom)
                     }
                 TripDisplayFilter.ActiveOnly -> stringResource(R.string.global_map_filter_button_recording)
-                is TripDisplayFilter.Selection -> stringResource(R.string.global_map_filter_button_trips, filter.tripIds.size)
+                is TripDisplayFilter.Selection ->
+                    pluralStringResource(
+                        R.plurals.global_map_filter_button_trips,
+                        filter.tripIds.size,
+                        filter.tripIds.size,
+                    )
             }
         FilterChip(
             modifier =
@@ -694,49 +697,93 @@ private fun TripDisplayFilterDialog(
     onSelectChooseTrips: () -> Unit,
 ) {
     val currentPeriod = (current as? TripDisplayFilter.Period)?.period
+    val selectionCount = (current as? TripDisplayFilter.Selection)?.tripIds?.size
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_map_filter_dialog_title)) },
         text = {
-            Column {
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_all_time),
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterOptionSurface(
                     selected = currentPeriod == PeriodFilter.AllTime,
                     onClick = { onSelectPeriod(PeriodFilter.AllTime) },
-                )
-                val shortPeriods =
-                    listOf(
-                        PeriodFilter.ThisYear to stringResource(R.string.global_map_filter_this_year),
-                        PeriodFilter.ThisMonth to stringResource(R.string.global_map_filter_this_month),
-                        PeriodFilter.ThisWeek to stringResource(R.string.global_map_filter_this_week),
-                    )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    shortPeriods.forEachIndexed { index, (period, label) ->
-                        SegmentedButton(
-                            selected = currentPeriod == period,
-                            onClick = { onSelectPeriod(period) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = shortPeriods.size),
-                        ) {
-                            Text(label)
-                        }
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.global_map_filter_all_time))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilterOptionSurface(
+                        selected = currentPeriod == PeriodFilter.ThisYear,
+                        onClick = { onSelectPeriod(PeriodFilter.ThisYear) },
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 2.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.global_map_filter_year_short),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    FilterOptionSurface(
+                        selected = currentPeriod == PeriodFilter.ThisMonth,
+                        onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 2.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.global_map_filter_month_short),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    FilterOptionSurface(
+                        selected = currentPeriod == PeriodFilter.ThisWeek,
+                        onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 2.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.global_map_filter_week_short),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    FilterOptionSurface(
+                        selected = currentPeriod is PeriodFilter.Custom,
+                        onClick = onSelectCustomRange,
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 2.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.global_map_filter_custom),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_custom_range),
-                    selected = currentPeriod is PeriodFilter.Custom,
-                    onClick = onSelectCustomRange,
-                )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_choose_trips),
+                FilterOptionSurface(
                     selected = current is TripDisplayFilter.Selection,
                     onClick = onSelectChooseTrips,
-                )
-                FilterOptionRow(
-                    label = stringResource(R.string.global_map_filter_current_recording),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (selectionCount != null) {
+                            pluralStringResource(R.plurals.global_map_filter_button_trips, selectionCount, selectionCount)
+                        } else {
+                            stringResource(R.string.global_map_filter_choose_trips)
+                        },
+                    )
+                }
+                FilterOptionSurface(
                     selected = current is TripDisplayFilter.ActiveOnly,
                     enabled = recordingActive,
                     onClick = onSelectActiveOnly,
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.global_map_filter_current_recording))
+                }
             }
         },
         confirmButton = {
@@ -745,28 +792,41 @@ private fun TripDisplayFilterDialog(
     )
 }
 
+/**
+ * Selectable option surface shared by the trip-display filter and the choose-trips dialogs:
+ * selection is conveyed by a color tint on the surface itself, never by a checkbox or radio mark.
+ */
 @Composable
-private fun FilterOptionRow(
-    label: String,
+private fun FilterOptionSurface(
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    horizontalPadding: Dp = 12.dp,
+    content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onClick)
-                .alpha(if (enabled) 1f else 0.38f)
-                .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.alpha(if (enabled) 1f else 0.38f),
+        shape = RoundedCornerShape(12.dp),
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            },
     ) {
-        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
-        Text(label, modifier = Modifier.padding(start = 8.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }
 
-/** Second-level dialog opened from "Choose trips...": a checkbox list of every completed trip. */
+/** Second-level dialog opened from "Choose trips...": a tinted list row per completed trip. */
 @Composable
 private fun ChooseTripsDialog(
     trips: List<TripEntity>,
@@ -779,23 +839,19 @@ private fun ChooseTripsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_map_filter_choose_trips)) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 trips.forEach { trip ->
                     val label = trip.name ?: TripNaming.defaultName(trip.startTs)
                     val checked = trip.id in selected
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { selected = if (checked) selected - trip.id else selected + trip.id }
-                                .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    FilterOptionSurface(
+                        selected = checked,
+                        onClick = { selected = if (checked) selected - trip.id else selected + trip.id },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { isChecked -> selected = if (isChecked) selected + trip.id else selected - trip.id },
-                        )
-                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                        Text(label, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             }
