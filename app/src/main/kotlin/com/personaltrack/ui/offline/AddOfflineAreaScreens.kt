@@ -151,7 +151,21 @@ fun AddPacksScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            items(items) { item ->
+            items(
+                items,
+                key = { item ->
+                    when (item) {
+                        is PackListItem.Header -> "header:${item.labelRes}"
+                        is PackListItem.Row -> item.pack.name
+                    }
+                },
+                contentType = { item ->
+                    when (item) {
+                        is PackListItem.Header -> "header"
+                        is PackListItem.Row -> "row"
+                    }
+                },
+            ) { item ->
                 when (item) {
                     is PackListItem.Header ->
                         Text(

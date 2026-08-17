@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -421,11 +422,14 @@ private fun BatteryOptimizationRow() {
             )
         }
         if (!isExempted) {
-            OutlinedButton(onClick = {
-                exemptLauncher.launch(
-                    Intent(SystemSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()),
-                )
-            }) {
+            OutlinedButton(
+                onClick = {
+                    exemptLauncher.launch(
+                        Intent(SystemSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()),
+                    )
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.settings_battery_optimization_exempt_action))
             }
         }
@@ -636,7 +640,9 @@ private fun BackupSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),
         )
-        Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        // heightIn AFTER padding: the chain reads outer-to-inner, so a heightIn placed before the
+        // padding would count the 4dp inside its 48dp minimum and leave the button surface at 44dp.
+        Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.settings_export))
         }
 
@@ -646,7 +652,7 @@ private fun BackupSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
         )
-        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.settings_restore))
         }
     }

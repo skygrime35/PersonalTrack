@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -44,9 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
@@ -544,6 +549,7 @@ private fun MediaThumbnail(
 ) {
     val context = LocalContext.current
     val file = remember(path) { File(context.filesDir, path) }
+    val viewFullScreenLabel = stringResource(R.string.waypoint_sheet_view_full_screen)
 
     Box(modifier.fillMaxWidth()) {
         when (type) {
@@ -552,7 +558,9 @@ private fun MediaThumbnail(
                     model = file,
                     contentDescription = stringResource(R.string.waypoint_sheet_photo_desc),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(200.dp).clickable(onClick = onOpen),
+                    modifier =
+                        Modifier.fillMaxWidth().height(200.dp)
+                            .clickable(onClickLabel = viewFullScreenLabel, role = Role.Button, onClick = onOpen),
                 )
             WaypointMediaType.VIDEO -> {
                 val request =
@@ -566,14 +574,22 @@ private fun MediaThumbnail(
                     model = request,
                     contentDescription = stringResource(R.string.waypoint_sheet_video_thumb_desc),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(200.dp).clickable(onClick = onOpen),
+                    modifier =
+                        Modifier.fillMaxWidth().height(200.dp)
+                            .clickable(onClickLabel = viewFullScreenLabel, role = Role.Button, onClick = onOpen),
                 )
                 val playDesc = stringResource(R.string.waypoint_sheet_play_video)
-                IconButton(
-                    onClick = onOpen,
-                    modifier = Modifier.align(Alignment.Center),
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = playDesc, tint = MaterialTheme.colorScheme.onPrimary)
+                    IconButton(onClick = onOpen) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = playDesc, tint = Color.White)
+                    }
                 }
             }
         }

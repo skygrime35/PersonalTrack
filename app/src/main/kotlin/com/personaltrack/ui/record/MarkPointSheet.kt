@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -312,11 +314,19 @@ private fun MediaThumbnail(
             modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)),
         )
         if (draft.type == WaypointMediaType.VIDEO) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = stringResource(R.string.record_mark_video_preview_desc),
-                tint = Color.White,
-            )
+            Box(
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.record_mark_video_preview_desc),
+                    tint = Color.White,
+                )
+            }
         }
     }
 }

@@ -53,6 +53,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,6 +133,18 @@ private const val CENTER_ON_ME_ZOOM = 15.0
 private const val LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS = 5_000L
 
 /**
+ * [rememberSaveable] has no built-in [Saver] for [List]; stores the selection as a flat list, with an
+ * empty list standing in for `null` (findWaypointIds' callers only ever set this to a non-empty stack —
+ * see the click listener below — so the two states are never ambiguous). Same pattern as
+ * [com.personaltrack.ui.history.HistoryScreen]'s local `SelectedIdsSaver`.
+ */
+private val SelectedWaypointIdsSaver: Saver<List<Long>?, List<Long>> =
+    Saver(
+        save = { it ?: emptyList() },
+        restore = { if (it.isEmpty()) null else it },
+    )
+
+/**
  * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
  * a density HALO, with a period filter chip row applying to both modes.
  */
@@ -156,7 +170,7 @@ fun GlobalMapScreen(container: AppContainer) {
     var showCustomRangePicker by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var showChooseTripsDialog by remember { mutableStateOf(false) }
-    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
+    var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
 
