@@ -1,11 +1,18 @@
 package com.personaltrack.ui.offline
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -48,6 +55,15 @@ import org.maplibre.android.maps.MapLibreMap
 private const val CUSTOM_MIN_ZOOM = 0
 private const val CUSTOM_MAX_ZOOM_FLOOR = 12
 private const val CUSTOM_MAX_ZOOM_CEILING = 16
+
+/** Floor below which the interactive map (drag-to-draw) must never be squeezed — landscape/IME safety. */
+private val CustomAreaMapMinHeight = 200.dp
+
+/** Floor for the scrollable controls card when the map floor + controls no longer both fit (extreme IME case). */
+private val CustomAreaControlsMinHeight = 120.dp
+
+/** Width of the side controls pane in the landscape (side-by-side) layout. */
+private val CustomAreaControlsPaneWidth = 340.dp
 
 /** Saves the drawn [GeoBounds] (four doubles) so an in-progress custom area survives configuration changes. */
 private val GeoBoundsSaver: Saver<GeoBounds?, List<Double>> =
@@ -108,44 +124,72 @@ fun AddCustomAreaScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                TrackMap(
-                    modifier = Modifier.fillMaxSize(),
-                    mapMode = mapMode,
-                    onMapReady = { map, _ ->
-                        mapLibreMap = map
-                        val region = map.projection.visibleRegion
-                        visibleBounds =
-                            GeoBounds(
-                                region.latLngBounds.latitudeSouth,
-                                region.latLngBounds.longitudeWest,
-                                region.latLngBounds.latitudeNorth,
-                                region.latLngBounds.longitudeEast,
-                            )
+        // Adaptive split, decided by aspect ratio: stacking map-over-controls only works when the
+        // height can hold both (portrait). A landscape phone's content area (~240dp high) cannot
+        // fit the map's 200dp floor plus usable controls — no stacked floor/cap arithmetic can
+        // (E2E-measured: the map ended up squeezed to ~71dp), because heightIn(min) can never
+        // exceed the max constraint a weighted slot hands down. So landscape goes side-by-side:
+        // map full-height on the left, a fixed-width scrollable controls pane on the right.
+        BoxWithConstraints(Modifier.padding(padding).fillMaxSize().imePadding()) {
+            val mapBox: @Composable (Modifier) -> Unit = { mapModifier ->
+                Box(mapModifier) {
+                    TrackMap(
+                        modifier = Modifier.fillMaxSize(),
+                        mapMode = mapMode,
+                        onMapReady = { map, _ ->
+                            mapLibreMap = map
+                            val region = map.projection.visibleRegion
+                            visibleBounds =
+                                GeoBounds(
+                                    region.latLngBounds.latitudeSouth,
+                                    region.latLngBounds.longitudeWest,
+                                    region.latLngBounds.latitudeNorth,
+                                    region.latLngBounds.longitudeEast,
+                                )
+                        },
+                    )
+                }
+            }
+            val controls: @Composable (Modifier) -> Unit = { controlsModifier ->
+                CustomAreaControls(
+                    modifier = controlsModifier,
+                    bounds = visibleBounds,
+                    maxZoom = maxZoom,
+                    onMaxZoomChange = { maxZoom = it },
+                    areaName = areaName,
+                    onAreaNameChange = { areaName = it },
+                    selection = selection,
+                    onSelectionChange = { selection = it },
+                    notOnWifi = !isOnWifi(context),
+                    onDownload = { bounds ->
+                        val name = areaName.ifBlank { context.getString(R.string.offline_add_custom) }
+                        onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt(), selection)
                     },
                 )
             }
-            CustomAreaControls(
-                bounds = visibleBounds,
-                maxZoom = maxZoom,
-                onMaxZoomChange = { maxZoom = it },
-                areaName = areaName,
-                onAreaNameChange = { areaName = it },
-                selection = selection,
-                onSelectionChange = { selection = it },
-                notOnWifi = !isOnWifi(context),
-                onDownload = { bounds ->
-                    val name = areaName.ifBlank { context.getString(R.string.offline_add_custom) }
-                    onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt(), selection)
-                },
-            )
+            if (maxWidth >= maxHeight) {
+                Row(Modifier.fillMaxSize()) {
+                    mapBox(Modifier.weight(1f).fillMaxHeight())
+                    controls(Modifier.width(CustomAreaControlsPaneWidth).fillMaxHeight())
+                }
+            } else {
+                // Portrait stack. The controls card is capped, not the map: unweighted children are
+                // measured before weighted ones, so an uncapped scrollable card would absorb the
+                // full height and starve the weighted map (heightIn(min) cannot exceed an incoming
+                // max constraint of 0). Portrait content sits far below the cap — pixel-identical.
+                val controlsMaxHeight = (maxHeight - CustomAreaMapMinHeight).coerceAtLeast(CustomAreaControlsMinHeight)
+                Column(Modifier.fillMaxSize()) {
+                    mapBox(Modifier.fillMaxWidth().weight(1f).heightIn(min = CustomAreaMapMinHeight))
+                    controls(Modifier.heightIn(max = controlsMaxHeight))
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun CustomAreaControls(
+    modifier: Modifier = Modifier,
     bounds: GeoBounds?,
     maxZoom: Float,
     onMaxZoomChange: (Float) -> Unit,
@@ -164,8 +208,8 @@ private fun CustomAreaControls(
     val baseOk = !includeBase || baseEstimate is TileEstimate.Ok
     val terrainOk = !includeTerrain || terrainEstimate is TileEstimate.Ok
 
-    Card(Modifier.padding(16.dp).fillMaxWidth()) {
-        Column(Modifier.padding(16.dp).imePadding()) {
+    Card(modifier.padding(16.dp).fillMaxWidth()) {
+        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.offline_custom_instructions), style = MaterialTheme.typography.bodyMedium)
 
             OutlinedTextField(
