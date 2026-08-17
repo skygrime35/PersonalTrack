@@ -27,9 +27,14 @@
         android:theme="@style/Theme.PersonalTrack"
         tools:targetApi="35">
 
+        <!-- configChanges: rotation and multi-window/fold resizes remeasure the Compose tree in
+             place instead of recreating the Activity — keeps the live MapLibre views (Record,
+             GlobalMap, TripDetail) from reloading style+tiles on every resize drag. uiMode is
+             deliberately NOT listed so theme changes still recreate and re-resolve resources. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -127,6 +127,19 @@ to the work — no shortcut on tests, verification, or flagged risks.
 - Engines (`recording/`, `stats/`, `data/gpx`) keep their logic in pure, JVM-testable
   classes; Android glue stays thin. New logic follows that split.
 
+## Known, accepted UX limitations (do not re-flag in audits)
+
+- **MapLibre content is invisible to TalkBack** (tracks, waypoint pins, chevrons render as
+  native GL layers with no accessibility nodes). Structural to MapLibre; waypoints stay
+  reachable through the History/TripDetail lists. A map-side fallback would be a feature,
+  not a fix.
+- **Default waypoint pin colors are theme-invariant** (`WaypointPinBitmaps` rasterizes fixed
+  slate tones): dataviz choice so pins read on light, dark and satellite base maps alike.
+- **No tablet/expanded-width adaptation** (no NavigationRail/WindowSizeClass): deliberate for
+  this single-user, phone-first app.
+- **Bottom bar stays visible on stacked screens** (History/Stats/OfflineMaps keep the
+  Settings tab highlighted): owner's quick-access choice over strict M3 top-level-only.
+
 ## Deployment
 
 `deploy/docker-compose.yml` serves the APK download page on `127.0.0.1:6401` behind the
