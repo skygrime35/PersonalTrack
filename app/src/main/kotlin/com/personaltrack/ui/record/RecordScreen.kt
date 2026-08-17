@@ -58,6 +58,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -170,12 +172,12 @@ fun RecordScreen(container: AppContainer) {
     var backgroundRationaleShown by rememberSaveable { mutableStateOf(false) }
     var showBackgroundRationale by remember { mutableStateOf(false) }
     var showSettingsPrompt by remember { mutableStateOf(false) }
-    var showMarkSheet by remember { mutableStateOf(false) }
-    var showResumeDialog by remember { mutableStateOf(false) }
+    var showMarkSheet by rememberSaveable { mutableStateOf(false) }
+    var showResumeDialog by rememberSaveable { mutableStateOf(false) }
     // Set by the resume dialog's "Resume" choice, consumed (and reset) the moment the permission flow
     // actually reaches Step.START — carries the choice across the fine/background permission requests,
     // which the dialog itself may have to wait behind.
-    var pendingResumeTripId by remember { mutableStateOf<Long?>(null) }
+    var pendingResumeTripId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     fun proceed() {
         val current = PermissionsState.from(context)
@@ -446,6 +448,15 @@ private fun ApproximateLocationWarning(
  * because SPEED and ALTITUDE heatmap modes derive their color from those fields. */
 private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
 
+/** Mirrors HistoryScreen.kt's `SelectedIdsSaver` pattern, adapted for the nullable single-selection
+ *  list used below (empty list and "no selection" collapse to the same `null`, matching how
+ *  [selectedWaypointIds] is only ever set to a non-empty list or null, never an empty one). */
+private val SelectedWaypointIdsSaver: Saver<List<Long>?, Any> =
+    listSaver(
+        save = { it ?: emptyList() },
+        restore = { it.takeIf { ids -> ids.isNotEmpty() } },
+    )
+
 @Composable
 private fun RecordingContent(
     container: AppContainer,
@@ -492,7 +503,7 @@ private fun RecordingContent(
     // Auto-follow is on by default; a manual pan/zoom (REASON_API_GESTURE) suspends it so the user's
     // framing isn't overridden by the next fix. The FAB re-enables it and snaps back to the last fix.
     var followEnabled by remember { mutableStateOf(true) }
-    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
+    var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(density) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(showWaypoints)
 

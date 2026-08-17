@@ -109,7 +109,13 @@ object DirectionRenderer {
         accentColorHex: String,
         aboveRoads: Boolean,
     ) {
-        style.addImage(CHEVRON_ICON_ID, buildChevronBitmap(context, accentColorHex))
+        // Same idempotency guard as WaypointMarkerRenderer.registerPinImages: without it, every call
+        // (e.g. each aboveRoads/directionDisplay/heatmapMode change re-running the DisposableEffect
+        // above) re-rasterizes the chevron bitmap even though CHEVRON_ICON_ID's content never changes
+        // across calls in this codebase (accentColorHex is always TrackRenderer.DEFAULT_OVERLAY_COLOR).
+        if (style.getImage(CHEVRON_ICON_ID) == null) {
+            style.addImage(CHEVRON_ICON_ID, buildChevronBitmap(context, accentColorHex))
+        }
         val layer =
             SymbolLayer(CHEVRON_LAYER_ID, TrackRenderer.TRIP_SOURCE_ID).withProperties(
                 iconImage(CHEVRON_ICON_ID),
