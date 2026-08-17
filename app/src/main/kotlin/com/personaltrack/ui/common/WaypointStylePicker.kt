@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -91,6 +93,11 @@ private const val SHAPE_PREVIEW_SIZE_DP = 32
 private const val PREVIEW_SIZE_DP = 40
 private const val BUTTON_PREVIEW_SIZE_DP = 32
 private const val DIMMED_ALPHA = 0.4f
+
+/** Minimum touch target (Android accessibility guideline) for the color/shape swatches below, whose
+ * own visuals (28/32 dp) are smaller: each swatch keeps its compact look centered inside a target
+ * this size, so the tap area meets the guideline without changing what's drawn. */
+private const val SWATCH_TOUCH_TARGET_DP = 48
 
 /** The three pin-style fields [WaypointStylePicker] edits, bundled for callers that carry them across
  * a save boundary ([com.personaltrack.ui.record.MarkPointSheet.onSave],
@@ -180,6 +187,7 @@ fun WaypointStyleButton(
  * the emoji (reverting to shape-based display); picking a color only updates the stored color, which
  * takes effect once the emoji is cleared.
  */
+@OptIn(ExperimentalLayoutApi::class) // FlowRow: experimental in the resolved foundation version.
 @Composable
 fun WaypointStylePicker(
     colorHex: String?,
@@ -205,10 +213,11 @@ fun WaypointStylePicker(
             )
         }
 
-        Row(
+        FlowRow(
             modifier =
                 Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // isNullOrBlank, not == null: the app itself only ever stores null or a palette hex,
             // but externally-written rows (backup restore, manual seeding) may carry "" — a blank
@@ -229,10 +238,11 @@ fun WaypointStylePicker(
             }
         }
 
-        Row(
+        FlowRow(
             modifier =
                 Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             WaypointShape.entries.forEach { candidate ->
                 ShapeSwatch(
@@ -262,6 +272,10 @@ fun WaypointStylePicker(
     }
 }
 
+/**
+ * The [selectable] interactive zone is the full [SWATCH_TOUCH_TARGET_DP] box (accessibility minimum);
+ * the visible swatch stays [SWATCH_SIZE_DP], centered inside it, so the compact look is unchanged.
+ */
 @Composable
 private fun ColorSwatch(
     swatchColor: Color,
@@ -273,15 +287,26 @@ private fun ColorSwatch(
     Box(
         modifier =
             Modifier
-                .size(SWATCH_SIZE_DP.dp)
-                .clip(CircleShape)
-                .background(swatchColor)
-                .border(width = if (selected) 2.dp else 1.dp, color = borderColor, shape = CircleShape)
+                .size(SWATCH_TOUCH_TARGET_DP.dp)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .semantics { this.contentDescription = contentDescription },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(SWATCH_SIZE_DP.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(width = if (selected) 2.dp else 1.dp, color = borderColor, shape = CircleShape),
+        )
+    }
 }
 
+/**
+ * Same 48 dp touch-target-around-compact-visual pattern as [ColorSwatch] — see
+ * [SWATCH_TOUCH_TARGET_DP].
+ */
 @Composable
 private fun ShapeSwatch(
     colorHex: String?,
@@ -296,13 +321,20 @@ private fun ShapeSwatch(
     Box(
         modifier =
             Modifier
-                .size(SHAPE_PREVIEW_SIZE_DP.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(width = 2.dp, color = borderColor, shape = RoundedCornerShape(8.dp))
+                .size(SWATCH_TOUCH_TARGET_DP.dp)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Image(bitmap = bitmap.asImageBitmap(), contentDescription = contentDescription, contentScale = ContentScale.Fit)
+        Box(
+            modifier =
+                Modifier
+                    .size(SHAPE_PREVIEW_SIZE_DP.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(width = 2.dp, color = borderColor, shape = RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(bitmap = bitmap.asImageBitmap(), contentDescription = contentDescription, contentScale = ContentScale.Fit)
+        }
     }
 }
 

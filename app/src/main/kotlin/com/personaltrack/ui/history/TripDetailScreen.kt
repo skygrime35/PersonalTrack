@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -551,7 +553,12 @@ private fun SplitControls(
 ) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(stringResource(R.string.history_split_instructions), style = MaterialTheme.typography.bodySmall)
-        Slider(value = fraction, onValueChange = onFractionChange)
+        val splitDesc = stringResource(R.string.history_split_slider_desc)
+        Slider(
+            value = fraction,
+            onValueChange = onFractionChange,
+            modifier = Modifier.semantics { contentDescription = splitDesc },
+        )
         ConfirmCancelRow(onCancel = onCancel, onConfirm = onConfirm)
     }
 }
@@ -566,7 +573,13 @@ private fun CropControls(
 ) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(stringResource(R.string.history_crop_instructions), style = MaterialTheme.typography.bodySmall)
-        RangeSlider(value = range, onValueChange = onRangeChange, valueRange = valueRange)
+        val cropDesc = stringResource(R.string.history_crop_slider_desc)
+        RangeSlider(
+            value = range,
+            onValueChange = onRangeChange,
+            valueRange = valueRange,
+            modifier = Modifier.semantics { contentDescription = cropDesc },
+        )
         ConfirmCancelRow(onCancel = onCancel, onConfirm = onConfirm)
     }
 }

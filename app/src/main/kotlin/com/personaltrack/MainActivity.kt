@@ -142,7 +142,9 @@ fun AppShell(container: AppContainer) {
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
+                        // contentDescription null: the label below carries the name; duplicating it
+                        // on the icon makes TalkBack announce each destination twice ("Map, Map").
+                        icon = { Icon(dest.icon, contentDescription = null) },
                         label = { Text(stringResource(dest.labelRes)) },
                     )
                 }

@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -308,7 +308,10 @@ fun WaypointDetailSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     if (currentIds.size > 1) {
                         IconButton(onClick = { currentIndex-- }, enabled = currentIndex > 0) {
-                            Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(R.string.waypoint_sheet_previous))
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.waypoint_sheet_previous),
+                            )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -335,7 +338,10 @@ fun WaypointDetailSheet(
                             onClick = { currentIndex++ },
                             enabled = currentIndex < currentIds.size - 1,
                         ) {
-                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.waypoint_sheet_next))
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.waypoint_sheet_next),
+                            )
                         }
                     }
                 }

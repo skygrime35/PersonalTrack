@@ -22,13 +22,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.ui.stats.shortBucketLabel
+
+/** Above this bucket count, TalkBack custom actions are bounded to non-empty buckets only. */
+private const val CUSTOM_ACTION_BUCKET_THRESHOLD = 20
 
 /**
  * Evolution bar chart for [PeriodBucket]s: one Canvas bar per bucket, scrollable so long histories
@@ -67,9 +72,32 @@ fun PeriodBarChart(
                 "maximum ${valueLabel(values.max())}, average ${valueLabel(values.average())}. " +
                 "Overall trend: $trend."
         }
+    val revealActions =
+        remember(buckets) {
+            val indexed = buckets.withIndex().toList()
+            val candidates =
+                if (buckets.size > CUSTOM_ACTION_BUCKET_THRESHOLD) {
+                    indexed.filter { (_, bucket) -> valueOf(bucket) > 0.0 }
+                } else {
+                    indexed
+                }
+            candidates.map { (index, bucket) ->
+                index to "${shortBucketLabel(bucket, granularity)}: ${valueLabel(valueOf(bucket))}"
+            }
+        }
 
     LazyRow(
-        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary },
+        modifier =
+            modifier.fillMaxWidth().clearAndSetSemantics {
+                contentDescription = chartSummary
+                customActions =
+                    revealActions.map { (index, label) ->
+                        CustomAccessibilityAction(label = label) {
+                            selectedIndex = index
+                            true
+                        }
+                    }
+            },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(buckets) { index, bucket ->

@@ -10,8 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +57,7 @@ import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.formatDistance
 import com.personaltrack.stats.formatDuration
 import com.personaltrack.stats.formatSpeed
+import com.personaltrack.ui.common.rememberReduceMotion
 import com.personaltrack.ui.stats.charts.ExplorationTrendChart
 import com.personaltrack.ui.stats.charts.HourlyProfileChart
 import com.personaltrack.ui.stats.charts.PeriodBarChart
@@ -183,10 +186,25 @@ private fun TotalsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_totals))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatTile(stringResource(R.string.stats_tile_distance), formatDistance(records.totalDistanceMeters), Modifier.weight(1f))
-            StatTile(stringResource(R.string.stats_tile_time), formatDuration(records.totalMovingTimeMillis), Modifier.weight(1f))
-            StatTile(stringResource(R.string.stats_tile_trips), records.totalTrips.toString(), Modifier.weight(1f))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        ) {
+            StatTile(
+                stringResource(R.string.stats_tile_distance),
+                formatDistance(records.totalDistanceMeters),
+                Modifier.weight(1f).fillMaxHeight(),
+            )
+            StatTile(
+                stringResource(R.string.stats_tile_time),
+                formatDuration(records.totalMovingTimeMillis),
+                Modifier.weight(1f).fillMaxHeight(),
+            )
+            StatTile(
+                stringResource(R.string.stats_tile_trips),
+                records.totalTrips.toString(),
+                Modifier.weight(1f).fillMaxHeight(),
+            )
         }
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             STATS_GRANULARITIES.forEachIndexed { index, candidate ->
@@ -346,17 +364,28 @@ private fun SectionTitle(text: String) {
     Text(text = text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
 }
 
-/** A light, subtly pulsing skeleton — no layout jump once the real content lands. */
+/**
+ * A light, subtly pulsing skeleton — no layout jump once the real content lands. Honors the
+ * system's "remove animations" accessibility setting by freezing at a static mid alpha instead of
+ * pulsing, same treatment as [com.personaltrack.ui.common.FeedbackHintHost].
+ */
 @Composable
 private fun StatsLoadingSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "stats-skeleton")
-    val alpha by
-        transition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 0.8f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-            label = "stats-skeleton-alpha",
-        )
+    val reduceMotion = rememberReduceMotion()
+    val alpha =
+        if (reduceMotion) {
+            0.6f
+        } else {
+            val transition = rememberInfiniteTransition(label = "stats-skeleton")
+            val animatedAlpha by
+                transition.animateFloat(
+                    initialValue = 0.4f,
+                    targetValue = 0.8f,
+                    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                    label = "stats-skeleton-alpha",
+                )
+            animatedAlpha
+        }
     val skeletonColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
 
     Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

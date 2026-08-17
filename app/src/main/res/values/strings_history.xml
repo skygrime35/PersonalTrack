@@ -16,6 +16,8 @@
     <string name="history_delete_dialog_text">This permanently deletes the trip, its track and its waypoints. This cannot be undone.</string>
     <string name="history_split_instructions">Drag to choose where to cut. Everything after the marker becomes a new trip.</string>
     <string name="history_crop_instructions">Drag the handles to trim the start and end of the trip.</string>
+    <string name="history_split_slider_desc">Split position</string>
+    <string name="history_crop_slider_desc">Crop range</string>
     <string name="history_distance_label">Distance</string>
     <string name="history_duration_label">Duration</string>
     <string name="history_moving_time_label">Moving time</string>

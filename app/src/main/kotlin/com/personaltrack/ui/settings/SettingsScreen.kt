@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
@@ -292,6 +294,7 @@ private fun RecordingSection(
                                 .fillMaxWidth()
                                 .selectable(
                                     selected = seconds == intervalSeconds,
+                                    role = Role.RadioButton,
                                     onClick = {
                                         viewModel.setIntervalSeconds(seconds)
                                         feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
@@ -301,10 +304,7 @@ private fun RecordingSection(
                         ) {
                             RadioButton(
                                 selected = seconds == intervalSeconds,
-                                onClick = {
-                                    viewModel.setIntervalSeconds(seconds)
-                                    feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
-                                },
+                                onClick = null,
                             )
                             Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
                         }
@@ -314,7 +314,19 @@ private fun RecordingSection(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .toggleable(
+                    value = autoPauseEnabled,
+                    role = Role.Switch,
+                    onValueChange = { checked ->
+                        viewModel.setAutoPauseEnabled(checked)
+                        feedbackHints.show(
+                            context.getString(if (checked) R.string.settings_hint_auto_pause_on else R.string.settings_hint_auto_pause_off),
+                        )
+                    },
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
@@ -326,19 +338,25 @@ private fun RecordingSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = autoPauseEnabled,
-                onCheckedChange = { checked ->
-                    viewModel.setAutoPauseEnabled(checked)
-                    feedbackHints.show(
-                        context.getString(if (checked) R.string.settings_hint_auto_pause_on else R.string.settings_hint_auto_pause_off),
-                    )
-                },
-            )
+            Switch(checked = autoPauseEnabled, onCheckedChange = null)
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .toggleable(
+                    value = ultraPrecisionEnabled,
+                    role = Role.Switch,
+                    onValueChange = { checked ->
+                        viewModel.setUltraPrecisionEnabled(checked)
+                        feedbackHints.show(
+                            context.getString(
+                                if (checked) R.string.settings_hint_ultra_precision_on else R.string.settings_hint_ultra_precision_off,
+                            ),
+                        )
+                    },
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -350,17 +368,7 @@ private fun RecordingSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = ultraPrecisionEnabled,
-                onCheckedChange = { checked ->
-                    viewModel.setUltraPrecisionEnabled(checked)
-                    feedbackHints.show(
-                        context.getString(
-                            if (checked) R.string.settings_hint_ultra_precision_on else R.string.settings_hint_ultra_precision_off,
-                        ),
-                    )
-                },
-            )
+            Switch(checked = ultraPrecisionEnabled, onCheckedChange = null)
         }
 
         BatteryOptimizationRow()
@@ -441,7 +449,21 @@ private fun MapSection(
         Text(stringResource(R.string.settings_section_map), style = MaterialTheme.typography.titleMedium)
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .toggleable(
+                    value = tracesAboveRoads,
+                    role = Role.Switch,
+                    onValueChange = { checked ->
+                        viewModel.setTracesAboveRoads(checked)
+                        feedbackHints.show(
+                            context.getString(
+                                if (checked) R.string.settings_hint_tracks_on_top_on else R.string.settings_hint_tracks_on_top_off,
+                            ),
+                        )
+                    },
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -453,17 +475,7 @@ private fun MapSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = tracesAboveRoads,
-                onCheckedChange = { checked ->
-                    viewModel.setTracesAboveRoads(checked)
-                    feedbackHints.show(
-                        context.getString(
-                            if (checked) R.string.settings_hint_tracks_on_top_on else R.string.settings_hint_tracks_on_top_off,
-                        ),
-                    )
-                },
-            )
+            Switch(checked = tracesAboveRoads, onCheckedChange = null)
         }
 
         Text(
@@ -574,7 +586,26 @@ private fun HintsSection(
         Text(stringResource(R.string.settings_section_hints), style = MaterialTheme.typography.titleMedium)
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .toggleable(
+                    value = feedbackHintsEnabled,
+                    role = Role.Switch,
+                    onValueChange = { checked ->
+                        // force=true: the gate's `enabled` snapshot hasn't recomposed from this same click
+                        // yet (DataStore write is async), so a plain show() would be dropped either way —
+                        // this switch's own confirmation is the one deliberate exception to "hints off means
+                        // silent," including the final "Hints disabled" wink on the way out.
+                        if (checked) {
+                            viewModel.setFeedbackHintsEnabled(true)
+                            feedbackHints.show(context.getString(R.string.settings_hint_hints_on), force = true)
+                        } else {
+                            feedbackHints.show(context.getString(R.string.settings_hint_hints_off), force = true)
+                            viewModel.setFeedbackHintsEnabled(false)
+                        }
+                    },
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -586,22 +617,7 @@ private fun HintsSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = feedbackHintsEnabled,
-                onCheckedChange = { checked ->
-                    // force=true: the gate's `enabled` snapshot hasn't recomposed from this same click
-                    // yet (DataStore write is async), so a plain show() would be dropped either way —
-                    // this switch's own confirmation is the one deliberate exception to "hints off means
-                    // silent," including the final "Hints disabled" wink on the way out.
-                    if (checked) {
-                        viewModel.setFeedbackHintsEnabled(true)
-                        feedbackHints.show(context.getString(R.string.settings_hint_hints_on), force = true)
-                    } else {
-                        feedbackHints.show(context.getString(R.string.settings_hint_hints_off), force = true)
-                        viewModel.setFeedbackHintsEnabled(false)
-                    }
-                },
-            )
+            Switch(checked = feedbackHintsEnabled, onCheckedChange = null)
         }
     }
 }
