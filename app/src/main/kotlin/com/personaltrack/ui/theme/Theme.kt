@@ -13,6 +13,12 @@ import androidx.compose.ui.graphics.Color
 val TrailGreen = Color(0xFF16A34A)
 val TrailGreenBright = Color(0xFF4ADE80)
 
+// primary (light only): TrailGreen against white onPrimary measures 3.30:1, below the 4.5:1 AA
+// floor for the default M3 CTAs used across the app. This deepened shade restores AA (~5.02:1)
+// without touching TrailGreen itself, which stays live as SplitPreviewRenderer's map paint color —
+// a distinct token rather than a shared shift. Dark's primary (TrailGreenBright, ~10.25:1) is untouched.
+val TrailGreenPrimaryLight = Color(0xFF15803D)
+
 // primaryContainer/onPrimaryContainer tokens: left unset, Material 3's default scheme falls back to
 // a lavender container derived from the seed color, not this app's green accent — the "blue" FABs
 // users otherwise see. Wired into both color schemes below.
@@ -84,7 +90,7 @@ fun String.hexToComposeColor(): Color = Color(android.graphics.Color.parseColor(
 
 private val LightColors =
     lightColorScheme(
-        primary = TrailGreen,
+        primary = TrailGreenPrimaryLight,
         onPrimary = Color.White,
         primaryContainer = TrailGreenContainerLight,
         onPrimaryContainer = OnTrailGreenContainerLight,
@@ -96,6 +102,9 @@ private val LightColors =
         tertiaryContainer = LiveTertiaryContainerLight,
         onTertiaryContainer = OnLiveTertiaryContainerLight,
         background = SlateLight,
+        // onBackground: left unset, M3's baseline falls back to a violet-tinted near-black — the same
+        // mauve drift the neutral tokens above already correct for surface. Mirrored onSurface instead.
+        onBackground = SlateDark,
         surface = SlateSurfaceLight,
         onSurface = SlateDark,
         surfaceVariant = SurfaceVariantLight,
@@ -105,6 +114,9 @@ private val LightColors =
         inverseSurface = SlateSurfaceDark,
         inverseOnSurface = SlateLight,
         error = DangerRed,
+        // onError: left unset, M3's baseline default is still correct here (white), but made explicit
+        // for the same reason onBackground now is — a verified, intentional value rather than a fallback.
+        onError = Color.White,
         errorContainer = ErrorContainerLight,
         onErrorContainer = OnErrorContainerLight,
     )
@@ -123,6 +135,9 @@ private val DarkColors =
         tertiaryContainer = LiveTertiaryContainerDark,
         onTertiaryContainer = OnLiveTertiaryContainerDark,
         background = SlateDark,
+        // onBackground: mirrors onSurface for the same reason as the light scheme above — M3's
+        // unset default is a violet-tinted off-white, not this palette's neutral slate.
+        onBackground = SlateLight,
         surface = SlateSurfaceDark,
         onSurface = SlateLight,
         surfaceVariant = SurfaceVariantDark,
@@ -132,6 +147,9 @@ private val DarkColors =
         inverseSurface = SlateLight,
         inverseOnSurface = SlateDark,
         error = Color(0xFFF87171),
+        // onError: SlateDark rather than M3's baseline maroon-black, matching this scheme's convention
+        // of pairing bright accent colors (onPrimary, onSecondary) with SlateDark instead of pure black.
+        onError = SlateDark,
         errorContainer = ErrorContainerDark,
         onErrorContainer = OnErrorContainerDark,
     )
