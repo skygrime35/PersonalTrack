@@ -42,9 +42,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +83,7 @@ import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
+import kotlinx.coroutines.delay
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import kotlin.math.ceil
@@ -95,6 +98,18 @@ private val EditModeSaver: Saver<EditMode, String> =
     )
 
 /**
+ * [rememberSaveable] has no built-in [Saver] for a nullable [List]; same pattern as HistoryScreen's
+ * `SelectedIdsSaver`, adapted to a nullable, order-preserving list (null means "no waypoint tapped",
+ * as opposed to an empty selection — the tap handler only ever assigns a non-empty list, so the
+ * null <-> empty-list round trip below is safe).
+ */
+private val SelectedWaypointIdsSaver: Saver<List<Long>?, Any> =
+    listSaver(
+        save = { it ?: emptyList() },
+        restore = { if (it.isEmpty()) null else it },
+    )
+
+/**
  * Map height cap in landscape: a fraction of the available screen height (see [TripDetailScreen]'s
  * [BoxWithConstraints]), so a wide/short layout never lets the map push stats/edit controls off-screen.
  */
@@ -102,6 +117,13 @@ private const val MAP_HEIGHT_FRACTION = 0.45f
 
 /** Points above which the map render/preview gets thinned — see [thinnedForPreview]. */
 internal const val PREVIEW_POINT_THRESHOLD = 3000
+
+/**
+ * Minimum delay between two split/crop preview GeoJSON updates while dragging the slider — same
+ * cadence family as [com.personaltrack.map.LiveGradientGate]'s live-refresh gate, applied locally
+ * here via a debounced [LaunchedEffect] instead of a shared gate class.
+ */
+private const val PREVIEW_UPDATE_THROTTLE_MS = 200L
 
 /**
  * Trip detail: track map (+ waypoint markers), stats and the rename/delete/export/split/crop
@@ -130,8 +152,14 @@ fun TripDetailScreen(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    var selectedWaypointIds by remember { mutableStateOf<List<Long>?>(null) }
+    var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
+
+    // Mapped once per data load instead of on every split/crop slider drag frame (each frame only
+    // needs take/drop on this pre-mapped list, not a fresh O(n) re-map — see the throttled preview
+    // LaunchedEffect below). Real split/crop indices/timestamps at confirm time still come off the
+    // untouched `points` list, unaffected by this.
+    val trackPoints = remember(points) { points.toTrackPoints() }
 
     var editMode by rememberSaveable(stateSaver = EditModeSaver) { mutableStateOf(EditMode.NONE) }
     var splitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
@@ -240,28 +268,41 @@ fun TripDetailScreen(
 
     // Drives the split/crop preview during a slider drag: only updates the existing sources'
     // GeoJSON data (see SplitPreviewRenderer.update) instead of the full rebuild above, which stays
-    // reserved for entering/leaving edit mode or a change in the underlying point data.
+    // reserved for entering/leaving edit mode or a change in the underlying point data. Reruns on
+    // every drag frame (splitFraction/cropStartIndex/cropEndIndex change on each pointer move), so
+    // its body is throttled to PREVIEW_UPDATE_THROTTLE_MS: a fast drag cancels+restarts this
+    // LaunchedEffect before the delay elapses, so intermediate frames never reach the update call,
+    // while the trailing frame (drag pause or release) always survives long enough to fire —
+    // bounding the update rate without ever skipping the final, exact selection. take/drop happen on
+    // the already-mapped `trackPoints` (see above) instead of re-mapping `points` on every frame.
+    var lastPreviewRenderTs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(style, editMode, splitFraction, cropStartIndex, cropEndIndex, tracesAboveRoads) {
         val s = style ?: return@LaunchedEffect
-        if (points.isEmpty()) return@LaunchedEffect
+        if (points.isEmpty() || editMode == EditMode.NONE) return@LaunchedEffect
+        val elapsedSinceLastRender = System.currentTimeMillis() - lastPreviewRenderTs
+        if (elapsedSinceLastRender < PREVIEW_UPDATE_THROTTLE_MS) {
+            delay(PREVIEW_UPDATE_THROTTLE_MS - elapsedSinceLastRender)
+        }
+        lastPreviewRenderTs = System.currentTimeMillis()
         when (editMode) {
             EditMode.SPLIT -> {
                 val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
                 SplitPreviewRenderer.update(
                     s,
-                    points.take(idx).toTrackPoints().thinnedForPreview(),
-                    points.drop(idx).toTrackPoints().thinnedForPreview(),
+                    trackPoints.take(idx).thinnedForPreview(),
+                    trackPoints.drop(idx).thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
             EditMode.CROP -> {
                 val kept =
-                    points.subList(cropStartIndex, (cropEndIndex + 1).coerceAtMost(points.size))
-                val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
+                    trackPoints.subList(cropStartIndex, (cropEndIndex + 1).coerceAtMost(trackPoints.size))
+                val removed =
+                    trackPoints.take(cropStartIndex) + trackPoints.drop((cropEndIndex + 1).coerceAtMost(trackPoints.size))
                 SplitPreviewRenderer.update(
                     s,
-                    removed.toTrackPoints().thinnedForPreview(),
-                    kept.toTrackPoints().thinnedForPreview(),
+                    removed.thinnedForPreview(),
+                    kept.thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }

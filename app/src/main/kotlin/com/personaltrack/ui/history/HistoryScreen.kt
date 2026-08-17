@@ -14,9 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -106,7 +110,15 @@ fun HistoryScreen(
             uri?.let(viewModel::importGpx)
         }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
+    Scaffold(
+        // Top status-bar inset is left to each destination's own TopAppBar (list, selection, and
+        // detail all supply one — see HistoryListScreen/SelectionTopBar/DetailTopBar) so it is
+        // applied exactly once. Reserving it here too stacked with the TopAppBar's own inset,
+        // pushing titles ~2x the status-bar height below the top of the screen — same lesson as
+        // MainActivity's shell Scaffold.
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
         val currentTripId = selectedTripId
         if (currentTripId == null) {
             val recordingTrip = activeTrip?.takeIf { snapshot.status == RecordingStatus.RECORDING }
