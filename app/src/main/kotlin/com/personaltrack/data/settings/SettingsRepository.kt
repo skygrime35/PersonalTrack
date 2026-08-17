@@ -43,6 +43,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val heatmapMode = stringPreferencesKey("heatmap_mode")
         val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
         val map3dEnabled = booleanPreferencesKey("map_3d_enabled")
+        val showWaypoints = booleanPreferencesKey("show_waypoints")
         val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
         val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
         val directionDisplay = stringPreferencesKey("direction_display")
@@ -97,6 +98,14 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setMap3dEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.map3dEnabled] = enabled }
+    }
+
+    /** False (default). True: show waypoint markers on the map. */
+    val showWaypoints: Flow<Boolean> =
+        dataStore.data.map { it[Keys.showWaypoints] ?: false }
+
+    suspend fun setShowWaypoints(enabled: Boolean) {
+        dataStore.edit { it[Keys.showWaypoints] = enabled }
     }
 
     /** True (default): toggling things shows a transient confirmation hint at the bottom of the screen. */

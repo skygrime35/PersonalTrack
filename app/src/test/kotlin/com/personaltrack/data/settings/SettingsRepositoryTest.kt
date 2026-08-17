@@ -98,4 +98,21 @@ class SettingsRepositoryTest {
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(HeatmapMode.TRACES, settings.heatmapMode.first())
         }
+
+    @Test
+    fun `showWaypoints defaults to false and round-trips true`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(false, settings.showWaypoints.first())
+
+            settings.setShowWaypoints(true)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(true, settings.showWaypoints.first())
+        }
 }

@@ -31,8 +31,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Exercises [RecordViewModel]'s map-surface controls added on top of the pre-existing recording
  * engine wiring: the settings-backed [RecordViewModel.mapMode]/[RecordViewModel.map3dEnabled]/
- * [RecordViewModel.heatmapMode] StateFlows and their cycle actions, the local (non-persisted)
- * [RecordViewModel.showWaypoints] toggle, and [RecordViewModel.waypoints] reacting to the DB.
+ * [RecordViewModel.heatmapMode]/[RecordViewModel.showWaypoints] StateFlows and their toggle/cycle
+ * actions, and [RecordViewModel.waypoints] reacting to the DB.
  *
  * Uses a real [AppContainer] (unlike [com.personaltrack.ui.map.GlobalMapViewModelTest], which
  * hand-rolls an in-memory Room db + bare [com.personaltrack.data.settings.SettingsRepository]):
@@ -65,6 +65,7 @@ class RecordViewModelTest {
         collectorScope.launch { viewModel.mapMode.collect {} }
         collectorScope.launch { viewModel.map3dEnabled.collect {} }
         collectorScope.launch { viewModel.heatmapMode.collect {} }
+        collectorScope.launch { viewModel.showWaypoints.collect {} }
         collectorScope.launch { viewModel.waypoints.collect {} }
     }
 
@@ -130,15 +131,18 @@ class RecordViewModelTest {
         }
 
     @Test
-    fun `toggleWaypoints flips the local visibility flag, not backed by settings`() {
-        assertEquals(false, viewModel.showWaypoints.value)
+    fun `showWaypoints defaults to false and toggleWaypoints flips it back and forth`() =
+        runBlocking {
+            awaitCondition { !viewModel.showWaypoints.value }
 
-        viewModel.toggleWaypoints()
-        assertTrue(viewModel.showWaypoints.value)
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.showWaypoints.value }
+            assertTrue(viewModel.showWaypoints.value)
 
-        viewModel.toggleWaypoints()
-        assertTrue(!viewModel.showWaypoints.value)
-    }
+            viewModel.toggleWaypoints()
+            awaitCondition { !viewModel.showWaypoints.value }
+            assertTrue(!viewModel.showWaypoints.value)
+        }
 
     @Test
     fun `waypoints emits the newly inserted waypoint`() =

@@ -17,14 +17,14 @@ import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,12 +36,10 @@ import kotlinx.coroutines.withContext
  * saves go through [AppContainer.waypointDao]. [appContext] is only used for [WaypointCapture]'s photo/
  * video files and URIs.
  *
- * Map surface settings ([mapMode]/[map3dEnabled]/[heatmapMode]) mirror [AppContainer.settings], same
- * `stateIn(WhileSubscribed)` pattern as [com.personaltrack.ui.history.HistoryViewModel] — the live map
- * on this screen needs the same base-map/relief/heatmap-mode controls as the global map and trip
- * detail screens. [showWaypoints] is deliberately NOT persisted (unlike the others): it is local,
- * per-screen-visit UI state, mirroring [com.personaltrack.ui.map.GlobalMapViewModel]'s own
- * showWaypoints.
+ * Map surface settings ([mapMode]/[map3dEnabled]/[heatmapMode]/[showWaypoints]) mirror
+ * [AppContainer.settings], same `stateIn(WhileSubscribed)` pattern as
+ * [com.personaltrack.ui.history.HistoryViewModel] — the live map on this screen needs the same
+ * base-map/relief/heatmap-mode/waypoints controls as the global map and trip detail screens.
  */
 class RecordViewModel(
     private val container: AppContainer,
@@ -49,7 +47,13 @@ class RecordViewModel(
 ) : ViewModel() {
     val snapshot: StateFlow<RecordingSnapshot> = container.recordingController.state
 
-    @OptIn(ExperimentalCoroutinesApi::class)
+    // Rate-limited via `sample`, same pattern (and interval) as GlobalMapViewModel's `activeTrip` —
+    // see that class's doc: a live GPS fix only needs to grow the on-map track, never a full re-map
+    // of the entire trip's points on every single fix. `sample` is safe here because `observePoints`
+    // is a hot, never-completing Room flow for as long as something collects it (this StateFlow's own
+    // WhileSubscribed keeps it alive across the screen's lifetime): the sampling ticker always gets a
+    // chance to fire and flush the latest value, it never gets cancelled mid-window and drops it.
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val tripPoints: StateFlow<List<TrackPointEntity>> =
         snapshot
             .map { it.tripId }
@@ -57,6 +61,7 @@ class RecordViewModel(
             .flatMapLatest { tripId ->
                 if (tripId != null) container.tripDao.observePoints(tripId) else flowOf(emptyList())
             }
+            .sample(TRIP_POINTS_SAMPLE_INTERVAL_MS)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     /** Most recent finished trip, shown as a summary under the Start button in IDLE state. */
@@ -81,10 +86,10 @@ class RecordViewModel(
         container.settings.heatmapMode
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HeatmapMode.TRACES)
 
-    private val _showWaypoints = MutableStateFlow(false)
-
-    /** Local-only, not persisted (see class doc): resets to hidden on every fresh screen visit. */
-    val showWaypoints: StateFlow<Boolean> = _showWaypoints.asStateFlow()
+    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.showWaypoints]. False by default. */
+    val showWaypoints: StateFlow<Boolean> =
+        container.settings.showWaypoints
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     val waypoints: StateFlow<List<WaypointEntity>> =
         container.waypointDao
@@ -113,7 +118,7 @@ class RecordViewModel(
     }
 
     fun toggleWaypoints() {
-        _showWaypoints.value = !_showWaypoints.value
+        viewModelScope.launch { container.settings.setShowWaypoints(!showWaypoints.value) }
     }
 
     fun preparePhotoCapture(): WaypointCapture.Capture = WaypointCapture.preparePhoto(appContext)
@@ -163,6 +168,7 @@ class RecordViewModel(
 
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
+        private const val TRIP_POINTS_SAMPLE_INTERVAL_MS = 1_000L
     }
 }
 

@@ -109,7 +109,6 @@ class GlobalMapViewModel(
     private val settings: SettingsRepository,
 ) : ViewModel() {
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
-    private val showWaypoints = MutableStateFlow(false)
     private val _uiState = MutableStateFlow(GlobalMapUiState())
     val uiState: StateFlow<GlobalMapUiState> = _uiState.asStateFlow()
 
@@ -193,7 +192,7 @@ class GlobalMapViewModel(
             settings.heatmapMode.collect { mode -> _uiState.update { it.copy(heatmapMode = mode) } }
         }
         viewModelScope.launch {
-            showWaypoints.collect { show -> _uiState.update { it.copy(showWaypoints = show) } }
+            settings.showWaypoints.collect { show -> _uiState.update { it.copy(showWaypoints = show) } }
         }
         viewModelScope.launch {
             settings.map3dEnabled.collect { enabled -> _uiState.update { it.copy(map3dEnabled = enabled) } }
@@ -214,7 +213,8 @@ class GlobalMapViewModel(
     fun resetDisplayFilter() = setDisplayFilter(TripDisplayFilter.Period(PeriodFilter.AllTime))
 
     fun toggleWaypoints() {
-        showWaypoints.value = !showWaypoints.value
+        val next = !_uiState.value.showWaypoints
+        viewModelScope.launch { settings.setShowWaypoints(next) }
     }
 
     /** Cycles the heatmap mode (see [HeatmapMode] / [nextHeatmapMode]): TRACES -> HALO -> SPEED -> ALTITUDE -> TRACES. */
