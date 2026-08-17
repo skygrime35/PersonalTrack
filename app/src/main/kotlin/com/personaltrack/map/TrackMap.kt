@@ -88,6 +88,9 @@ fun TrackMap(
 
         val componentCallbacks =
             object : ComponentCallbacks2 {
+                // Deliberate no-op: MapLibre's MapView has no configuration hook to forward
+                // (Compose remeasures the AndroidView on size changes), unlike the memory
+                // callbacks below which the native engine does need.
                 override fun onConfigurationChanged(newConfig: Configuration) = Unit
 
                 override fun onLowMemory() {

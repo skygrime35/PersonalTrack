@@ -61,6 +61,8 @@ fun MediaViewerOverlay(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // Fixed black/white, not colorScheme tokens: a media lightbox is deliberately
+        // theme-invariant (cinema pattern) — a neutral black stage in light and dark alike.
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             when (type) {
                 WaypointMediaType.PHOTO ->
