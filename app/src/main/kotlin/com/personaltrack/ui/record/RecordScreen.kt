@@ -125,6 +125,7 @@ import com.personaltrack.ui.theme.LocationPuckLight
 import com.personaltrack.ui.theme.SlateSurfaceDark
 import com.personaltrack.ui.theme.SlateSurfaceLight
 import com.personaltrack.ui.theme.toMapLibreHex
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -134,6 +135,11 @@ import org.maplibre.android.maps.Style
 
 private const val LIVE_POSITION_ZOOM = 17.0
 private const val SNACKBAR_GAP_DP = 16
+
+/** Throttle for TRACES/HALO's live point-set upload, and the catch-up delay after a skipped one
+ *  (see the `liveTrackGate`/`uploadLiveTrack` doc below) — same cadence as [LiveGradientGate]'s own
+ *  default, kept as an explicit local constant since that default is private to that class. */
+private const val TRACK_RENDER_THROTTLE_MS = 5_000L
 
 /**
  * Record tab (SPECS must-haves 5, 6): IDLE shows a big Start button plus the last trip summary;
@@ -592,6 +598,17 @@ private fun RecordingContent(
                 }
             }
 
+        // Same throttle for TRACES/HALO's raw-point upload: re-serializing the full trip
+        // FeatureCollection via setGeoJson on every accepted fix is just as costly as SPEED/
+        // ALTITUDE's segment re-render once a trip runs into the thousands of points (Ultra
+        // precision = 1 fix/s). No color ramp here, so K is a placeholder Unit — the gate is reused
+        // purely for its time-gating. Keyed on style like speedGate/altitudeGate above, so a fresh/
+        // reloaded style has no `lastRenderTs` yet and always renders on its first tick.
+        val liveTrackGate: LiveGradientGate<TrackRenderer.TrackPoint, Unit> =
+            remember(style) {
+                LiveGradientGate(minRefreshIntervalMs = TRACK_RENDER_THROTTLE_MS) { pts -> pts to Unit }
+            }
+
         LaunchedEffect(style, points, tracesAboveRoads, heatmapMode, hillshadeActive) {
             val s = style ?: return@LaunchedEffect
             // Forces an immediate render (bypassing the gate's rate limit) the instant the mode
@@ -605,21 +622,32 @@ private fun RecordingContent(
                     (lastHillshadeActive != null && lastHillshadeActive != hillshadeActive) ||
                     rampChanged
 
+            // TRACES/HALO: clear+force render on the same transitions that already force a clear
+            // (mode entry, aboveRoads/hillshade flip) — the FAB/toggle just changed, don't make the
+            // user wait up to 5s to see it. Otherwise let liveTrackGate throttle the upload. When
+            // throttled, wait out the rest of the window and render anyway: `points` never changing
+            // again (recording stops, or fixes stop arriving while auto-paused) means this effect
+            // never re-fires, so without this the last points in flight could stay unrendered
+            // indefinitely. If a newer fix arrives first, the effect restarts and cancels this delay,
+            // so it never races a fresher render.
+            suspend fun uploadLiveTrack(render: () -> Unit) {
+                val clearNeeded = needsClear()
+                if (clearNeeded) TrackRenderer.clear(s)
+                lastRenderMode = heatmapMode
+                lastAboveRoads = tracesAboveRoads
+                lastHillshadeActive = hillshadeActive
+                if (liveTrackGate.onPoints(trackPoints, now, force = clearNeeded) == null) {
+                    delay(TRACK_RENDER_THROTTLE_MS)
+                    liveTrackGate.onPoints(trackPoints, System.currentTimeMillis(), force = true)
+                }
+                render()
+            }
+
             when (heatmapMode) {
-                HeatmapMode.TRACES -> {
-                    if (needsClear()) TrackRenderer.clear(s)
-                    lastRenderMode = heatmapMode
-                    lastAboveRoads = tracesAboveRoads
-                    lastHillshadeActive = hillshadeActive
-                    TrackRenderer.updateTripTrack(s, trackPoints, aboveRoads = tracesAboveRoads)
-                }
-                HeatmapMode.HALO -> {
-                    if (needsClear()) TrackRenderer.clear(s)
-                    lastRenderMode = heatmapMode
-                    lastAboveRoads = tracesAboveRoads
-                    lastHillshadeActive = hillshadeActive
-                    TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads)
-                }
+                HeatmapMode.TRACES ->
+                    uploadLiveTrack { TrackRenderer.updateTripTrack(s, trackPoints, aboveRoads = tracesAboveRoads) }
+                HeatmapMode.HALO ->
+                    uploadLiveTrack { TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads) }
                 HeatmapMode.SPEED -> {
                     val render = speedGate.onPoints(trackPoints, now, force = force) ?: return@LaunchedEffect
                     if (needsClear(render.rampChanged)) TrackRenderer.clear(s)
@@ -749,7 +777,11 @@ private fun RecordingContent(
 
         Button(
             onClick = onStop,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
         ) {
             Text(stringResource(R.string.record_stop))
@@ -881,16 +913,19 @@ private fun RecordingContent(
             }
         }
 
-        val snackbarBottomPadding = with(density) { actionsHeightPx.toDp() } + SNACKBAR_GAP_DP.dp
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottomPadding),
-        ) { data -> Snackbar(data) }
-
-        FeedbackHintHost(
-            state = feedbackHints,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
-        )
+        // Single shared anchor for both bottom-center overlays — previously each computed its own
+        // offset independently (measured actions height + gap vs. a fixed 96.dp guess), which could
+        // overlap at large font scale once the measured offset grew past the fixed one. Stacking them
+        // in one Column keeps them mutually exclusive of overlap regardless of either's real size.
+        val bottomOverlayAnchor = with(density) { actionsHeightPx.toDp() } + SNACKBAR_GAP_DP.dp
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomOverlayAnchor),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SNACKBAR_GAP_DP.dp),
+        ) {
+            SnackbarHost(hostState = snackbarHostState) { data -> Snackbar(data) }
+            FeedbackHintHost(state = feedbackHints)
+        }
     }
 
     selectedWaypointIds?.let { ids ->
