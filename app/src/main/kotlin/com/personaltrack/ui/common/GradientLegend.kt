@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -40,11 +41,16 @@ fun GradientLegend(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.height(MAP_CONTROL_HEIGHT),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        // Content is vertically centered within the fixed MAP_CONTROL_HEIGHT so the legend lines up
+        // with the FAB column/RecordingActions button sharing this same bottom control row.
+        Column(
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Box(
                 modifier =
                     Modifier

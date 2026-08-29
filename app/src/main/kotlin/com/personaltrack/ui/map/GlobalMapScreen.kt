@@ -27,9 +27,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -411,6 +409,14 @@ fun GlobalMapScreen(container: AppContainer) {
             when (uiState.heatmapMode) {
                 HeatmapMode.TRACES ->
                     TrackRenderer.updateAllTracksOverlay(currentStyle, uiState.tracksByTrip, aboveRoads = tracesAboveRoads)
+                HeatmapMode.CLASSIC ->
+                    TrackRenderer.updateAllTracksOverlay(
+                        currentStyle,
+                        uiState.tracksByTrip,
+                        aboveRoads = tracesAboveRoads,
+                        colorHex = TrackRenderer.CLASSIC_COLOR,
+                        opacity = 1f,
+                    )
                 HeatmapMode.HALO ->
                     TrackRenderer.updateHeatmapHalo(currentStyle, uiState.allPoints, aboveRoads = tracesAboveRoads)
                 HeatmapMode.SPEED ->
@@ -586,7 +592,8 @@ fun GlobalMapScreen(container: AppContainer) {
         val currentMapModeLabel = stringResource(mapModeLabelRes(uiState.mapMode))
         MapActionsMenu(
             modifier = Modifier.fillMaxSize(),
-            fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            fabModifier =
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             items =
                 listOf(
                     MapMenuItem(
@@ -613,16 +620,6 @@ fun GlobalMapScreen(container: AppContainer) {
                                     )
                                 }
                             }
-                        },
-                    ),
-                    MapMenuItem(
-                        icon = if (uiState.map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                        label = stringResource(if (uiState.map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                        stateDescription = stringResource(if (uiState.map3dEnabled) R.string.state_on else R.string.state_off),
-                        onClick = {
-                            viewModel.toggleMap3d()
-                            val hint = if (uiState.map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
-                            feedbackHints.show(context.getString(hint))
                         },
                     ),
                     MapMenuItem(
@@ -679,7 +676,7 @@ fun GlobalMapScreen(container: AppContainer) {
             Modifier
                 .align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 16.dp, bottom = 40.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
         if (uiState.heatmapMode == HeatmapMode.SPEED) {
             SpeedLegend(bounds = speedBounds, modifier = legendModifier)
         } else if (uiState.heatmapMode == HeatmapMode.ALTITUDE) {

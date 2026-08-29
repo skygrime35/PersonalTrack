@@ -15,12 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -65,20 +64,27 @@ private const val FAB_ROTATION_MS = 200
 private const val FAB_ROTATION_DEGREES = 90f
 
 /**
+ * Common height every control in the bottom map control bar shares — the main [MapActionsMenu] FAB,
+ * its expanded items, and [com.personaltrack.ui.common.GradientLegend] — so they all line up on the
+ * same baseline regardless of screen (GlobalMap, Record, TripDetail).
+ */
+val MAP_CONTROL_HEIGHT = 40.dp
+
+/**
  * A single speed-dial FAB replacing a stack of always-visible FABs on a map screen: tapping the
  * main FAB reveals [items] (top to bottom in list order) as labeled small FABs, and collapses on a
  * tap outside, a back press, or an item whose [MapMenuItem.dismissOnClick] is true.
  *
  * [modifier] should span the whole map area (e.g. `Modifier.fillMaxSize()`) — it hosts the
  * closed-menu tap-catcher — while [fabModifier] carries the corner's own insets/padding, applied
- * only to the FAB column itself. [compact] renders the main FAB as a [SmallFloatingActionButton].
+ * only to the FAB column itself. The main FAB and every item FAB render at [MAP_CONTROL_HEIGHT]
+ * (a [SmallFloatingActionButton]).
  */
 @Composable
 fun MapActionsMenu(
     items: List<MapMenuItem>,
     modifier: Modifier = Modifier,
     fabModifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -127,22 +133,12 @@ fun MapActionsMenu(
             )
             val openLabel = stringResource(if (expanded) R.string.map_actions_close else R.string.map_actions_open)
             val icon = if (expanded) Icons.Filled.Close else Icons.Filled.Tune
-            if (compact) {
-                SmallFloatingActionButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = openLabel,
-                        modifier = Modifier.graphicsLayer { rotationZ = rotation },
-                    )
-                }
-            } else {
-                FloatingActionButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = openLabel,
-                        modifier = Modifier.graphicsLayer { rotationZ = rotation },
-                    )
-                }
+            SmallFloatingActionButton(onClick = { expanded = !expanded }, modifier = Modifier.size(MAP_CONTROL_HEIGHT)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = openLabel,
+                    modifier = Modifier.graphicsLayer { rotationZ = rotation },
+                )
             }
         }
     }
@@ -171,7 +167,7 @@ private fun MapMenuItemRow(
         SmallFloatingActionButton(
             onClick = onClick,
             modifier =
-                Modifier.padding(start = 8.dp).sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
+                Modifier.padding(start = 8.dp).size(MAP_CONTROL_HEIGHT).semantics {
                     item.stateDescription?.let { stateDescription = it }
                 },
         ) {

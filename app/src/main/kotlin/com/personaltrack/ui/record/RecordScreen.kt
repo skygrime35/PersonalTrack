@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +33,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +67,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -105,6 +105,7 @@ import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
+import com.personaltrack.ui.common.MAP_CONTROL_HEIGHT
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
@@ -310,7 +311,6 @@ fun RecordScreen(container: AppContainer) {
                 feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
-                onToggleMap3d = viewModel::toggleMap3d,
                 onToggleWaypoints = viewModel::toggleWaypoints,
                 onCycleMapMode = viewModel::cycleMapMode,
                 onCycleHeatmapMode = viewModel::cycleHeatmapMode,
@@ -473,7 +473,6 @@ private fun RecordingContent(
     feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
-    onToggleMap3d: () -> Unit,
     onToggleWaypoints: () -> Unit,
     onCycleMapMode: () -> Unit,
     onCycleHeatmapMode: () -> Unit,
@@ -657,7 +656,25 @@ private fun RecordingContent(
 
             when (heatmapMode) {
                 HeatmapMode.TRACES ->
-                    uploadLiveTrack { TrackRenderer.updateTripTrack(s, trackPoints, aboveRoads = tracesAboveRoads) }
+                    uploadLiveTrack {
+                        TrackRenderer.updateTripTrack(
+                            s,
+                            trackPoints,
+                            aboveRoads = tracesAboveRoads,
+                            opacity = 0.25f,
+                            widthDp = 3f,
+                        )
+                    }
+                HeatmapMode.CLASSIC ->
+                    uploadLiveTrack {
+                        TrackRenderer.updateTripTrack(
+                            s,
+                            trackPoints,
+                            aboveRoads = tracesAboveRoads,
+                            accentColorHex = TrackRenderer.CLASSIC_COLOR,
+                            opacity = 1f,
+                        )
+                    }
                 HeatmapMode.HALO ->
                     uploadLiveTrack { TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads) }
                 HeatmapMode.SPEED -> {
@@ -703,13 +720,17 @@ private fun RecordingContent(
         // whenever that source's geojson changes — no separate points sync needed here. `points`
         // is read via rememberUpdatedState below rather than as a DisposableEffect key: keying on
         // the full live track (which changes on nearly every GPS fix) would tear down and recreate
-        // this animated overlay every few seconds instead of just leaving it alone. Only applies in
-        // TRACES mode: the chevrons reference the trip source, which is absent in every other mode.
+        // this animated overlay every few seconds instead of just leaving it alone. Applies in
+        // TRACES and CLASSIC modes: the chevrons reference the trip source, which is absent in every
+        // other mode.
         val latestPoints = rememberUpdatedState(points)
         DisposableEffect(style, tracesAboveRoads, directionDisplay, heatmapMode) {
             val s = style
             val animator =
-                if (s != null && heatmapMode == HeatmapMode.TRACES && latestPoints.value.isNotEmpty()) {
+                if (s != null &&
+                    (heatmapMode == HeatmapMode.TRACES || heatmapMode == HeatmapMode.CLASSIC) &&
+                    latestPoints.value.isNotEmpty()
+                ) {
                     DirectionRenderer.apply(
                         context,
                         s,
@@ -799,19 +820,12 @@ private fun RecordingContent(
             Text(stringResource(R.string.record_stop))
         }
 
-        RecordingActions(
-            hasFix = snapshot.lastLat != null && snapshot.lastLon != null,
-            onMarkPoint = onMarkPoint,
-            modifier =
-                Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp)
-                    .onGloballyPositioned { actionsHeightPx = it.size.height },
-        )
-
         val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
         val currentModeLabel = stringResource(heatmapModeLabelRes(heatmapMode))
         MapActionsMenu(
             modifier = Modifier.fillMaxSize(),
-            fabModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            fabModifier =
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             items =
                 listOf(
                     MapMenuItem(
@@ -841,16 +855,6 @@ private fun RecordingContent(
                                     }
                                 }
                             }
-                        },
-                    ),
-                    MapMenuItem(
-                        icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                        label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                        stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
-                        onClick = {
-                            onToggleMap3d()
-                            val hint = if (map3dEnabled) R.string.map3d_hint_off else R.string.map3d_hint_on
-                            feedbackHints.show(context.getString(hint))
                         },
                     ),
                     MapMenuItem(
@@ -903,26 +907,46 @@ private fun RecordingContent(
                 ),
         )
 
-        val legendModifier = Modifier.align(Alignment.BottomStart).systemBarsPadding().padding(start = 16.dp, bottom = 40.dp)
-        if (heatmapMode == HeatmapMode.SPEED) {
-            SpeedLegend(bounds = speedBounds, modifier = legendModifier)
-        } else if (heatmapMode == HeatmapMode.ALTITUDE) {
-            val currentAltitudeBounds = altitudeBounds
-            if (currentAltitudeBounds != null) {
-                AltitudeLegend(bounds = currentAltitudeBounds, modifier = legendModifier)
-            } else {
-                Surface(
-                    modifier = legendModifier,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(
-                        stringResource(R.string.altitude_no_data),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(8.dp),
-                    )
+        // Legend (when present) and the mark-point action share this bottom-start row, both bottom-
+        // aligned within it so a taller RecordingActions column (its "waiting for fix" label) never
+        // shifts the legend's own baseline. `end` reserves exactly the MapActionsMenu FAB's own
+        // corner footprint (its 12.dp margin + MAP_CONTROL_HEIGHT + the 12.dp gap before it) so
+        // this row never runs under the FAB, even when fully expanded.
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(start = 12.dp, end = 12.dp + MAP_CONTROL_HEIGHT + 12.dp, bottom = 8.dp)
+                    .onGloballyPositioned { actionsHeightPx = it.size.height },
+        ) {
+            if (heatmapMode == HeatmapMode.SPEED) {
+                SpeedLegend(bounds = speedBounds, modifier = Modifier.align(Alignment.BottomStart))
+            } else if (heatmapMode == HeatmapMode.ALTITUDE) {
+                val currentAltitudeBounds = altitudeBounds
+                if (currentAltitudeBounds != null) {
+                    AltitudeLegend(bounds = currentAltitudeBounds, modifier = Modifier.align(Alignment.BottomStart))
+                } else {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(
+                            stringResource(R.string.altitude_no_data),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
                 }
             }
+
+            RecordingActions(
+                hasFix = snapshot.lastLat != null && snapshot.lastLon != null,
+                onMarkPoint = onMarkPoint,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
         }
 
         // Single shared anchor for both bottom-center overlays — previously each computed its own
@@ -995,14 +1019,19 @@ private fun RecordingActions(
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (!hasFix) {
+            // Width-capped (wraps rather than growing sideways): this column sits bottom-end in the
+            // same row as the legend (see the Box above) — an unbounded single line here could, on a
+            // long translation, widen this column enough to crowd a SPEED/ALTITUDE legend shown at
+            // the same time on a narrow screen.
             Text(
                 stringResource(R.string.record_waiting_for_fix),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 88.dp).padding(bottom = 4.dp),
             )
         }
-        FilledTonalIconButton(onClick = onMarkPoint, enabled = hasFix, modifier = Modifier.size(56.dp)) {
+        FilledTonalIconButton(onClick = onMarkPoint, enabled = hasFix, modifier = Modifier.size(MAP_CONTROL_HEIGHT)) {
             Icon(Icons.Filled.EditLocation, contentDescription = stringResource(R.string.record_mark_point))
         }
     }

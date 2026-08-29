@@ -334,6 +334,9 @@ class GlobalMapViewModelTest {
             assertEquals(HeatmapMode.TRACES, viewModel.uiState.value.heatmapMode)
 
             viewModel.toggleHeatmapMode()
+            awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.CLASSIC }
+
+            viewModel.toggleHeatmapMode()
             awaitCondition { viewModel.uiState.value.heatmapMode == HeatmapMode.HALO }
 
             viewModel.toggleHeatmapMode()

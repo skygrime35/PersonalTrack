@@ -19,10 +19,12 @@
     <string name="global_map_filter_apply">Appliquer</string>
 
     <string name="global_map_mode_traces">Traces</string>
+    <string name="global_map_mode_classic">Classique</string>
     <string name="global_map_mode_halo">Densité</string>
     <string name="global_map_mode_speed">Vitesse</string>
     <string name="global_map_mode_altitude">Altitude</string>
     <string name="global_map_hint_mode_traces">Mode traces</string>
+    <string name="global_map_hint_mode_classic">Simple ligne rouge, sans effet</string>
     <string name="global_map_hint_mode_halo">Mode carte de chaleur</string>
     <string name="global_map_hint_mode_speed">Mode vitesse</string>
     <string name="global_map_hint_mode_altitude">Mode altitude</string>

@@ -19,10 +19,12 @@
     <string name="global_map_filter_apply">Apply</string>
 
     <string name="global_map_mode_traces">Traces</string>
+    <string name="global_map_mode_classic">Classic</string>
     <string name="global_map_mode_halo">Heatmap</string>
     <string name="global_map_mode_speed">Speed</string>
     <string name="global_map_mode_altitude">Altitude</string>
     <string name="global_map_hint_mode_traces">Traces mode</string>
+    <string name="global_map_hint_mode_classic">Plain red line, no shading</string>
     <string name="global_map_hint_mode_halo">Heatmap mode</string>
     <string name="global_map_hint_mode_speed">Speed mode</string>
     <string name="global_map_hint_mode_altitude">Altitude mode</string>

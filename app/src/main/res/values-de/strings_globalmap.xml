@@ -19,10 +19,12 @@
     <string name="global_map_filter_apply">Übernehmen</string>
 
     <string name="global_map_mode_traces">Spuren</string>
+    <string name="global_map_mode_classic">Klassisch</string>
     <string name="global_map_mode_halo">Dichte</string>
     <string name="global_map_mode_speed">Tempo</string>
     <string name="global_map_mode_altitude">Höhe</string>
     <string name="global_map_hint_mode_traces">Modus Spuren</string>
+    <string name="global_map_hint_mode_classic">Einfache rote Linie, ohne Schattierung</string>
     <string name="global_map_hint_mode_halo">Modus Dichte</string>
     <string name="global_map_hint_mode_speed">Modus Tempo</string>
     <string name="global_map_hint_mode_altitude">Modus Höhe</string>

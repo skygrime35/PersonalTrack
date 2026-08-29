@@ -13,15 +13,15 @@ import org.junit.Test
  */
 class HeatmapModeUiTest {
     @Test
-    fun `nextHeatmapMode cycles through all four modes exactly once before returning to the start`() {
+    fun `nextHeatmapMode cycles through all five modes exactly once before returning to the start`() {
         var mode = HeatmapMode.TRACES
         val visited = mutableListOf(mode)
-        repeat(4) {
+        repeat(HeatmapMode.entries.size) {
             mode = nextHeatmapMode(mode)
             visited += mode
         }
 
-        // Five entries: the starting mode plus one per step, the last one closing the loop back to it.
+        // Six entries: the starting mode plus one per step, the last one closing the loop back to it.
         assertEquals(HeatmapMode.TRACES, visited.last())
         assertEquals(HeatmapMode.entries.toList(), visited.dropLast(1))
     }

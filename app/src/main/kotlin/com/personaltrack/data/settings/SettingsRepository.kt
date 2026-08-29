@@ -16,11 +16,13 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 
 /**
  * Heatmap rendering mode on the global map (switchable, must-have #8). TRACES overlays every trip
- * as a line; HALO renders a density heatmap; SPEED and ALTITUDE color per-pair segments by their
- * speed/elevation (see [SpeedColorScale][com.personaltrack.map.SpeedColorScale] /
+ * as a line; CLASSIC draws every trip as a single plain line with no shading/blending (see
+ * [TrackRenderer.CLASSIC_COLOR][com.personaltrack.map.TrackRenderer]); HALO renders a density
+ * heatmap; SPEED and ALTITUDE color per-pair segments by their speed/elevation (see
+ * [SpeedColorScale][com.personaltrack.map.SpeedColorScale] /
  * [AltitudeColorScale][com.personaltrack.map.AltitudeColorScale]).
  */
-enum class HeatmapMode { TRACES, HALO, SPEED, ALTITUDE }
+enum class HeatmapMode { TRACES, CLASSIC, HALO, SPEED, ALTITUDE }
 
 /** Direction-of-travel rendering on track lines: chevron arrows, animated flow, or both. */
 enum class DirectionDisplay { OFF, CHEVRONS, ANIMATED, BOTH }

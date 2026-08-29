@@ -80,43 +80,64 @@ object TrackRenderer {
 
     /** Vivid, semi-transparent overlay color: repeated passes over the same street compound visually (Strava-style). */
     const val DEFAULT_OVERLAY_COLOR = "#FF6B00"
+
+    /** CLASSIC heatmap mode: a plain, fully-opaque red line, no blending/shading. */
+    const val CLASSIC_COLOR = "#E53935"
     private const val OVERLAY_LINE_OPACITY = 0.25f
     private const val TRIP_LINE_WIDTH_DP = 4f
     private const val OVERLAY_LINE_WIDTH_DP = 3f
 
     // --- single trip (live or history detail) ---
 
-    /** Adds the trip polyline: one LineString per `segment` value, so a GPS/auto-pause gap never draws a straight line. */
+    /**
+     * Adds the trip polyline: one LineString per `segment` value, so a GPS/auto-pause gap never
+     * draws a straight line. [opacity]/[widthDp] default to the plain, fully-opaque look every
+     * pre-existing call site relied on.
+     */
     fun addTripTrack(
         style: Style,
         points: List<TrackPoint>,
         accentColorHex: String,
         aboveRoads: Boolean = true,
+        opacity: Float = 1f,
+        widthDp: Float = TRIP_LINE_WIDTH_DP,
     ) {
         val source = GeoJsonSource(TRIP_SOURCE_ID, tripFeatureCollection(points))
         style.addSource(source)
         val layer =
             LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID).withProperties(
                 lineColor(accentColorHex),
-                lineWidth(TRIP_LINE_WIDTH_DP),
+                lineWidth(widthDp),
+                lineOpacity(opacity),
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
             )
         addAnchored(style, layer, aboveRoads)
     }
 
-    /** Incrementally refreshes the live trip source (called as new fixes arrive); adds it first if missing. */
+    /**
+     * Incrementally refreshes the live trip source (called as new fixes arrive); adds it first if
+     * missing. If the source already exists, [accentColorHex]/[opacity]/[widthDp] are re-applied to
+     * the existing layer via `setProperties` rather than tearing the layer down and recreating it.
+     */
     fun updateTripTrack(
         style: Style,
         points: List<TrackPoint>,
         accentColorHex: String = DEFAULT_OVERLAY_COLOR,
         aboveRoads: Boolean = true,
+        opacity: Float = 1f,
+        widthDp: Float = TRIP_LINE_WIDTH_DP,
     ) {
         val existing = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
         if (existing != null) {
             existing.setGeoJson(tripFeatureCollection(points))
+            style.getLayerAs<LineLayer>(TRIP_LAYER_ID)?.setProperties(
+                lineColor(accentColorHex),
+                lineWidth(widthDp),
+                lineOpacity(opacity),
+            )
         } else {
-            addTripTrack(style, points, accentColorHex, aboveRoads)
+            addTripTrack(style, points, accentColorHex, aboveRoads, opacity, widthDp)
         }
     }
 
@@ -168,20 +189,26 @@ object TrackRenderer {
 
     // --- global map: overlaid traces mode ---
 
-    /** Semi-transparent line per trip; overlapping trips visually reinforce each other (Strava "all activities" look). */
+    /**
+     * Semi-transparent line per trip; overlapping trips visually reinforce each other (Strava "all
+     * activities" look) at the default [opacity]. CLASSIC heatmap mode overrides [colorHex]/
+     * [opacity]/[widthDp] (see [CLASSIC_COLOR]) to render a single plain, opaque line instead.
+     */
     fun addAllTracksOverlay(
         style: Style,
         tracksByTrip: Map<Long, List<TrackPoint>>,
-        overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
-        aboveRoads: Boolean = true,
+        aboveRoads: Boolean,
+        colorHex: String = DEFAULT_OVERLAY_COLOR,
+        opacity: Float = OVERLAY_LINE_OPACITY,
+        widthDp: Float = OVERLAY_LINE_WIDTH_DP,
     ) {
         val source = GeoJsonSource(OVERLAY_SOURCE_ID, overlayFeatureCollection(tracksByTrip))
         style.addSource(source)
         val layer =
             LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
-                lineColor(overlayColorHex),
-                lineWidth(OVERLAY_LINE_WIDTH_DP),
-                lineOpacity(OVERLAY_LINE_OPACITY),
+                lineColor(colorHex),
+                lineWidth(widthDp),
+                lineOpacity(opacity),
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
             )
@@ -191,19 +218,28 @@ object TrackRenderer {
     /**
      * Incrementally refreshes the traces overlay (called as the active trip grows, or the period
      * filter/completed trips change); adds it first if missing. Avoids the clear+rebuild every
-     * screen using this data would otherwise pay on every live fix.
+     * screen using this data would otherwise pay on every live fix. If the source already exists,
+     * [colorHex]/[opacity]/[widthDp] are re-applied to the existing layer via `setProperties`
+     * rather than tearing the layer down and recreating it.
      */
     fun updateAllTracksOverlay(
         style: Style,
         tracksByTrip: Map<Long, List<TrackPoint>>,
-        overlayColorHex: String = DEFAULT_OVERLAY_COLOR,
-        aboveRoads: Boolean = true,
+        aboveRoads: Boolean,
+        colorHex: String = DEFAULT_OVERLAY_COLOR,
+        opacity: Float = OVERLAY_LINE_OPACITY,
+        widthDp: Float = OVERLAY_LINE_WIDTH_DP,
     ) {
         val existing = style.getSourceAs<GeoJsonSource>(OVERLAY_SOURCE_ID)
         if (existing != null) {
             existing.setGeoJson(overlayFeatureCollection(tracksByTrip))
+            style.getLayerAs<LineLayer>(OVERLAY_LAYER_ID)?.setProperties(
+                lineColor(colorHex),
+                lineWidth(widthDp),
+                lineOpacity(opacity),
+            )
         } else {
-            addAllTracksOverlay(style, tracksByTrip, overlayColorHex, aboveRoads)
+            addAllTracksOverlay(style, tracksByTrip, aboveRoads, colorHex, opacity, widthDp)
         }
     }
 
