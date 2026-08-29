@@ -2,6 +2,7 @@ package com.personaltrack.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
@@ -57,6 +58,9 @@ class SettingsViewModel(
     val themeMode =
         settingsRepository.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
 
+    val unitSystem =
+        settingsRepository.unitSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnitSystem.METRIC)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -87,6 +91,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setUnitSystem(units: UnitSystem) {
+        viewModelScope.launch { settingsRepository.setUnitSystem(units) }
     }
 
     fun exportBackup(out: OutputStream) {

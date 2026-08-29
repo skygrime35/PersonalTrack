@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.personaltrack.core.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -50,6 +51,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val themeMode = stringPreferencesKey("theme_mode")
         val mapMode = stringPreferencesKey("map_mode")
         val metricsHealVersion = intPreferencesKey("metrics_heal_version")
+        val unitSystem = stringPreferencesKey("unit_system")
     }
 
     companion object {
@@ -164,5 +166,16 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setMetricsHealVersion(version: Int) {
         dataStore.edit { it[Keys.metricsHealVersion] = version }
+    }
+
+    /** Display unit system (see [UnitSystem]). METRIC by default; GPX files always store meters. */
+    val unitSystem: Flow<UnitSystem> =
+        dataStore.data.map {
+            it[Keys.unitSystem]?.let { raw -> runCatching { UnitSystem.valueOf(raw) }.getOrNull() }
+                ?: UnitSystem.METRIC
+        }
+
+    suspend fun setUnitSystem(units: UnitSystem) {
+        dataStore.edit { it[Keys.unitSystem] = units.name }
     }
 }

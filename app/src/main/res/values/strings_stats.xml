@@ -16,7 +16,10 @@
     <string name="stats_record_longest_duration">Longest duration</string>
     <string name="stats_record_biggest_day">Biggest day</string>
     <string name="stats_record_streak">Longest streak</string>
-    <string name="stats_record_streak_value">%1$d days in a row</string>
+    <plurals name="stats_record_streak_value">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
     <string name="stats_record_empty_distance">Your first trip will show up here.</string>
     <string name="stats_record_empty_duration">Longer trips will show up here.</string>
     <string name="stats_record_empty_day">Big days will show up here.</string>
@@ -37,4 +40,14 @@
     <string name="stats_exploration_novelty">%1$s of this month\'s ground was new</string>
     <string name="stats_exploration_empty">Explore a bit — new ground will show up here.</string>
     <string name="stats_recording_now">Recording now</string>
+    <string name="stats_week_prefix">W</string>
+    <string name="stats_chart_period_summary">Chart of %1$d periods. Minimum %2$s, maximum %3$s, average %4$s. Overall trend: %5$s.</string>
+    <string name="stats_chart_hour_summary">Activity by hour of day, %1$s, with %2$d of 24 hours showing activity.</string>
+    <string name="stats_chart_hour_peak">busiest around %1$s</string>
+    <string name="stats_chart_hour_no_peak">no clear peak</string>
+    <string name="stats_chart_weekday_summary">Activity by day of week, %1$s, with %2$d of 7 days showing activity.</string>
+    <string name="stats_chart_exploration_summary">New ground discovered per month. %1$s: %2$d new areas%3$s.</string>
+    <string name="stats_chart_exploration_trend_up">, up from %1$d the previous month</string>
+    <string name="stats_chart_exploration_trend_down">, down from %1$d the previous month</string>
+    <string name="stats_chart_exploration_trend_flat">, unchanged from the previous month</string>
 </resources>

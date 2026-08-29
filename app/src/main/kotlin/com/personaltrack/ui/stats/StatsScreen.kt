@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -257,7 +258,7 @@ private fun RecordsSection(records: Records) {
                 label = stringResource(R.string.stats_record_streak),
                 value =
                     records.longestActiveDayStreak.takeIf { it > 0 }
-                        ?.let { stringResource(R.string.stats_record_streak_value, it) },
+                        ?.let { pluralStringResource(R.plurals.stats_record_streak_value, it, it) },
                 emptyHint = stringResource(R.string.stats_record_empty_streak),
                 modifier = Modifier.weight(1f),
             )

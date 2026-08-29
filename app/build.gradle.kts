@@ -63,6 +63,9 @@ android {
     sourceSets {
         getByName("test").assets.srcDir("$projectDir/schemas")
     }
+    lint {
+        error += setOf("MissingTranslation", "ExtraTranslation")
+    }
 }
 
 ksp {

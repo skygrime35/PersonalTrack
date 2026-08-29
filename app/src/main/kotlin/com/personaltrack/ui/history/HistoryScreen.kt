@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -247,7 +248,15 @@ private fun HistoryListScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text(stringResource(R.string.history_delete_selected_dialog_title, selectedIds.size)) },
+            title = {
+                Text(
+                    pluralStringResource(
+                        R.plurals.history_delete_selected_dialog_title,
+                        selectedIds.size,
+                        selectedIds.size,
+                    ),
+                )
+            },
             text = { Text(stringResource(R.string.history_delete_selected_dialog_text)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -264,7 +273,15 @@ private fun HistoryListScreen(
     if (showMergeDialog) {
         AlertDialog(
             onDismissRequest = { showMergeDialog = false },
-            title = { Text(stringResource(R.string.history_merge_dialog_title, selectedIds.size)) },
+            title = {
+                Text(
+                    pluralStringResource(
+                        R.plurals.history_merge_dialog_title,
+                        selectedIds.size,
+                        selectedIds.size,
+                    ),
+                )
+            },
             text = { Text(stringResource(R.string.history_merge_dialog_text)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -288,7 +305,7 @@ private fun SelectionTopBar(
     onDeleteClick: () -> Unit,
 ) {
     TopAppBar(
-        title = { Text(stringResource(R.string.history_selected_count, count)) },
+        title = { Text(pluralStringResource(R.plurals.history_selected_count, count, count)) },
         navigationIcon = {
             IconButton(onClick = onCancel) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.history_selection_cancel))

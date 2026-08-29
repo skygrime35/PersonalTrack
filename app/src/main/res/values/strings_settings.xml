@@ -9,6 +9,24 @@
     <string name="settings_hint_theme_system">Theme: system</string>
     <string name="settings_hint_theme_light">Theme: light</string>
     <string name="settings_hint_theme_dark">Theme: dark</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_language_desc">Choose the app\'s display language, or follow the device setting.</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_en" translatable="false">English</string>
+    <string name="settings_language_fr" translatable="false">Français</string>
+    <string name="settings_language_es" translatable="false">Español</string>
+    <string name="settings_language_de" translatable="false">Deutsch</string>
+    <string name="settings_hint_language_system">Language: system</string>
+    <string name="settings_hint_language_en">Language: English</string>
+    <string name="settings_hint_language_fr">Language: French</string>
+    <string name="settings_hint_language_es">Language: Spanish</string>
+    <string name="settings_hint_language_de">Language: German</string>
+    <string name="settings_units_label">Units</string>
+    <string name="settings_units_desc">Distance, speed and elevation shown in metric or imperial units. GPX files always store metric values.</string>
+    <string name="settings_units_metric">Metric</string>
+    <string name="settings_units_imperial">Imperial</string>
+    <string name="settings_hint_units_metric">Units: metric</string>
+    <string name="settings_hint_units_imperial">Units: imperial</string>
     <string name="settings_section_recording">Recording</string>
     <string name="settings_gps_interval_label">GPS interval</string>
     <string name="settings_gps_interval_desc">Shorter intervals give a more detailed trace but use more battery.</string>
@@ -65,7 +83,10 @@
     <string name="settings_restart_now">Restart now</string>
     <string name="settings_export_success">Backup exported</string>
     <string name="settings_export_failure">Could not export backup: %1$s</string>
+    <string name="settings_export_io_error">I/O error</string>
     <string name="settings_restore_invalid">%1$s</string>
+    <string name="settings_restore_error_read">Could not read backup file.</string>
+    <string name="settings_restore_error_invalid">Invalid backup file.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_about_privacy">All data stays on this device.</string>
     <string name="settings_about_attribution">Map data © OpenStreetMap contributors, © OpenFreeMap, © OpenMapTiles</string>
