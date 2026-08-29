@@ -91,9 +91,21 @@ class RecordViewModel(
         container.settings.showWaypoints
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
+    /**
+     * Waypoints of the trip currently being recorded/resumed — not every waypoint ever saved (that
+     * global view belongs to [com.personaltrack.ui.map.GlobalMapViewModel] and the trip detail
+     * screen). Re-subscribes to [com.personaltrack.data.db.WaypointDao.observeForTrip] whenever the
+     * active trip id changes, mirroring [tripPoints]'s own `snapshot.map { it.tripId }` pattern; no
+     * active trip (IDLE) means no waypoints to show.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val waypoints: StateFlow<List<WaypointEntity>> =
-        container.waypointDao
-            .observeAll()
+        snapshot
+            .map { it.tripId }
+            .distinctUntilChanged()
+            .flatMapLatest { tripId ->
+                if (tripId != null) container.waypointDao.observeForTrip(tripId) else flowOf(emptyList())
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     fun start() = container.recordingController.start()

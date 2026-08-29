@@ -3,11 +3,16 @@ package com.personaltrack.ui.record
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.db.TripState
 import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.recording.RecordingSnapshot
+import com.personaltrack.recording.RecordingState
+import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.PinStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +44,11 @@ import org.robolectric.RobolectricTestRunner
  * [AppContainer.recordingController] eagerly launches its orphan-trip recovery in its own init
  * block, which simply no-ops against the fresh, empty Robolectric-backed database — safe to
  * construct directly here, and closer to how [RecordScreen] actually wires the ViewModel.
+ *
+ * [RecordingState.snapshot] is a process-wide singleton (see its own doc) — reset before/after each
+ * test, same as [com.personaltrack.ui.stats.StatsViewModelTest], so no snapshot leaks across tests;
+ * [RecordViewModel.waypoints] tests below drive it directly rather than going through the real
+ * [AppContainer.recordingController] (which would start a foreground service).
  */
 @RunWith(RobolectricTestRunner::class)
 class RecordViewModelTest {
@@ -54,6 +64,7 @@ class RecordViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
+        RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         container = AppContainer(application)
         viewModel = RecordViewModel(container, application)
@@ -72,6 +83,7 @@ class RecordViewModelTest {
     @After
     fun tearDown() {
         collectorScope.cancel()
+        RecordingState.snapshot.value = RecordingSnapshot()
         Dispatchers.resetMain()
     }
 
@@ -79,6 +91,9 @@ class RecordViewModelTest {
     fun `heatmapMode defaults to TRACES and cycleHeatmapMode advances through the full loop back to TRACES`() =
         runBlocking {
             awaitCondition { viewModel.heatmapMode.value == HeatmapMode.TRACES }
+
+            viewModel.cycleHeatmapMode()
+            awaitCondition { viewModel.heatmapMode.value == HeatmapMode.CLASSIC }
 
             viewModel.cycleHeatmapMode()
             awaitCondition { viewModel.heatmapMode.value == HeatmapMode.HALO }
@@ -145,24 +160,45 @@ class RecordViewModelTest {
         }
 
     @Test
-    fun `waypoints emits the newly inserted waypoint`() =
+    fun `waypoints reflects only the currently recording trip's own waypoints`() =
         runBlocking {
             awaitCondition { viewModel.waypoints.value.isEmpty() }
 
+            // No active trip yet (IDLE): a waypoint saved without one must not appear.
             container.waypointDao.insert(
-                WaypointEntity(tripId = null, ts = 1_000L, lat = 45.0, lon = 5.0, name = "Summit", note = ""),
+                WaypointEntity(tripId = null, ts = 1_000L, lat = 45.0, lon = 5.0, name = "Untracked", note = ""),
+            )
+            delay(50)
+            assertTrue(viewModel.waypoints.value.isEmpty())
+
+            // A waypoint belonging to a different (unrelated, completed) trip must not appear either.
+            val otherTripId =
+                container.tripDao.insertTrip(TripEntity(startTs = 0L, state = TripState.COMPLETED, endTs = 1L))
+            container.waypointDao.insert(
+                WaypointEntity(tripId = otherTripId, ts = 500L, lat = 44.0, lon = 4.0, name = "Elsewhere", note = ""),
+            )
+            delay(50)
+            assertTrue(viewModel.waypoints.value.isEmpty())
+
+            // A waypoint on the trip currently being recorded appears.
+            val activeTripId = container.tripDao.insertTrip(TripEntity(startTs = 2_000L, state = TripState.RECORDING))
+            RecordingState.snapshot.value = RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = activeTripId)
+            container.waypointDao.insert(
+                WaypointEntity(tripId = activeTripId, ts = 2_500L, lat = 46.0, lon = 6.0, name = "Summit", note = ""),
             )
 
             awaitCondition { viewModel.waypoints.value.isNotEmpty() }
             assertEquals(1, viewModel.waypoints.value.size)
             assertEquals("Summit", viewModel.waypoints.value.single().name)
+
+            // Ending the trip (back to IDLE) drops the waypoints again.
+            RecordingState.snapshot.value = RecordingSnapshot()
+            awaitCondition { viewModel.waypoints.value.isEmpty() }
         }
 
     @Test
     fun `saveWaypoint inserts the waypoint and its media in order with trimmed titles and descriptions`() =
         runBlocking {
-            awaitCondition { viewModel.waypoints.value.isEmpty() }
-
             viewModel.saveWaypoint(
                 tripId = null,
                 lat = 45.0,
@@ -177,8 +213,9 @@ class RecordViewModelTest {
                     ),
             )
 
-            awaitCondition { viewModel.waypoints.value.isNotEmpty() }
-            val waypoint = viewModel.waypoints.value.single()
+            // Verified directly against the DAO (not viewModel.waypoints, which now scopes to the
+            // active recording trip — this call saves with tripId = null, e.g. from IDLE).
+            val waypoint = container.waypointDao.getAll().single()
             assertEquals("#1E88E5", waypoint.colorHex)
             assertEquals(WaypointShape.STAR, waypoint.shape)
             assertEquals(null, waypoint.emoji)
