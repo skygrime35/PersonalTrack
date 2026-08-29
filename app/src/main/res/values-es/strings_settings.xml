@@ -45,6 +45,8 @@
     <string name="settings_open_stats_desc">Distancia, velocidad, récords y exploración a lo largo del tiempo</string>
     <string name="settings_tracks_over_roads_label">Trazados por encima</string>
     <string name="settings_tracks_over_roads_desc">Los trazados y el mapa de calor se dibujan por encima de las carreteras y los edificios. Desactívalo para mantener legible la red de carreteras por encima de ellos.</string>
+    <string name="settings_hillshade_label">Sombreado del relieve</string>
+    <string name="settings_hillshade_desc">Superpone un relieve sombreado sobre el mapa (descarga teselas de elevación).</string>
     <string name="settings_direction_display_label">Dirección de desplazamiento</string>
     <string name="settings_direction_display_desc">Muestra en qué sentido se recorrió un trazado, tanto en el mapa en vivo como en el detalle de la ruta.</string>
     <string name="settings_direction_display_off">Desactivada</string>
@@ -63,6 +65,8 @@
     <string name="settings_hint_interval_set">Intervalo fijado en %1$d s</string>
     <string name="settings_hint_tracks_on_top_on">Trazados por encima activado</string>
     <string name="settings_hint_tracks_on_top_off">Trazados por encima desactivado</string>
+    <string name="settings_hint_hillshade_on">Sombreado del relieve activado</string>
+    <string name="settings_hint_hillshade_off">Sombreado del relieve desactivado</string>
     <string name="settings_hint_hints_on">Avisos activados</string>
     <string name="settings_hint_hints_off">Avisos desactivados</string>
     <string name="settings_section_backup">Copia de seguridad</string>

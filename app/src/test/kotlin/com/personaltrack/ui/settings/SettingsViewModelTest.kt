@@ -88,6 +88,23 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `setMap3dEnabled writes through to SettingsRepository's map3dEnabled flow`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context)
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
+
+            assertEquals(false, settings.map3dEnabled.first())
+
+            viewModel.setMap3dEnabled(true)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(true, settings.map3dEnabled.first { it })
+
+            database.close()
+        }
+
+    @Test
     fun `exportBackup emits ExportSuccess`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()

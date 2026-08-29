@@ -45,6 +45,8 @@
     <string name="settings_open_stats_desc">Distance, vitesse, records et exploration dans le temps</string>
     <string name="settings_tracks_over_roads_label">Traces au premier plan</string>
     <string name="settings_tracks_over_roads_desc">Les traces et la carte de chaleur s\'affichent au-dessus des routes et bâtiments. Désactivez pour garder le réseau routier lisible au-dessus.</string>
+    <string name="settings_hillshade_label">Ombrage du relief</string>
+    <string name="settings_hillshade_desc">Superpose un relief ombré sur la carte (télécharge des tuiles d\'altitude).</string>
     <string name="settings_direction_display_label">Sens de parcours</string>
     <string name="settings_direction_display_desc">Indique le sens de parcours d\'une trace, sur la carte en direct et le détail du trajet.</string>
     <string name="settings_direction_display_off">Désactivé</string>
@@ -63,6 +65,8 @@
     <string name="settings_hint_interval_set">Intervalle réglé sur %1$d s</string>
     <string name="settings_hint_tracks_on_top_on">Traces au premier plan activées</string>
     <string name="settings_hint_tracks_on_top_off">Traces au premier plan désactivées</string>
+    <string name="settings_hint_hillshade_on">Ombrage du relief activé</string>
+    <string name="settings_hint_hillshade_off">Ombrage du relief désactivé</string>
     <string name="settings_hint_hints_on">Astuces activées</string>
     <string name="settings_hint_hints_off">Astuces désactivées</string>
     <string name="settings_section_backup">Sauvegarde</string>

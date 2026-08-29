@@ -49,6 +49,10 @@ class SettingsViewModel(
     val tracesAboveRoads =
         settingsRepository.tracesAboveRoads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    /** Backs the Settings > Map "Hillshade" toggle — mirrors [SettingsRepository.map3dEnabled]. */
+    val map3dEnabled =
+        settingsRepository.map3dEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val feedbackHintsEnabled =
         settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -78,6 +82,10 @@ class SettingsViewModel(
 
     fun setTracesAboveRoads(above: Boolean) {
         viewModelScope.launch { settingsRepository.setTracesAboveRoads(above) }
+    }
+
+    fun setMap3dEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setMap3dEnabled(enabled) }
     }
 
     fun setFeedbackHintsEnabled(enabled: Boolean) {

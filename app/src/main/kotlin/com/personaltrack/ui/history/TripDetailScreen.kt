@@ -23,8 +23,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -396,7 +394,6 @@ fun TripDetailScreen(
                 MapActionsMenu(
                     modifier = Modifier.fillMaxSize(),
                     fabModifier = Modifier.padding(8.dp),
-                    compact = true,
                     items =
                         listOf(
                             MapMenuItem(
@@ -408,12 +405,6 @@ fun TripDetailScreen(
                                         TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
                                     }
                                 },
-                            ),
-                            MapMenuItem(
-                                icon = if (map3dEnabled) Icons.Filled.Terrain else Icons.Outlined.Terrain,
-                                label = stringResource(if (map3dEnabled) R.string.map3d_toggle_off else R.string.map3d_toggle_on),
-                                stateDescription = stringResource(if (map3dEnabled) R.string.state_on else R.string.state_off),
-                                onClick = { viewModel.toggleMap3d() },
                             ),
                             MapMenuItem(
                                 icon = Icons.Filled.Map,

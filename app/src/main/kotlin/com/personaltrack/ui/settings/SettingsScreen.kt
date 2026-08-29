@@ -596,6 +596,7 @@ private fun MapSection(
 ) {
     val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
+    val map3dEnabled by viewModel.map3dEnabled.collectAsStateWithLifecycle()
     val directionDisplay by viewModel.directionDisplay.collectAsStateWithLifecycle()
 
     Column {
@@ -629,6 +630,36 @@ private fun MapSection(
                 )
             }
             Switch(checked = tracesAboveRoads, onCheckedChange = null)
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .toggleable(
+                    value = map3dEnabled,
+                    role = Role.Switch,
+                    onValueChange = { checked ->
+                        viewModel.setMap3dEnabled(checked)
+                        feedbackHints.show(
+                            context.getString(
+                                if (checked) R.string.settings_hint_hillshade_on else R.string.settings_hint_hillshade_off,
+                            ),
+                        )
+                    },
+                ),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_hillshade_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.settings_hillshade_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = map3dEnabled, onCheckedChange = null)
         }
 
         Text(
