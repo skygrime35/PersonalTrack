@@ -35,7 +35,7 @@
     <string name="global_map_center_on_me">Centrar en mi ubicación</string>
     <string name="global_map_menu_waypoints">Puntos de referencia</string>
     <string name="global_map_menu_mode">Vista: %1$s</string>
-    <string name="global_map_menu_track">Trazado</string>
+    <string name="global_map_menu_track">Trazado: %1$s</string>
     <string name="global_map_state_waypoints_shown">Visibles</string>
     <string name="global_map_state_waypoints_hidden">Ocultos</string>
 

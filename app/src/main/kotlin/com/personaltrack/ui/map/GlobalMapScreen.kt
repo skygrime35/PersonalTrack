@@ -677,7 +677,7 @@ fun GlobalMapScreen(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.Timeline,
-                        label = stringResource(R.string.global_map_menu_track),
+                        label = stringResource(R.string.global_map_menu_track, currentModeLabel),
                         stateDescription = currentModeLabel,
                         dismissOnClick = false,
                         onClick = {
