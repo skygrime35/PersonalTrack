@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -55,9 +56,8 @@ import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
-import com.personaltrack.stats.formatDistance
-import com.personaltrack.stats.formatDuration
-import com.personaltrack.stats.formatSpeed
+import com.personaltrack.ui.common.rememberAppLocale
+import com.personaltrack.ui.common.rememberMeasureFormatter
 import com.personaltrack.ui.common.rememberReduceMotion
 import com.personaltrack.ui.stats.charts.ExplorationTrendChart
 import com.personaltrack.ui.stats.charts.HourlyProfileChart
@@ -65,6 +65,8 @@ import com.personaltrack.ui.stats.charts.PeriodBarChart
 import com.personaltrack.ui.stats.charts.WeekdayProfileChart
 import com.personaltrack.ui.stats.components.RecordCard
 import com.personaltrack.ui.stats.components.StatTile
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +127,7 @@ private fun RecordingNowBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fmt = rememberMeasureFormatter()
     Card(
         modifier = modifier.clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -143,7 +146,7 @@ private fun RecordingNowBanner(
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
                 Text(
-                    text = "${formatDistance(distanceMeters)} · ${formatDuration(elapsedMillis)}",
+                    text = "${fmt.distance(distanceMeters)} · ${fmt.duration(elapsedMillis)}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -185,6 +188,7 @@ private fun TotalsSection(
     periodSeries: List<com.personaltrack.stats.PeriodBucket>,
     onGranularitySelected: (Granularity) -> Unit,
 ) {
+    val fmt = rememberMeasureFormatter()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_totals))
         Row(
@@ -193,12 +197,12 @@ private fun TotalsSection(
         ) {
             StatTile(
                 stringResource(R.string.stats_tile_distance),
-                formatDistance(records.totalDistanceMeters),
+                fmt.distance(records.totalDistanceMeters),
                 Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
                 stringResource(R.string.stats_tile_time),
-                formatDuration(records.totalMovingTimeMillis),
+                fmt.duration(records.totalMovingTimeMillis),
                 Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
@@ -224,25 +228,28 @@ private fun TotalsSection(
             granularity = granularity,
             emptyLabel = stringResource(R.string.stats_empty_chart),
             valueOf = { it.distanceMeters },
-            valueLabel = { formatDistance(it) },
+            valueLabel = { fmt.distance(it) },
         )
     }
 }
 
 @Composable
 private fun RecordsSection(records: Records) {
+    val fmt = rememberMeasureFormatter()
+    val locale = rememberAppLocale()
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_records))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             RecordCard(
                 label = stringResource(R.string.stats_record_longest_distance),
-                value = records.longestTripByDistance?.let { formatDistance(it.distanceMeters) },
+                value = records.longestTripByDistance?.let { fmt.distance(it.distanceMeters) },
                 emptyHint = stringResource(R.string.stats_record_empty_distance),
                 modifier = Modifier.weight(1f),
             )
             RecordCard(
                 label = stringResource(R.string.stats_record_longest_duration),
-                value = records.longestTripByDuration?.let { formatDuration(it.movingTimeMillis) },
+                value = records.longestTripByDuration?.let { fmt.duration(it.movingTimeMillis) },
                 emptyHint = stringResource(R.string.stats_record_empty_duration),
                 modifier = Modifier.weight(1f),
             )
@@ -250,7 +257,7 @@ private fun RecordsSection(records: Records) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             RecordCard(
                 label = stringResource(R.string.stats_record_biggest_day),
-                value = records.biggestDayByDistance?.let { "${formatDistance(it.distanceMeters)} · ${it.date}" },
+                value = records.biggestDayByDistance?.let { "${fmt.distance(it.distanceMeters)} · ${it.date.format(dateFormatter)}" },
                 emptyHint = stringResource(R.string.stats_record_empty_day),
                 modifier = Modifier.weight(1f),
             )
@@ -272,16 +279,19 @@ private fun SpeedSection(
     granularity: Granularity,
     periodSeries: List<PeriodBucket>,
 ) {
+    val fmt = rememberMeasureFormatter()
+    val locale = rememberAppLocale()
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_speed))
         StatTile(
             stringResource(R.string.stats_tile_avg_speed),
-            formatSpeed(speedRecords.globalAvgMovingSpeedMps),
+            fmt.speed(speedRecords.globalAvgMovingSpeedMps),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             RecordCard(
                 label = stringResource(R.string.stats_record_fastest_trip),
-                value = speedRecords.fastestTrip?.let { formatSpeed(speedRecords.fastestTripAvgSpeedMps) },
+                value = speedRecords.fastestTrip?.let { fmt.speed(speedRecords.fastestTripAvgSpeedMps) },
                 emptyHint = stringResource(R.string.stats_record_empty_fastest_trip),
                 modifier = Modifier.weight(1f),
             )
@@ -289,7 +299,7 @@ private fun SpeedSection(
                 label = stringResource(R.string.stats_record_top_speed),
                 value =
                     speedRecords.topSpeedDate?.let { date ->
-                        "${formatSpeed(speedRecords.topSpeedMps)} · $date"
+                        "${fmt.speed(speedRecords.topSpeedMps)} · ${date.format(dateFormatter)}"
                     },
                 emptyHint = stringResource(R.string.stats_record_empty_top_speed),
                 modifier = Modifier.weight(1f),
@@ -301,7 +311,7 @@ private fun SpeedSection(
             granularity = granularity,
             emptyLabel = stringResource(R.string.stats_empty_chart),
             valueOf = { SpeedEngine.bucketAvgSpeedMps(it) },
-            valueLabel = { formatSpeed(it) },
+            valueLabel = { fmt.speed(it) },
         )
     }
 }
@@ -311,6 +321,7 @@ private fun RhythmsSection(
     hourlyProfile: DoubleArray,
     weekdayProfile: DoubleArray,
 ) {
+    val locale = rememberAppLocale()
     val peakHour = peakIndex(hourlyProfile)
     val peakDay = peakIndex(weekdayProfile)
     val emptyLabel = stringResource(R.string.stats_rhythm_empty)
@@ -321,7 +332,7 @@ private fun RhythmsSection(
         HourlyProfileChart(hourlyProfile, peakHour, emptyLabel)
         if (peakHour != null) {
             Text(
-                text = stringResource(R.string.stats_rhythm_peak_hour, formatHour(peakHour)),
+                text = stringResource(R.string.stats_rhythm_peak_hour, formatHour(peakHour, locale)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -331,7 +342,7 @@ private fun RhythmsSection(
         WeekdayProfileChart(weekdayProfile, peakDay, emptyLabel)
         if (peakDay != null) {
             Text(
-                text = stringResource(R.string.stats_rhythm_peak_weekday, weekdayFullName(peakDay)),
+                text = stringResource(R.string.stats_rhythm_peak_weekday, weekdayFullName(peakDay, locale)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

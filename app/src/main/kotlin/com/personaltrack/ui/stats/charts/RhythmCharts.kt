@@ -16,9 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.personaltrack.R
+import com.personaltrack.ui.common.rememberAppLocale
 import com.personaltrack.ui.stats.formatHour
 import com.personaltrack.ui.stats.weekdayFullName
 import com.personaltrack.ui.stats.weekdayLetter
@@ -38,15 +41,18 @@ fun HourlyProfileChart(
         EmptyChartPlaceholder(emptyLabel, modifier)
         return
     }
+    val locale = rememberAppLocale()
     val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val chartSummary =
-        remember(profile, peakHour) {
-            val activeHours = profile.count { it > 0.0 }
-            val peakText = peakHour?.let { "busiest around ${formatHour(it)}" } ?: "no clear peak"
-            "Activity by hour of day, $peakText, with $activeHours of 24 hours showing activity."
+    val activeHours = remember(profile) { profile.count { it > 0.0 } }
+    val peakText =
+        if (peakHour != null) {
+            stringResource(R.string.stats_chart_hour_peak, formatHour(peakHour, locale))
+        } else {
+            stringResource(R.string.stats_chart_hour_no_peak)
         }
+    val chartSummary = stringResource(R.string.stats_chart_hour_summary, peakText, activeHours)
 
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
         Row(
@@ -70,7 +76,7 @@ fun HourlyProfileChart(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (hour in LABELED_HOURS) {
                         Text(
-                            text = formatHour(hour).replace(" ", ""),
+                            text = formatHour(hour, locale).replace(" ", ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = textColor,
                             maxLines = 1,
@@ -94,15 +100,18 @@ fun WeekdayProfileChart(
         EmptyChartPlaceholder(emptyLabel, modifier)
         return
     }
+    val locale = rememberAppLocale()
     val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val chartSummary =
-        remember(profile, peakDay) {
-            val activeDays = profile.count { it > 0.0 }
-            val peakText = peakDay?.let { "busiest on ${weekdayFullName(it)}" } ?: "no clear peak"
-            "Activity by day of week, $peakText, with $activeDays of 7 days showing activity."
+    val activeDays = remember(profile) { profile.count { it > 0.0 } }
+    val peakText =
+        if (peakDay != null) {
+            stringResource(R.string.stats_chart_weekday_peak, weekdayFullName(peakDay, locale))
+        } else {
+            stringResource(R.string.stats_chart_weekday_no_peak)
         }
+    val chartSummary = stringResource(R.string.stats_chart_weekday_summary, peakText, activeDays)
 
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
         Row(
@@ -125,7 +134,7 @@ fun WeekdayProfileChart(
             profile.indices.forEach { day ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
-                        text = weekdayLetter(day),
+                        text = weekdayLetter(day, locale),
                         style = MaterialTheme.typography.labelSmall,
                         color = textColor,
                         maxLines = 1,

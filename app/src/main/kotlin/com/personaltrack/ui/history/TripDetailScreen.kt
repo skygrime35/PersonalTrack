@@ -73,13 +73,11 @@ import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.TrackThinning
-import com.personaltrack.stats.formatDistance
-import com.personaltrack.stats.formatDuration
-import com.personaltrack.stats.formatSpeed
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.mapModeLabelRes
+import com.personaltrack.ui.common.rememberMeasureFormatter
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -546,13 +544,14 @@ private fun DetailTopBar(
 
 @Composable
 private fun TripStatsRow(trip: TripEntity) {
+    val fmt = rememberMeasureFormatter()
     val totalDuration = (trip.endTs ?: trip.startTs) - trip.startTs
     val avgSpeed = if (trip.movingTimeMillis > 0) trip.distanceMeters / (trip.movingTimeMillis / 1000.0) else 0.0
     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        StatItem(stringResource(R.string.history_distance_label), formatDistance(trip.distanceMeters))
-        StatItem(stringResource(R.string.history_duration_label), formatDuration(totalDuration))
-        StatItem(stringResource(R.string.history_moving_time_label), formatDuration(trip.movingTimeMillis))
-        StatItem(stringResource(R.string.history_avg_speed_label), formatSpeed(avgSpeed))
+        StatItem(stringResource(R.string.history_distance_label), fmt.distance(trip.distanceMeters))
+        StatItem(stringResource(R.string.history_duration_label), fmt.duration(totalDuration))
+        StatItem(stringResource(R.string.history_moving_time_label), fmt.duration(trip.movingTimeMillis))
+        StatItem(stringResource(R.string.history_avg_speed_label), fmt.speed(avgSpeed))
     }
 }
 

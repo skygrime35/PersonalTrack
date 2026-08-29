@@ -60,6 +60,7 @@ import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.MapStyles
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.ui.common.rememberAppLocale
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 
 /** Local, in-screen navigation (must-have #4): no destination here needs a back-stack entry of its own. */
@@ -170,6 +171,7 @@ private fun OfflineAreaListScreen(
     val areas by viewModel.areas.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<OfflineAreaUi?>(null) }
     var pendingAddTerrain by remember { mutableStateOf<OfflineAreaEntity?>(null) }
+    val locale = rememberAppLocale()
 
     Scaffold(
         topBar = {
@@ -216,7 +218,7 @@ private fun OfflineAreaListScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.offline_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.offline_delete_confirm_body, entity.name, formatBytes(area.totalSizeBytes))) },
+            text = { Text(stringResource(R.string.offline_delete_confirm_body, entity.name, formatBytes(area.totalSizeBytes, locale))) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.delete(entity.id)
@@ -240,7 +242,7 @@ private fun OfflineAreaListScreen(
                             stringResource(
                                 R.string.offline_add_terrain_confirm_body,
                                 estimate.tileCount.toString(),
-                                formatBytes(estimate.sizeBytes),
+                                formatBytes(estimate.sizeBytes, locale),
                                 entity.name,
                             )
                         is TileEstimate.TooLarge -> stringResource(R.string.offline_add_terrain_too_large)
@@ -292,6 +294,7 @@ private fun OfflineAreaCard(
     onDelete: () -> Unit,
 ) {
     val entity = area.entity
+    val locale = rememberAppLocale()
     Card(colors = CardDefaults.cardColors()) {
         Column(Modifier.padding(16.dp)) {
             Row(
@@ -317,12 +320,12 @@ private fun OfflineAreaCard(
             when (area.displayState) {
                 OfflineAreaState.READY -> {
                     Text(
-                        "${stringResource(R.string.offline_state_ready)} · ${formatBytes(area.totalSizeBytes)}",
+                        "${stringResource(R.string.offline_state_ready)} · ${formatBytes(area.totalSizeBytes, locale)}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (entity.includeTerrain) {
                         Text(
-                            stringResource(R.string.offline_terrain_ready, formatBytes(entity.terrainSizeBytes)),
+                            stringResource(R.string.offline_terrain_ready, formatBytes(entity.terrainSizeBytes, locale)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

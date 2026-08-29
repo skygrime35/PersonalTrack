@@ -72,8 +72,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.recording.RecordingStatus
-import com.personaltrack.stats.formatDistance
-import com.personaltrack.stats.formatDuration
+import com.personaltrack.ui.common.rememberMeasureFormatter
 
 /** [rememberSaveable] has no built-in [Saver] for [Set]; stores the selection as a plain [List] instead. */
 private val SelectedIdsSaver: Saver<Set<Long>, Any> =
@@ -331,6 +330,7 @@ private fun TripListItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val fmt = rememberMeasureFormatter()
     Card(
         modifier =
             Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -365,7 +365,7 @@ private fun TripListItem(
                 )
                 Spacer(Modifier.padding(top = 4.dp))
                 Text(
-                    text = "${formatDistance(trip.distanceMeters)} · ${formatDuration((trip.endTs ?: trip.startTs) - trip.startTs)}",
+                    text = "${fmt.distance(trip.distanceMeters)} · ${fmt.duration((trip.endTs ?: trip.startTs) - trip.startTs)}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -385,6 +385,7 @@ private fun RecordingNowCard(
     elapsedMillis: Long,
     onClick: () -> Unit,
 ) {
+    val fmt = rememberMeasureFormatter()
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -408,7 +409,7 @@ private fun RecordingNowCard(
                 )
                 Spacer(Modifier.padding(top = 4.dp))
                 Text(
-                    text = "${formatDistance(distanceMeters)} · ${formatDuration(elapsedMillis)}",
+                    text = "${fmt.distance(distanceMeters)} · ${fmt.duration(elapsedMillis)}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

@@ -50,6 +50,7 @@ import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.ui.common.rememberAppLocale
 import org.maplibre.android.maps.MapLibreMap
 
 private const val CUSTOM_MIN_ZOOM = 0
@@ -204,6 +205,7 @@ private fun CustomAreaControls(
     val includeTerrain = selection != OfflineContentSelection.BASE_MAP
     val baseEstimate = remember(bounds, maxZoom) { bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) } }
     val terrainEstimate = remember(bounds, maxZoom) { bounds?.let { DemSpec.estimate(it, maxZoom.toInt()) } }
+    val locale = rememberAppLocale()
 
     val baseOk = !includeBase || baseEstimate is TileEstimate.Ok
     val terrainOk = !includeTerrain || terrainEstimate is TileEstimate.Ok
@@ -247,7 +249,7 @@ private fun CustomAreaControls(
                             stringResource(
                                 R.string.offline_custom_estimate,
                                 baseEstimate.tileCount.toString(),
-                                formatBytes(baseEstimate.sizeBytes),
+                                formatBytes(baseEstimate.sizeBytes, locale),
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -273,7 +275,7 @@ private fun CustomAreaControls(
                                 R.string.offline_custom_terrain_line,
                                 DemSpec.demMaxZoom(maxZoom.toInt()),
                                 terrainEstimate.tileCount.toString(),
-                                formatBytes(terrainEstimate.sizeBytes),
+                                formatBytes(terrainEstimate.sizeBytes, locale),
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )

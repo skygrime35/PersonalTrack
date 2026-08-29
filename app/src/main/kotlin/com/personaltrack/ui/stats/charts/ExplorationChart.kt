@@ -16,12 +16,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.personaltrack.R
 import com.personaltrack.stats.MonthlyExploration
+import com.personaltrack.ui.common.rememberAppLocale
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * Mini bar chart of newly discovered cells per month. Uses the secondary theme color to read as a
@@ -38,25 +40,23 @@ fun ExplorationTrendChart(
         EmptyChartPlaceholder(emptyLabel, modifier)
         return
     }
+    val locale = rememberAppLocale()
     val maxValue = monthly.maxOf { it.newCells }.coerceAtLeast(1).toDouble()
     val barColor = MaterialTheme.colorScheme.secondary
-    val chartSummary =
-        remember(monthly) {
-            val last = monthly.last()
-            val monthLabel = last.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-            val trend =
-                if (monthly.size >= 2) {
-                    val previousNewCells = monthly[monthly.size - 2].newCells
-                    when {
-                        last.newCells > previousNewCells -> ", up from $previousNewCells the previous month"
-                        last.newCells < previousNewCells -> ", down from $previousNewCells the previous month"
-                        else -> ", unchanged from the previous month"
-                    }
-                } else {
-                    ""
-                }
-            "New ground discovered per month. $monthLabel: ${last.newCells} new areas$trend."
+    val last = remember(monthly) { monthly.last() }
+    val monthLabel = remember(last, locale) { last.month.month.getDisplayName(TextStyle.FULL, locale) }
+    val trend =
+        if (monthly.size >= 2) {
+            val previousNewCells = monthly[monthly.size - 2].newCells
+            when {
+                last.newCells > previousNewCells -> stringResource(R.string.stats_chart_exploration_trend_up, previousNewCells)
+                last.newCells < previousNewCells -> stringResource(R.string.stats_chart_exploration_trend_down, previousNewCells)
+                else -> stringResource(R.string.stats_chart_exploration_trend_flat)
+            }
+        } else {
+            ""
         }
+    val chartSummary = stringResource(R.string.stats_chart_exploration_summary, monthLabel, last.newCells, trend)
 
     LazyRow(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary },
@@ -75,7 +75,7 @@ fun ExplorationTrendChart(
                 }
                 val isEdge = index == 0 || index == monthly.lastIndex
                 Text(
-                    text = if (isEdge) month.month.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) else "",
+                    text = if (isEdge) month.month.month.getDisplayName(TextStyle.SHORT, locale) else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

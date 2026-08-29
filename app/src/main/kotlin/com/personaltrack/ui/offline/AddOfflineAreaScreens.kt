@@ -41,6 +41,7 @@ import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.PredefinedPacks
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.ui.common.rememberAppLocale
 
 /** First step of "Add" (must-have #4): choose between a predefined pack and a custom framed area. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -225,6 +226,7 @@ private fun packAvailability(
 ): PackAvailability {
     val baseEstimate = remember(pack) { OfflineAreaManager.estimate(pack.bounds, minZoom = PACK_MIN_ZOOM, pack.maxZoom) }
     val terrainEstimate = remember(pack) { DemSpec.estimate(pack.bounds, pack.maxZoom) }
+    val locale = rememberAppLocale()
 
     val includeBase = selection != OfflineContentSelection.TERRAIN
     val includeTerrain = selection != OfflineContentSelection.BASE_MAP
@@ -239,11 +241,17 @@ private fun packAvailability(
                 buildList {
                     if (includeBase) {
                         val ok = baseEstimate as TileEstimate.Ok
-                        add(stringResource(R.string.offline_custom_estimate, ok.tileCount.toString(), formatBytes(ok.sizeBytes)))
+                        add(stringResource(R.string.offline_custom_estimate, ok.tileCount.toString(), formatBytes(ok.sizeBytes, locale)))
                     }
                     if (includeTerrain) {
                         val ok = terrainEstimate as TileEstimate.Ok
-                        add(stringResource(R.string.offline_terrain_estimate_line, ok.tileCount.toString(), formatBytes(ok.sizeBytes)))
+                        add(
+                            stringResource(
+                                R.string.offline_terrain_estimate_line,
+                                ok.tileCount.toString(),
+                                formatBytes(ok.sizeBytes, locale),
+                            ),
+                        )
                     }
                 }.joinToString(" · ")
         }

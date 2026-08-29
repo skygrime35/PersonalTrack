@@ -10,8 +10,8 @@ private const val METERS_PER_MILE = 1609.344
 private const val METERS_PER_SECOND_PER_MPH = 0.44704
 
 /**
- * Pure, locale- and unit-aware replacement for `stats/StatsFormat.kt` and
- * `recording/RecordingFormat.kt` (both kept until the sites that use them are migrated). No
+ * Pure, locale- and unit-aware replacement for the former `stats/StatsFormat.kt` and
+ * `recording/RecordingFormat.kt` (both removed once every call site migrated here). No
  * Android import: instantiate with a [Locale] read from [com.personaltrack.data.settings.AppLocale]
  * or `LocalConfiguration` — never `Locale.getDefault()` — and a [UnitSystem] from
  * `SettingsRepository.unitSystem`. Unit abbreviations ("km", "mi", "km/h", "mph", "m", "ft") are

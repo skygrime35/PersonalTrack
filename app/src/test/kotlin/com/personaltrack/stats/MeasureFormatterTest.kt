@@ -52,6 +52,18 @@ class MeasureFormatterTest {
     }
 
     @Test
+    fun `compactSpeed and speedUnit split the rounded value from its unit`() {
+        assertEquals("18", root.compactSpeed(5.0))
+        assertEquals("km/h", root.speedUnit())
+    }
+
+    @Test
+    fun `compactElevation and elevationUnit split the rounded value from its unit`() {
+        assertEquals("400", root.compactElevation(400.0))
+        assertEquals("m", root.elevationUnit())
+    }
+
+    @Test
     fun `elapsed matches former RecordingFormat elapsed`() {
         assertEquals("5:09", root.elapsed(309_000L))
         assertEquals("1:02:03", root.elapsed(3_723_000L))

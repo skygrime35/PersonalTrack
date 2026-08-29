@@ -46,8 +46,14 @@
     <string name="stats_chart_hour_peak">busiest around %1$s</string>
     <string name="stats_chart_hour_no_peak">no clear peak</string>
     <string name="stats_chart_weekday_summary">Activity by day of week, %1$s, with %2$d of 7 days showing activity.</string>
+    <string name="stats_chart_weekday_peak">busiest on %1$s</string>
+    <string name="stats_chart_weekday_no_peak">no clear peak</string>
     <string name="stats_chart_exploration_summary">New ground discovered per month. %1$s: %2$d new areas%3$s.</string>
     <string name="stats_chart_exploration_trend_up">, up from %1$d the previous month</string>
     <string name="stats_chart_exploration_trend_down">, down from %1$d the previous month</string>
     <string name="stats_chart_exploration_trend_flat">, unchanged from the previous month</string>
+    <string name="stats_chart_period_trend_up">trending up</string>
+    <string name="stats_chart_period_trend_down">trending down</string>
+    <string name="stats_chart_period_trend_flat">flat</string>
+    <string name="stats_chart_period_trend_stable">stable</string>
 </resources>

@@ -8,7 +8,10 @@ import com.personaltrack.stats.SpeedRecords
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -37,15 +40,20 @@ fun granularityLabel(granularity: Granularity): String =
         Granularity.YEAR -> "Year"
     }
 
-/** A short label for one bucket, suited to a narrow bar-chart column ("W32", "Aug", "2026"). */
+/**
+ * A short label for one bucket, suited to a narrow bar-chart column ("W32", "août", "2026").
+ * [weekPrefix] is the localized single-letter/short prefix for a week bucket (`R.string.stats_week_prefix`).
+ */
 fun shortBucketLabel(
     bucket: PeriodBucket,
     granularity: Granularity,
+    locale: Locale,
+    weekPrefix: String,
 ): String =
     when (granularity) {
         Granularity.DAY -> bucket.label.takeLast(5)
-        Granularity.WEEK -> "W" + bucket.label.substringAfter("-W")
-        Granularity.MONTH -> YearMonth.parse(bucket.label).month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+        Granularity.WEEK -> weekPrefix + bucket.label.substringAfter("-W")
+        Granularity.MONTH -> YearMonth.parse(bucket.label).month.getDisplayName(TextStyle.SHORT, locale)
         Granularity.YEAR -> bucket.label
     }
 
@@ -62,18 +70,30 @@ fun peakIndex(profile: DoubleArray): Int? {
     return bestIndex
 }
 
-private val HOUR_FORMATTER = DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)
+/** True when [locale]'s short time pattern uses an am/pm marker ('a'), i.e. a 12-hour clock. */
+private fun uses12HourClock(locale: Locale): Boolean =
+    DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale).contains('a')
 
-/** e.g. 18 -> "6 PM". */
-fun formatHour(hour: Int): String = LocalTime.of(hour, 0).format(HOUR_FORMATTER)
+/** e.g. 18 -> "6 PM" (12-hour locales) / "18:00" (24-hour locales). */
+fun formatHour(
+    hour: Int,
+    locale: Locale,
+): String {
+    val pattern = if (uses12HourClock(locale)) "h a" else "HH:mm"
+    return LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern(pattern, locale))
+}
 
-private val WEEKDAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
-
-/** Single-letter axis label for weekday index 0 (Monday) .. 6 (Sunday). */
-fun weekdayLetter(index: Int): String = WEEKDAY_LETTERS[index]
+/** Single-letter axis label for weekday index 0 (Monday) .. 6 (Sunday), localized via [TextStyle.NARROW]. */
+fun weekdayLetter(
+    index: Int,
+    locale: Locale,
+): String = DayOfWeek.of(index + 1).getDisplayName(TextStyle.NARROW, locale)
 
 /** Full weekday name for index 0 (Monday) .. 6 (Sunday), used in the peak-day annotation. */
-fun weekdayFullName(index: Int): String = DayOfWeek.of(index + 1).getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+fun weekdayFullName(
+    index: Int,
+    locale: Locale,
+): String = DayOfWeek.of(index + 1).getDisplayName(TextStyle.FULL, locale)
 
 /** Novelty ratio for the current calendar month, falling back to the most recent month with data. */
 fun currentMonthNoveltyRatio(exploration: ExplorationStats): Double? {
@@ -83,7 +103,7 @@ fun currentMonthNoveltyRatio(exploration: ExplorationStats): Double? {
     return (match ?: exploration.monthly.last()).noveltyRatio
 }
 
-/** e.g. 0.124 -> "12%"; sub-1% ground still counts, so it reads "<1%" rather than "0%". */
+/** e.g. 0.124 -> "12%"; sub-1% ground still counts, so it reads "<1%" rather than "0%". Locale-invariant (digits + '%'). */
 fun formatPercent(ratio: Double): String {
     val pct = ratio * 100
     return when {

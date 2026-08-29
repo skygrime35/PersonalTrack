@@ -67,8 +67,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 private enum class SheetMode { VIEW, EDIT }
@@ -351,7 +353,7 @@ fun WaypointDetailSheet(
                     }
                 }
                 Text(
-                    formatTimestamp(currentWaypoint.ts),
+                    formatTimestamp(currentWaypoint.ts, rememberAppLocale()),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -596,4 +598,10 @@ private fun MediaThumbnail(
     }
 }
 
-private fun formatTimestamp(ts: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ts))
+private fun formatTimestamp(
+    ts: Long,
+    locale: Locale,
+): String {
+    val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+    return Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime().format(formatter)
+}

@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.SpeedColorScale
 import com.personaltrack.ui.theme.hexToComposeColor
-import kotlin.math.roundToInt
 
 /** Shared bar width for every gradient legend (SPEED, ALTITUDE, ...) — kept pixel-identical across modes. */
 private val LEGEND_WIDTH = 172.dp
@@ -78,17 +77,16 @@ fun SpeedLegend(
     bounds: SpeedColorScale.Bounds,
     modifier: Modifier = Modifier,
 ) {
+    val fmt = rememberMeasureFormatter()
     val gradientColors = remember { SpeedColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
     GradientLegend(
         colors = gradientColors,
-        minLabel = compactKmh(bounds.minMps),
-        midLabel = compactKmh((bounds.minMps + bounds.maxMps) / 2.0),
-        maxLabel = compactKmh(bounds.maxMps) + " km/h",
+        minLabel = fmt.compactSpeed(bounds.minMps),
+        midLabel = fmt.compactSpeed((bounds.minMps + bounds.maxMps) / 2.0),
+        maxLabel = "${fmt.compactSpeed(bounds.maxMps)} ${fmt.speedUnit()}",
         modifier = modifier,
     )
 }
-
-private fun compactKmh(mps: Double): String = (mps * 3.6).roundToInt().toString()
 
 /**
  * ALTITUDE mode's on-screen legend: a gradient bar plus min/mid/max labels, built from the exact
@@ -101,13 +99,13 @@ fun AltitudeLegend(
     bounds: AltitudeColorScale.Bounds,
     modifier: Modifier = Modifier,
 ) {
+    val fmt = rememberMeasureFormatter()
     val gradientColors = remember { AltitudeColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
-    val midM = ((bounds.minM + bounds.maxM) / 2.0).roundToInt()
     GradientLegend(
         colors = gradientColors,
-        minLabel = bounds.minM.roundToInt().toString(),
-        midLabel = midM.toString(),
-        maxLabel = "${bounds.maxM.roundToInt()} m",
+        minLabel = fmt.compactElevation(bounds.minM),
+        midLabel = fmt.compactElevation((bounds.minM + bounds.maxM) / 2.0),
+        maxLabel = "${fmt.compactElevation(bounds.maxM)} ${fmt.elevationUnit()}",
         modifier = modifier,
     )
 }

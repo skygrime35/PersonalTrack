@@ -4,6 +4,7 @@ import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaState
 import com.personaltrack.map.ContentProgress
 import com.personaltrack.map.DownloadProgress
+import java.util.Locale
 
 /** One row of the offline-maps list: the Room row plus live progress for each content currently downloading. */
 data class OfflineAreaUi(
@@ -54,8 +55,11 @@ fun mergeOfflineAreas(
         OfflineAreaUi(entity, progress?.base, progress?.terrain)
     }
 
-/** Human-readable size, e.g. "3.4 MB" / "1.2 GB". Pure — no locale-sensitive rounding surprises expected in tests. */
-fun formatBytes(bytes: Long): String {
+/** Human-readable size, e.g. "3.4 MB" / "1.2 GB". [locale] only affects the decimal separator (e.g. "1,5 KB" in French). */
+fun formatBytes(
+    bytes: Long,
+    locale: Locale = Locale.ROOT,
+): String {
     if (bytes < 1_000) return "$bytes B"
     val units = listOf("KB", "MB", "GB", "TB")
     var value = bytes.toDouble()
@@ -64,5 +68,5 @@ fun formatBytes(bytes: Long): String {
         value /= 1_000
         unitIndex++
     }
-    return "%.1f %s".format(value, units[unitIndex])
+    return String.format(locale, "%.1f %s", value, units[unitIndex])
 }

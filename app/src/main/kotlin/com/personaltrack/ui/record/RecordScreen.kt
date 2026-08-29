@@ -102,8 +102,6 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.PermissionsState
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
-import com.personaltrack.stats.formatDistance
-import com.personaltrack.stats.formatDuration
 import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
@@ -119,6 +117,7 @@ import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.common.rememberMeasureFormatter
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -153,6 +152,7 @@ private const val TRACK_RENDER_THROTTLE_MS = 5_000L
 fun RecordScreen(container: AppContainer) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val fmt = rememberMeasureFormatter()
     val viewModel: RecordViewModel =
         viewModel(factory = remember { RecordViewModelFactory(container, context.applicationContext) })
 
@@ -258,7 +258,7 @@ fun RecordScreen(container: AppContainer) {
         if (trip != null) {
             ResumeTripDialog(
                 tripName = trip.name ?: TripNaming.defaultName(trip.startTs),
-                tripDistance = formatDistance(trip.distanceMeters),
+                tripDistance = fmt.distance(trip.distanceMeters),
                 onResume = {
                     showResumeDialog = false
                     pendingResumeTripId = trip.id
@@ -333,6 +333,7 @@ private fun IdleContent(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val fmt = rememberMeasureFormatter()
     val powerManager = remember { context.getSystemService(PowerManager::class.java) }
 
     fun currentlyExemptedFromBatteryOptimization() = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
@@ -390,8 +391,8 @@ private fun IdleContent(
                     Text(
                         stringResource(
                             R.string.record_last_trip_summary,
-                            formatDistance(lastTrip.distanceMeters),
-                            formatDuration(lastTrip.movingTimeMillis),
+                            fmt.distance(lastTrip.distanceMeters),
+                            fmt.duration(lastTrip.movingTimeMillis),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -949,6 +950,7 @@ private fun StatsBanner(
     snapshot: RecordingSnapshot,
     modifier: Modifier = Modifier,
 ) {
+    val fmt = rememberMeasureFormatter()
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -961,11 +963,11 @@ private fun StatsBanner(
         ) {
             Column {
                 Text(stringResource(R.string.record_stat_duration), style = MaterialTheme.typography.labelSmall)
-                Text(formatDuration(snapshot.elapsedMillis), style = MaterialTheme.typography.titleMedium)
+                Text(fmt.duration(snapshot.elapsedMillis), style = MaterialTheme.typography.titleMedium)
             }
             Column {
                 Text(stringResource(R.string.record_stat_distance), style = MaterialTheme.typography.labelSmall)
-                Text(formatDistance(snapshot.distanceMeters), style = MaterialTheme.typography.titleMedium)
+                Text(fmt.distance(snapshot.distanceMeters), style = MaterialTheme.typography.titleMedium)
             }
             if (snapshot.autoPaused) {
                 Surface(

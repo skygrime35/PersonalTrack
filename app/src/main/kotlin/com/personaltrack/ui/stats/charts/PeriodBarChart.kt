@@ -22,14 +22,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.personaltrack.R
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
+import com.personaltrack.ui.common.rememberAppLocale
 import com.personaltrack.ui.stats.shortBucketLabel
 
 /** Above this bucket count, TalkBack custom actions are bounded to non-empty buckets only. */
@@ -53,27 +56,38 @@ fun PeriodBarChart(
         EmptyChartPlaceholder(emptyLabel, modifier)
         return
     }
+    val locale = rememberAppLocale()
+    val weekPrefix = stringResource(R.string.stats_week_prefix)
     var selectedIndex by remember(buckets) { mutableStateOf<Int?>(null) }
     val maxValue = remember(buckets) { buckets.maxOf(valueOf).coerceAtLeast(1.0) }
     val barColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.outlineVariant
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val chartSummary =
-        remember(buckets) {
-            val values = buckets.map(valueOf)
-            val trend =
-                when {
-                    values.size < 2 -> "stable"
-                    values.last() > values.first() -> "trending up"
-                    values.last() < values.first() -> "trending down"
-                    else -> "flat"
-                }
-            "Chart of ${buckets.size} periods. Minimum ${valueLabel(values.min())}, " +
-                "maximum ${valueLabel(values.max())}, average ${valueLabel(values.average())}. " +
-                "Overall trend: $trend."
+    val values = remember(buckets) { buckets.map(valueOf) }
+    val trendUp = stringResource(R.string.stats_chart_period_trend_up)
+    val trendDown = stringResource(R.string.stats_chart_period_trend_down)
+    val trendFlat = stringResource(R.string.stats_chart_period_trend_flat)
+    val trendStable = stringResource(R.string.stats_chart_period_trend_stable)
+    val trendWord =
+        remember(values, trendUp, trendDown, trendFlat, trendStable) {
+            when {
+                values.size < 2 -> trendStable
+                values.last() > values.first() -> trendUp
+                values.last() < values.first() -> trendDown
+                else -> trendFlat
+            }
         }
+    val chartSummary =
+        stringResource(
+            R.string.stats_chart_period_summary,
+            buckets.size,
+            valueLabel(values.min()),
+            valueLabel(values.max()),
+            valueLabel(values.average()),
+            trendWord,
+        )
     val revealActions =
-        remember(buckets) {
+        remember(buckets, granularity, locale, weekPrefix) {
             val indexed = buckets.withIndex().toList()
             val candidates =
                 if (buckets.size > CUSTOM_ACTION_BUCKET_THRESHOLD) {
@@ -82,7 +96,7 @@ fun PeriodBarChart(
                     indexed
                 }
             candidates.map { (index, bucket) ->
-                index to "${shortBucketLabel(bucket, granularity)}: ${valueLabel(valueOf(bucket))}"
+                index to "${shortBucketLabel(bucket, granularity, locale, weekPrefix)}: ${valueLabel(valueOf(bucket))}"
             }
         }
 
@@ -139,7 +153,7 @@ fun PeriodBarChart(
                     }
                 }
                 Text(
-                    text = shortBucketLabel(bucket, granularity),
+                    text = shortBucketLabel(bucket, granularity, locale, weekPrefix),
                     style = MaterialTheme.typography.labelSmall,
                     color = textColor,
                     maxLines = 1,

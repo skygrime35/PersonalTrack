@@ -8,6 +8,7 @@ import com.personaltrack.map.DownloadProgress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class OfflineAreaUiModelsTest {
     private fun entity(
@@ -180,5 +181,10 @@ class OfflineAreaUiModelsTest {
     @Test
     fun `formatBytes formats gigabytes`() {
         assertEquals("1.0 GB", formatBytes(1_000_000_000))
+    }
+
+    @Test
+    fun `formatBytes uses a comma decimal separator in French`() {
+        assertEquals("1,5 KB", formatBytes(1_500, Locale.FRENCH))
     }
 }
