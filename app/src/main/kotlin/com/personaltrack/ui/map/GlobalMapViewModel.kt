@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
@@ -15,6 +16,10 @@ import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.recording.RecordingController
+import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.TripSummary
+import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +112,7 @@ class GlobalMapViewModel(
     private val tripDao: TripDao,
     private val waypointDao: WaypointDao,
     private val settings: SettingsRepository,
+    private val recordingController: RecordingController,
 ) : ViewModel() {
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
     private val _uiState = MutableStateFlow(GlobalMapUiState())
@@ -176,6 +182,31 @@ class GlobalMapViewModel(
 
     private val hasAnyTripEver: Flow<Boolean> =
         combine(tripDao.observeCompletedTrips(), activeTripId) { completed, activeId -> completed.isNotEmpty() || activeId != null }
+
+    /** Mirrors [SettingsRepository.hudMetrics]: which stats [com.personaltrack.ui.common.StatsHud]
+     *  shows while a trip is recording, same default as [com.personaltrack.ui.record.RecordViewModel.hudMetrics]. */
+    val hudMetrics: StateFlow<List<HudMetric>> =
+        settings.hudMetrics.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.DEFAULT_HUD_METRICS)
+
+    /** Mirrors [SettingsRepository.legendShowUnits]. True by default. */
+    val legendShowUnits: StateFlow<Boolean> =
+        settings.legendShowUnits.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /**
+     * Live [TripSummary] backing [com.personaltrack.ui.common.StatsHud] on this screen while a trip
+     * is recording — null otherwise. Built from [recordingController]'s live snapshot
+     * (distance/elapsed/moving time aren't persisted on [TripEntity] until the trip completes) and
+     * [activeTrip]'s own already-sampled points — the same source [tracksByTrip]'s live entry comes
+     * from, so this costs nothing beyond what the map overlay already computes.
+     */
+    val liveSummary: StateFlow<TripSummary?> =
+        combine(recordingController.state, activeTrip) { snap, active ->
+            if (snap.status != RecordingStatus.RECORDING) {
+                null
+            } else {
+                TripSummaryCalculator.compute(active.points, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         // Pure in-memory merge on every emission from any side — no DB access happens here, which
@@ -333,7 +364,9 @@ class GlobalMapViewModel(
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { GlobalMapViewModel(container.tripDao, container.waypointDao, container.settings) }
+                initializer {
+                    GlobalMapViewModel(container.tripDao, container.waypointDao, container.settings, container.recordingController)
+                }
             }
     }
 }

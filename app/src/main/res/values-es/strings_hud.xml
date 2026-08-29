@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_metric_duration">Tiempo</string>
+    <string name="hud_metric_distance">Dist.</string>
+    <string name="hud_metric_moving_time">Mov.</string>
+    <string name="hud_metric_avg_speed">Med.</string>
+    <string name="hud_metric_top_speed">Máx</string>
+    <string name="hud_metric_alt_min">Alt mín</string>
+    <string name="hud_metric_alt_max">Alt máx</string>
+    <string name="hud_metric_ascent">D+</string>
+    <string name="hud_metric_descent">D−</string>
+    <string name="hud_metric_points">Puntos</string>
+    <string name="hud_content_description">Estadísticas en directo: %1$s</string>
+</resources>

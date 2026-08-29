@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.location.LocationServices
 import com.personaltrack.R
+import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
@@ -86,6 +87,7 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.AltitudeTrackCalculator
@@ -103,6 +105,7 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.PermissionsState
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.TripSummary
 import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
@@ -110,6 +113,7 @@ import com.personaltrack.ui.common.MAP_CONTROL_HEIGHT
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.StatsHud
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
 import com.personaltrack.ui.common.heatmapModeLabelRes
@@ -170,6 +174,9 @@ fun RecordScreen(
     val heatmapMode by viewModel.heatmapMode.collectAsStateWithLifecycle()
     val showWaypoints by viewModel.showWaypoints.collectAsStateWithLifecycle()
     val waypoints by viewModel.waypoints.collectAsStateWithLifecycle()
+    val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_HUD_METRICS)
+    val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle(initialValue = true)
+    val liveSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -285,6 +292,7 @@ fun RecordScreen(
             hasFix = lat != null && lon != null,
             initialLat = lat ?: 0.0,
             initialLon = lon ?: 0.0,
+            mapMode = mapMode,
             onDismiss = { showMarkSheet = false },
             onPreparePhotoCapture = { viewModel.preparePhotoCapture() },
             onPrepareVideoCapture = { viewModel.prepareVideoCapture() },
@@ -311,12 +319,16 @@ fun RecordScreen(
                 heatmapMode = heatmapMode,
                 showWaypoints = showWaypoints,
                 waypoints = waypoints,
+                hudMetrics = hudMetrics,
+                legendShowUnits = legendShowUnits,
+                liveSummary = liveSummary,
                 feedbackHints = feedbackHints,
                 onStop = { viewModel.stop() },
                 onMarkPoint = { showMarkSheet = true },
                 onToggleWaypoints = viewModel::toggleWaypoints,
                 onCycleMapMode = viewModel::cycleMapMode,
                 onCycleHeatmapMode = viewModel::cycleHeatmapMode,
+                onOpenStats = onOpenStats,
             )
         } else {
             IdleContent(
@@ -473,12 +485,16 @@ private fun RecordingContent(
     heatmapMode: HeatmapMode,
     showWaypoints: Boolean,
     waypoints: List<WaypointEntity>,
+    hudMetrics: List<HudMetric>,
+    legendShowUnits: Boolean,
+    liveSummary: TripSummary?,
     feedbackHints: FeedbackHintState,
     onStop: () -> Unit,
     onMarkPoint: () -> Unit,
     onToggleWaypoints: () -> Unit,
     onCycleMapMode: () -> Unit,
     onCycleHeatmapMode: () -> Unit,
+    onOpenStats: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -806,10 +822,15 @@ private fun RecordingContent(
             onDispose { currentMap.removeOnMapClickListener(listener) }
         }
 
-        StatsBanner(
-            snapshot = snapshot,
-            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
-        )
+        liveSummary?.let { summary ->
+            StatsHud(
+                summary = summary,
+                metrics = hudMetrics,
+                autoPaused = snapshot.autoPaused,
+                onClick = { snapshot.tripId?.let(onOpenStats) },
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp),
+            )
+        }
 
         Button(
             onClick = onStop,
@@ -925,11 +946,15 @@ private fun RecordingContent(
                     .onGloballyPositioned { actionsHeightPx = it.size.height },
         ) {
             if (heatmapMode == HeatmapMode.SPEED) {
-                SpeedLegend(bounds = speedBounds, modifier = Modifier.align(Alignment.BottomStart))
+                SpeedLegend(bounds = speedBounds, showUnits = legendShowUnits, modifier = Modifier.align(Alignment.BottomStart))
             } else if (heatmapMode == HeatmapMode.ALTITUDE) {
                 val currentAltitudeBounds = altitudeBounds
                 if (currentAltitudeBounds != null) {
-                    AltitudeLegend(bounds = currentAltitudeBounds, modifier = Modifier.align(Alignment.BottomStart))
+                    AltitudeLegend(
+                        bounds = currentAltitudeBounds,
+                        showUnits = legendShowUnits,
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
                 } else {
                     Surface(
                         modifier = Modifier.align(Alignment.BottomStart),
@@ -969,48 +994,6 @@ private fun RecordingContent(
 
     selectedWaypointIds?.let { ids ->
         WaypointDetailSheet(waypointIds = ids, container = container, onDismiss = { selectedWaypointIds = null })
-    }
-}
-
-@Composable
-private fun StatsBanner(
-    snapshot: RecordingSnapshot,
-    modifier: Modifier = Modifier,
-) {
-    val fmt = rememberMeasureFormatter()
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        shadowElevation = 4.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Column {
-                Text(stringResource(R.string.record_stat_duration), style = MaterialTheme.typography.labelSmall)
-                Text(fmt.duration(snapshot.elapsedMillis), style = MaterialTheme.typography.titleMedium)
-            }
-            Column {
-                Text(stringResource(R.string.record_stat_distance), style = MaterialTheme.typography.labelSmall)
-                Text(fmt.distance(snapshot.distanceMeters), style = MaterialTheme.typography.titleMedium)
-            }
-            if (snapshot.autoPaused) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                ) {
-                    Text(
-                        stringResource(R.string.record_auto_paused_badge),
-                        color = MaterialTheme.colorScheme.onSecondary,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
     }
 }
 

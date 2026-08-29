@@ -11,6 +11,10 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.recording.RecordingControllerImpl
+import com.personaltrack.recording.RecordingSnapshot
+import com.personaltrack.recording.RecordingState
+import com.personaltrack.recording.RecordingStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -49,17 +53,23 @@ class GlobalMapViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
+        RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application))
+        // RecordingControllerImpl.state is RecordingState.snapshot itself (see its own doc) — safe to
+        // construct directly against this fresh, empty db, same rationale as RecordViewModelTest's own
+        // real AppContainer.recordingController.
+        val recordingController = RecordingControllerImpl(application, db.tripDao())
+        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
     }
 
     @After
     fun tearDown() {
         db.close()
+        RecordingState.snapshot.value = RecordingSnapshot()
         Dispatchers.resetMain()
     }
 
@@ -373,6 +383,37 @@ class GlobalMapViewModelTest {
             // A real historical change (the display filter) bumps it again, immediately.
             viewModel.setDisplayFilter(TripDisplayFilter.Period(PeriodFilter.ThisWeek))
             awaitCondition { viewModel.uiState.value.historicalDataVersion > versionAfterTripStart }
+        }
+
+    @Test
+    fun `liveSummary is null outside RECORDING and reflects the live snapshot and points while recording`() =
+        runBlocking {
+            awaitCondition { viewModel.liveSummary.value == null }
+
+            val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0))
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = tripId,
+                    distanceMeters = 250.0,
+                    elapsedMillis = 30_000L,
+                    movingTimeMillis = 25_000L,
+                )
+
+            // activeTrip is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see GlobalMapViewModel.activeTrip's own doc): liveSummary can turn non-null
+            // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
+            // pointCount to actually catch up rather than just for non-null.
+            awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }
+            val summary = viewModel.liveSummary.value!!
+            assertEquals(250.0, summary.distanceMeters, 0.001)
+            assertEquals(30_000L, summary.elapsedMillis)
+            assertEquals(1, summary.pointCount)
+
+            // Ending the trip (back to IDLE) drops the summary again.
+            RecordingState.snapshot.value = RecordingSnapshot()
+            awaitCondition { viewModel.liveSummary.value == null }
         }
 
     @Test

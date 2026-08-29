@@ -3,6 +3,7 @@ package com.personaltrack.ui.record
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
 import com.personaltrack.data.db.WaypointEntity
@@ -78,6 +79,7 @@ class RecordViewModelTest {
         collectorScope.launch { viewModel.heatmapMode.collect {} }
         collectorScope.launch { viewModel.showWaypoints.collect {} }
         collectorScope.launch { viewModel.waypoints.collect {} }
+        collectorScope.launch { viewModel.liveSummary.collect {} }
     }
 
     @After
@@ -194,6 +196,38 @@ class RecordViewModelTest {
             // Ending the trip (back to IDLE) drops the waypoints again.
             RecordingState.snapshot.value = RecordingSnapshot()
             awaitCondition { viewModel.waypoints.value.isEmpty() }
+        }
+
+    @Test
+    fun `liveSummary is null outside RECORDING and reflects the live snapshot and points while recording`() =
+        runBlocking {
+            awaitCondition { viewModel.liveSummary.value == null }
+
+            val tripId = container.tripDao.insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            container.tripDao.insertPoint(TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0))
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = tripId,
+                    distanceMeters = 120.0,
+                    elapsedMillis = 60_000L,
+                    movingTimeMillis = 50_000L,
+                )
+
+            // tripPoints is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see RecordViewModel.tripPoints's own doc): liveSummary can turn non-null
+            // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
+            // pointCount to actually catch up rather than just for non-null.
+            awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }
+            val summary = viewModel.liveSummary.value!!
+            assertEquals(120.0, summary.distanceMeters, 0.001)
+            assertEquals(60_000L, summary.elapsedMillis)
+            assertEquals(50_000L, summary.movingMillis)
+            assertEquals(1, summary.pointCount)
+
+            // Ending the trip (back to IDLE) drops the summary again.
+            RecordingState.snapshot.value = RecordingSnapshot()
+            awaitCondition { viewModel.liveSummary.value == null }
         }
 
     @Test

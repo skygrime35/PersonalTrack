@@ -82,6 +82,9 @@ fun GradientLegend(
 fun SpeedLegend(
     bounds: SpeedColorScale.Bounds,
     modifier: Modifier = Modifier,
+    // Mirrors SettingsRepository.legendShowUnits (default true): false drops "km/h"/"mph" from the
+    // max label, matching AltitudeLegend's own showUnits below.
+    showUnits: Boolean = true,
 ) {
     val fmt = rememberMeasureFormatter()
     val gradientColors = remember { SpeedColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
@@ -89,7 +92,7 @@ fun SpeedLegend(
         colors = gradientColors,
         minLabel = fmt.compactSpeed(bounds.minMps),
         midLabel = fmt.compactSpeed((bounds.minMps + bounds.maxMps) / 2.0),
-        maxLabel = "${fmt.compactSpeed(bounds.maxMps)} ${fmt.speedUnit()}",
+        maxLabel = if (showUnits) "${fmt.compactSpeed(bounds.maxMps)} ${fmt.speedUnit()}" else fmt.compactSpeed(bounds.maxMps),
         modifier = modifier,
     )
 }
@@ -104,6 +107,8 @@ fun SpeedLegend(
 fun AltitudeLegend(
     bounds: AltitudeColorScale.Bounds,
     modifier: Modifier = Modifier,
+    // See SpeedLegend's own showUnits doc — same SettingsRepository.legendShowUnits switch.
+    showUnits: Boolean = true,
 ) {
     val fmt = rememberMeasureFormatter()
     val gradientColors = remember { AltitudeColorScale.STOPS.map { it.colorHex.hexToComposeColor() } }
@@ -111,7 +116,7 @@ fun AltitudeLegend(
         colors = gradientColors,
         minLabel = fmt.compactElevation(bounds.minM),
         midLabel = fmt.compactElevation((bounds.minM + bounds.maxM) / 2.0),
-        maxLabel = "${fmt.compactElevation(bounds.maxM)} ${fmt.elevationUnit()}",
+        maxLabel = if (showUnits) "${fmt.compactElevation(bounds.maxM)} ${fmt.elevationUnit()}" else fmt.compactElevation(bounds.maxM),
         modifier = modifier,
     )
 }

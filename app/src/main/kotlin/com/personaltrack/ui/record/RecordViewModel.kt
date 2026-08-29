@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
@@ -11,7 +12,11 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.db.WaypointMediaEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.recording.RecordingSnapshot
+import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.TripSummary
+import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.PinStyle
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
@@ -20,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -90,6 +96,36 @@ class RecordViewModel(
     val showWaypoints: StateFlow<Boolean> =
         container.settings.showWaypoints
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.hudMetrics]: which stats
+     *  [com.personaltrack.ui.common.StatsHud] shows while recording, owner-picked on the
+     *  Personalization screen. [SettingsRepository.DEFAULT_HUD_METRICS] until the first read lands. */
+    val hudMetrics: StateFlow<List<HudMetric>> =
+        container.settings.hudMetrics
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SettingsRepository.DEFAULT_HUD_METRICS)
+
+    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.legendShowUnits]. True by default. */
+    val legendShowUnits: StateFlow<Boolean> =
+        container.settings.legendShowUnits
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
+
+    /**
+     * Live [TripSummary] backing [com.personaltrack.ui.common.StatsHud] on [RecordScreen] — null
+     * whenever nothing is RECORDING (including the brief window right after Stop, before the next
+     * [snapshot] emission lands). Recomputed from [snapshot] (distance/elapsed/moving time — not
+     * persisted on [TripEntity] until the trip completes) and [tripPoints] (already sampled at
+     * [TRIP_POINTS_SAMPLE_INTERVAL_MS], see that flow's own doc) in this one combined [StateFlow]
+     * rather than in the composable: [tripPoints] can hold thousands of fixes on a long trip, and
+     * [TripSummaryCalculator.compute]'s D+/D- walk would otherwise re-run on every recomposition.
+     */
+    val liveSummary: StateFlow<TripSummary?> =
+        combine(snapshot, tripPoints) { snap, points ->
+            if (snap.status != RecordingStatus.RECORDING) {
+                null
+            } else {
+                TripSummaryCalculator.compute(points, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     /**
      * Waypoints of the trip currently being recorded/resumed — not every waypoint ever saved (that

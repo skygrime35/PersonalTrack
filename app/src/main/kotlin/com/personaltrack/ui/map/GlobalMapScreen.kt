@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -76,6 +77,7 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.AltitudeTrackCalculator
@@ -94,6 +96,7 @@ import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
+import com.personaltrack.ui.common.StatsHud
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
 import com.personaltrack.ui.common.heatmapModeLabelRes
@@ -156,6 +159,9 @@ fun GlobalMapScreen(
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
     val recordingSnapshot by container.recordingController.state.collectAsStateWithLifecycle()
     val completedTrips by viewModel.completedTrips.collectAsStateWithLifecycle()
+    val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_HUD_METRICS)
+    val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle(initialValue = true)
+    val liveSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -573,6 +579,18 @@ fun GlobalMapScreen(
             label = { Text(currentFilterLabel) },
         )
 
+        // Top-start is otherwise empty on this screen (the filter chip above sits top-center) — no
+        // overlay to dodge, unlike RecordScreen's stop button sharing the top row.
+        liveSummary?.let { summary ->
+            StatsHud(
+                summary = summary,
+                metrics = hudMetrics,
+                autoPaused = recordingSnapshot.autoPaused,
+                onClick = { recordingSnapshot.tripId?.let(onOpenStats) },
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp),
+            )
+        }
+
         if (uiState.isLoading) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else if (!uiState.hasAnyTripEver) {
@@ -681,10 +699,10 @@ fun GlobalMapScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
         if (uiState.heatmapMode == HeatmapMode.SPEED) {
-            SpeedLegend(bounds = speedBounds, modifier = legendModifier)
+            SpeedLegend(bounds = speedBounds, showUnits = legendShowUnits, modifier = legendModifier)
         } else if (uiState.heatmapMode == HeatmapMode.ALTITUDE) {
             if (altitudeBounds != null) {
-                AltitudeLegend(bounds = altitudeBounds, modifier = legendModifier)
+                AltitudeLegend(bounds = altitudeBounds, showUnits = legendShowUnits, modifier = legendModifier)
             } else {
                 Surface(
                     modifier = legendModifier,

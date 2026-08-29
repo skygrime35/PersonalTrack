@@ -1,0 +1,116 @@
+package com.personaltrack.ui.common
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.personaltrack.R
+import com.personaltrack.core.HudMetric
+import com.personaltrack.stats.TripSummary
+import com.personaltrack.stats.format
+
+/** Corner radius shared by the [Surface] background and its click-ripple clip, kept as one value so
+ *  the ripple never bleeds past the rounded background. */
+private val HUD_SHAPE = RoundedCornerShape(16.dp)
+
+/**
+ * Compact live-stats frame shown while recording, on both `RecordScreen` and `GlobalMapScreen`
+ * (top-start, mirroring the bottom control row's own [MAP_CONTROL_HEIGHT]): one label/value cell
+ * per entry of [metrics] — the owner's pick, in [HudMetric] order, from Settings > Personalization
+ * (see [com.personaltrack.data.settings.SettingsRepository.hudMetrics]) — tapping the frame opens
+ * the Stats "Session" card for the trip [onClick] is wired to. Renders nothing when [metrics] is
+ * empty, matching the Personalization screen allowing every metric to be unchecked.
+ *
+ * [autoPaused] keeps the small badge the former `StatsBanner` showed while
+ * [com.personaltrack.recording.RecordingSnapshot.autoPaused] holds point storage — not part of the
+ * signature the orchestration plan specified verbatim, appended as a trailing default so the badge
+ * survives the migration without changing call sites that don't need it.
+ */
+@Composable
+fun StatsHud(
+    summary: TripSummary,
+    metrics: List<HudMetric>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    autoPaused: Boolean = false,
+) {
+    if (metrics.isEmpty()) return
+
+    val fmt = rememberMeasureFormatter()
+    // map/forEach on a List are inline, so these @Composable calls (stringResource) are allowed
+    // inside the lambda — the closure is inlined into this composable's own body, not a separate one.
+    val cells = metrics.map { metric -> stringResource(hudMetricLabelRes(metric)) to summary.format(metric, fmt) }
+    val description = stringResource(R.string.hud_content_description, cells.joinToString(", ") { (label, value) -> "$label $value" })
+
+    Surface(
+        modifier =
+            modifier
+                .height(MAP_CONTROL_HEIGHT)
+                .clip(HUD_SHAPE)
+                .clickable(onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = description },
+        shape = HUD_SHAPE,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            // horizontalScroll: metrics is owner-picked and unbounded in count, so a wide selection
+            // on a narrow phone scrolls instead of overflowing the screen edge (see the doc above).
+            modifier = Modifier.fillMaxHeight().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            cells.forEach { (label, value) ->
+                Column {
+                    Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(value, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+            if (autoPaused) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondary,
+                ) {
+                    Text(
+                        stringResource(R.string.record_auto_paused_badge),
+                        color = MaterialTheme.colorScheme.onSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Short label shown above each metric's value in [StatsHud] — see `strings_hud.xml`. */
+fun hudMetricLabelRes(metric: HudMetric): Int =
+    when (metric) {
+        HudMetric.DURATION -> R.string.hud_metric_duration
+        HudMetric.DISTANCE -> R.string.hud_metric_distance
+        HudMetric.MOVING_TIME -> R.string.hud_metric_moving_time
+        HudMetric.AVG_SPEED -> R.string.hud_metric_avg_speed
+        HudMetric.TOP_SPEED -> R.string.hud_metric_top_speed
+        HudMetric.ALT_MIN -> R.string.hud_metric_alt_min
+        HudMetric.ALT_MAX -> R.string.hud_metric_alt_max
+        HudMetric.ASCENT -> R.string.hud_metric_ascent
+        HudMetric.DESCENT -> R.string.hud_metric_descent
+        HudMetric.POINTS -> R.string.hud_metric_points
+    }
