@@ -410,7 +410,6 @@ fun TripDetailScreen(
                                 icon = Icons.Filled.Map,
                                 label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
                                 stateDescription = currentMapModeLabel,
-                                dismissOnClick = false,
                                 onClick = { viewModel.cycleMapMode() },
                             ),
                         ),

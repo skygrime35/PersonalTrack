@@ -907,7 +907,6 @@ private fun RecordingContent(
                         icon = Icons.Filled.Map,
                         label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
                         stateDescription = currentMapModeLabel,
-                        dismissOnClick = false,
                         onClick = {
                             onCycleMapMode()
                             feedbackHints.show(context.getString(mapModeHintRes(nextMapMode(mapMode))))
@@ -917,7 +916,6 @@ private fun RecordingContent(
                         icon = Icons.Filled.Timeline,
                         label = stringResource(R.string.global_map_menu_track, currentModeLabel),
                         stateDescription = currentModeLabel,
-                        dismissOnClick = false,
                         onClick = {
                             onCycleHeatmapMode()
                             feedbackHints.show(context.getString(heatmapModeHintRes(nextHeatmapMode(heatmapMode))))

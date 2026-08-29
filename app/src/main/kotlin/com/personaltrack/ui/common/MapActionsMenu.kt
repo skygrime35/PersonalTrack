@@ -46,8 +46,7 @@ import com.personaltrack.R
 /**
  * One entry of a [MapActionsMenu]'s speed dial. [label] doubles as the item's icon
  * `contentDescription`; [stateDescription] is read by TalkBack for toggle-shaped items (on/off,
- * current mode). [dismissOnClick] collapses the menu after [onClick] — set to `false` for an item
- * meant to be tapped repeatedly with the menu staying open (e.g. cycling a mode).
+ * current mode). Tapping an item never collapses the menu — see [MapActionsMenu].
  */
 @Immutable
 data class MapMenuItem(
@@ -55,7 +54,6 @@ data class MapMenuItem(
     val label: String,
     val stateDescription: String? = null,
     val visible: Boolean = true,
-    val dismissOnClick: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -72,8 +70,9 @@ val MAP_CONTROL_HEIGHT = 40.dp
 
 /**
  * A single speed-dial FAB replacing a stack of always-visible FABs on a map screen: tapping the
- * main FAB reveals [items] (top to bottom in list order) as labeled small FABs, and collapses on a
- * tap outside, a back press, or an item whose [MapMenuItem.dismissOnClick] is true.
+ * main FAB reveals [items] (top to bottom in list order) as labeled small FABs. The menu stays open
+ * across item taps — it only collapses on a tap outside, a back press, or tapping the main FAB again
+ * (its icon switches to a close icon while expanded, doubling as the explicit close affordance).
  *
  * [modifier] should span the whole map area (e.g. `Modifier.fillMaxSize()`) — it hosts the
  * closed-menu tap-catcher — while [fabModifier] carries the corner's own insets/padding, applied
@@ -115,13 +114,7 @@ fun MapActionsMenu(
             ) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items.filter { it.visible }.forEach { item ->
-                        MapMenuItemRow(
-                            item = item,
-                            onClick = {
-                                item.onClick()
-                                if (item.dismissOnClick) expanded = false
-                            },
-                        )
+                        MapMenuItemRow(item = item, onClick = item.onClick)
                     }
                 }
             }
