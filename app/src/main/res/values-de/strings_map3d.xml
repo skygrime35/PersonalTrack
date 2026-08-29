@@ -1,7 +1,7 @@
 <resources>
     <string name="map3d_toggle_on">Reliefschattierung einschalten</string>
     <string name="map3d_toggle_off">Reliefschattierung ausschalten</string>
-    <string name="map3d_reset_view">Ansicht zurücksetzen</string>
+    <string name="map3d_reset_view">Übersicht</string>
     <string name="map3d_hint_on">Reliefschattierung an</string>
     <string name="map3d_hint_off">Reliefschattierung aus</string>
 </resources>

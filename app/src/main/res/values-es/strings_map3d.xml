@@ -1,7 +1,7 @@
 <resources>
     <string name="map3d_toggle_on">Activar sombreado del relieve</string>
     <string name="map3d_toggle_off">Desactivar sombreado del relieve</string>
-    <string name="map3d_reset_view">Restablecer vista</string>
+    <string name="map3d_reset_view">Vista general</string>
     <string name="map3d_hint_on">Sombreado del relieve activado</string>
     <string name="map3d_hint_off">Sombreado del relieve desactivado</string>
 </resources>
