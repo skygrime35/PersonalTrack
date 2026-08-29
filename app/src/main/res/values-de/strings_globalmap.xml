@@ -1,0 +1,61 @@
+<resources>
+    <string name="global_map_filter_all_time">Gesamter Zeitraum</string>
+    <string name="global_map_filter_this_year">Dieses Jahr</string>
+    <string name="global_map_filter_this_month">Dieser Monat</string>
+    <string name="global_map_filter_this_week">Diese Woche</string>
+    <string name="global_map_filter_custom">Benutzerdefiniert</string>
+    <string name="global_map_filter_custom_range">Zeitraum wählen…</string>
+    <string name="global_map_filter_year_short">Jahr</string>
+    <string name="global_map_filter_month_short">Monat</string>
+    <string name="global_map_filter_week_short">Woche</string>
+    <string name="global_map_filter_button_recording">Aufnahme</string>
+    <plurals name="global_map_filter_button_trips">
+        <item quantity="one">%1$d Strecke</item>
+        <item quantity="other">%1$d Strecken</item>
+    </plurals>
+    <string name="global_map_filter_dialog_title">Auf Karte anzeigen</string>
+    <string name="global_map_filter_current_recording">Aktuelle Aufnahme</string>
+    <string name="global_map_filter_choose_trips">Strecken wählen…</string>
+    <string name="global_map_filter_apply">Übernehmen</string>
+
+    <string name="global_map_mode_traces">Spuren</string>
+    <string name="global_map_mode_halo">Dichte</string>
+    <string name="global_map_mode_speed">Tempo</string>
+    <string name="global_map_mode_altitude">Höhe</string>
+    <string name="global_map_hint_mode_traces">Modus Spuren</string>
+    <string name="global_map_hint_mode_halo">Modus Dichte</string>
+    <string name="global_map_hint_mode_speed">Modus Tempo</string>
+    <string name="global_map_hint_mode_altitude">Modus Höhe</string>
+    <string name="altitude_no_data">Keine Höhendaten</string>
+    <string name="global_map_hint_waypoints_shown">Wegpunkte sichtbar</string>
+    <string name="global_map_hint_waypoints_hidden">Wegpunkte ausgeblendet</string>
+    <string name="global_map_toggle_waypoints">Wegpunkt-Markierungen ein- oder ausblenden</string>
+    <string name="global_map_center_on_me">Auf meinen Standort zentrieren</string>
+    <string name="global_map_menu_waypoints">Wegpunkte</string>
+    <string name="global_map_menu_mode">Anzeige: %1$s</string>
+    <string name="global_map_state_waypoints_shown">Sichtbar</string>
+    <string name="global_map_state_waypoints_hidden">Ausgeblendet</string>
+
+    <string name="global_map_menu_map_mode">Karte: %1$s</string>
+    <string name="global_map_mapmode_standard">Standard</string>
+    <string name="global_map_mapmode_terrain">Relief</string>
+    <string name="global_map_mapmode_satellite">Satellit</string>
+    <string name="global_map_mapmode_ign">IGN</string>
+    <string name="global_map_mapmode_minimal">Minimal</string>
+    <string name="global_map_hint_mapmode_standard">Karte: Standard</string>
+    <string name="global_map_hint_mapmode_terrain">Karte: Relief</string>
+    <string name="global_map_hint_mapmode_satellite">Karte: Satellit</string>
+    <string name="global_map_hint_mapmode_ign">IGN-Karte</string>
+    <string name="global_map_hint_mapmode_minimal">Karte: minimal</string>
+    <string name="global_map_location_permission_denied">Standortzugriff nicht erteilt. In den Systemeinstellungen aktivieren, um auf die eigene Position zu zentrieren.</string>
+    <string name="global_map_no_known_position">Noch keine bekannte Position</string>
+
+    <string name="global_map_empty_no_trips_title">Ihre Karte wartet auf die erste Strecke</string>
+    <string name="global_map_empty_no_trips_body">Starten Sie eine Aufnahme über die Schnelleinstellungen-Kachel, damit sie hier erscheint.</string>
+    <string name="global_map_empty_no_points_in_period_title">Keine Strecken in diesem Zeitraum</string>
+    <string name="global_map_empty_no_points_in_period_body">Wählen Sie einen größeren Zeitraum oder setzen Sie den Filter zurück, um alles zu sehen.</string>
+    <string name="global_map_reset_filter">Filter zurücksetzen</string>
+
+    <string name="global_map_date_range_confirm">Übernehmen</string>
+    <string name="global_map_date_range_cancel">Abbrechen</string>
+</resources>

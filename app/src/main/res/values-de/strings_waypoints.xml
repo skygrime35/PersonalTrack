@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waypoint_sheet_untitled">Wegpunkt</string>
+    <string name="waypoint_sheet_photo_desc">Wegpunktfoto</string>
+    <string name="waypoint_sheet_video_thumb_desc">Video-Vorschaubild</string>
+    <string name="waypoint_sheet_play_video">Video abspielen</string>
+    <string name="waypoint_sheet_view_full_screen">Vollbild anzeigen</string>
+    <string name="media_viewer_close">Schließen</string>
+    <string name="media_viewer_video_error">Video kann nicht abgespielt werden</string>
+    <string name="waypoint_sheet_previous">Zurück</string>
+    <string name="waypoint_sheet_next">Weiter</string>
+    <string name="waypoint_sheet_counter">%1$d / %2$d</string>
+    <string name="waypoint_sheet_edit">Bearbeiten</string>
+    <string name="waypoint_sheet_save">Speichern</string>
+    <string name="waypoint_sheet_cancel">Abbrechen</string>
+    <string name="waypoint_sheet_name_label">Name</string>
+    <string name="waypoint_sheet_note_label">Notiz</string>
+    <string name="waypoint_sheet_remove_media">Medien entfernen</string>
+    <string name="waypoint_media_title_label">Titel</string>
+    <string name="waypoint_media_description_label">Beschreibung</string>
+    <string name="waypoint_media_add_photo">Foto hinzufügen</string>
+    <string name="waypoint_media_add_video">Video hinzufügen</string>
+    <string name="waypoint_media_from_gallery">Aus Galerie</string>
+    <string name="waypoint_sheet_delete">Löschen</string>
+    <string name="waypoint_delete_dialog_title">Wegpunkt löschen?</string>
+    <string name="waypoint_delete_dialog_text">Dieser Wegpunkt und seine Fotos/Videos werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="waypoint_style_section">Markierungsstil</string>
+    <string name="waypoint_style_emoji_label">Emoji (optional)</string>
+    <string name="waypoint_style_emoji_clear">Emoji entfernen</string>
+    <string name="waypoint_style_done">Fertig</string>
+    <string name="waypoint_style_color_default">Standardfarbe</string>
+    <string name="waypoint_style_color_red">Rot</string>
+    <string name="waypoint_style_color_orange">Orange</string>
+    <string name="waypoint_style_color_yellow">Gelb</string>
+    <string name="waypoint_style_color_green">Grün</string>
+    <string name="waypoint_style_color_turquoise">Türkis</string>
+    <string name="waypoint_style_color_blue">Blau</string>
+    <string name="waypoint_style_color_purple">Violett</string>
+    <string name="waypoint_style_shape_circle">Kreis</string>
+    <string name="waypoint_style_shape_square">Quadrat</string>
+    <string name="waypoint_style_shape_triangle">Dreieck</string>
+    <string name="waypoint_style_shape_diamond">Raute</string>
+    <string name="waypoint_style_shape_star">Stern</string>
+    <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
+    <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
+</resources>

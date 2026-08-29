@@ -1,0 +1,62 @@
+<resources>
+    <string name="history_title">Verlauf</string>
+    <string name="history_import_gpx">GPX importieren</string>
+    <string name="history_empty">Noch keine Strecken — Kachel „PersonalTrack“ antippen, um die Aufzeichnung zu starten.</string>
+    <string name="history_back">Zurück</string>
+    <string name="history_rename">Umbenennen</string>
+    <string name="history_delete">Löschen</string>
+    <string name="history_export_gpx">GPX exportieren</string>
+    <string name="history_split">Teilen</string>
+    <string name="history_crop">Zuschneiden</string>
+    <string name="history_cancel">Abbrechen</string>
+    <string name="history_confirm">Bestätigen</string>
+    <string name="history_rename_dialog_title">Strecke umbenennen</string>
+    <string name="history_rename_dialog_label">Streckenname</string>
+    <string name="history_delete_dialog_title">Strecke löschen?</string>
+    <string name="history_delete_dialog_text">Dies löscht die Strecke, ihre Spur und ihre Wegpunkte dauerhaft. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="history_split_instructions">Ziehen, um die Schnittstelle festzulegen. Alles nach der Markierung wird eine neue Strecke.</string>
+    <string name="history_crop_instructions">Ziehen Sie die Griffe, um Anfang und Ende der Strecke zu kürzen.</string>
+    <string name="history_split_slider_desc">Teilungsposition</string>
+    <string name="history_crop_slider_desc">Zuschneidebereich</string>
+    <string name="history_distance_label">Entfernung</string>
+    <string name="history_duration_label">Dauer</string>
+    <string name="history_moving_time_label">Fahrzeit</string>
+    <string name="history_avg_speed_label">Durchschnittsgeschwindigkeit</string>
+    <string name="history_too_few_points">Diese Strecke hat zu wenige Punkte zum Teilen oder Zuschneiden.</string>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="history_selection_cancel">Auswahl aufheben</string>
+    <string name="history_merge">Zusammenführen</string>
+    <plurals name="history_merge_dialog_title">
+        <item quantity="one">%1$d Strecke zusammenführen?</item>
+        <item quantity="other">%1$d Strecken zusammenführen?</item>
+    </plurals>
+    <string name="history_merge_dialog_text">Dies führt die ausgewählten Strecken chronologisch zu einer Strecke zusammen — die älteste Strecke bleibt erhalten, ihre Spuren und Wegpunkte werden eingefügt. Dies kann nicht rückgängig gemacht werden.</string>
+    <plurals name="history_delete_selected_dialog_title">
+        <item quantity="one">%1$d Strecke löschen?</item>
+        <item quantity="other">%1$d Strecken löschen?</item>
+    </plurals>
+    <string name="history_delete_selected_dialog_text">Dies löscht die ausgewählten Strecken, ihre Spuren und ihre Wegpunkte dauerhaft. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="history_recording_now">Aufnahme läuft</string>
+    <string name="history_split_refused">Teilungspunkt zu nah an einem Ende — nichts zu teilen.</string>
+    <string name="history_merge_refused">Zusammenführen abgelehnt — mindestens 2 Strecken auswählen.</string>
+    <string name="history_crop_refused">Zuschneiden abgelehnt — mindestens 2 Punkte müssen erhalten bleiben.</string>
+    <string name="history_import_open_failed">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="history_import_invalid">Ungültige GPX-Datei: %1$s</string>
+    <string name="history_import_empty">Keine Streckendaten zum Importieren gefunden.</string>
+    <plurals name="history_import_done">
+        <item quantity="one">%1$d Strecke importiert.</item>
+        <item quantity="other">%1$d Strecken importiert.</item>
+    </plurals>
+    <string name="history_export_missing_trip">Die Strecke existiert nicht mehr.</string>
+    <string name="history_export_create_failed">Die Exportdatei konnte nicht erstellt werden.</string>
+    <string name="history_export_done">Strecke exportiert.</string>
+    <string name="history_export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="history_gpx_error_not_xml">Keine gültige GPX-/XML-Datei.</string>
+    <string name="history_gpx_error_io">Die Datei konnte nicht gelesen werden.</string>
+    <string name="history_gpx_error_not_gpx">Keine GPX-Datei.</string>
+    <string name="history_gpx_error_empty">Die Datei ist leer.</string>
+    <string name="history_gpx_error_no_data">Keine Spur- oder Wegpunktdaten in der Datei gefunden.</string>
+</resources>

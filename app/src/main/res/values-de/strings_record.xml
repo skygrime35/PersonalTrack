@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="record_start">Start</string>
+    <string name="record_stop">Stopp</string>
+    <string name="record_mark_point">Punkt markieren</string>
+    <string name="record_stat_duration">Dauer</string>
+    <string name="record_stat_distance">Entfernung</string>
+    <string name="record_auto_paused_badge">Automatisch pausiert</string>
+    <string name="record_waiting_for_fix">Warte auf GPS-Signal…</string>
+    <string name="record_hint_follow_paused">Kameraverfolgung pausiert</string>
+    <string name="record_hint_follow_resumed">Kameraverfolgung fortgesetzt</string>
+    <string name="record_no_fix_yet">Noch kein GPS-Signal — in Kürze erneut versuchen.</string>
+    <string name="record_last_trip_title">Letzte Strecke</string>
+    <string name="record_last_trip_summary">%1$s · %2$s</string>
+    <string name="record_permission_hint">Standortzugriff wird benötigt, um die Aufzeichnung zu starten.</string>
+    <string name="record_resume_dialog_title">Letzte Strecke fortsetzen?</string>
+    <string name="record_resume_dialog_text">„%1$s“ (%2$s) fortsetzen oder eine neue Strecke starten.</string>
+    <string name="record_resume_confirm">Fortsetzen</string>
+    <string name="record_resume_new_trip">Neue Strecke</string>
+    <string name="record_approximate_location_warning">Präziser Standort ist deaktiviert — Spuren werden ungenau sein.</string>
+    <string name="record_battery_optimization_reminder">Die Akkuoptimierung kann die Aufzeichnung unterbrechen.</string>
+
+    <string name="record_background_rationale_title">Aufzeichnung im Hintergrund fortsetzen?</string>
+    <string name="record_background_rationale_body">PersonalTrack zeichnet Ihre Position auch auf, wenn die App im Hintergrund ist oder der Bildschirm aus ist, damit die Spur durchgängig bleibt. Android fragt dies separat von der ursprünglichen Standortberechtigung ab.</string>
+    <string name="record_background_rationale_continue">Fortfahren</string>
+    <string name="record_background_rationale_skip">Nicht jetzt</string>
+
+    <string name="record_permission_denied_title">Standortzugriff erforderlich</string>
+    <string name="record_permission_denied_body">PersonalTrack kann ohne Standortzugriff keine Strecke aufzeichnen. Erteilen Sie die Berechtigung in den Systemeinstellungen, um fortzufahren.</string>
+    <string name="record_open_settings">Einstellungen öffnen</string>
+
+    <string name="record_mark_title">Punkt markieren</string>
+    <string name="record_mark_name_label">Name</string>
+    <string name="record_mark_note_label">Notiz</string>
+    <string name="record_mark_photo_preview_desc">Vorschau des Wegpunktfotos</string>
+    <string name="record_mark_no_fix">Warte auf ein GPS-Signal, bevor Sie einen Punkt markieren können.</string>
+    <string name="record_mark_cancel">Abbrechen</string>
+    <string name="record_mark_save">Speichern</string>
+    <string name="record_mark_add_photo">Foto hinzufügen</string>
+    <string name="record_mark_add_video">Video hinzufügen</string>
+    <string name="record_mark_from_gallery">Aus Galerie</string>
+    <string name="record_mark_media_title_label">Titel</string>
+    <string name="record_mark_media_description_label">Beschreibung</string>
+    <string name="record_mark_remove_media">Medien entfernen</string>
+    <string name="record_mark_video_preview_desc">Vorschau des Wegpunktvideos</string>
+</resources>

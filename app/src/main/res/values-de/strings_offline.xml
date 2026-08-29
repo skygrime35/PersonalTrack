@@ -1,0 +1,60 @@
+<resources>
+    <string name="offline_title">Offline-Karten</string>
+    <string name="offline_add">Hinzufügen</string>
+    <string name="offline_empty_title">Noch keine Offline-Karten</string>
+    <string name="offline_empty_body">Laden Sie eine Karte herunter, um PersonalTrack ohne Netzwerk zu nutzen</string>
+    <string name="offline_state_downloading">Wird heruntergeladen…</string>
+    <string name="offline_state_ready">Bereit</string>
+    <string name="offline_state_failed">Download fehlgeschlagen</string>
+    <string name="offline_retry">Erneut versuchen</string>
+    <string name="offline_delete">Löschen</string>
+    <string name="offline_delete_confirm_title">Offline-Bereich löschen?</string>
+    <string name="offline_delete_confirm_body">Dies entfernt „%1$s“ (%2$s) und gibt den belegten Speicherplatz frei.</string>
+    <string name="offline_cancel">Abbrechen</string>
+    <string name="offline_kind_pack">Paket</string>
+    <string name="offline_kind_custom">Benutzerdefiniert</string>
+    <string name="offline_add_choice_title">Offline-Karte hinzufügen</string>
+    <string name="offline_add_packs">Pakete</string>
+    <string name="offline_add_packs_desc">Land oder Region wählen</string>
+    <string name="offline_add_custom">Benutzerdefinierter Bereich</string>
+    <string name="offline_add_custom_desc">Beliebigen Bereich auf der Karte einrahmen</string>
+    <string name="offline_packs_title">Kartenpakete</string>
+    <string name="offline_packs_group_france">Frankreich</string>
+    <string name="offline_packs_group_europe">Europa</string>
+    <string name="offline_packs_group_world">Welt</string>
+    <string name="offline_packs_too_large">Zu groß zum Herunterladen</string>
+    <string name="offline_custom_title">Benutzerdefinierter Bereich</string>
+    <string name="offline_custom_instructions">Karte verschieben und zoomen, um den gewünschten Offline-Bereich einzurahmen</string>
+    <string name="offline_custom_detail_label">Maximale Detailstufe: %1$d</string>
+    <string name="offline_custom_estimate">%1$s Kacheln · %2$s</string>
+    <string name="offline_custom_too_large">Zu groß: %1$s Kacheln (Limit %2$s). Hineinzoomen oder kleineren Bereich wählen.</string>
+    <string name="offline_custom_name_label">Bereichsname</string>
+    <string name="offline_custom_download">Herunterladen</string>
+    <string name="offline_not_on_wifi">Kein WLAN — dieser Download könnte mobile Daten nutzen</string>
+    <string name="offline_back">Zurück</string>
+
+    <!-- Content selection (base map / terrain / both) -->
+    <string name="offline_content_selector_map">Karte</string>
+    <string name="offline_content_selector_terrain">Relief</string>
+    <string name="offline_content_selector_both">Beides</string>
+
+    <!-- Per-content status lines on an area card -->
+    <string name="offline_content_map">Karte</string>
+    <string name="offline_content_terrain">Relief</string>
+    <string name="offline_content_downloading">%1$s: wird heruntergeladen…</string>
+    <string name="offline_content_downloading_progress">%1$s: %2$d %%</string>
+    <string name="offline_content_ready">%1$s: bereit</string>
+    <string name="offline_content_failed">%1$s: fehlgeschlagen</string>
+    <string name="offline_terrain_ready">Relief: %1$s</string>
+
+    <!-- Terrain estimate lines shown while picking an area to download -->
+    <string name="offline_terrain_estimate_line">Relief: %1$s Kacheln · %2$s</string>
+    <string name="offline_custom_terrain_line">Relief (bis z%1$d): %2$s Kacheln · %3$s</string>
+    <string name="offline_packs_terrain_too_large">Relief zu groß zum Herunterladen</string>
+
+    <!-- Add terrain to an existing base-map-only area -->
+    <string name="offline_add_terrain">Relief hinzufügen</string>
+    <string name="offline_add_terrain_confirm_title">Relief hinzufügen?</string>
+    <string name="offline_add_terrain_confirm_body">%1$s Kacheln (%2$s) Höhendaten für „%3$s“ herunterladen.</string>
+    <string name="offline_add_terrain_too_large">Relief zu groß zum Hinzufügen</string>
+</resources>

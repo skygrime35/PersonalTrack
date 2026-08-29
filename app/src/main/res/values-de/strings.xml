@@ -1,0 +1,20 @@
+<resources>
+    <string name="nav_record">Aufnahme</string>
+    <string name="nav_history">Verlauf</string>
+    <string name="nav_map">Karte</string>
+    <string name="nav_stats">Statistik</string>
+    <string name="nav_maps">Offline-Karten</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="notification_channel_name">Aufzeichnung</string>
+    <string name="notification_channel_description">Laufende Streckenaufzeichnung</string>
+    <string name="notification_recording_title">Aufzeichnung läuft</string>
+    <string name="notification_recording_title_paused">Aufzeichnung pausiert</string>
+    <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
+    <string name="notification_permission_revoked_title">Aufzeichnung gestoppt</string>
+    <string name="notification_permission_revoked_text">Der Standortzugriff wurde entzogen.</string>
+
+    <string name="map_actions_open">Kartenoptionen öffnen</string>
+    <string name="map_actions_close">Kartenoptionen schließen</string>
+    <string name="state_on">An</string>
+    <string name="state_off">Aus</string>
+</resources>
