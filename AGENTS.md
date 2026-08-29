@@ -67,7 +67,7 @@ one of the two forms:
 - disjoint file sets, enumerated in each agent's prompt, forbidden to leave;
   sufficient if no agent commits;
 - isolated git worktrees, one per agent; mandatory as soon as perimeters may
-  overlap, or an agent commits or stashes.
+  overlap, an agent commits or stashes, or a Room migration is in play.
 
 Absolute bans on a shared tree: `git stash`, `git add -A`, `git checkout`,
 `git reset`. Telling each agent what the others are doing remains necessary,

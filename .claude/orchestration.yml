@@ -5,8 +5,8 @@
 
 version: 1
 detected_at:
-  sha: 6653532820e87c646937b0ea22947856db4ea6d1
-  date: 2026-08-11
+  sha: 3a8e4dd
+  date: 2026-08-29
 
 base_doc:
   file: AGENTS.md
@@ -19,8 +19,8 @@ base_doc:
 agents_md:
   config: .claude/agents-md.yml
   budget:
-    total: 29
-    orchestration_share: 10
+    total: 39
+    orchestration_share: 23
     threshold: "150-200 minus ~50 harness"
 
 agents:
