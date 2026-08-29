@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -24,7 +26,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -33,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -246,12 +247,13 @@ private fun RelocateContent(
         }
     }
 
-    fun applyTypedCoordinates() {
+    /** Parses and applies the in-flight lat/lon text, returning whether it was valid (an invalid attempt sets [coordError] and leaves the pin untouched). */
+    fun applyTypedCoordinates(): Boolean {
         val lat = CoordinateInput.parse(latText)
         val lon = CoordinateInput.parse(lonText)
         if (lat == null || lon == null || lat < -LATITUDE_MAX || lat > LATITUDE_MAX || lon < -LONGITUDE_MAX || lon > LONGITUDE_MAX) {
             coordError = true
-            return
+            return false
         }
         coordError = false
         editingCoords = false
@@ -259,6 +261,16 @@ private fun RelocateContent(
         pinLon = lon
         pinScreen = map?.projection?.toScreenLocation(LatLng(lat, lon))
         map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), RELOCATE_ZOOM))
+        return true
+    }
+
+    /** TopAppBar "Valider": applies an in-flight edit first so typing then tapping Confirm never loses it; an invalid edit blocks the confirm. */
+    fun confirm() {
+        if (editingCoords) {
+            if (applyTypedCoordinates()) onConfirm(pinLat, pinLon)
+        } else {
+            onConfirm(pinLat, pinLon)
+        }
     }
 
     // Listeners registered once per map instance must read the *current* pin, not the one that existed
@@ -364,7 +376,7 @@ private fun RelocateContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onConfirm(pinLat, pinLon) }) {
+                    IconButton(onClick = { confirm() }) {
                         Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.waypoint_relocate_confirm))
                     }
                 },
@@ -431,9 +443,13 @@ private fun RelocateContent(
                     singleLine = true,
                     isError = coordError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    keyboardActions =
+                        KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
-                            if (!focus.isFocused) editingCoords = false
+                            if (!focus.isFocused && editingCoords) applyTypedCoordinates()
                         },
                 )
                 OutlinedTextField(
@@ -456,7 +472,7 @@ private fun RelocateContent(
                         ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
-                            if (!focus.isFocused) editingCoords = false
+                            if (!focus.isFocused && editingCoords) applyTypedCoordinates()
                         },
                 )
             }
@@ -468,18 +484,7 @@ private fun RelocateContent(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.waypoint_relocate_cancel)) }
-                TextButton(onClick = { applyTypedCoordinates() }, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(stringResource(R.string.waypoint_relocate_apply))
-                }
-                Button(onClick = { onConfirm(pinLat, pinLon) }, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(stringResource(R.string.waypoint_relocate_confirm))
-                }
-            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

@@ -56,6 +56,5 @@
     <string name="waypoint_relocate_pin_desc">Wegpunkt-Markierung</string>
     <string name="waypoint_relocate_lat">Breitengrad</string>
     <string name="waypoint_relocate_lon">Längengrad</string>
-    <string name="waypoint_relocate_apply">Anwenden</string>
     <string name="waypoint_relocate_invalid">Ungültige Koordinaten</string>
 </resources>

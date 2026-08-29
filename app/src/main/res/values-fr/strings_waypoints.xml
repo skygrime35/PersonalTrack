@@ -56,6 +56,5 @@
     <string name="waypoint_relocate_pin_desc">Repère</string>
     <string name="waypoint_relocate_lat">Latitude</string>
     <string name="waypoint_relocate_lon">Longitude</string>
-    <string name="waypoint_relocate_apply">Appliquer</string>
     <string name="waypoint_relocate_invalid">Coordonnées invalides</string>
 </resources>

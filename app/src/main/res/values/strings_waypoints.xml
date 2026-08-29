@@ -56,6 +56,5 @@
     <string name="waypoint_relocate_pin_desc">Waypoint pin</string>
     <string name="waypoint_relocate_lat">Latitude</string>
     <string name="waypoint_relocate_lon">Longitude</string>
-    <string name="waypoint_relocate_apply">Apply</string>
     <string name="waypoint_relocate_invalid">Invalid coordinates</string>
 </resources>
