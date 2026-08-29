@@ -97,6 +97,7 @@ fun SettingsScreen(
     onOpenOfflineMaps: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenCustomize: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel =

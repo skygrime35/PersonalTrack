@@ -2,6 +2,7 @@ package com.personaltrack.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreError
@@ -68,6 +69,14 @@ class SettingsViewModel(
     val unitSystem =
         settingsRepository.unitSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnitSystem.METRIC)
 
+    /** Backs the Customize screen's metric checkboxes — mirrors [SettingsRepository.hudMetrics]. */
+    val hudMetrics =
+        settingsRepository.hudMetrics.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_HUD_METRICS)
+
+    /** Backs the Customize screen's "show units" switch — mirrors [SettingsRepository.legendShowUnits]. */
+    val legendShowUnits =
+        settingsRepository.legendShowUnits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -106,6 +115,14 @@ class SettingsViewModel(
 
     fun setUnitSystem(units: UnitSystem) {
         viewModelScope.launch { settingsRepository.setUnitSystem(units) }
+    }
+
+    fun setHudMetrics(metrics: List<HudMetric>) {
+        viewModelScope.launch { settingsRepository.setHudMetrics(metrics) }
+    }
+
+    fun setLegendShowUnits(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLegendShowUnits(enabled) }
     }
 
     fun exportBackup(out: OutputStream) {

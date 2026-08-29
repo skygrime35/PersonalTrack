@@ -37,10 +37,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.AppLocale
@@ -50,6 +52,7 @@ import com.personaltrack.ui.history.HistoryScreen
 import com.personaltrack.ui.map.GlobalMapScreen
 import com.personaltrack.ui.offline.OfflineMapsScreen
 import com.personaltrack.ui.record.RecordScreen
+import com.personaltrack.ui.settings.CustomizeScreen
 import com.personaltrack.ui.settings.SettingsScreen
 import com.personaltrack.ui.stats.StatsScreen
 import com.personaltrack.ui.theme.PersonalTrackTheme
@@ -116,10 +119,24 @@ enum class Destination(
     Record("record", R.string.nav_record, Icons.Filled.FiberManualRecord),
     History("history", R.string.nav_history, Icons.Filled.History, inBottomBar = false),
     Map("map", R.string.nav_map, Icons.Filled.Map),
-    Stats("stats", R.string.nav_stats, Icons.Filled.BarChart, inBottomBar = false),
+
+    // Optional tripId arg: absent/-1 means "no trip selected" (default), see StatsScreen.routeFor.
+    Stats("stats?tripId={tripId}", R.string.nav_stats, Icons.Filled.BarChart, inBottomBar = false),
     OfflineMaps("offline", R.string.nav_maps, Icons.Filled.Layers, inBottomBar = false),
     Settings("settings", R.string.nav_settings, Icons.Filled.Settings),
+    Customize("customize", R.string.settings_customize_title, Icons.Filled.Settings, inBottomBar = false),
 }
+
+/**
+ * Builds a navigable route for [Destination.Stats]: `"stats?tripId=<id>"`, or `-1` (matching the
+ * route's own `defaultValue`) for [tripId] == null, i.e. "no trip selected" — the Session card then
+ * has nothing to show.
+ */
+fun Destination.routeFor(tripId: Long?): String = "${route.substringBefore("?")}?tripId=${tripId ?: -1L}"
+
+/** Destinations reached only via Settings (no bottom-bar item of their own) that still highlight it. */
+private val SETTINGS_TAB_DESTINATIONS =
+    listOf(Destination.OfflineMaps, Destination.Stats, Destination.History, Destination.Customize)
 
 @Composable
 fun AppShell(container: AppContainer) {
@@ -141,11 +158,10 @@ fun AppShell(container: AppContainer) {
                             currentDestination?.hierarchy?.any { it.route == dest.route } == true ||
                                 (
                                     dest == Destination.Settings &&
-                                        (
-                                            currentDestination?.route == Destination.OfflineMaps.route ||
-                                                currentDestination?.route == Destination.Stats.route ||
-                                                currentDestination?.route == Destination.History.route
-                                        )
+                                        SETTINGS_TAB_DESTINATIONS.any { other ->
+                                            currentDestination?.route?.substringBefore("?") ==
+                                                other.route.substringBefore("?")
+                                        }
                                 ),
                         onClick = {
                             navController.navigate(dest.route) {
@@ -168,7 +184,12 @@ fun AppShell(container: AppContainer) {
             startDestination = Destination.Record.route,
             modifier = Modifier.padding(padding),
         ) {
-            composable(Destination.Record.route) { RecordScreen(container) }
+            composable(Destination.Record.route) {
+                RecordScreen(
+                    container,
+                    onOpenStats = { tripId -> navController.navigate(Destination.Stats.routeFor(tripId)) { launchSingleTop = true } },
+                )
+            }
             composable(Destination.History.route) {
                 HistoryScreen(
                     container,
@@ -182,10 +203,26 @@ fun AppShell(container: AppContainer) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(Destination.Map.route) { GlobalMapScreen(container) }
-            composable(Destination.Stats.route) {
+            composable(Destination.Map.route) {
+                GlobalMapScreen(
+                    container,
+                    onOpenStats = { tripId -> navController.navigate(Destination.Stats.routeFor(tripId)) { launchSingleTop = true } },
+                )
+            }
+            composable(
+                Destination.Stats.route,
+                arguments =
+                    listOf(
+                        navArgument("tripId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        },
+                    ),
+            ) { backStackEntry ->
+                val tripId = backStackEntry.arguments?.getLong("tripId")?.takeIf { it != -1L }
                 StatsScreen(
                     container,
+                    tripId = tripId,
                     onOpenRecord = {
                         navController.navigate(Destination.Record.route) {
                             popUpTo(navController.graph.startDestinationId) { saveState = true }
@@ -199,12 +236,16 @@ fun AppShell(container: AppContainer) {
             composable(Destination.OfflineMaps.route) {
                 OfflineMapsScreen(container, onBack = { navController.popBackStack() })
             }
+            composable(Destination.Customize.route) {
+                CustomizeScreen(container, onBack = { navController.popBackStack() })
+            }
             composable(Destination.Settings.route) {
                 SettingsScreen(
                     container,
                     onOpenOfflineMaps = { navController.navigate(Destination.OfflineMaps.route) { launchSingleTop = true } },
                     onOpenHistory = { navController.navigate(Destination.History.route) { launchSingleTop = true } },
-                    onOpenStats = { navController.navigate(Destination.Stats.route) { launchSingleTop = true } },
+                    onOpenStats = { navController.navigate(Destination.Stats.routeFor(null)) { launchSingleTop = true } },
+                    onOpenCustomize = { navController.navigate(Destination.Customize.route) { launchSingleTop = true } },
                 )
             }
         }

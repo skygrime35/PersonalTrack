@@ -103,11 +103,13 @@ private val PendingCaptureSaver: Saver<PendingCapture?, List<String>> =
 @Composable
 fun MarkPointSheet(
     hasFix: Boolean,
+    initialLat: Double,
+    initialLon: Double,
     onDismiss: () -> Unit,
     onPreparePhotoCapture: () -> WaypointCapture.Capture,
     onPrepareVideoCapture: () -> WaypointCapture.Capture,
     onDiscardCapture: (String) -> Unit,
-    onSave: (name: String, note: String, style: PinStyle, media: List<MediaDraft>) -> Unit,
+    onSave: (name: String, note: String, style: PinStyle, media: List<MediaDraft>, ts: Long?, lat: Double, lon: Double) -> Unit,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -279,7 +281,9 @@ fun MarkPointSheet(
             ) {
                 TextButton(onClick = ::dismiss) { Text(stringResource(R.string.record_mark_cancel)) }
                 Button(
-                    onClick = { onSave(name.trim(), note.trim(), PinStyle(pinColorHex, pinShape, pinEmoji), drafts) },
+                    onClick = {
+                        onSave(name.trim(), note.trim(), PinStyle(pinColorHex, pinShape, pinEmoji), drafts, null, initialLat, initialLon)
+                    },
                     enabled = hasFix && name.isNotBlank(),
                     modifier = Modifier.padding(start = 8.dp),
                 ) {

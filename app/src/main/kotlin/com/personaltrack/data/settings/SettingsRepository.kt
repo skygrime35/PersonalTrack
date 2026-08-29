@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -54,11 +55,14 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val mapMode = stringPreferencesKey("map_mode")
         val metricsHealVersion = intPreferencesKey("metrics_heal_version")
         val unitSystem = stringPreferencesKey("unit_system")
+        val hudMetrics = stringPreferencesKey("hud_metrics")
+        val legendShowUnits = booleanPreferencesKey("legend_show_units")
     }
 
     companion object {
         const val DEFAULT_INTERVAL_SECONDS = 7
         val INTERVAL_CHOICES = listOf(3, 7, 12)
+        val DEFAULT_HUD_METRICS = listOf(HudMetric.DURATION, HudMetric.DISTANCE)
 
         /** Legacy stored values (1/15/30/60) map to the nearest current choice: 1→3, 15→12, 30→12, 60→12. */
         fun coerceInterval(stored: Int): Int = INTERVAL_CHOICES.minBy { kotlin.math.abs(it - stored) }
@@ -179,5 +183,34 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setUnitSystem(units: UnitSystem) {
         dataStore.edit { it[Keys.unitSystem] = units.name }
+    }
+
+    /**
+     * HUD frame metrics, in [HudMetric] declaration order (stable regardless of stored/CSV order —
+     * see [HudMetric]'s own doc). [DEFAULT_HUD_METRICS] only when the key was never written; an
+     * explicitly stored empty string yields an empty list (no HUD metrics shown), and unknown names
+     * in the CSV (a future build's removed metric) are silently dropped.
+     */
+    val hudMetrics: Flow<List<HudMetric>> =
+        dataStore.data.map { prefs ->
+            val raw = prefs[Keys.hudMetrics] ?: return@map DEFAULT_HUD_METRICS
+            val selected =
+                raw.split(",")
+                    .filter { it.isNotBlank() }
+                    .mapNotNull { name -> runCatching { HudMetric.valueOf(name) }.getOrNull() }
+                    .toSet()
+            HudMetric.entries.filter { it in selected }
+        }
+
+    suspend fun setHudMetrics(metrics: List<HudMetric>) {
+        dataStore.edit { it[Keys.hudMetrics] = metrics.joinToString(",") { metric -> metric.name } }
+    }
+
+    /** True (default): the legend/HUD show unit suffixes ("km", "km/h") alongside values. */
+    val legendShowUnits: Flow<Boolean> =
+        dataStore.data.map { it[Keys.legendShowUnits] ?: true }
+
+    suspend fun setLegendShowUnits(enabled: Boolean) {
+        dataStore.edit { it[Keys.legendShowUnits] = enabled }
     }
 }

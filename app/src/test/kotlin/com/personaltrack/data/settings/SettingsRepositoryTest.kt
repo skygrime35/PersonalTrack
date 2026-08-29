@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,5 +133,67 @@ class SettingsRepositoryTest {
             settings.setUnitSystem(UnitSystem.IMPERIAL)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(UnitSystem.IMPERIAL, settings.unitSystem.first())
+        }
+
+    @Test
+    fun `hudMetrics defaults to DURATION and DISTANCE, round-trips a selection in enum order, and ignores unknown CSV entries`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val hudMetricsKey = stringPreferencesKey("hud_metrics")
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(listOf(HudMetric.DURATION, HudMetric.DISTANCE), settings.hudMetrics.first())
+
+            settings.setHudMetrics(listOf(HudMetric.TOP_SPEED, HudMetric.ASCENT))
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(
+                listOf(HudMetric.TOP_SPEED, HudMetric.ASCENT),
+                settings.hudMetrics.first { it == listOf(HudMetric.TOP_SPEED, HudMetric.ASCENT) },
+            )
+
+            // Stored out of enum order and with an unknown name mixed in: the unknown entry is
+            // dropped and the result comes back in HudMetric declaration order, not CSV order.
+            store.edit { it[hudMetricsKey] = "DISTANCE,NOT_A_REAL_METRIC,DURATION" }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(
+                listOf(HudMetric.DURATION, HudMetric.DISTANCE),
+                settings.hudMetrics.first { it == listOf(HudMetric.DURATION, HudMetric.DISTANCE) },
+            )
+        }
+
+    @Test
+    fun `setHudMetrics with an empty list is stored and read back as an empty list, not the default`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            settings.setHudMetrics(emptyList())
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(emptyList<HudMetric>(), settings.hudMetrics.first { it.isEmpty() })
+        }
+
+    @Test
+    fun `legendShowUnits defaults to true and round-trips false`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(true, settings.legendShowUnits.first())
+
+            settings.setLegendShowUnits(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, settings.legendShowUnits.first { !it })
         }
 }

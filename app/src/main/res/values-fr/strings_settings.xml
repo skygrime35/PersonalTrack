@@ -43,6 +43,7 @@
     <string name="settings_open_history_desc">Trajets, fusion, import et export GPX</string>
     <string name="settings_open_stats">Statistiques</string>
     <string name="settings_open_stats_desc">Distance, vitesse, records et exploration dans le temps</string>
+    <string name="settings_customize_title">Personnalisation</string>
     <string name="settings_tracks_over_roads_label">Traces au premier plan</string>
     <string name="settings_tracks_over_roads_desc">Les traces et la carte de chaleur s\'affichent au-dessus des routes et bâtiments. Désactivez pour garder le réseau routier lisible au-dessus.</string>
     <string name="settings_hillshade_label">Ombrage du relief</string>

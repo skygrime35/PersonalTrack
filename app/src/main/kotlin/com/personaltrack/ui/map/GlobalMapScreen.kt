@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -95,7 +96,6 @@ import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
-import com.personaltrack.ui.common.heatmapModeIcon
 import com.personaltrack.ui.common.heatmapModeLabelRes
 import com.personaltrack.ui.common.mapModeHintRes
 import com.personaltrack.ui.common.mapModeLabelRes
@@ -147,7 +147,10 @@ private val SelectedWaypointIdsSaver: Saver<List<Long>?, List<Long>> =
  * a density HALO, with a period filter chip row applying to both modes.
  */
 @Composable
-fun GlobalMapScreen(container: AppContainer) {
+fun GlobalMapScreen(
+    container: AppContainer,
+    onOpenStats: (Long) -> Unit,
+) {
     val viewModel: GlobalMapViewModel = viewModel(factory = GlobalMapViewModel.factory(container))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tracesAboveRoads by container.settings.tracesAboveRoads.collectAsStateWithLifecycle(initialValue = true)
@@ -655,8 +658,8 @@ fun GlobalMapScreen(container: AppContainer) {
                         },
                     ),
                     MapMenuItem(
-                        icon = heatmapModeIcon(uiState.heatmapMode),
-                        label = stringResource(R.string.global_map_menu_mode, currentModeLabel),
+                        icon = Icons.Filled.Timeline,
+                        label = stringResource(R.string.global_map_menu_track),
                         stateDescription = currentModeLabel,
                         dismissOnClick = false,
                         onClick = {

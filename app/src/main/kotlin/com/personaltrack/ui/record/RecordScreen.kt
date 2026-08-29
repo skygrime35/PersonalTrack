@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,7 +112,6 @@ import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.heatmapModeHintRes
-import com.personaltrack.ui.common.heatmapModeIcon
 import com.personaltrack.ui.common.heatmapModeLabelRes
 import com.personaltrack.ui.common.mapModeHintRes
 import com.personaltrack.ui.common.mapModeLabelRes
@@ -150,7 +150,10 @@ private const val TRACK_RENDER_THROTTLE_MS = 5_000L
  * [RecordPermissionFlow]; a denial routes to the system app-settings screen.
  */
 @Composable
-fun RecordScreen(container: AppContainer) {
+fun RecordScreen(
+    container: AppContainer,
+    onOpenStats: (Long) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val fmt = rememberMeasureFormatter()
@@ -280,16 +283,16 @@ fun RecordScreen(container: AppContainer) {
         val lon = snapshot.lastLon
         MarkPointSheet(
             hasFix = lat != null && lon != null,
+            initialLat = lat ?: 0.0,
+            initialLon = lon ?: 0.0,
             onDismiss = { showMarkSheet = false },
             onPreparePhotoCapture = { viewModel.preparePhotoCapture() },
             onPrepareVideoCapture = { viewModel.prepareVideoCapture() },
             onDiscardCapture = { relativePath -> viewModel.discardCapture(relativePath) },
-            onSave = { name, note, style, media ->
-                if (lat != null && lon != null) {
-                    scope.launch {
-                        viewModel.saveWaypoint(snapshot.tripId, lat, lon, name, note, style, media)
-                        showMarkSheet = false
-                    }
+            onSave = { name, note, style, media, ts, saveLat, saveLon ->
+                scope.launch {
+                    viewModel.saveWaypoint(snapshot.tripId, saveLat, saveLon, name, note, style, media, ts)
+                    showMarkSheet = false
                 }
             },
         )
@@ -890,8 +893,8 @@ private fun RecordingContent(
                         },
                     ),
                     MapMenuItem(
-                        icon = heatmapModeIcon(heatmapMode),
-                        label = stringResource(R.string.global_map_menu_mode, currentModeLabel),
+                        icon = Icons.Filled.Timeline,
+                        label = stringResource(R.string.global_map_menu_track),
                         stateDescription = currentModeLabel,
                         dismissOnClick = false,
                         onClick = {

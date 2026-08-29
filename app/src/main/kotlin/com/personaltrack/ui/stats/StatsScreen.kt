@@ -72,6 +72,7 @@ import java.time.format.FormatStyle
 @Composable
 fun StatsScreen(
     container: AppContainer,
+    tripId: Long?,
     onOpenRecord: () -> Unit,
     onBack: () -> Unit,
 ) {

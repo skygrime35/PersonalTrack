@@ -150,12 +150,13 @@ class RecordViewModel(
         note: String,
         style: PinStyle,
         media: List<MediaDraft>,
+        ts: Long? = null,
     ) {
         withContext(Dispatchers.IO) {
             container.waypointDao.insertWithMedia(
                 WaypointEntity(
                     tripId = tripId,
-                    ts = System.currentTimeMillis(),
+                    ts = ts ?: System.currentTimeMillis(),
                     lat = lat,
                     lon = lon,
                     name = name,

@@ -35,6 +35,7 @@
     <string name="global_map_center_on_me">Centrer sur ma position</string>
     <string name="global_map_menu_waypoints">Repères</string>
     <string name="global_map_menu_mode">Affichage : %1$s</string>
+    <string name="global_map_menu_track">Tracé</string>
     <string name="global_map_state_waypoints_shown">Affichés</string>
     <string name="global_map_state_waypoints_hidden">Masqués</string>
 

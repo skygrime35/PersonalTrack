@@ -231,6 +231,26 @@ class RecordViewModelTest {
             assertEquals(1, media[1].sortOrder)
         }
 
+    @Test
+    fun `saveWaypoint with an explicit ts stores it instead of the current time`() =
+        runBlocking {
+            val explicitTs = 1_700_000_000_000L
+
+            viewModel.saveWaypoint(
+                tripId = null,
+                lat = 45.0,
+                lon = 5.0,
+                name = "Summit",
+                note = "",
+                style = PinStyle(colorHex = null, shape = WaypointShape.CIRCLE, emoji = null),
+                media = emptyList(),
+                ts = explicitTs,
+            )
+
+            val waypoint = container.waypointDao.getAll().single()
+            assertEquals(explicitTs, waypoint.ts)
+        }
+
     private suspend fun awaitCondition(
         // Wall-clock bound: Room's background executor runs in real time, and on the shared, heavily
         // loaded CI/dev host a full-suite run can starve it well past 5s (observed: ~6s in isolation).
