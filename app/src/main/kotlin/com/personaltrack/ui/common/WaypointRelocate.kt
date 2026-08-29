@@ -381,54 +381,6 @@ private fun RelocateContent(
                     }
                 },
             )
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                TrackMap(
-                    modifier = Modifier.fillMaxSize(),
-                    mapMode = localMapMode,
-                    textureMode = true,
-                    onStyleLoading = { pinScreen = null },
-                    onMapReady = { readyMap, _ ->
-                        if (!cameraPlaced) {
-                            readyMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM))
-                            cameraPlaced = true
-                        }
-                        pinScreen = readyMap.projection.toScreenLocation(LatLng(pinLat, pinLon))
-                        map = readyMap
-                    },
-                    onMapViewReady = { view -> mapView = view },
-                )
-                pinScreen?.let { screen ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .offset { IntOffset(screen.x.roundToInt() - handleSizePx / 2, screen.y.roundToInt() - handleSizePx / 2) }
-                                .size(PIN_HANDLE_SIZE)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), CircleShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            bitmap = pinBitmap,
-                            contentDescription = stringResource(R.string.waypoint_relocate_pin_desc),
-                            modifier = Modifier.size(PIN_ICON_SIZE),
-                        )
-                    }
-                }
-                FilledTonalButton(
-                    onClick = { localMapMode = nextMapMode(localMapMode) },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                ) {
-                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
-                }
-                FilledTonalButton(
-                    onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                ) {
-                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
-                }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -484,7 +436,55 @@ private fun RelocateContent(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                TrackMap(
+                    modifier = Modifier.fillMaxSize(),
+                    mapMode = localMapMode,
+                    textureMode = true,
+                    onStyleLoading = { pinScreen = null },
+                    onMapReady = { readyMap, _ ->
+                        if (!cameraPlaced) {
+                            readyMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM))
+                            cameraPlaced = true
+                        }
+                        pinScreen = readyMap.projection.toScreenLocation(LatLng(pinLat, pinLon))
+                        map = readyMap
+                    },
+                    onMapViewReady = { view -> mapView = view },
+                )
+                pinScreen?.let { screen ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .offset { IntOffset(screen.x.roundToInt() - handleSizePx / 2, screen.y.roundToInt() - handleSizePx / 2) }
+                                .size(PIN_HANDLE_SIZE)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = pinBitmap,
+                            contentDescription = stringResource(R.string.waypoint_relocate_pin_desc),
+                            modifier = Modifier.size(PIN_ICON_SIZE),
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = { localMapMode = nextMapMode(localMapMode) },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                ) {
+                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
+                }
+                FilledTonalButton(
+                    onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                ) {
+                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
+                }
+            }
         }
     }
 }
