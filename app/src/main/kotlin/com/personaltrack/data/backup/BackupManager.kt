@@ -15,7 +15,7 @@ sealed interface RestoreResult {
     /** Restore succeeded; the caller must restart the process before touching the database again. */
     data object RestartRequired : RestoreResult
 
-    data class Failure(val reason: String) : RestoreResult
+    data class Failure(val error: RestoreError, val detail: String? = null) : RestoreResult
 }
 
 /**
@@ -70,7 +70,7 @@ class BackupManager(
             applyStagedRestore(stagingDir)
             return RestoreResult.RestartRequired
         } catch (e: IOException) {
-            return RestoreResult.Failure("Could not read backup file: ${e.message}")
+            return RestoreResult.Failure(RestoreError.READ, e.message)
         } finally {
             stagingDir.deleteRecursively()
         }
@@ -78,7 +78,7 @@ class BackupManager(
 
     private fun invalidBackup(stagingDir: File): RestoreResult.Failure {
         stagingDir.deleteRecursively()
-        return RestoreResult.Failure("Invalid backup file: missing database or manifest")
+        return RestoreResult.Failure(RestoreError.INVALID, "missing database or manifest")
     }
 
     /** Unzips [input] under [stagingDir], rejecting path-traversal entries. Returns the entry names. */

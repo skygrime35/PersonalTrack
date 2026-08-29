@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
@@ -13,6 +14,7 @@ import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointDao
 import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.gpx.GpxImporter
+import com.personaltrack.data.gpx.GpxParseError
 import com.personaltrack.data.gpx.GpxParseOutcome
 import com.personaltrack.data.gpx.GpxParser
 import com.personaltrack.data.gpx.GpxWriter
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.text.Normalizer
 
 /**
  * Owns history data and every trip-editing operation (must-haves #3, #7, #10): list/detail
@@ -112,7 +115,7 @@ class HistoryViewModel(
     ) {
         viewModelScope.launch {
             val newTripId = withContext(Dispatchers.IO) { operations.split(tripId, atTs) }
-            if (newTripId == null) eventsChannel.send("Split point too close to an end — nothing to split.")
+            if (newTripId == null) eventsChannel.send(getString(R.string.history_split_refused))
             onDone(newTripId != null)
         }
     }
@@ -135,7 +138,7 @@ class HistoryViewModel(
     ) {
         viewModelScope.launch {
             val targetId = withContext(Dispatchers.IO) { operations.mergeTrips(ids.toList()) }
-            if (targetId == null) eventsChannel.send("Merge refused — select at least 2 trips.")
+            if (targetId == null) eventsChannel.send(getString(R.string.history_merge_refused))
             onDone(targetId)
         }
     }
@@ -151,7 +154,7 @@ class HistoryViewModel(
             val endOk = withContext(Dispatchers.IO) { operations.cropEnd(tripId, endTs) }
             val startOk = endOk && withContext(Dispatchers.IO) { operations.cropStart(tripId, startTs) }
             val ok = endOk && startOk
-            if (!ok) eventsChannel.send("Crop refused — at least 2 points must remain.")
+            if (!ok) eventsChannel.send(getString(R.string.history_crop_refused))
             onDone(ok)
         }
     }
@@ -170,21 +173,40 @@ class HistoryViewModel(
                 resolver.openInputStream(uri)
             } catch (e: IOException) {
                 null
-            } ?: return "Could not open the selected file."
+            } ?: return getString(R.string.history_import_open_failed)
         return stream.use { input ->
             when (val outcome = GpxParser.parse(input)) {
-                is GpxParseOutcome.Failure -> "Invalid GPX file: ${outcome.reason}"
+                is GpxParseOutcome.Failure ->
+                    getString(R.string.history_import_invalid, getString(gpxErrorStringRes(outcome.error)))
                 is GpxParseOutcome.Success -> {
                     val ids = gpxImporter.import(outcome.result)
                     if (ids.isEmpty()) {
-                        "No track data found to import."
+                        getString(R.string.history_import_empty)
                     } else {
-                        "Imported ${ids.size} trip${if (ids.size > 1) "s" else ""}."
+                        getApplication<Application>().resources.getQuantityString(
+                            R.plurals.history_import_done,
+                            ids.size,
+                            ids.size,
+                        )
                     }
                 }
             }
         }
     }
+
+    private fun gpxErrorStringRes(error: GpxParseError): Int =
+        when (error) {
+            GpxParseError.NOT_XML -> R.string.history_gpx_error_not_xml
+            GpxParseError.IO -> R.string.history_gpx_error_io
+            GpxParseError.NOT_GPX -> R.string.history_gpx_error_not_gpx
+            GpxParseError.EMPTY -> R.string.history_gpx_error_empty
+            GpxParseError.NO_DATA -> R.string.history_gpx_error_no_data
+        }
+
+    private fun getString(
+        resId: Int,
+        vararg formatArgs: Any,
+    ): String = getApplication<Application>().getString(resId, *formatArgs)
 
     fun exportGpx(
         tripId: Long,
@@ -200,7 +222,7 @@ class HistoryViewModel(
         tripId: Long,
         uri: Uri,
     ): String {
-        val trip = tripDao.getTrip(tripId) ?: return "Trip no longer exists."
+        val trip = tripDao.getTrip(tripId) ?: return getString(R.string.history_export_missing_trip)
         val points = tripDao.getPoints(tripId)
         val waypoints = waypointDao.getForTrip(tripId)
         return try {
@@ -208,14 +230,16 @@ class HistoryViewModel(
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     GpxWriter.writeTrip(trip, points, waypoints, out)
                 }
-            if (opened == null) "Could not create the export file." else "Trip exported."
+            if (opened == null) getString(R.string.history_export_create_failed) else getString(R.string.history_export_done)
         } catch (e: IOException) {
-            "Export failed: ${e.message}"
+            getString(R.string.history_export_failed, e.message ?: "")
         }
     }
 
     fun suggestedFileName(trip: TripEntity): String {
-        val safeName = (trip.name ?: TripNaming.defaultName(trip.startTs)).replace(Regex("[^A-Za-z0-9 _-]"), "_")
+        val rawName = trip.name ?: TripNaming.defaultName(trip.startTs)
+        val ascii = Normalizer.normalize(rawName, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+        val safeName = ascii.replace(Regex("[^A-Za-z0-9 _-]"), "_")
         return "$safeName.gpx"
     }
 

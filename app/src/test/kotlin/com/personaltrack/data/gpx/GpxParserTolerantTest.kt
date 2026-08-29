@@ -37,7 +37,7 @@ class GpxParserTolerantTest {
 
         val outcome = GpxParser.parse(ByteArrayInputStream(notGpx.toByteArray()))
         check(outcome is GpxParseOutcome.Failure) { "expected Failure, got $outcome" }
-        assertTrue(outcome.reason.isNotBlank())
+        assertEquals(GpxParseError.NOT_GPX, outcome.error)
     }
 
     @Test
@@ -46,7 +46,7 @@ class GpxParserTolerantTest {
 
         val outcome = GpxParser.parse(ByteArrayInputStream(garbage.toByteArray()))
         check(outcome is GpxParseOutcome.Failure) { "expected Failure, got $outcome" }
-        assertTrue(outcome.reason.isNotBlank())
+        assertTrue(outcome.error == GpxParseError.NOT_XML || outcome.error == GpxParseError.NOT_GPX)
     }
 
     @Test
@@ -55,5 +55,6 @@ class GpxParserTolerantTest {
 
         val outcome = GpxParser.parse(ByteArrayInputStream(emptyGpx.toByteArray()))
         check(outcome is GpxParseOutcome.Failure) { "expected Failure, got $outcome" }
+        assertEquals(GpxParseError.NO_DATA, outcome.error)
     }
 }

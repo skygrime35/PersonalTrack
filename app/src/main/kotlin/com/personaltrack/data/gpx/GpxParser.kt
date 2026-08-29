@@ -42,7 +42,7 @@ data class GpxParseResult(
 sealed interface GpxParseOutcome {
     data class Success(val result: GpxParseResult) : GpxParseOutcome
 
-    data class Failure(val reason: String) : GpxParseOutcome
+    data class Failure(val error: GpxParseError, val detail: String? = null) : GpxParseOutcome
 }
 
 /** Parses GPX 1.0/1.1 files with [XmlPullParser]. Tolerant of missing <time>/<ele>; never throws. */
@@ -60,20 +60,22 @@ object GpxParser {
             parser.setInput(input, null)
             parseDocument(parser)
         } catch (e: XmlPullParserException) {
-            GpxParseOutcome.Failure("Not a valid GPX/XML file: ${e.message}")
+            GpxParseOutcome.Failure(GpxParseError.NOT_XML, e.message)
         } catch (e: IOException) {
-            GpxParseOutcome.Failure("Could not read file: ${e.message}")
+            GpxParseOutcome.Failure(GpxParseError.IO, e.message)
         } catch (e: IllegalStateException) {
-            GpxParseOutcome.Failure("Not a valid GPX file: ${e.message}")
+            GpxParseOutcome.Failure(GpxParseError.NOT_GPX, e.message)
         }
 
     private fun parseDocument(parser: XmlPullParser): GpxParseOutcome {
         var event = parser.next()
         while (event != XmlPullParser.START_TAG) {
-            if (event == XmlPullParser.END_DOCUMENT) return GpxParseOutcome.Failure("Empty file")
+            if (event == XmlPullParser.END_DOCUMENT) return GpxParseOutcome.Failure(GpxParseError.EMPTY)
             event = parser.next()
         }
-        if (parser.name != "gpx") return GpxParseOutcome.Failure("Not a GPX file (root element is <${parser.name}>)")
+        if (parser.name != "gpx") {
+            return GpxParseOutcome.Failure(GpxParseError.NOT_GPX, "root element is <${parser.name}>")
+        }
 
         val trips = mutableListOf<GpxTrip>()
         val waypoints = mutableListOf<GpxWaypoint>()
@@ -90,7 +92,7 @@ object GpxParser {
         }
 
         if (trips.isEmpty() && waypoints.isEmpty()) {
-            return GpxParseOutcome.Failure("No track or waypoint data found in GPX file")
+            return GpxParseOutcome.Failure(GpxParseError.NO_DATA)
         }
         return GpxParseOutcome.Success(GpxParseResult(trips, waypoints))
     }
