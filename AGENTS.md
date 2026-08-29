@@ -121,7 +121,12 @@ to the work — no shortcut on tests, verification, or flagged risks.
 ## Conventions
 
 - Commits: conventional (`feat:`/`fix:`/`test:`/`chore:`/`docs:`), atomic per concern.
-- UI language is English; ktlint with `max_line_length = 140` (see `.editorconfig`).
+- Source language is English (`res/values/`); every translatable string also lives in
+  `values-fr/`, `values-es/`, `values-de/` — lint treats `MissingTranslation` /
+  `ExtraTranslation` as errors. Language and units are user settings: never call
+  `Locale.getDefault()` for display, take the locale from `AppLocale.locale(context)` /
+  `LocalConfiguration`, and format measures through `MeasureFormatter` (`stats/`, pure)
+  via `rememberMeasureFormatter()`. ktlint with `max_line_length = 140` (see `.editorconfig`).
 - MapLibre callbacks that must survive a `callbackFlow`'s `close()` run in
   `NonCancellable` — see `OfflineAreaManager` before imitating that pattern.
 - Engines (`recording/`, `stats/`, `data/gpx`) keep their logic in pure, JVM-testable
