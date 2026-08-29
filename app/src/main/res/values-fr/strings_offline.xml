@@ -1,0 +1,60 @@
+<resources>
+    <string name="offline_title">Cartes hors-ligne</string>
+    <string name="offline_add">Ajouter</string>
+    <string name="offline_empty_title">Aucune carte hors-ligne pour l\'instant</string>
+    <string name="offline_empty_body">Téléchargez une carte pour utiliser PersonalTrack sans réseau</string>
+    <string name="offline_state_downloading">Téléchargement…</string>
+    <string name="offline_state_ready">Prête</string>
+    <string name="offline_state_failed">Échec du téléchargement</string>
+    <string name="offline_retry">Réessayer</string>
+    <string name="offline_delete">Supprimer</string>
+    <string name="offline_delete_confirm_title">Supprimer la zone hors-ligne ?</string>
+    <string name="offline_delete_confirm_body">Cela supprime « %1$s » (%2$s) et libère l\'espace utilisé.</string>
+    <string name="offline_cancel">Annuler</string>
+    <string name="offline_kind_pack">Pack</string>
+    <string name="offline_kind_custom">Personnalisée</string>
+    <string name="offline_add_choice_title">Ajouter une carte hors-ligne</string>
+    <string name="offline_add_packs">Packs</string>
+    <string name="offline_add_packs_desc">Choisir un pays ou une région</string>
+    <string name="offline_add_custom">Zone personnalisée</string>
+    <string name="offline_add_custom_desc">Cadrer n\'importe quelle zone sur la carte</string>
+    <string name="offline_packs_title">Packs de cartes</string>
+    <string name="offline_packs_group_france">France</string>
+    <string name="offline_packs_group_europe">Europe</string>
+    <string name="offline_packs_group_world">Monde</string>
+    <string name="offline_packs_too_large">Trop volumineux à télécharger</string>
+    <string name="offline_custom_title">Zone personnalisée</string>
+    <string name="offline_custom_instructions">Déplacez et zoomez la carte pour cadrer la zone à mettre hors-ligne</string>
+    <string name="offline_custom_detail_label">Niveau de détail max : %1$d</string>
+    <string name="offline_custom_estimate">%1$s tuiles · %2$s</string>
+    <string name="offline_custom_too_large">Trop volumineux : %1$s tuiles (limite %2$s). Zoomez ou choisissez une zone plus petite.</string>
+    <string name="offline_custom_name_label">Nom de la zone</string>
+    <string name="offline_custom_download">Télécharger</string>
+    <string name="offline_not_on_wifi">Wi-Fi non détecté — ce téléchargement pourrait utiliser les données mobiles</string>
+    <string name="offline_back">Retour</string>
+
+    <!-- Content selection (base map / terrain / both) -->
+    <string name="offline_content_selector_map">Carte</string>
+    <string name="offline_content_selector_terrain">Relief</string>
+    <string name="offline_content_selector_both">Les deux</string>
+
+    <!-- Per-content status lines on an area card -->
+    <string name="offline_content_map">Carte</string>
+    <string name="offline_content_terrain">Relief</string>
+    <string name="offline_content_downloading">%1$s : téléchargement…</string>
+    <string name="offline_content_downloading_progress">%1$s : %2$d %%</string>
+    <string name="offline_content_ready">%1$s : prête</string>
+    <string name="offline_content_failed">%1$s : échec</string>
+    <string name="offline_terrain_ready">Relief : %1$s</string>
+
+    <!-- Terrain estimate lines shown while picking an area to download -->
+    <string name="offline_terrain_estimate_line">Relief : %1$s tuiles · %2$s</string>
+    <string name="offline_custom_terrain_line">Relief (jusqu\'au niveau %1$d) : %2$s tuiles · %3$s</string>
+    <string name="offline_packs_terrain_too_large">Relief trop volumineux à télécharger</string>
+
+    <!-- Add terrain to an existing base-map-only area -->
+    <string name="offline_add_terrain">Ajouter le relief</string>
+    <string name="offline_add_terrain_confirm_title">Ajouter le relief ?</string>
+    <string name="offline_add_terrain_confirm_body">Télécharger %1$s tuiles (%2$s) de données d\'altitude pour « %3$s ».</string>
+    <string name="offline_add_terrain_too_large">Relief trop volumineux à ajouter</string>
+</resources>

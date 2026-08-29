@@ -1,0 +1,7 @@
+<resources>
+    <string name="map3d_toggle_on">Activer l\'ombrage du relief</string>
+    <string name="map3d_toggle_off">Désactiver l\'ombrage du relief</string>
+    <string name="map3d_reset_view">Réinitialiser la vue</string>
+    <string name="map3d_hint_on">Ombrage du relief activé</string>
+    <string name="map3d_hint_off">Ombrage du relief désactivé</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waypoint_sheet_untitled">Repère</string>
+    <string name="waypoint_sheet_photo_desc">Photo du repère</string>
+    <string name="waypoint_sheet_video_thumb_desc">Miniature de la vidéo</string>
+    <string name="waypoint_sheet_play_video">Lire la vidéo</string>
+    <string name="waypoint_sheet_view_full_screen">Afficher en plein écran</string>
+    <string name="media_viewer_close">Fermer</string>
+    <string name="media_viewer_video_error">Impossible de lire cette vidéo</string>
+    <string name="waypoint_sheet_previous">Précédent</string>
+    <string name="waypoint_sheet_next">Suivant</string>
+    <string name="waypoint_sheet_counter">%1$d / %2$d</string>
+    <string name="waypoint_sheet_edit">Modifier</string>
+    <string name="waypoint_sheet_save">Enregistrer</string>
+    <string name="waypoint_sheet_cancel">Annuler</string>
+    <string name="waypoint_sheet_name_label">Nom</string>
+    <string name="waypoint_sheet_note_label">Note</string>
+    <string name="waypoint_sheet_remove_media">Retirer le média</string>
+    <string name="waypoint_media_title_label">Titre</string>
+    <string name="waypoint_media_description_label">Description</string>
+    <string name="waypoint_media_add_photo">Ajouter une photo</string>
+    <string name="waypoint_media_add_video">Ajouter une vidéo</string>
+    <string name="waypoint_media_from_gallery">Depuis la galerie</string>
+    <string name="waypoint_sheet_delete">Supprimer</string>
+    <string name="waypoint_delete_dialog_title">Supprimer le repère ?</string>
+    <string name="waypoint_delete_dialog_text">Ce repère et ses photos/vidéos seront définitivement supprimés. Cette action est irréversible.</string>
+    <string name="waypoint_style_section">Style du repère</string>
+    <string name="waypoint_style_emoji_label">Emoji (facultatif)</string>
+    <string name="waypoint_style_emoji_clear">Effacer l\'emoji</string>
+    <string name="waypoint_style_done">Terminé</string>
+    <string name="waypoint_style_color_default">Couleur par défaut</string>
+    <string name="waypoint_style_color_red">Rouge</string>
+    <string name="waypoint_style_color_orange">Orange</string>
+    <string name="waypoint_style_color_yellow">Jaune</string>
+    <string name="waypoint_style_color_green">Vert</string>
+    <string name="waypoint_style_color_turquoise">Turquoise</string>
+    <string name="waypoint_style_color_blue">Bleu</string>
+    <string name="waypoint_style_color_purple">Violet</string>
+    <string name="waypoint_style_shape_circle">Cercle</string>
+    <string name="waypoint_style_shape_square">Carré</string>
+    <string name="waypoint_style_shape_triangle">Triangle</string>
+    <string name="waypoint_style_shape_diamond">Losange</string>
+    <string name="waypoint_style_shape_star">Étoile</string>
+    <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
+    <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
+</resources>

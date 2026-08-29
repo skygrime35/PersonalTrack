@@ -1,0 +1,20 @@
+<resources>
+    <string name="nav_record">Enregistrer</string>
+    <string name="nav_history">Historique</string>
+    <string name="nav_map">Carte</string>
+    <string name="nav_stats">Statistiques</string>
+    <string name="nav_maps">Cartes hors-ligne</string>
+    <string name="nav_settings">Réglages</string>
+    <string name="notification_channel_name">Enregistrement</string>
+    <string name="notification_channel_description">Enregistrement de trajet en cours</string>
+    <string name="notification_recording_title">Enregistrement en cours</string>
+    <string name="notification_recording_title_paused">Enregistrement en pause</string>
+    <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
+    <string name="notification_permission_revoked_title">Enregistrement arrêté</string>
+    <string name="notification_permission_revoked_text">L\'autorisation de localisation a été retirée.</string>
+
+    <string name="map_actions_open">Ouvrir les options de la carte</string>
+    <string name="map_actions_close">Fermer les options de la carte</string>
+    <string name="state_on">Activé</string>
+    <string name="state_off">Désactivé</string>
+</resources>

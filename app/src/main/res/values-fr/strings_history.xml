@@ -1,0 +1,62 @@
+<resources>
+    <string name="history_title">Historique</string>
+    <string name="history_import_gpx">Importer un GPX</string>
+    <string name="history_empty">Aucun trajet pour l\'instant — activez la tuile PersonalTrack pour démarrer un enregistrement.</string>
+    <string name="history_back">Retour</string>
+    <string name="history_rename">Renommer</string>
+    <string name="history_delete">Supprimer</string>
+    <string name="history_export_gpx">Exporter en GPX</string>
+    <string name="history_split">Scinder</string>
+    <string name="history_crop">Rogner</string>
+    <string name="history_cancel">Annuler</string>
+    <string name="history_confirm">Confirmer</string>
+    <string name="history_rename_dialog_title">Renommer le trajet</string>
+    <string name="history_rename_dialog_label">Nom du trajet</string>
+    <string name="history_delete_dialog_title">Supprimer le trajet ?</string>
+    <string name="history_delete_dialog_text">Cela supprime définitivement le trajet, sa trace et ses repères. Cette action est irréversible.</string>
+    <string name="history_split_instructions">Faites glisser pour choisir l\'endroit de la coupure. Tout ce qui suit le repère devient un nouveau trajet.</string>
+    <string name="history_crop_instructions">Faites glisser les poignées pour rogner le début et la fin du trajet.</string>
+    <string name="history_split_slider_desc">Position de la coupure</string>
+    <string name="history_crop_slider_desc">Plage de rognage</string>
+    <string name="history_distance_label">Distance</string>
+    <string name="history_duration_label">Durée</string>
+    <string name="history_moving_time_label">Temps en mouvement</string>
+    <string name="history_avg_speed_label">Vitesse moyenne</string>
+    <string name="history_too_few_points">Ce trajet compte trop peu de points pour être scindé ou rogné.</string>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <string name="history_selection_cancel">Annuler la sélection</string>
+    <string name="history_merge">Fusionner</string>
+    <plurals name="history_merge_dialog_title">
+        <item quantity="one">Fusionner %1$d trajet ?</item>
+        <item quantity="other">Fusionner %1$d trajets ?</item>
+    </plurals>
+    <string name="history_merge_dialog_text">Cela combine chronologiquement les trajets sélectionnés en un seul — le plus ancien est conservé, ses traces et repères sont fusionnés dans celui-ci. Cette action est irréversible.</string>
+    <plurals name="history_delete_selected_dialog_title">
+        <item quantity="one">Supprimer %1$d trajet ?</item>
+        <item quantity="other">Supprimer %1$d trajets ?</item>
+    </plurals>
+    <string name="history_delete_selected_dialog_text">Cela supprime définitivement les trajets sélectionnés, leurs traces et leurs repères. Cette action est irréversible.</string>
+    <string name="history_recording_now">Enregistrement en cours</string>
+    <string name="history_split_refused">Point de coupure trop proche d\'une extrémité — rien à scinder.</string>
+    <string name="history_merge_refused">Fusion refusée — sélectionnez au moins 2 trajets.</string>
+    <string name="history_crop_refused">Rognage refusé — au moins 2 points doivent subsister.</string>
+    <string name="history_import_open_failed">Impossible d\'ouvrir le fichier sélectionné.</string>
+    <string name="history_import_invalid">Fichier GPX invalide : %1$s</string>
+    <string name="history_import_empty">Aucune donnée de trace trouvée à importer.</string>
+    <plurals name="history_import_done">
+        <item quantity="one">%1$d trajet importé.</item>
+        <item quantity="other">%1$d trajets importés.</item>
+    </plurals>
+    <string name="history_export_missing_trip">Le trajet n\'existe plus.</string>
+    <string name="history_export_create_failed">Impossible de créer le fichier d\'export.</string>
+    <string name="history_export_done">Trajet exporté.</string>
+    <string name="history_export_failed">Échec de l\'export : %1$s</string>
+    <string name="history_gpx_error_not_xml">Fichier GPX/XML non valide.</string>
+    <string name="history_gpx_error_io">Impossible de lire le fichier.</string>
+    <string name="history_gpx_error_not_gpx">Ce n\'est pas un fichier GPX.</string>
+    <string name="history_gpx_error_empty">Le fichier est vide.</string>
+    <string name="history_gpx_error_no_data">Aucune donnée de trace ou de repère trouvée dans le fichier.</string>
+</resources>

@@ -1,0 +1,61 @@
+<resources>
+    <string name="global_map_filter_all_time">Toutes périodes</string>
+    <string name="global_map_filter_this_year">Cette année</string>
+    <string name="global_map_filter_this_month">Ce mois-ci</string>
+    <string name="global_map_filter_this_week">Cette semaine</string>
+    <string name="global_map_filter_custom">Personnalisée</string>
+    <string name="global_map_filter_custom_range">Période personnalisée…</string>
+    <string name="global_map_filter_year_short">Année</string>
+    <string name="global_map_filter_month_short">Mois</string>
+    <string name="global_map_filter_week_short">Semaine</string>
+    <string name="global_map_filter_button_recording">Enregistrement</string>
+    <plurals name="global_map_filter_button_trips">
+        <item quantity="one">%1$d trajet</item>
+        <item quantity="other">%1$d trajets</item>
+    </plurals>
+    <string name="global_map_filter_dialog_title">Afficher sur la carte</string>
+    <string name="global_map_filter_current_recording">Enregistrement en cours</string>
+    <string name="global_map_filter_choose_trips">Choisir des trajets…</string>
+    <string name="global_map_filter_apply">Appliquer</string>
+
+    <string name="global_map_mode_traces">Traces</string>
+    <string name="global_map_mode_halo">Densité</string>
+    <string name="global_map_mode_speed">Vitesse</string>
+    <string name="global_map_mode_altitude">Altitude</string>
+    <string name="global_map_hint_mode_traces">Mode traces</string>
+    <string name="global_map_hint_mode_halo">Mode carte de chaleur</string>
+    <string name="global_map_hint_mode_speed">Mode vitesse</string>
+    <string name="global_map_hint_mode_altitude">Mode altitude</string>
+    <string name="altitude_no_data">Aucune donnée d\'altitude</string>
+    <string name="global_map_hint_waypoints_shown">Repères affichés</string>
+    <string name="global_map_hint_waypoints_hidden">Repères masqués</string>
+    <string name="global_map_toggle_waypoints">Afficher ou masquer les repères</string>
+    <string name="global_map_center_on_me">Centrer sur ma position</string>
+    <string name="global_map_menu_waypoints">Repères</string>
+    <string name="global_map_menu_mode">Affichage : %1$s</string>
+    <string name="global_map_state_waypoints_shown">Affichés</string>
+    <string name="global_map_state_waypoints_hidden">Masqués</string>
+
+    <string name="global_map_menu_map_mode">Carte : %1$s</string>
+    <string name="global_map_mapmode_standard">Standard</string>
+    <string name="global_map_mapmode_terrain">Relief</string>
+    <string name="global_map_mapmode_satellite">Satellite</string>
+    <string name="global_map_mapmode_ign">IGN</string>
+    <string name="global_map_mapmode_minimal">Minimale</string>
+    <string name="global_map_hint_mapmode_standard">Carte : standard</string>
+    <string name="global_map_hint_mapmode_terrain">Carte : relief</string>
+    <string name="global_map_hint_mapmode_satellite">Carte : satellite</string>
+    <string name="global_map_hint_mapmode_ign">Carte IGN</string>
+    <string name="global_map_hint_mapmode_minimal">Carte : minimale</string>
+    <string name="global_map_location_permission_denied">Autorisation de localisation non accordée. Activez-la dans les réglages système pour centrer sur votre position.</string>
+    <string name="global_map_no_known_position">Aucune position connue pour l\'instant</string>
+
+    <string name="global_map_empty_no_trips_title">Votre carte attend son premier trajet</string>
+    <string name="global_map_empty_no_trips_body">Démarrez un enregistrement depuis la tuile Réglages rapides pour le voir apparaître ici.</string>
+    <string name="global_map_empty_no_points_in_period_title">Aucun trajet sur cette période</string>
+    <string name="global_map_empty_no_points_in_period_body">Essayez une période plus large, ou réinitialisez le filtre pour tout afficher.</string>
+    <string name="global_map_reset_filter">Réinitialiser le filtre</string>
+
+    <string name="global_map_date_range_confirm">Appliquer</string>
+    <string name="global_map_date_range_cancel">Annuler</string>
+</resources>
