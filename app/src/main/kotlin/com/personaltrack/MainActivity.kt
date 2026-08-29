@@ -1,6 +1,7 @@
 package com.personaltrack
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +29,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -39,8 +41,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
+import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.ThemeMode
+import com.personaltrack.ui.common.LocalUnitSystem
 import com.personaltrack.ui.history.HistoryScreen
 import com.personaltrack.ui.map.GlobalMapScreen
 import com.personaltrack.ui.offline.OfflineMapsScreen
@@ -54,6 +59,10 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -61,6 +70,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as PersonalTrackApp).container
         setContent {
             val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val unitSystem by container.settings.unitSystem.collectAsStateWithLifecycle(initialValue = UnitSystem.METRIC)
             val darkTheme =
                 when (themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -80,7 +90,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             PersonalTrackTheme(darkTheme = darkTheme) {
-                AppShell(container)
+                CompositionLocalProvider(LocalUnitSystem provides unitSystem) {
+                    AppShell(container)
+                }
             }
         }
     }

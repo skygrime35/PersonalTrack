@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.personaltrack.core.UnitSystem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -114,5 +115,22 @@ class SettingsRepositoryTest {
             settings.setShowWaypoints(true)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(true, settings.showWaypoints.first())
+        }
+
+    @Test
+    fun `unitSystem defaults to METRIC and round-trips IMPERIAL`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(UnitSystem.METRIC, settings.unitSystem.first())
+
+            settings.setUnitSystem(UnitSystem.IMPERIAL)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(UnitSystem.IMPERIAL, settings.unitSystem.first())
         }
 }

@@ -1,5 +1,6 @@
 package com.personaltrack.ui.settings
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
@@ -27,10 +28,14 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -43,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,8 +73,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.R
+import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
+import com.personaltrack.data.backup.RestoreError
+import com.personaltrack.data.settings.AppLanguage
+import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.settings.ThemeMode
@@ -122,9 +132,20 @@ fun SettingsScreen(
         viewModel.events.collect { event ->
             when (event) {
                 SettingsEvent.ExportSuccess -> snackbarHostState.showSnackbar(context.getString(R.string.settings_export_success))
-                is SettingsEvent.ExportFailure ->
-                    snackbarHostState.showSnackbar(context.getString(R.string.settings_export_failure, event.reason))
-                is SettingsEvent.RestoreInvalid -> snackbarHostState.showSnackbar(event.reason)
+                is SettingsEvent.ExportFailure -> {
+                    val reason = event.reason ?: context.getString(R.string.settings_export_io_error)
+                    snackbarHostState.showSnackbar(context.getString(R.string.settings_export_failure, reason))
+                }
+                is SettingsEvent.RestoreInvalid -> {
+                    val errorMessage =
+                        context.getString(
+                            when (event.error) {
+                                RestoreError.READ -> R.string.settings_restore_error_read
+                                RestoreError.INVALID -> R.string.settings_restore_error_invalid
+                            },
+                        )
+                    snackbarHostState.showSnackbar(context.getString(R.string.settings_restore_invalid, errorMessage))
+                }
                 SettingsEvent.RestoreRestartRequired -> showRestartRequired = true
             }
         }
@@ -243,6 +264,9 @@ private fun AppearanceSection(
                 }
             }
         }
+
+        LanguageSelector(feedbackHints)
+        UnitsSelector(viewModel, feedbackHints)
     }
 }
 
@@ -260,6 +284,131 @@ private fun themeModeHintRes(mode: ThemeMode): Int =
         ThemeMode.SYSTEM -> R.string.settings_hint_theme_system
         ThemeMode.LIGHT -> R.string.settings_hint_theme_light
         ThemeMode.DARK -> R.string.settings_hint_theme_dark
+    }
+
+/**
+ * Five options don't fit a segmented row (see [ThemeMode]'s three-way one above), so language uses
+ * a dropdown instead. Current value is read once via [AppLocale.current] — below API 33 this
+ * Activity gets recreated on a change (see [AppLocale.apply]'s contract), so a fresh `remember`
+ * on the new composition is enough to pick it back up; on API 33+ [AppLocale.apply] recreates
+ * nothing itself, so this local state is what keeps the dropdown in sync with the just-applied
+ * choice until the process eventually restarts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageSelector(feedbackHints: FeedbackHintState) {
+    val context = LocalContext.current
+    var currentLanguage by remember { mutableStateOf(AppLocale.current(context)) }
+    var expanded by remember { mutableStateOf(false) }
+
+    Text(
+        stringResource(R.string.settings_language_label),
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.padding(top = 16.dp),
+    )
+    Text(
+        stringResource(R.string.settings_language_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.padding(top = 8.dp),
+    ) {
+        TextField(
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth(),
+            readOnly = true,
+            value = stringResource(languageLabelRes(currentLanguage)),
+            onValueChange = {},
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            LANGUAGE_CHOICES.forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(languageLabelRes(language))) },
+                    onClick = {
+                        expanded = false
+                        if (language != currentLanguage) {
+                            currentLanguage = language
+                            val recreateNeeded = AppLocale.apply(context, language)
+                            feedbackHints.show(context.getString(languageHintRes(language)))
+                            if (recreateNeeded) (context as? Activity)?.recreate()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private val LANGUAGE_CHOICES = listOf(AppLanguage.SYSTEM, AppLanguage.EN, AppLanguage.FR, AppLanguage.ES, AppLanguage.DE)
+
+private fun languageLabelRes(language: AppLanguage): Int =
+    when (language) {
+        AppLanguage.SYSTEM -> R.string.settings_language_system
+        AppLanguage.EN -> R.string.settings_language_en
+        AppLanguage.FR -> R.string.settings_language_fr
+        AppLanguage.ES -> R.string.settings_language_es
+        AppLanguage.DE -> R.string.settings_language_de
+    }
+
+private fun languageHintRes(language: AppLanguage): Int =
+    when (language) {
+        AppLanguage.SYSTEM -> R.string.settings_hint_language_system
+        AppLanguage.EN -> R.string.settings_hint_language_en
+        AppLanguage.FR -> R.string.settings_hint_language_fr
+        AppLanguage.ES -> R.string.settings_hint_language_es
+        AppLanguage.DE -> R.string.settings_hint_language_de
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnitsSelector(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
+    val unitSystem by viewModel.unitSystem.collectAsStateWithLifecycle()
+
+    Text(
+        stringResource(R.string.settings_units_label),
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.padding(top = 16.dp),
+    )
+    Text(
+        stringResource(R.string.settings_units_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        UNIT_SYSTEM_CHOICES.forEachIndexed { index, choice ->
+            SegmentedButton(
+                selected = choice == unitSystem,
+                onClick = {
+                    viewModel.setUnitSystem(choice)
+                    feedbackHints.show(context.getString(unitSystemHintRes(choice)))
+                },
+                shape = SegmentedButtonDefaults.itemShape(index, UNIT_SYSTEM_CHOICES.size),
+            ) {
+                Text(stringResource(unitSystemLabelRes(choice)))
+            }
+        }
+    }
+}
+
+private val UNIT_SYSTEM_CHOICES = listOf(UnitSystem.METRIC, UnitSystem.IMPERIAL)
+
+private fun unitSystemLabelRes(units: UnitSystem): Int =
+    when (units) {
+        UnitSystem.METRIC -> R.string.settings_units_metric
+        UnitSystem.IMPERIAL -> R.string.settings_units_imperial
+    }
+
+private fun unitSystemHintRes(units: UnitSystem): Int =
+    when (units) {
+        UnitSystem.METRIC -> R.string.settings_hint_units_metric
+        UnitSystem.IMPERIAL -> R.string.settings_hint_units_imperial
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

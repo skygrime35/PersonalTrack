@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares the languages this app supports for the system's per-app language picker
+     (Settings > Apps > PersonalTrack > Language, API 33+) and for LocaleManager. Kept in sync with
+     com.personaltrack.data.settings.AppLanguage and app/build.gradle.kts's resourceConfigurations. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="fr" />
+    <locale android:name="es" />
+    <locale android:name="de" />
+</locale-config>

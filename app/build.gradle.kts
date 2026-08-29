@@ -19,6 +19,10 @@ android {
         versionCode = 38
         versionName = "0.10.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Keeps the APK's packaged resources to the languages the app actually ships (see
+        // res/xml/locales_config.xml and data/settings/AppLocale.kt) instead of every locale a
+        // dependency happens to carry strings for.
+        resourceConfigurations += listOf("en", "fr", "es", "de")
     }
 
     signingConfigs {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.backup.BackupManager
+import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.SettingsRepository
@@ -21,9 +22,11 @@ import java.io.OutputStream
 sealed interface SettingsEvent {
     data object ExportSuccess : SettingsEvent
 
-    data class ExportFailure(val reason: String) : SettingsEvent
+    /** Null when the underlying [IOException] carried no message — the caller (no [android.content.Context]
+     *  here) resolves that case to `R.string.settings_export_io_error`. */
+    data class ExportFailure(val reason: String?) : SettingsEvent
 
-    data class RestoreInvalid(val reason: String) : SettingsEvent
+    data class RestoreInvalid(val error: RestoreError) : SettingsEvent
 
     data object RestoreRestartRequired : SettingsEvent
 }
@@ -103,7 +106,7 @@ class SettingsViewModel(
                 out.use { backupManager.exportAll(it) }
                 eventChannel.send(SettingsEvent.ExportSuccess)
             } catch (e: IOException) {
-                eventChannel.send(SettingsEvent.ExportFailure(e.message ?: "I/O error"))
+                eventChannel.send(SettingsEvent.ExportFailure(e.message))
             }
         }
     }
@@ -113,7 +116,7 @@ class SettingsViewModel(
             val result = input.use { backupManager.restore(it) }
             when (result) {
                 RestoreResult.RestartRequired -> eventChannel.send(SettingsEvent.RestoreRestartRequired)
-                is RestoreResult.Failure -> eventChannel.send(SettingsEvent.RestoreInvalid(result.reason))
+                is RestoreResult.Failure -> eventChannel.send(SettingsEvent.RestoreInvalid(result.error))
             }
         }
     }

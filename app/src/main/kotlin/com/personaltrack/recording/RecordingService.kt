@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.os.PowerManager
@@ -22,7 +23,10 @@ import com.google.android.gms.location.Priority
 import com.personaltrack.MainActivity
 import com.personaltrack.PersonalTrackApp
 import com.personaltrack.R
+import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.data.settings.AppLocale
+import com.personaltrack.stats.MeasureFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -48,6 +52,23 @@ class RecordingService : LifecycleService() {
     private var userIntervalMillis = SettingsRepositoryDefaults.DEFAULT_INTERVAL_MILLIS
     private var ultraPrecisionEnabled = false
     private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Updated live from [com.personaltrack.data.settings.SettingsRepository.unitSystem] in [onCreate];
+     *  METRIC until the first emission arrives, same startup-latency tradeoff as [userIntervalMillis]. */
+    private var unitSystem = UnitSystem.METRIC
+
+    /** A fresh [Context] re-wrapped for the current language on every call (below API 33 the language
+     *  can change while this long-lived service is alive without it being recreated), backing both
+     *  notification/channel [android.content.Context.getString] calls and [measureFormatter]. */
+    private val localizedContext: Context
+        get() = AppLocale.localized(this)
+
+    private val measureFormatter: MeasureFormatter
+        get() = MeasureFormatter(AppLocale.locale(localizedContext), unitSystem)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     /** The interval actually requested from the fused provider: forced to [ULTRA_INTERVAL_MILLIS]
      *  while ultra-precision is on, ignoring the user's interval setting until it turns back off. */
@@ -89,6 +110,9 @@ class RecordingService : LifecycleService() {
         notificationManager = getSystemService()!!
         powerManager = getSystemService()!!
         createNotificationChannel()
+        lifecycleScope.launch {
+            app.container.settings.unitSystem.collect { units -> unitSystem = units }
+        }
     }
 
     override fun onStartCommand(
@@ -420,12 +444,14 @@ class RecordingService : LifecycleService() {
     }
 
     private fun createNotificationChannel() {
+        val strings = localizedContext
         val channel =
-            NotificationChannel(CHANNEL_ID, getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
-                description = getString(R.string.notification_channel_description)
-                setSound(null, null)
-                enableVibration(false)
-            }
+            NotificationChannel(CHANNEL_ID, strings.getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_LOW)
+                .apply {
+                    description = strings.getString(R.string.notification_channel_description)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
         notificationManager.createNotificationChannel(channel)
     }
 
@@ -439,18 +465,18 @@ class RecordingService : LifecycleService() {
         distanceMeters: Double,
         paused: Boolean,
     ): Notification {
-        val text = RecordingFormat.elapsed(elapsedMillis) + " · " + RecordingFormat.distance(distanceMeters)
+        val strings = localizedContext
+        val formatter = measureFormatter
+        val text = formatter.elapsed(elapsedMillis) + " · " + formatter.distancePrecise(distanceMeters)
         val baseTitle =
             if (paused) {
-                getString(
-                    R.string.notification_recording_title_paused,
-                )
+                strings.getString(R.string.notification_recording_title_paused)
             } else {
-                getString(R.string.notification_recording_title)
+                strings.getString(R.string.notification_recording_title)
             }
         val title =
             if (ultraPrecisionEnabled) {
-                getString(R.string.notification_recording_title_ultra_suffix, baseTitle)
+                strings.getString(R.string.notification_recording_title_ultra_suffix, baseTitle)
             } else {
                 baseTitle
             }
@@ -465,16 +491,18 @@ class RecordingService : LifecycleService() {
             .build()
     }
 
-    private fun buildPermissionRevokedNotification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun buildPermissionRevokedNotification(): Notification {
+        val strings = localizedContext
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tile_track)
-            .setContentTitle(getString(R.string.notification_permission_revoked_title))
-            .setContentText(getString(R.string.notification_permission_revoked_text))
+            .setContentTitle(strings.getString(R.string.notification_permission_revoked_title))
+            .setContentText(strings.getString(R.string.notification_permission_revoked_text))
             .setOngoing(false)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent())
             .build()
+    }
 
     companion object {
         private const val CHANNEL_ID = "recording"

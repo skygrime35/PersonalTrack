@@ -3,6 +3,7 @@ package com.personaltrack.recording
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -11,11 +12,15 @@ import android.service.quicksettings.TileService
 import com.personaltrack.MainActivity
 import com.personaltrack.PersonalTrackApp
 import com.personaltrack.R
+import com.personaltrack.core.UnitSystem
+import com.personaltrack.data.settings.AppLocale
+import com.personaltrack.stats.MeasureFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -26,14 +31,22 @@ import kotlinx.coroutines.launch
 class TrackingTileService : TileService() {
     private var scopeJob: Job? = null
 
-    private val controller get() = (application as PersonalTrackApp).container.recordingController
+    private val app get() = application as PersonalTrackApp
+    private val controller get() = app.container.recordingController
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     override fun onStartListening() {
         super.onStartListening()
         val job = SupervisorJob()
         scopeJob = job
         CoroutineScope(Dispatchers.Main + job).launch {
-            controller.state.collectLatest { snapshot -> render(snapshot.status == RecordingStatus.RECORDING, snapshot.distanceMeters) }
+            combine(controller.state, app.container.settings.unitSystem) { snapshot, units -> snapshot to units }
+                .collectLatest { (snapshot, units) ->
+                    render(snapshot.status == RecordingStatus.RECORDING, snapshot.distanceMeters, units)
+                }
         }
     }
 
@@ -70,12 +83,15 @@ class TrackingTileService : TileService() {
     private fun render(
         recording: Boolean,
         distanceMeters: Double,
+        units: UnitSystem,
     ) {
         val tile = qsTile ?: return
+        val strings = AppLocale.localized(this)
+        val formatter = MeasureFormatter(AppLocale.locale(strings), units)
         tile.state = if (recording) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (recording) RecordingFormat.distance(distanceMeters) else null
+        tile.subtitle = if (recording) formatter.distancePrecise(distanceMeters) else null
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_track)
-        tile.label = getString(R.string.tile_label)
+        tile.label = strings.getString(R.string.tile_label)
         tile.updateTile()
     }
 }
