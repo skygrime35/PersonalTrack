@@ -50,6 +50,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -171,7 +173,15 @@ fun WaypointRelocateDialog(
     onConfirm: (lat: Double, lon: Double) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        // decorFitsSystemWindows = false makes the dialog's own window edge-to-edge and switches its
+        // softInputMode to ADJUST_RESIZE on API < 31 (Compose 1.7's DialogWrapper does this internally):
+        // without it, WindowInsets.safeDrawing/ime never receive real, non-zero values inside a Dialog
+        // window, so the safeDrawingPadding() below has nothing to pad for and the bottom panel ends up
+        // under the navigation bar / behind the keyboard.
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         RelocateContent(
             initialLat = initialLat,
             initialLon = initialLon,
@@ -221,6 +231,14 @@ private fun RelocateContent(
     var editingCoords by remember { mutableStateOf(false) }
     var coordError by rememberSaveable { mutableStateOf(false) }
 
+    // Captured via rememberUpdatedState so the map-touch listeners below (registered once per MapView
+    // in a DisposableEffect, not on every recomposition) always call the current controller/manager
+    // rather than one closed over at listener-creation time.
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val currentFocusManager = rememberUpdatedState(focusManager)
+    val currentKeyboardController = rememberUpdatedState(keyboardController)
+
     LaunchedEffect(pinLat, pinLon, editingCoords) {
         if (!editingCoords) {
             latText = CoordinateInput.format(pinLat)
@@ -265,6 +283,13 @@ private fun RelocateContent(
                 }
             val clickListener =
                 MapLibreMap.OnMapClickListener { latLng ->
+                    // A tap on the map abandons any unapplied typed edit and takes over: close the
+                    // keyboard, drop focus from whichever field had it, and resync the text fields on
+                    // the tapped position (the LaunchedEffect above only resyncs while editingCoords is
+                    // false).
+                    currentFocusManager.value.clearFocus()
+                    currentKeyboardController.value?.hide()
+                    editingCoords = false
                     pinLat = latLng.latitude
                     pinLon = latLng.longitude
                     pinScreen = currentMap.projection.toScreenLocation(latLng)
@@ -297,6 +322,11 @@ private fun RelocateContent(
                         if (dragging) {
                             startPin = projected
                             startFinger = touch
+                            // Same abandon-typed-edit behaviour as a plain map tap: grabbing the pin
+                            // to drag it is touching the map too.
+                            currentFocusManager.value.clearFocus()
+                            currentKeyboardController.value?.hide()
+                            editingCoords = false
                         }
                         dragging
                     }
@@ -416,7 +446,14 @@ private fun RelocateContent(
                     singleLine = true,
                     isError = coordError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { applyTypedCoordinates() }),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = {
+                                applyTypedCoordinates()
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            },
+                        ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
                             if (!focus.isFocused) editingCoords = false
