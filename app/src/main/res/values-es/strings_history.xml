@@ -1,0 +1,62 @@
+<resources>
+    <string name="history_title">Historial</string>
+    <string name="history_import_gpx">Importar GPX</string>
+    <string name="history_empty">Aún no hay rutas. Activa el icono de PersonalTrack para empezar a grabar.</string>
+    <string name="history_back">Atrás</string>
+    <string name="history_rename">Renombrar</string>
+    <string name="history_delete">Eliminar</string>
+    <string name="history_export_gpx">Exportar GPX</string>
+    <string name="history_split">Dividir</string>
+    <string name="history_crop">Recortar</string>
+    <string name="history_cancel">Cancelar</string>
+    <string name="history_confirm">Confirmar</string>
+    <string name="history_rename_dialog_title">Renombrar ruta</string>
+    <string name="history_rename_dialog_label">Nombre de la ruta</string>
+    <string name="history_delete_dialog_title">¿Eliminar ruta?</string>
+    <string name="history_delete_dialog_text">Esto elimina permanentemente la ruta, su trazado y sus puntos de referencia. No se puede deshacer.</string>
+    <string name="history_split_instructions">Arrastra para elegir dónde cortar. Todo lo que va después del marcador se convierte en una nueva ruta.</string>
+    <string name="history_crop_instructions">Arrastra los controles para recortar el inicio y el final de la ruta.</string>
+    <string name="history_split_slider_desc">Punto de división</string>
+    <string name="history_crop_slider_desc">Intervalo de recorte</string>
+    <string name="history_distance_label">Distancia</string>
+    <string name="history_duration_label">Duración</string>
+    <string name="history_moving_time_label">Tiempo en movimiento</string>
+    <string name="history_avg_speed_label">Velocidad media</string>
+    <string name="history_too_few_points">Esta ruta tiene muy pocos puntos para dividirla o recortarla.</string>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d seleccionada</item>
+        <item quantity="other">%1$d seleccionadas</item>
+    </plurals>
+    <string name="history_selection_cancel">Cancelar selección</string>
+    <string name="history_merge">Combinar</string>
+    <plurals name="history_merge_dialog_title">
+        <item quantity="one">¿Combinar %1$d ruta?</item>
+        <item quantity="other">¿Combinar %1$d rutas?</item>
+    </plurals>
+    <string name="history_merge_dialog_text">Esto combina cronológicamente las rutas seleccionadas en una sola: se conserva la ruta más antigua, con sus trazados y puntos de referencia combinados. No se puede deshacer.</string>
+    <plurals name="history_delete_selected_dialog_title">
+        <item quantity="one">¿Eliminar %1$d ruta?</item>
+        <item quantity="other">¿Eliminar %1$d rutas?</item>
+    </plurals>
+    <string name="history_delete_selected_dialog_text">Esto elimina permanentemente las rutas seleccionadas, sus trazados y sus puntos de referencia. No se puede deshacer.</string>
+    <string name="history_recording_now">Grabando ahora</string>
+    <string name="history_split_refused">El punto de división está demasiado cerca de un extremo; no hay nada que dividir.</string>
+    <string name="history_merge_refused">Combinación rechazada: selecciona al menos 2 rutas.</string>
+    <string name="history_crop_refused">Recorte rechazado: deben quedar al menos 2 puntos.</string>
+    <string name="history_import_open_failed">No se pudo abrir el archivo seleccionado.</string>
+    <string name="history_import_invalid">Archivo GPX no válido: %1$s</string>
+    <string name="history_import_empty">No se encontraron datos de trazado para importar.</string>
+    <plurals name="history_import_done">
+        <item quantity="one">%1$d ruta importada.</item>
+        <item quantity="other">%1$d rutas importadas.</item>
+    </plurals>
+    <string name="history_export_missing_trip">La ruta ya no existe.</string>
+    <string name="history_export_create_failed">No se pudo crear el archivo de exportación.</string>
+    <string name="history_export_done">Ruta exportada.</string>
+    <string name="history_export_failed">Error al exportar: %1$s</string>
+    <string name="history_gpx_error_not_xml">No es un archivo GPX/XML válido.</string>
+    <string name="history_gpx_error_io">No se pudo leer el archivo.</string>
+    <string name="history_gpx_error_not_gpx">No es un archivo GPX.</string>
+    <string name="history_gpx_error_empty">El archivo está vacío.</string>
+    <string name="history_gpx_error_no_data">No se encontraron datos de trazado ni de puntos de referencia en el archivo.</string>
+</resources>

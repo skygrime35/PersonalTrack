@@ -1,0 +1,60 @@
+<resources>
+    <string name="offline_title">Mapas sin conexión</string>
+    <string name="offline_add">Añadir</string>
+    <string name="offline_empty_title">Aún no hay mapas sin conexión</string>
+    <string name="offline_empty_body">Descarga un mapa para usar PersonalTrack sin ninguna conexión</string>
+    <string name="offline_state_downloading">Descargando…</string>
+    <string name="offline_state_ready">Listo</string>
+    <string name="offline_state_failed">Error al descargar</string>
+    <string name="offline_retry">Reintentar</string>
+    <string name="offline_delete">Eliminar</string>
+    <string name="offline_delete_confirm_title">¿Eliminar zona sin conexión?</string>
+    <string name="offline_delete_confirm_body">Esto elimina \"%1$s\" (%2$s) y libera el espacio que ocupaba.</string>
+    <string name="offline_cancel">Cancelar</string>
+    <string name="offline_kind_pack">Paquete</string>
+    <string name="offline_kind_custom">Personalizado</string>
+    <string name="offline_add_choice_title">Añadir mapa sin conexión</string>
+    <string name="offline_add_packs">Paquetes</string>
+    <string name="offline_add_packs_desc">Elige un país o una región</string>
+    <string name="offline_add_custom">Zona personalizada</string>
+    <string name="offline_add_custom_desc">Encuadra cualquier zona en el mapa</string>
+    <string name="offline_packs_title">Paquetes de mapas</string>
+    <string name="offline_packs_group_france">Francia</string>
+    <string name="offline_packs_group_europe">Europa</string>
+    <string name="offline_packs_group_world">Mundo</string>
+    <string name="offline_packs_too_large">Demasiado grande para descargar</string>
+    <string name="offline_custom_title">Zona personalizada</string>
+    <string name="offline_custom_instructions">Desplaza y haz zoom en el mapa para encuadrar la zona que quieres tener sin conexión</string>
+    <string name="offline_custom_detail_label">Nivel de detalle máximo: %1$d</string>
+    <string name="offline_custom_estimate">%1$s teselas · %2$s</string>
+    <string name="offline_custom_too_large">Demasiado grande: %1$s teselas (límite %2$s). Acerca el zoom o elige una zona más pequeña.</string>
+    <string name="offline_custom_name_label">Nombre de la zona</string>
+    <string name="offline_custom_download">Descargar</string>
+    <string name="offline_not_on_wifi">Sin Wi-Fi: esta descarga podría usar datos móviles</string>
+    <string name="offline_back">Atrás</string>
+
+    <!-- Content selection (base map / terrain / both) -->
+    <string name="offline_content_selector_map">Mapa</string>
+    <string name="offline_content_selector_terrain">Relieve</string>
+    <string name="offline_content_selector_both">Ambos</string>
+
+    <!-- Per-content status lines on an area card -->
+    <string name="offline_content_map">Mapa</string>
+    <string name="offline_content_terrain">Relieve</string>
+    <string name="offline_content_downloading">%1$s: descargando…</string>
+    <string name="offline_content_downloading_progress">%1$s: %2$d%%</string>
+    <string name="offline_content_ready">%1$s: listo</string>
+    <string name="offline_content_failed">%1$s: fallido</string>
+    <string name="offline_terrain_ready">Relieve: %1$s</string>
+
+    <!-- Terrain estimate lines shown while picking an area to download -->
+    <string name="offline_terrain_estimate_line">Relieve: %1$s teselas · %2$s</string>
+    <string name="offline_custom_terrain_line">Relieve (hasta z%1$d): %2$s teselas · %3$s</string>
+    <string name="offline_packs_terrain_too_large">Relieve demasiado grande para descargar</string>
+
+    <!-- Add terrain to an existing base-map-only area -->
+    <string name="offline_add_terrain">Añadir relieve</string>
+    <string name="offline_add_terrain_confirm_title">¿Añadir relieve?</string>
+    <string name="offline_add_terrain_confirm_body">Descargar %1$s teselas (%2$s) de datos de elevación para \"%3$s\".</string>
+    <string name="offline_add_terrain_too_large">Relieve demasiado grande para añadir</string>
+</resources>

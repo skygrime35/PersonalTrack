@@ -1,0 +1,20 @@
+<resources>
+    <string name="nav_record">Grabar</string>
+    <string name="nav_history">Historial</string>
+    <string name="nav_map">Mapa</string>
+    <string name="nav_stats">Estadísticas</string>
+    <string name="nav_maps">Mapas sin conexión</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="notification_channel_name">Grabación</string>
+    <string name="notification_channel_description">Grabación de ruta en curso</string>
+    <string name="notification_recording_title">Grabación en curso</string>
+    <string name="notification_recording_title_paused">Grabación en pausa</string>
+    <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
+    <string name="notification_permission_revoked_title">Grabación detenida</string>
+    <string name="notification_permission_revoked_text">Se ha revocado el permiso de ubicación.</string>
+
+    <string name="map_actions_open">Abrir opciones del mapa</string>
+    <string name="map_actions_close">Cerrar opciones del mapa</string>
+    <string name="state_on">Activado</string>
+    <string name="state_off">Desactivado</string>
+</resources>

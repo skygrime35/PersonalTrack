@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="waypoint_sheet_untitled">Punto de referencia</string>
+    <string name="waypoint_sheet_photo_desc">Foto del punto de referencia</string>
+    <string name="waypoint_sheet_video_thumb_desc">Miniatura del vídeo</string>
+    <string name="waypoint_sheet_play_video">Reproducir vídeo</string>
+    <string name="waypoint_sheet_view_full_screen">Ver en pantalla completa</string>
+    <string name="media_viewer_close">Cerrar</string>
+    <string name="media_viewer_video_error">No se puede reproducir este vídeo</string>
+    <string name="waypoint_sheet_previous">Anterior</string>
+    <string name="waypoint_sheet_next">Siguiente</string>
+    <string name="waypoint_sheet_counter">%1$d / %2$d</string>
+    <string name="waypoint_sheet_edit">Editar</string>
+    <string name="waypoint_sheet_save">Guardar</string>
+    <string name="waypoint_sheet_cancel">Cancelar</string>
+    <string name="waypoint_sheet_name_label">Nombre</string>
+    <string name="waypoint_sheet_note_label">Nota</string>
+    <string name="waypoint_sheet_remove_media">Quitar contenido multimedia</string>
+    <string name="waypoint_media_title_label">Título</string>
+    <string name="waypoint_media_description_label">Descripción</string>
+    <string name="waypoint_media_add_photo">Añadir foto</string>
+    <string name="waypoint_media_add_video">Añadir vídeo</string>
+    <string name="waypoint_media_from_gallery">Desde la galería</string>
+    <string name="waypoint_sheet_delete">Eliminar</string>
+    <string name="waypoint_delete_dialog_title">¿Eliminar punto de referencia?</string>
+    <string name="waypoint_delete_dialog_text">Este punto de referencia y sus fotos/vídeos se eliminarán permanentemente. No se puede deshacer.</string>
+    <string name="waypoint_style_section">Estilo del pin</string>
+    <string name="waypoint_style_emoji_label">Emoji (opcional)</string>
+    <string name="waypoint_style_emoji_clear">Quitar emoji</string>
+    <string name="waypoint_style_done">Hecho</string>
+    <string name="waypoint_style_color_default">Color predeterminado</string>
+    <string name="waypoint_style_color_red">Rojo</string>
+    <string name="waypoint_style_color_orange">Naranja</string>
+    <string name="waypoint_style_color_yellow">Amarillo</string>
+    <string name="waypoint_style_color_green">Verde</string>
+    <string name="waypoint_style_color_turquoise">Turquesa</string>
+    <string name="waypoint_style_color_blue">Azul</string>
+    <string name="waypoint_style_color_purple">Morado</string>
+    <string name="waypoint_style_shape_circle">Círculo</string>
+    <string name="waypoint_style_shape_square">Cuadrado</string>
+    <string name="waypoint_style_shape_triangle">Triángulo</string>
+    <string name="waypoint_style_shape_diamond">Rombo</string>
+    <string name="waypoint_style_shape_star">Estrella</string>
+    <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
+    <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
+</resources>

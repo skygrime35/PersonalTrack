@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="record_start">Iniciar</string>
+    <string name="record_stop">Detener</string>
+    <string name="record_mark_point">Marcar punto</string>
+    <string name="record_stat_duration">Duración</string>
+    <string name="record_stat_distance">Distancia</string>
+    <string name="record_auto_paused_badge">Pausa automática</string>
+    <string name="record_waiting_for_fix">Esperando señal GPS…</string>
+    <string name="record_hint_follow_paused">Seguimiento de cámara en pausa</string>
+    <string name="record_hint_follow_resumed">Seguimiento de cámara reanudado</string>
+    <string name="record_no_fix_yet">Aún no hay señal GPS; inténtalo de nuevo en un momento.</string>
+    <string name="record_last_trip_title">Última ruta</string>
+    <string name="record_last_trip_summary">%1$s · %2$s</string>
+    <string name="record_permission_hint">Se necesita el permiso de ubicación para empezar a grabar.</string>
+    <string name="record_resume_dialog_title">¿Reanudar la última ruta?</string>
+    <string name="record_resume_dialog_text">Continuar grabando en «%1$s» (%2$s), o iniciar una nueva ruta.</string>
+    <string name="record_resume_confirm">Reanudar</string>
+    <string name="record_resume_new_trip">Nueva ruta</string>
+    <string name="record_approximate_location_warning">La ubicación precisa está desactivada; los trazados serán imprecisos.</string>
+    <string name="record_battery_optimization_reminder">La optimización de batería podría interrumpir la grabación.</string>
+
+    <string name="record_background_rationale_title">¿Seguir grabando en segundo plano?</string>
+    <string name="record_background_rationale_body">PersonalTrack registra tu posición incluso cuando la aplicación está en segundo plano o la pantalla está apagada, para que el trazado sea continuo. Android pide confirmarlo por separado del permiso de ubicación inicial.</string>
+    <string name="record_background_rationale_continue">Continuar</string>
+    <string name="record_background_rationale_skip">Ahora no</string>
+
+    <string name="record_permission_denied_title">Se necesita el permiso de ubicación</string>
+    <string name="record_permission_denied_body">PersonalTrack no puede grabar una ruta sin acceso a la ubicación. Concede el permiso desde los ajustes del sistema para continuar.</string>
+    <string name="record_open_settings">Abrir ajustes</string>
+
+    <string name="record_mark_title">Marcar punto</string>
+    <string name="record_mark_name_label">Nombre</string>
+    <string name="record_mark_note_label">Nota</string>
+    <string name="record_mark_photo_preview_desc">Vista previa de la foto del punto de referencia</string>
+    <string name="record_mark_no_fix">Esperando señal GPS antes de poder marcar un punto.</string>
+    <string name="record_mark_cancel">Cancelar</string>
+    <string name="record_mark_save">Guardar</string>
+    <string name="record_mark_add_photo">Añadir foto</string>
+    <string name="record_mark_add_video">Añadir vídeo</string>
+    <string name="record_mark_from_gallery">Desde la galería</string>
+    <string name="record_mark_media_title_label">Título</string>
+    <string name="record_mark_media_description_label">Descripción</string>
+    <string name="record_mark_remove_media">Quitar contenido multimedia</string>
+    <string name="record_mark_video_preview_desc">Vista previa del vídeo del punto de referencia</string>
+</resources>

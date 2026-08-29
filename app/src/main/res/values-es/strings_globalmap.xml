@@ -1,0 +1,61 @@
+<resources>
+    <string name="global_map_filter_all_time">Todo el tiempo</string>
+    <string name="global_map_filter_this_year">Este año</string>
+    <string name="global_map_filter_this_month">Este mes</string>
+    <string name="global_map_filter_this_week">Esta semana</string>
+    <string name="global_map_filter_custom">Personalizado</string>
+    <string name="global_map_filter_custom_range">Intervalo personalizado…</string>
+    <string name="global_map_filter_year_short">Año</string>
+    <string name="global_map_filter_month_short">Mes</string>
+    <string name="global_map_filter_week_short">Semana</string>
+    <string name="global_map_filter_button_recording">Grabación</string>
+    <plurals name="global_map_filter_button_trips">
+        <item quantity="one">%1$d ruta</item>
+        <item quantity="other">%1$d rutas</item>
+    </plurals>
+    <string name="global_map_filter_dialog_title">Mostrar en el mapa</string>
+    <string name="global_map_filter_current_recording">Grabación actual</string>
+    <string name="global_map_filter_choose_trips">Elegir rutas…</string>
+    <string name="global_map_filter_apply">Aplicar</string>
+
+    <string name="global_map_mode_traces">Trazados</string>
+    <string name="global_map_mode_halo">Mapa de calor</string>
+    <string name="global_map_mode_speed">Velocidad</string>
+    <string name="global_map_mode_altitude">Altitud</string>
+    <string name="global_map_hint_mode_traces">Modo trazados</string>
+    <string name="global_map_hint_mode_halo">Modo mapa de calor</string>
+    <string name="global_map_hint_mode_speed">Modo velocidad</string>
+    <string name="global_map_hint_mode_altitude">Modo altitud</string>
+    <string name="altitude_no_data">Sin datos de altitud</string>
+    <string name="global_map_hint_waypoints_shown">Puntos de referencia visibles</string>
+    <string name="global_map_hint_waypoints_hidden">Puntos de referencia ocultos</string>
+    <string name="global_map_toggle_waypoints">Mostrar u ocultar los puntos de referencia</string>
+    <string name="global_map_center_on_me">Centrar en mi ubicación</string>
+    <string name="global_map_menu_waypoints">Puntos de referencia</string>
+    <string name="global_map_menu_mode">Vista: %1$s</string>
+    <string name="global_map_state_waypoints_shown">Visibles</string>
+    <string name="global_map_state_waypoints_hidden">Ocultos</string>
+
+    <string name="global_map_menu_map_mode">Mapa: %1$s</string>
+    <string name="global_map_mapmode_standard">Estándar</string>
+    <string name="global_map_mapmode_terrain">Relieve</string>
+    <string name="global_map_mapmode_satellite">Satélite</string>
+    <string name="global_map_mapmode_ign">IGN</string>
+    <string name="global_map_mapmode_minimal">Minimalista</string>
+    <string name="global_map_hint_mapmode_standard">Mapa: estándar</string>
+    <string name="global_map_hint_mapmode_terrain">Mapa: relieve</string>
+    <string name="global_map_hint_mapmode_satellite">Mapa: satélite</string>
+    <string name="global_map_hint_mapmode_ign">Mapa IGN</string>
+    <string name="global_map_hint_mapmode_minimal">Mapa: minimalista</string>
+    <string name="global_map_location_permission_denied">No se ha concedido el permiso de ubicación. Actívalo en los ajustes del sistema para centrar el mapa en tu posición.</string>
+    <string name="global_map_no_known_position">Aún no se conoce ninguna posición</string>
+
+    <string name="global_map_empty_no_trips_title">Tu mapa espera su primera ruta</string>
+    <string name="global_map_empty_no_trips_body">Inicia una grabación desde el icono de ajustes rápidos para verla aparecer aquí.</string>
+    <string name="global_map_empty_no_points_in_period_title">No hay rutas en este período</string>
+    <string name="global_map_empty_no_points_in_period_body">Prueba con un intervalo más amplio o restablece el filtro para ver todo.</string>
+    <string name="global_map_reset_filter">Restablecer filtro</string>
+
+    <string name="global_map_date_range_confirm">Aplicar</string>
+    <string name="global_map_date_range_cancel">Cancelar</string>
+</resources>
