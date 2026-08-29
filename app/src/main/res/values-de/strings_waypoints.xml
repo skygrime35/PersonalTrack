@@ -57,4 +57,7 @@
     <string name="waypoint_relocate_lat">Breitengrad</string>
     <string name="waypoint_relocate_lon">Längengrad</string>
     <string name="waypoint_relocate_invalid">Ungültige Koordinaten</string>
+    <string name="waypoint_relocate_apply">Anwenden</string>
+    <string name="waypoint_relocate_undo">Rückgängig</string>
+    <string name="waypoint_relocate_redo">Wiederholen</string>
 </resources>

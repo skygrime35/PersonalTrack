@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,16 +28,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -158,6 +163,46 @@ object CoordinateInput {
 
     /** Formats [value] with [COORDINATE_DECIMALS] decimals, always with a `.` separator regardless of locale. */
     fun format(value: Double): String = String.format(Locale.US, "%.${COORDINATE_DECIMALS}f", value)
+}
+
+/** A lat/lon pair for [PositionHistory], kept free of any MapLibre type so the undo/redo logic is plain-JVM testable. */
+data class GeoPoint(val lat: Double, val lon: Double)
+
+/**
+ * Linear undo/redo history of pin placements behind [WaypointRelocateDialog]. [initial] is the
+ * starting entry (a fresh history can never be undone past it); each tap, drag end (one entry per
+ * drag, not per move), or applied coordinate edit calls [push]. [push] after one or more [undo]s
+ * discards the abandoned redo branch, the usual linear-history rule — [undo]/[redo] themselves never
+ * call [push], they only walk the existing entries.
+ */
+class PositionHistory(initial: GeoPoint) {
+    private val entries = mutableListOf(initial)
+    private var cursor = 0
+
+    val current: GeoPoint get() = entries[cursor]
+    val canUndo: Boolean get() = cursor > 0
+    val canRedo: Boolean get() = cursor < entries.lastIndex
+
+    /** Records [point] as the new current position, discarding any redo entries beyond the cursor. */
+    fun push(point: GeoPoint) {
+        while (entries.lastIndex > cursor) entries.removeAt(entries.lastIndex)
+        entries.add(point)
+        cursor = entries.lastIndex
+    }
+
+    /** Moves one step back and returns the position there, or `null` when [canUndo] is false. */
+    fun undo(): GeoPoint? {
+        if (!canUndo) return null
+        cursor--
+        return entries[cursor]
+    }
+
+    /** Moves one step forward and returns the position there, or `null` when [canRedo] is false. */
+    fun redo(): GeoPoint? {
+        if (!canRedo) return null
+        cursor++
+        return entries[cursor]
+    }
 }
 
 /**
@@ -403,6 +448,45 @@ private fun RelocateContent(
     val currentFocusManager = rememberUpdatedState(focusManager)
     val currentKeyboardController = rememberUpdatedState(keyboardController)
 
+    // Not saveable, like map/mapView/cameraPlaced above: a configuration change rebuilds this dialog
+    // from the (saved) pin position, and restarting the undo/redo trail there is an acceptable loss —
+    // the alternative is a custom Saver for a mutable, unbounded list.
+    val positionHistory = remember { PositionHistory(GeoPoint(initialLat, initialLon)) }
+    var canUndo by remember { mutableStateOf(positionHistory.canUndo) }
+    var canRedo by remember { mutableStateOf(positionHistory.canRedo) }
+
+    fun refreshUndoRedoState() {
+        canUndo = positionHistory.canUndo
+        canRedo = positionHistory.canRedo
+    }
+
+    /** Moves the pin (state + overlay + camera) to [point] without touching the undo/redo history. */
+    fun movePinTo(point: GeoPoint) {
+        pinLat = point.lat
+        pinLon = point.lon
+        pinScreen = map?.projection?.toScreenLocation(LatLng(point.lat, point.lon))
+        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), RELOCATE_ZOOM))
+    }
+
+    /** Records a new placement — the one call site every placement gesture funnels through. */
+    fun pushPosition(
+        lat: Double,
+        lon: Double,
+    ) {
+        positionHistory.push(GeoPoint(lat, lon))
+        refreshUndoRedoState()
+    }
+
+    fun undoPosition() {
+        positionHistory.undo()?.let { movePinTo(it) }
+        refreshUndoRedoState()
+    }
+
+    fun redoPosition() {
+        positionHistory.redo()?.let { movePinTo(it) }
+        refreshUndoRedoState()
+    }
+
     LaunchedEffect(pinLat, pinLon, editingCoords) {
         if (!editingCoords) {
             latText = CoordinateInput.format(pinLat)
@@ -424,7 +508,22 @@ private fun RelocateContent(
         pinLon = lon
         pinScreen = map?.projection?.toScreenLocation(LatLng(lat, lon))
         map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), RELOCATE_ZOOM))
+        pushPosition(lat, lon)
         return true
+    }
+
+    /**
+     * Behind the Apply button, the "Done" IME action, a map tap while typing and a touch on the pin
+     * while typing: applies the in-flight edit if it parses (an invalid one just sets [coordError],
+     * leaving the pin untouched), then unconditionally dismisses the keyboard and ends the editing
+     * session either way — matching how a plain map tap already abandoned an in-flight edit before
+     * this dialog grew an explicit Apply action.
+     */
+    fun applyAndCloseKeyboard() {
+        applyTypedCoordinates()
+        editingCoords = false
+        currentFocusManager.value.clearFocus()
+        currentKeyboardController.value?.hide()
     }
 
     /** TopAppBar "Valider": applies an in-flight edit first so typing then tapping Confirm never loses it; an invalid edit blocks the confirm. */
@@ -458,16 +557,17 @@ private fun RelocateContent(
                 }
             val clickListener =
                 MapLibreMap.OnMapClickListener { latLng ->
-                    // A tap on the map abandons any unapplied typed edit and takes over: close the
-                    // keyboard, drop focus from whichever field had it, and resync the text fields on
-                    // the tapped position (the LaunchedEffect above only resyncs while editingCoords is
-                    // false).
-                    currentFocusManager.value.clearFocus()
-                    currentKeyboardController.value?.hide()
-                    editingCoords = false
-                    pinLat = latLng.latitude
-                    pinLon = latLng.longitude
-                    pinScreen = currentMap.projection.toScreenLocation(latLng)
+                    if (editingCoords) {
+                        // Typing in progress: the tap doesn't place the pin — it applies the in-flight
+                        // edit (or flags it invalid) and dismisses the keyboard. The next, non-editing
+                        // tap is the one that moves the pin.
+                        applyAndCloseKeyboard()
+                    } else {
+                        pinLat = latLng.latitude
+                        pinLon = latLng.longitude
+                        pinScreen = currentMap.projection.toScreenLocation(latLng)
+                        pushPosition(latLng.latitude, latLng.longitude)
+                    }
                     true
                 }
             currentMap.addOnCameraMoveListener(cameraListener)
@@ -493,17 +593,29 @@ private fun RelocateContent(
                     MotionEvent.ACTION_DOWN -> {
                         val projected = currentMap.projection.toScreenLocation(currentPin.value)
                         val touch = PointF(event.x, event.y)
-                        dragging = RelocateMath.isOnPin(projected, touch, grabRadiusPx)
-                        if (dragging) {
-                            startPin = projected
-                            startFinger = touch
-                            // Same abandon-typed-edit behaviour as a plain map tap: grabbing the pin
-                            // to drag it is touching the map too.
-                            currentFocusManager.value.clearFocus()
-                            currentKeyboardController.value?.hide()
-                            editingCoords = false
+                        val onPin = RelocateMath.isOnPin(projected, touch, grabRadiusPx)
+                        when {
+                            onPin && editingCoords -> {
+                                // Same rule as a map tap while typing: apply/flag the in-flight edit
+                                // and dismiss the keyboard, but don't start a drag — consume the touch
+                                // so MapLibre never turns it into a click or a pan either.
+                                applyAndCloseKeyboard()
+                                dragging = false
+                                true
+                            }
+                            onPin -> {
+                                dragging = true
+                                startPin = projected
+                                startFinger = touch
+                                currentFocusManager.value.clearFocus()
+                                currentKeyboardController.value?.hide()
+                                true
+                            }
+                            else -> {
+                                dragging = false
+                                false
+                            }
                         }
-                        dragging
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (dragging) {
@@ -515,7 +627,15 @@ private fun RelocateContent(
                         }
                         dragging
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP -> {
+                        val handled = dragging
+                        // One history entry for the whole drag, recorded here at its end — not on
+                        // every ACTION_MOVE, which only updates the live pin/overlay position.
+                        if (dragging) pushPosition(pinLat, pinLon)
+                        dragging = false
+                        handled
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
                         val handled = dragging
                         dragging = false
                         handled
@@ -536,7 +656,19 @@ private fun RelocateContent(
         // imePadding(), which would double-count the same inset.
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(hostInsets))) {
             TopAppBar(
-                title = {},
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        IconButton(onClick = { undoPosition() }, enabled = canUndo) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.waypoint_relocate_undo))
+                        }
+                        IconButton(onClick = { redoPosition() }, enabled = canRedo) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.waypoint_relocate_redo))
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.waypoint_relocate_cancel))
@@ -581,19 +713,27 @@ private fun RelocateContent(
                         )
                     }
                 }
-                FilledTonalButton(
-                    onClick = { localMapMode = nextMapMode(localMapMode) },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                // Both buttons share one width — the widest label's — via IntrinsicSize.Max on the
+                // Column plus fillMaxWidth() on each button, so the map-mode label (which varies in
+                // width per mode and per locale) never leaves the pair visually unaligned.
+                Column(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).width(IntrinsicSize.Max),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
-                }
-                FilledTonalButton(
-                    onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                ) {
-                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
+                    FilledTonalButton(
+                        onClick = { localMapMode = nextMapMode(localMapMode) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
+                    }
+                    FilledTonalButton(
+                        onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
+                    }
                 }
             }
             // The coordinate panel lives BELOW the map, where a thumb reaches it: the Column's
@@ -603,6 +743,7 @@ private fun RelocateContent(
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
                     value = latText,
@@ -635,17 +776,16 @@ private fun RelocateContent(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions =
                         KeyboardActions(
-                            onDone = {
-                                applyTypedCoordinates()
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                            },
+                            onDone = { applyAndCloseKeyboard() },
                         ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
                             if (!focus.isFocused && editingCoords) applyTypedCoordinates()
                         },
                 )
+                FilledIconButton(onClick = { applyAndCloseKeyboard() }) {
+                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.waypoint_relocate_apply))
+                }
             }
             if (coordError) {
                 Text(
