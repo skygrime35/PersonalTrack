@@ -50,9 +50,12 @@
     <string name="waypoint_datetime_time">Time</string>
     <string name="waypoint_datetime_confirm">OK</string>
 
-    <string name="waypoint_relocate_hint">Tap to place the pin, drag it for fine adjustment</string>
     <string name="waypoint_relocate_cancel">Cancel</string>
     <string name="waypoint_relocate_confirm">Use this location</string>
     <string name="waypoint_relocate_recenter">Recenter</string>
     <string name="waypoint_relocate_pin_desc">Waypoint pin</string>
+    <string name="waypoint_relocate_lat">Latitude</string>
+    <string name="waypoint_relocate_lon">Longitude</string>
+    <string name="waypoint_relocate_apply">Apply</string>
+    <string name="waypoint_relocate_invalid">Invalid coordinates</string>
 </resources>

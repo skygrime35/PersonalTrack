@@ -50,9 +50,12 @@
     <string name="waypoint_datetime_time">Uhrzeit</string>
     <string name="waypoint_datetime_confirm">OK</string>
 
-    <string name="waypoint_relocate_hint">Tippen, um die Markierung zu platzieren, zum Feinjustieren ziehen</string>
     <string name="waypoint_relocate_cancel">Abbrechen</string>
     <string name="waypoint_relocate_confirm">Diesen Standort verwenden</string>
     <string name="waypoint_relocate_recenter">Neu zentrieren</string>
     <string name="waypoint_relocate_pin_desc">Wegpunkt-Markierung</string>
+    <string name="waypoint_relocate_lat">Breitengrad</string>
+    <string name="waypoint_relocate_lon">Längengrad</string>
+    <string name="waypoint_relocate_apply">Anwenden</string>
+    <string name="waypoint_relocate_invalid">Ungültige Koordinaten</string>
 </resources>

@@ -50,9 +50,12 @@
     <string name="waypoint_datetime_time">Hora</string>
     <string name="waypoint_datetime_confirm">OK</string>
 
-    <string name="waypoint_relocate_hint">Toca para colocar el pin, arrástralo para un ajuste preciso</string>
     <string name="waypoint_relocate_cancel">Cancelar</string>
     <string name="waypoint_relocate_confirm">Usar esta ubicación</string>
     <string name="waypoint_relocate_recenter">Recentrar</string>
     <string name="waypoint_relocate_pin_desc">Pin del punto de referencia</string>
+    <string name="waypoint_relocate_lat">Latitud</string>
+    <string name="waypoint_relocate_lon">Longitud</string>
+    <string name="waypoint_relocate_apply">Aplicar</string>
+    <string name="waypoint_relocate_invalid">Coordenadas no válidas</string>
 </resources>

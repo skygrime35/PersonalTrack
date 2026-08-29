@@ -17,15 +17,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,10 +46,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -53,6 +65,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -107,6 +120,25 @@ object RelocateMath {
     }
 }
 
+/** Bounds a valid latitude/longitude pair, checked against [CoordinateInput.parse]'s result for each axis. */
+private const val LATITUDE_MAX = 90.0
+private const val LONGITUDE_MAX = 180.0
+
+/** Decimal places shown/edited in the relocate dialog's latitude/longitude text fields. */
+private const val COORDINATE_DECIMALS = 6
+
+/**
+ * Pure parsing behind the relocate dialog's latitude/longitude text fields, kept separate from any
+ * [android.widget.EditText]/Compose state so it's unit-testable on its own.
+ */
+object CoordinateInput {
+    /** Parses [text] as a decimal number, accepting both `,` and `.` as the decimal separator; `null` if it isn't one. */
+    fun parse(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
+
+    /** Formats [value] with [COORDINATE_DECIMALS] decimals, always with a `.` separator regardless of locale. */
+    fun format(value: Double): String = String.format(Locale.US, "%.${COORDINATE_DECIMALS}f", value)
+}
+
 /**
  * Full-screen "move the pin" map. Opens on ([initialLat], [initialLon]) at [RELOCATE_ZOOM] with the
  * waypoint's own pin ([pinStyle], `null` for an unstyled default) drawn as a Compose overlay at the
@@ -151,6 +183,7 @@ fun WaypointRelocateDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun RelocateContent(
@@ -178,6 +211,37 @@ private fun RelocateContent(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var pinScreen by remember { mutableStateOf<PointF?>(null) }
+    var localMapMode by rememberSaveable { mutableStateOf(mapMode) }
+
+    // The lat/lon text fields mirror pinLat/pinLon, except while the user is actively typing —
+    // resynced from the pin only once editing ends (focus loss), so a drag/tap on the map never
+    // clobbers a keystroke in flight.
+    var latText by rememberSaveable { mutableStateOf(CoordinateInput.format(pinLat)) }
+    var lonText by rememberSaveable { mutableStateOf(CoordinateInput.format(pinLon)) }
+    var editingCoords by remember { mutableStateOf(false) }
+    var coordError by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pinLat, pinLon, editingCoords) {
+        if (!editingCoords) {
+            latText = CoordinateInput.format(pinLat)
+            lonText = CoordinateInput.format(pinLon)
+        }
+    }
+
+    fun applyTypedCoordinates() {
+        val lat = CoordinateInput.parse(latText)
+        val lon = CoordinateInput.parse(lonText)
+        if (lat == null || lon == null || lat < -LATITUDE_MAX || lat > LATITUDE_MAX || lon < -LONGITUDE_MAX || lon > LONGITUDE_MAX) {
+            coordError = true
+            return
+        }
+        coordError = false
+        editingCoords = false
+        pinLat = lat
+        pinLon = lon
+        pinScreen = map?.projection?.toScreenLocation(LatLng(lat, lon))
+        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), RELOCATE_ZOOM))
+    }
 
     // Listeners registered once per map instance must read the *current* pin, not the one that existed
     // when they were built.
@@ -262,10 +326,23 @@ private fun RelocateContent(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.waypoint_relocate_cancel))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onConfirm(pinLat, pinLon) }) {
+                        Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.waypoint_relocate_confirm))
+                    }
+                },
+            )
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 TrackMap(
                     modifier = Modifier.fillMaxSize(),
-                    mapMode = mapMode,
+                    mapMode = localMapMode,
                     textureMode = true,
                     onStyleLoading = { pinScreen = null },
                     onMapReady = { readyMap, _ ->
@@ -295,16 +372,12 @@ private fun RelocateContent(
                         )
                     }
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                FilledTonalButton(
+                    onClick = { localMapMode = nextMapMode(localMapMode) },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
                 ) {
-                    Text(
-                        stringResource(R.string.waypoint_relocate_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
                 }
                 FilledTonalButton(
                     onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
@@ -314,17 +387,58 @@ private fun RelocateContent(
                     Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
                 }
             }
-            Text(
-                stringResource(R.string.waypoint_coordinates, pinLat, pinLon),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = latText,
+                    onValueChange = {
+                        latText = it
+                        editingCoords = true
+                    },
+                    label = { Text(stringResource(R.string.waypoint_relocate_lat)) },
+                    singleLine = true,
+                    isError = coordError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    modifier =
+                        Modifier.weight(1f).onFocusChanged { focus ->
+                            if (!focus.isFocused) editingCoords = false
+                        },
+                )
+                OutlinedTextField(
+                    value = lonText,
+                    onValueChange = {
+                        lonText = it
+                        editingCoords = true
+                    },
+                    label = { Text(stringResource(R.string.waypoint_relocate_lon)) },
+                    singleLine = true,
+                    isError = coordError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { applyTypedCoordinates() }),
+                    modifier =
+                        Modifier.weight(1f).onFocusChanged { focus ->
+                            if (!focus.isFocused) editingCoords = false
+                        },
+                )
+            }
+            if (coordError) {
+                Text(
+                    stringResource(R.string.waypoint_relocate_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.waypoint_relocate_cancel)) }
+                TextButton(onClick = { applyTypedCoordinates() }, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(stringResource(R.string.waypoint_relocate_apply))
+                }
                 Button(onClick = { onConfirm(pinLat, pinLon) }, modifier = Modifier.padding(start = 8.dp)) {
                     Text(stringResource(R.string.waypoint_relocate_confirm))
                 }
