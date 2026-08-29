@@ -1,5 +1,7 @@
 package com.personaltrack.ui.stats
 
+import com.personaltrack.R
+import com.personaltrack.core.HudMetric
 import com.personaltrack.stats.ExplorationStats
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
@@ -38,6 +40,24 @@ fun granularityLabel(granularity: Granularity): String =
         Granularity.WEEK -> "Week"
         Granularity.MONTH -> "Month"
         Granularity.YEAR -> "Year"
+    }
+
+/**
+ * Long, human-readable label for one [HudMetric] — shared by the Stats "Session" card's metric
+ * grid and the Customize screen's metric checkboxes, so both surfaces name a metric the same way.
+ */
+fun hudMetricLabelRes(metric: HudMetric): Int =
+    when (metric) {
+        HudMetric.DURATION -> R.string.stats_session_metric_duration
+        HudMetric.DISTANCE -> R.string.stats_session_metric_distance
+        HudMetric.MOVING_TIME -> R.string.stats_session_metric_moving_time
+        HudMetric.AVG_SPEED -> R.string.stats_session_metric_avg_speed
+        HudMetric.TOP_SPEED -> R.string.stats_session_metric_top_speed
+        HudMetric.ALT_MIN -> R.string.stats_session_metric_alt_min
+        HudMetric.ALT_MAX -> R.string.stats_session_metric_alt_max
+        HudMetric.ASCENT -> R.string.stats_session_metric_ascent
+        HudMetric.DESCENT -> R.string.stats_session_metric_descent
+        HudMetric.POINTS -> R.string.stats_session_metric_points
     }
 
 /**

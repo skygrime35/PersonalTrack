@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -165,6 +166,8 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 AppearanceSection(viewModel, feedbackHints)
+                HorizontalDivider()
+                CustomizeRow(onOpenCustomize)
                 HorizontalDivider()
                 RecordingSection(viewModel, feedbackHints)
                 HorizontalDivider()
@@ -411,6 +414,29 @@ private fun unitSystemHintRes(units: UnitSystem): Int =
         UnitSystem.METRIC -> R.string.settings_hint_units_metric
         UnitSystem.IMPERIAL -> R.string.settings_hint_units_imperial
     }
+
+/** Opens [CustomizeScreen] (HUD-metric selection, legend units) — same clickable-row pattern as the
+ *  History/Stats/OfflineMaps rows in [MapSection], but standalone right after [AppearanceSection]
+ *  since it isn't specific to the Map section. */
+@Composable
+private fun CustomizeRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_customize_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.settings_customize_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -56,4 +56,16 @@
     <string name="stats_chart_period_trend_down">trending down</string>
     <string name="stats_chart_period_trend_flat">flat</string>
     <string name="stats_chart_period_trend_stable">stable</string>
+    <string name="stats_session_title">Session</string>
+    <string name="stats_session_live">Live</string>
+    <string name="stats_session_metric_duration">Duration</string>
+    <string name="stats_session_metric_distance">Distance</string>
+    <string name="stats_session_metric_moving_time">Moving time</string>
+    <string name="stats_session_metric_avg_speed">Average speed</string>
+    <string name="stats_session_metric_top_speed">Top speed</string>
+    <string name="stats_session_metric_alt_min">Min altitude</string>
+    <string name="stats_session_metric_alt_max">Max altitude</string>
+    <string name="stats_session_metric_ascent">Ascent</string>
+    <string name="stats_session_metric_descent">Descent</string>
+    <string name="stats_session_metric_points">Points</string>
 </resources>

@@ -336,6 +336,112 @@ class StatsViewModelTest {
             assertEquals(LocalDate.now(), loaded.speedRecords.topSpeedDate)
         }
 
+    @Test
+    fun `sessionSummary stays null when the ViewModel was built with no tripId`() =
+        runBlocking {
+            awaitCondition { viewModel.state.value is StatsUiState.Loaded }
+            assertEquals(null, viewModel.sessionSummary.value)
+        }
+
+    @Test
+    fun `sessionSummary reflects a completed trip's own stored fields`() =
+        runBlocking {
+            val tripId =
+                db.tripDao().insertTrip(
+                    TripEntity(
+                        name = "Morning ride",
+                        startTs = 0L,
+                        endTs = 10_000L,
+                        distanceMeters = 1_200.0,
+                        movingTimeMillis = 8_000L,
+                        state = TripState.COMPLETED,
+                    ),
+                )
+            seedPoint(tripId, ts = 0L, lat = 45.0, lon = 5.0)
+            seedPoint(tripId, ts = 5_000L, lat = 45.01, lon = 5.0)
+
+            val sessionViewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = tripId, liveSampleMillis = 0L)
+            awaitCondition { sessionViewModel.sessionSummary.value != null }
+
+            val summary = sessionViewModel.sessionSummary.value!!
+            assertEquals("Morning ride", summary.tripName)
+            assertEquals(false, summary.live)
+            assertEquals(1_200.0, summary.summary.distanceMeters, 0.0)
+            assertEquals(10_000L, summary.summary.elapsedMillis)
+            assertEquals(8_000L, summary.summary.movingMillis)
+            assertEquals(2, summary.summary.pointCount)
+        }
+
+    @Test
+    fun `sessionSummary is null for a tripId that doesn't exist`() =
+        runBlocking {
+            val sessionViewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = 999L, liveSampleMillis = 0L)
+            awaitCondition { sessionViewModel.state.value is StatsUiState.Loaded }
+            delay(50)
+            assertEquals(null, sessionViewModel.sessionSummary.value)
+        }
+
+    @Test
+    fun `sessionSummary is live for the trip currently RECORDING`() =
+        runBlocking {
+            val recordingTripId = seedRecordingTrip()
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = 0L,
+                    distanceMeters = 500.0,
+                    elapsedMillis = 6_000L,
+                    movingTimeMillis = 5_000L,
+                )
+
+            val sessionViewModel =
+                StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
+            awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
+
+            val summary = sessionViewModel.sessionSummary.value!!
+            assertEquals(true, summary.live)
+            assertEquals(500.0, summary.summary.distanceMeters, 0.0)
+            assertEquals(6_000L, summary.summary.elapsedMillis)
+            assertEquals(5_000L, summary.summary.movingMillis)
+        }
+
+    @Test
+    fun `sessionSummary switches from live to stored once recording stops`() =
+        runBlocking {
+            val recordingTripId = seedRecordingTrip()
+            RecordingState.snapshot.value =
+                RecordingSnapshot(
+                    status = RecordingStatus.RECORDING,
+                    tripId = recordingTripId,
+                    startedAtTs = 0L,
+                    distanceMeters = 500.0,
+                    elapsedMillis = 6_000L,
+                    movingTimeMillis = 5_000L,
+                )
+            val sessionViewModel =
+                StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
+            awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
+
+            // Stop finalizes the trip in the DB (COMPLETED, final distance) and clears the snapshot —
+            // mirroring what RecordingController.stop() does in production.
+            db.tripDao().updateTrip(
+                db.tripDao().getTrip(recordingTripId)!!.copy(
+                    endTs = 9_000L,
+                    distanceMeters = 900.0,
+                    movingTimeMillis = 8_000L,
+                    state = TripState.COMPLETED,
+                ),
+            )
+            RecordingState.snapshot.value = RecordingSnapshot()
+
+            awaitCondition { sessionViewModel.sessionSummary.value?.live == false }
+
+            val summary = sessionViewModel.sessionSummary.value!!
+            assertEquals(false, summary.live)
+            assertEquals(900.0, summary.summary.distanceMeters, 0.0)
+        }
+
     private suspend fun awaitCondition(
         timeoutMs: Long = 5_000,
         check: suspend () -> Boolean,

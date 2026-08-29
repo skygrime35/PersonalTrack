@@ -56,4 +56,16 @@
     <string name="stats_chart_period_trend_down">a la baja</string>
     <string name="stats_chart_period_trend_flat">constante</string>
     <string name="stats_chart_period_trend_stable">estable</string>
+    <string name="stats_session_title">Sesión</string>
+    <string name="stats_session_live">En directo</string>
+    <string name="stats_session_metric_duration">Duración</string>
+    <string name="stats_session_metric_distance">Distancia</string>
+    <string name="stats_session_metric_moving_time">Tiempo en movimiento</string>
+    <string name="stats_session_metric_avg_speed">Velocidad media</string>
+    <string name="stats_session_metric_top_speed">Velocidad máxima</string>
+    <string name="stats_session_metric_alt_min">Altitud mín.</string>
+    <string name="stats_session_metric_alt_max">Altitud máx.</string>
+    <string name="stats_session_metric_ascent">Desnivel positivo</string>
+    <string name="stats_session_metric_descent">Desnivel negativo</string>
+    <string name="stats_session_metric_points">Puntos</string>
 </resources>

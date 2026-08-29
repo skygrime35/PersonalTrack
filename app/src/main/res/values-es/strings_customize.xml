@@ -1,0 +1,7 @@
+<resources>
+    <string name="customize_section_hud">Cuadro de estadísticas</string>
+    <string name="customize_hud_desc">Elige qué muestra el cuadro del mapa durante la grabación</string>
+    <string name="customize_section_legends">Leyendas</string>
+    <string name="customize_legend_units_label">Mostrar unidades</string>
+    <string name="customize_legend_units_desc">Mostrar los sufijos de unidad (km, km/h, m) junto a los valores de la leyenda y del cuadro de estadísticas.</string>
+</resources>

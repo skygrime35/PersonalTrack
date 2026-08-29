@@ -44,6 +44,7 @@
     <string name="settings_open_stats">Estadísticas</string>
     <string name="settings_open_stats_desc">Distancia, velocidad, récords y exploración a lo largo del tiempo</string>
     <string name="settings_customize_title">Personalización</string>
+    <string name="settings_customize_desc">Contenido del cuadro de estadísticas, leyendas</string>
     <string name="settings_tracks_over_roads_label">Trazados por encima</string>
     <string name="settings_tracks_over_roads_desc">Los trazados y el mapa de calor se dibujan por encima de las carreteras y los edificios. Desactívalo para mantener legible la red de carreteras por encima de ellos.</string>
     <string name="settings_hillshade_label">Sombreado del relieve</string>

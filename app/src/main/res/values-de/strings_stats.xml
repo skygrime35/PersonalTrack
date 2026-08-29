@@ -56,4 +56,16 @@
     <string name="stats_chart_period_trend_down">fallend</string>
     <string name="stats_chart_period_trend_flat">konstant</string>
     <string name="stats_chart_period_trend_stable">stabil</string>
+    <string name="stats_session_title">Sitzung</string>
+    <string name="stats_session_live">Live</string>
+    <string name="stats_session_metric_duration">Dauer</string>
+    <string name="stats_session_metric_distance">Entfernung</string>
+    <string name="stats_session_metric_moving_time">Bewegungszeit</string>
+    <string name="stats_session_metric_avg_speed">Durchschnittsgeschwindigkeit</string>
+    <string name="stats_session_metric_top_speed">Höchstgeschwindigkeit</string>
+    <string name="stats_session_metric_alt_min">Min. Höhe</string>
+    <string name="stats_session_metric_alt_max">Max. Höhe</string>
+    <string name="stats_session_metric_ascent">Aufstieg</string>
+    <string name="stats_session_metric_descent">Abstieg</string>
+    <string name="stats_session_metric_points">Punkte</string>
 </resources>

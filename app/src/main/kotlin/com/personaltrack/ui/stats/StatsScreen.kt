@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personaltrack.R
+import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.Granularity
@@ -56,6 +57,7 @@ import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
+import com.personaltrack.stats.format
 import com.personaltrack.ui.common.rememberAppLocale
 import com.personaltrack.ui.common.rememberMeasureFormatter
 import com.personaltrack.ui.common.rememberReduceMotion
@@ -76,8 +78,9 @@ fun StatsScreen(
     onOpenRecord: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val viewModel: StatsViewModel = viewModel(factory = StatsViewModel.factory(container))
+    val viewModel: StatsViewModel = viewModel(factory = StatsViewModel.factory(container, tripId))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sessionSummary by viewModel.sessionSummary.collectAsStateWithLifecycle()
     val snapshot by container.recordingController.state.collectAsStateWithLifecycle()
     val recording = snapshot.status == RecordingStatus.RECORDING
 
@@ -107,6 +110,7 @@ fun StatsScreen(
                 is StatsUiState.Loaded ->
                     StatsContent(
                         state = current,
+                        sessionSummary = sessionSummary,
                         onGranularitySelected = viewModel::selectGranularity,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -158,6 +162,7 @@ private fun RecordingNowBanner(
 @Composable
 private fun StatsContent(
     state: StatsUiState.Loaded,
+    sessionSummary: SessionSummary?,
     onGranularitySelected: (Granularity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -165,6 +170,9 @@ private fun StatsContent(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
+        if (sessionSummary != null) {
+            SessionCard(sessionSummary)
+        }
         TotalsSection(
             records = state.records,
             granularity = state.granularity,
@@ -179,6 +187,66 @@ private fun StatsContent(
         )
         RhythmsSection(state.hourlyProfile, state.weekdayProfile)
         ExplorationSection(state.exploration)
+    }
+}
+
+/**
+ * "Session" card for the trip [StatsScreen] was opened with (see [StatsViewModel.sessionSummary]):
+ * trip name (if any), a "Live" badge while it's the trip currently RECORDING, and every
+ * [HudMetric] in declaration order as a 2-column grid — unlike the HUD frame itself, this card
+ * always shows all ten, regardless of the Customize screen's HUD-metric selection.
+ */
+@Composable
+private fun SessionCard(
+    session: SessionSummary,
+    modifier: Modifier = Modifier,
+) {
+    val fmt = rememberMeasureFormatter()
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.stats_session_title), style = MaterialTheme.typography.titleLarge)
+                    if (session.tripName != null) {
+                        Text(
+                            text = session.tripName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (session.live) {
+                    Text(
+                        text = stringResource(R.string.stats_session_live),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier =
+                            Modifier
+                                .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            HudMetric.entries.chunked(2).forEach { rowMetrics ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rowMetrics.forEach { metric ->
+                        Column(Modifier.weight(1f)) {
+                            Text(session.summary.format(metric, fmt), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = stringResource(hudMetricLabelRes(metric)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (rowMetrics.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

@@ -1,0 +1,7 @@
+<resources>
+    <string name="customize_section_hud">Stats box</string>
+    <string name="customize_hud_desc">Choose what the box on the map shows while recording</string>
+    <string name="customize_section_legends">Legends</string>
+    <string name="customize_legend_units_label">Show units</string>
+    <string name="customize_legend_units_desc">Display unit suffixes (km, km/h, m) next to legend and stats box values.</string>
+</resources>

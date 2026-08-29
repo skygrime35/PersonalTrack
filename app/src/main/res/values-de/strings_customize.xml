@@ -1,0 +1,7 @@
+<resources>
+    <string name="customize_section_hud">Statistikbox</string>
+    <string name="customize_hud_desc">Legen Sie fest, was die Box auf der Karte während der Aufzeichnung anzeigt</string>
+    <string name="customize_section_legends">Legenden</string>
+    <string name="customize_legend_units_label">Einheiten anzeigen</string>
+    <string name="customize_legend_units_desc">Einheitensuffixe (km, km/h, m) neben Legenden- und Statistikbox-Werten anzeigen.</string>
+</resources>

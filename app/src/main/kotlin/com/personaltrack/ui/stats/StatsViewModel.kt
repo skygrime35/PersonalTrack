@@ -14,8 +14,11 @@ import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.StatsEngine
+import com.personaltrack.stats.TripSummary
+import com.personaltrack.stats.TripSummaryCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,8 +26,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -76,6 +81,10 @@ import java.time.LocalDate
 class StatsViewModel(
     private val tripDao: TripDao,
     private val recordingState: StateFlow<RecordingSnapshot>,
+    /** The trip whose "Session" card [sessionSummary] describes — null when Stats was opened with no
+     *  trip selected (bottom-bar tab), in which case [sessionSummary] stays null and the card is
+     *  never shown. */
+    private val tripId: Long? = null,
     /** Floor between two unified recomputes, in ms — see class doc's "Throttling" section. Exposed
      *  so tests can pass 0 (`delay(0)` returns without suspending, no virtual-clock dispatcher
      *  needed) and get a recompute on every combine tick instead of waiting out the real cooldown. */
@@ -90,6 +99,11 @@ class StatsViewModel(
 
     private val _state = MutableStateFlow<StatsUiState>(StatsUiState.Loading)
     val state: StateFlow<StatsUiState> = _state.asStateFlow()
+
+    private val _sessionSummary = MutableStateFlow<SessionSummary?>(null)
+
+    /** Backs the Stats "Session" card for [tripId] — see this class's own doc and [SessionSummary]. */
+    val sessionSummary: StateFlow<SessionSummary?> = _sessionSummary.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -111,7 +125,66 @@ class StatsViewModel(
                     if (liveSampleMillis > 0) delay(liveSampleMillis)
                 }
         }
+
+        val id = tripId
+        if (id != null) {
+            viewModelScope.launch {
+                recordingState
+                    .map { it.tripId == id && it.status == RecordingStatus.RECORDING }
+                    .distinctUntilChanged()
+                    .flatMapLatest { isLive -> if (isLive) liveSessionSummary(id) else storedSessionSummary(id) }
+                    .collect { _sessionSummary.value = it }
+            }
+        }
     }
+
+    /** While [id] is the trip currently RECORDING: live snapshot fields + its points so far, sampled
+     *  at [liveSampleMillis] rather than on every fix — see class doc's "Throttling" for why a raw
+     *  per-fix recompute is avoided. [liveSampleMillis] <= 0 (tests) skips `sample()` entirely: it
+     *  relies on a real wall-clock ticker that a virtual-time test dispatcher never advances on its
+     *  own, same reasoning as the `delay(0)` short-circuit above. */
+    private fun liveSessionSummary(id: Long): Flow<SessionSummary> {
+        val pointsFlow = tripDao.observePoints(id)
+        val sampledPoints = if (liveSampleMillis > 0) pointsFlow.sample(liveSampleMillis) else pointsFlow
+        return combine(recordingState, tripDao.observeTrip(id), sampledPoints) { liveSnapshot, trip, points ->
+            SessionSummary(
+                tripName = trip?.name,
+                summary =
+                    TripSummaryCalculator.compute(
+                        points = points,
+                        distanceMeters = liveSnapshot.distanceMeters,
+                        elapsedMillis = liveSnapshot.elapsedMillis,
+                        movingMillis = liveSnapshot.movingTimeMillis,
+                    ),
+                live = true,
+            )
+        }
+    }
+
+    /** One-shot load for a trip that is not (or no longer) the live recording: its own stored
+     *  distance/moving time, and elapsed derived from its timestamps — see [TripEntity.endTs]'s doc. */
+    private fun storedSessionSummary(id: Long): Flow<SessionSummary?> =
+        flow {
+            val trip = tripDao.getTrip(id)
+            if (trip == null) {
+                emit(null)
+                return@flow
+            }
+            val points = tripDao.getPoints(id)
+            emit(
+                SessionSummary(
+                    tripName = trip.name,
+                    summary =
+                        TripSummaryCalculator.compute(
+                            points = points,
+                            distanceMeters = trip.distanceMeters,
+                            elapsedMillis = (trip.endTs ?: trip.startTs) - trip.startTs,
+                            movingMillis = trip.movingTimeMillis,
+                        ),
+                    live = false,
+                ),
+            )
+        }
 
     private suspend fun applyTick(tick: LiveTick) {
         val tripsChanged = tick.completed !== completedTrips
@@ -188,11 +261,25 @@ class StatsViewModel(
     )
 
     companion object {
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        fun factory(
+            container: AppContainer,
+            tripId: Long?,
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    StatsViewModel(container.tripDao, container.recordingController.state) as T
+                    StatsViewModel(container.tripDao, container.recordingController.state, tripId = tripId) as T
             }
     }
 }
+
+/**
+ * The Stats "Session" card's content for one trip: [tripName] (null when never named), its
+ * [summary], and whether that trip is the one currently RECORDING ([live]) — the card shows a
+ * "Live" badge in that case. See [StatsViewModel.sessionSummary].
+ */
+data class SessionSummary(
+    val tripName: String?,
+    val summary: TripSummary,
+    val live: Boolean,
+)

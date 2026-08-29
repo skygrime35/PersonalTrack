@@ -3,6 +3,7 @@ package com.personaltrack.ui.settings
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import com.personaltrack.core.HudMetric
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
@@ -100,6 +101,41 @@ class SettingsViewModelTest {
             viewModel.setMap3dEnabled(true)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(true, settings.map3dEnabled.first { it })
+
+            database.close()
+        }
+
+    @Test
+    fun `setHudMetrics writes through to SettingsRepository's hudMetrics flow`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context)
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
+
+            assertEquals(SettingsRepository.DEFAULT_HUD_METRICS, settings.hudMetrics.first())
+
+            val newMetrics = listOf(HudMetric.DISTANCE, HudMetric.TOP_SPEED)
+            viewModel.setHudMetrics(newMetrics)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(newMetrics, settings.hudMetrics.first { it == newMetrics })
+
+            database.close()
+        }
+
+    @Test
+    fun `setLegendShowUnits writes through to SettingsRepository's legendShowUnits flow`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context)
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
+
+            assertEquals(true, settings.legendShowUnits.first())
+
+            viewModel.setLegendShowUnits(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, settings.legendShowUnits.first { !it })
 
             database.close()
         }

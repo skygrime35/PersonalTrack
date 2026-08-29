@@ -44,6 +44,7 @@
     <string name="settings_open_stats">Statistik</string>
     <string name="settings_open_stats_desc">Entfernung, Geschwindigkeit, Rekorde und Erkundung im Zeitverlauf</string>
     <string name="settings_customize_title">Anpassung</string>
+    <string name="settings_customize_desc">Inhalt der Statistikbox, Legenden</string>
     <string name="settings_tracks_over_roads_label">Spuren oben</string>
     <string name="settings_tracks_over_roads_desc">Spuren und Heatmap werden über Straßen und Gebäuden angezeigt. Deaktivieren, um das Straßennetz darüber lesbar zu halten.</string>
     <string name="settings_hillshade_label">Reliefschattierung</string>
