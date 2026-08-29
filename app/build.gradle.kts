@@ -16,8 +16,8 @@ android {
         applicationId = "com.personaltrack"
         minSdk = 29
         targetSdk = 35
-        versionCode = 40
-        versionName = "0.12.0"
+        versionCode = 41
+        versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keeps the APK's packaged resources to the languages the app actually ships (see
         // res/xml/locales_config.xml and data/settings/AppLocale.kt) instead of every locale a
