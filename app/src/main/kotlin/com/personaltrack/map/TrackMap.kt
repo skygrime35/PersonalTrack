@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
@@ -52,14 +53,27 @@ private const val SHOVE_MAX_ANGLE_DEGREES = 45f
  *
  * Two-finger tilt/rotate stay available on every map; the 3D toggle only drives hillshade +
  * default camera pitch (TERRAIN mode adds the same hillshade at a flat camera — see call sites).
+ *
+ * [onMapViewReady] fires once, right when the underlying [MapView] is created (from
+ * [AndroidView]'s `factory`, which Compose only ever invokes a single time per call site) — for
+ * callers that need the raw view itself rather than [MapLibreMap]/[Style], e.g.
+ * [com.personaltrack.ui.common.WaypointRelocateDialog]'s pin-drag [android.view.View.OnTouchListener].
+ *
+ * [textureMode] switches the underlying [MapView] to `TextureView` rendering
+ * ([MapLibreMapOptions.textureMode]) instead of the default `SurfaceView`. Leave it `false` for every
+ * normal, always-on-screen map: `SurfaceView` is cheaper. Set it `true` only for a map hosted inside an
+ * Android [androidx.compose.ui.window.Dialog] window — a `SurfaceView`'s separate compositor layer
+ * renders black behind a dialog's own window there, which `TextureView` avoids.
  */
 @Composable
 fun TrackMap(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = LocalAppDarkTheme.current,
     mapMode: MapMode = MapMode.STANDARD,
+    textureMode: Boolean = false,
     onStyleLoading: () -> Unit = {},
     onMapReady: (MapLibreMap, Style) -> Unit = { _, _ -> },
+    onMapViewReady: (MapView) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -68,7 +82,7 @@ fun TrackMap(
     val mapView =
         remember {
             MapLibreInit.ensure(context)
-            MapView(context)
+            MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(textureMode))
         }
 
     DisposableEffect(lifecycleOwner, mapView) {
@@ -130,6 +144,9 @@ fun TrackMap(
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
-        factory = { mapView },
+        factory = {
+            onMapViewReady(mapView)
+            mapView
+        },
     )
 }

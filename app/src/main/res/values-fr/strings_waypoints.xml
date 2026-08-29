@@ -43,4 +43,16 @@
     <string name="waypoint_style_shape_star">Étoile</string>
     <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
     <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
+
+    <string name="waypoint_coordinates">%1$.5f, %2$.5f</string>
+    <string name="waypoint_datetime_label">Date et heure</string>
+    <string name="waypoint_datetime_date">Date</string>
+    <string name="waypoint_datetime_time">Heure</string>
+    <string name="waypoint_datetime_confirm">OK</string>
+
+    <string name="waypoint_relocate_hint">Touchez pour placer le repère, faites-le glisser pour un ajustement précis</string>
+    <string name="waypoint_relocate_cancel">Annuler</string>
+    <string name="waypoint_relocate_confirm">Utiliser cet emplacement</string>
+    <string name="waypoint_relocate_recenter">Recentrer</string>
+    <string name="waypoint_relocate_pin_desc">Repère</string>
 </resources>

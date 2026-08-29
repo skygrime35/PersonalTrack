@@ -29,18 +29,19 @@
     <string name="record_permission_denied_body">PersonalTrack no puede grabar una ruta sin acceso a la ubicación. Concede el permiso desde los ajustes del sistema para continuar.</string>
     <string name="record_open_settings">Abrir ajustes</string>
 
-    <string name="record_mark_title">Marcar punto</string>
     <string name="record_mark_name_label">Nombre</string>
     <string name="record_mark_note_label">Nota</string>
     <string name="record_mark_photo_preview_desc">Vista previa de la foto del punto de referencia</string>
     <string name="record_mark_no_fix">Esperando señal GPS antes de poder marcar un punto.</string>
     <string name="record_mark_cancel">Cancelar</string>
     <string name="record_mark_save">Guardar</string>
-    <string name="record_mark_add_photo">Añadir foto</string>
-    <string name="record_mark_add_video">Añadir vídeo</string>
-    <string name="record_mark_from_gallery">Desde la galería</string>
+    <string name="record_mark_add_photo">Foto</string>
+    <string name="record_mark_add_video">Vídeo</string>
+    <string name="record_mark_from_gallery">Galería</string>
     <string name="record_mark_media_title_label">Título</string>
     <string name="record_mark_media_description_label">Descripción</string>
     <string name="record_mark_remove_media">Quitar contenido multimedia</string>
     <string name="record_mark_video_preview_desc">Vista previa del vídeo del punto de referencia</string>
+    <string name="record_mark_advanced">Avanzado</string>
+    <string name="record_mark_relocate">Mover el pin</string>
 </resources>

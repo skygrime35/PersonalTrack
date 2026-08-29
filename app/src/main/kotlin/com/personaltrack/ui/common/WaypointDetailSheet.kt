@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
@@ -62,16 +63,12 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.db.WaypointMediaEntity
 import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.db.WaypointShape
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.ui.record.WaypointCapture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 
 private enum class SheetMode { VIEW, EDIT }
 
@@ -122,9 +119,10 @@ private val PendingCaptureSaver: Saver<PendingCapture?, List<String>> =
  * [com.personaltrack.ui.map.GlobalMapScreen], [com.personaltrack.ui.record.RecordScreen] and
  * [com.personaltrack.ui.history.TripDetailScreen].
  *
- * Two modes: VIEW (read-only, the default) and EDIT (name/note/pin-style fields, per-media title/
- * description editing, add via camera/camcorder or the Photo Picker, remove). EDIT keeps its own
- * working copy of every field and only writes through
+ * Two modes: VIEW (read-only, the default; name, date/time, coordinates, note and media) and EDIT
+ * (name/note/pin-style fields, per-media title/description editing, add via camera/camcorder or the
+ * Photo Picker, remove, plus a collapsed [WaypointAdvancedSection] holding the waypoint's timestamp
+ * and position). EDIT keeps its own working copy of every field and only writes through
  * [com.personaltrack.data.db.WaypointDao.updateWithMedia] on Save; Cancel (button or system back)
  * discards it. Newly captured media files for the current edit session are tracked in
  * `rememberSaveable` so a trip to the system camera app surviving process death doesn't orphan them;
@@ -147,6 +145,7 @@ fun WaypointDetailSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
 
     // Local, mutable copy of the incoming stack: Delete shrinks it in place (dropping the removed id,
     // adjusting currentIndex) without needing the caller to recompose the sheet with a new id list.
@@ -163,6 +162,9 @@ fun WaypointDetailSheet(
     var editColorHex by rememberSaveable { mutableStateOf<String?>(null) }
     var editShape by rememberSaveable(stateSaver = WaypointShapeSaver) { mutableStateOf(WaypointShape.CIRCLE) }
     var editEmoji by rememberSaveable { mutableStateOf<String?>(null) }
+    var editTs by rememberSaveable { mutableStateOf(0L) }
+    var editLat by rememberSaveable { mutableStateOf(0.0) }
+    var editLon by rememberSaveable { mutableStateOf(0.0) }
     var existingEdits by remember { mutableStateOf<List<ExistingMediaEdit>>(emptyList()) }
     var newDrafts by rememberSaveable(stateSaver = NewMediaDraftListSaver) { mutableStateOf(emptyList()) }
     var pendingCapture by rememberSaveable(stateSaver = PendingCaptureSaver) { mutableStateOf(null) }
@@ -191,6 +193,9 @@ fun WaypointDetailSheet(
         editColorHex = current.colorHex
         editShape = current.shape
         editEmoji = current.emoji
+        editTs = current.ts
+        editLat = current.lat
+        editLon = current.lon
         existingEdits = media.map { ExistingMediaEdit(it, it.title, it.description) }
         newDrafts = emptyList()
         pendingCapture = null
@@ -231,6 +236,9 @@ fun WaypointDetailSheet(
                 colorHex = editColorHex,
                 shape = editShape,
                 emoji = editEmoji,
+                ts = editTs,
+                lat = editLat,
+                lon = editLon,
             )
         scope.launch {
             withContext(Dispatchers.IO) {
@@ -353,10 +361,16 @@ fun WaypointDetailSheet(
                     }
                 }
                 Text(
-                    formatTimestamp(currentWaypoint.ts, rememberAppLocale()),
+                    formatWaypointDateTime(currentWaypoint.ts, rememberAppLocale()),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    stringResource(R.string.waypoint_coordinates, currentWaypoint.lat, currentWaypoint.lon),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
                 if (currentWaypoint.note.isNotBlank()) {
                     Text(
@@ -456,6 +470,19 @@ fun WaypointDetailSheet(
                         Text(stringResource(R.string.waypoint_media_from_gallery))
                     }
                 }
+                WaypointAdvancedSection(
+                    timestamp = editTs,
+                    onTimestampChange = { editTs = it },
+                    lat = editLat,
+                    lon = editLon,
+                    pinStyle = PinStyle(editColorHex, editShape, editEmoji),
+                    mapMode = mapMode,
+                    onLocationChange = { newLat, newLon ->
+                        editLat = newLat
+                        editLon = newLon
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.End,
@@ -596,12 +623,4 @@ private fun MediaThumbnail(
             }
         }
     }
-}
-
-private fun formatTimestamp(
-    ts: Long,
-    locale: Locale,
-): String {
-    val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
-    return Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime().format(formatter)
 }

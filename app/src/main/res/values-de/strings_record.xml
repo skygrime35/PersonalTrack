@@ -29,18 +29,19 @@
     <string name="record_permission_denied_body">PersonalTrack kann ohne Standortzugriff keine Strecke aufzeichnen. Erteilen Sie die Berechtigung in den Systemeinstellungen, um fortzufahren.</string>
     <string name="record_open_settings">Einstellungen öffnen</string>
 
-    <string name="record_mark_title">Punkt markieren</string>
     <string name="record_mark_name_label">Name</string>
     <string name="record_mark_note_label">Notiz</string>
     <string name="record_mark_photo_preview_desc">Vorschau des Wegpunktfotos</string>
     <string name="record_mark_no_fix">Warte auf ein GPS-Signal, bevor Sie einen Punkt markieren können.</string>
     <string name="record_mark_cancel">Abbrechen</string>
     <string name="record_mark_save">Speichern</string>
-    <string name="record_mark_add_photo">Foto hinzufügen</string>
-    <string name="record_mark_add_video">Video hinzufügen</string>
-    <string name="record_mark_from_gallery">Aus Galerie</string>
+    <string name="record_mark_add_photo">Foto</string>
+    <string name="record_mark_add_video">Video</string>
+    <string name="record_mark_from_gallery">Galerie</string>
     <string name="record_mark_media_title_label">Titel</string>
     <string name="record_mark_media_description_label">Beschreibung</string>
     <string name="record_mark_remove_media">Medien entfernen</string>
     <string name="record_mark_video_preview_desc">Vorschau des Wegpunktvideos</string>
+    <string name="record_mark_advanced">Erweitert</string>
+    <string name="record_mark_relocate">Markierung verschieben</string>
 </resources>

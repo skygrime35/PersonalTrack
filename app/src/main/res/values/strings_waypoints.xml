@@ -43,4 +43,16 @@
     <string name="waypoint_style_shape_star">Star</string>
     <string name="waypoint_style_button_summary_color">%1$s %2$s</string>
     <string name="waypoint_style_button_summary_emoji">Emoji %1$s</string>
+
+    <string name="waypoint_coordinates">%1$.5f, %2$.5f</string>
+    <string name="waypoint_datetime_label">Date and time</string>
+    <string name="waypoint_datetime_date">Date</string>
+    <string name="waypoint_datetime_time">Time</string>
+    <string name="waypoint_datetime_confirm">OK</string>
+
+    <string name="waypoint_relocate_hint">Tap to place the pin, drag it for fine adjustment</string>
+    <string name="waypoint_relocate_cancel">Cancel</string>
+    <string name="waypoint_relocate_confirm">Use this location</string>
+    <string name="waypoint_relocate_recenter">Recenter</string>
+    <string name="waypoint_relocate_pin_desc">Waypoint pin</string>
 </resources>

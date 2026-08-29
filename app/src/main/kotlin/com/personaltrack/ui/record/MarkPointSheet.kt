@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -19,7 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,9 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
@@ -52,7 +59,9 @@ import coil.request.ImageRequest
 import com.personaltrack.R
 import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.db.WaypointShape
+import com.personaltrack.data.settings.MapMode
 import com.personaltrack.ui.common.PinStyle
+import com.personaltrack.ui.common.WaypointAdvancedSection
 import com.personaltrack.ui.common.WaypointShapeSaver
 import com.personaltrack.ui.common.WaypointStyleButton
 import kotlinx.coroutines.Dispatchers
@@ -94,10 +103,19 @@ private val PendingCaptureSaver: Saver<PendingCapture?, List<String>> =
  * [hasFix] gates the photo/video/save actions and surfaces the "no GPS fix yet" explanation required
  * by SPECS must-have 6.
  *
+ * A collapsed "Advanced" section ([com.personaltrack.ui.common.WaypointAdvancedSection]) holds the two
+ * fields the live fix would otherwise decide alone: the timestamp and the position. Both stay `null`
+ * here until the user actually overrides one — an untouched timestamp is handed to [onSave] as `null`
+ * so [RecordViewModel.saveWaypoint] stamps the real save time, and untouched coordinates keep
+ * following [initialLat]/[initialLon], which move with the fix while the sheet is open.
+ *
  * [drafts] and the in-flight [PendingCapture] are kept in `rememberSaveable` (via the flat-string [Saver]s
  * above, since a [android.net.Uri] itself isn't `Parcelable`-safe across process death) so a capture
  * survives the trip to the system camera app being killed for memory — [WaypointCapture.uriFor] rebuilds
  * the [android.net.Uri] from the persisted relative path wherever one is needed again.
+ *
+ * [mapMode] is the record screen's current base-map mode, forwarded to the Advanced section's relocate
+ * map ([com.personaltrack.ui.common.WaypointRelocateDialog]) so it matches what's already on screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +123,7 @@ fun MarkPointSheet(
     hasFix: Boolean,
     initialLat: Double,
     initialLon: Double,
+    mapMode: MapMode,
     onDismiss: () -> Unit,
     onPreparePhotoCapture: () -> WaypointCapture.Capture,
     onPrepareVideoCapture: () -> WaypointCapture.Capture,
@@ -121,6 +140,17 @@ fun MarkPointSheet(
     var pinEmoji by rememberSaveable { mutableStateOf<String?>(null) }
     var drafts by rememberSaveable(stateSaver = MediaDraftListSaver) { mutableStateOf(emptyList()) }
     var pendingCapture by rememberSaveable(stateSaver = PendingCaptureSaver) { mutableStateOf(null) }
+
+    // Advanced section, all three null until the user actually overrides something: an untouched
+    // timestamp must stay null so the ViewModel stamps the real save time, and untouched coordinates
+    // must keep following the live fix ([initialLat]/[initialLon] update while the sheet is open)
+    // instead of freezing at the moment the sheet opened.
+    var editedTs by rememberSaveable { mutableStateOf<Long?>(null) }
+    var movedLat by rememberSaveable { mutableStateOf<Double?>(null) }
+    var movedLon by rememberSaveable { mutableStateOf<Double?>(null) }
+
+    /** Display-only stand-in for "now" while the timestamp is still untouched (the saved value is the ViewModel's own now). */
+    val openedAtMillis = rememberSaveable { System.currentTimeMillis() }
 
     fun onCaptureResult(success: Boolean) {
         val pending = pendingCapture ?: return
@@ -171,7 +201,6 @@ fun MarkPointSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Text(stringResource(R.string.record_mark_title), style = MaterialTheme.typography.titleLarge)
             if (!hasFix) {
                 Text(
                     stringResource(R.string.record_mark_no_fix),
@@ -239,41 +268,51 @@ fun MarkPointSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                MediaActionButton(
+                    icon = Icons.Filled.PhotoCamera,
+                    label = stringResource(R.string.record_mark_add_photo),
+                    enabled = hasFix,
                     onClick = {
                         val capture = onPreparePhotoCapture()
                         pendingCapture = PendingCapture(WaypointMediaType.PHOTO, capture.relativePath)
                         takePicture.launch(capture.uri)
                     },
+                )
+                MediaActionButton(
+                    icon = Icons.Filled.Videocam,
+                    label = stringResource(R.string.record_mark_add_video),
                     enabled = hasFix,
-                ) {
-                    Text(stringResource(R.string.record_mark_add_photo))
-                }
-                OutlinedButton(
                     onClick = {
                         val capture = onPrepareVideoCapture()
                         pendingCapture = PendingCapture(WaypointMediaType.VIDEO, capture.relativePath)
                         captureVideo.launch(capture.uri)
                     },
+                )
+                MediaActionButton(
+                    icon = Icons.Filled.PhotoLibrary,
+                    label = stringResource(R.string.record_mark_from_gallery),
                     enabled = hasFix,
-                ) {
-                    Text(stringResource(R.string.record_mark_add_video))
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
                     onClick = {
-                        pickFromGallery.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                        )
+                        pickFromGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                     },
-                    enabled = hasFix,
-                ) {
-                    Text(stringResource(R.string.record_mark_from_gallery))
-                }
+                )
+            }
+            // Gated on the fix like every other control here: without one there are no coordinates to
+            // relocate from, and Save stays disabled anyway (SPECS must-have 6).
+            if (hasFix) {
+                WaypointAdvancedSection(
+                    timestamp = editedTs ?: openedAtMillis,
+                    onTimestampChange = { editedTs = it },
+                    lat = movedLat ?: initialLat,
+                    lon = movedLon ?: initialLon,
+                    pinStyle = PinStyle(pinColorHex, pinShape, pinEmoji),
+                    mapMode = mapMode,
+                    onLocationChange = { newLat, newLon ->
+                        movedLat = newLat
+                        movedLon = newLon
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
@@ -282,7 +321,15 @@ fun MarkPointSheet(
                 TextButton(onClick = ::dismiss) { Text(stringResource(R.string.record_mark_cancel)) }
                 Button(
                     onClick = {
-                        onSave(name.trim(), note.trim(), PinStyle(pinColorHex, pinShape, pinEmoji), drafts, null, initialLat, initialLon)
+                        onSave(
+                            name.trim(),
+                            note.trim(),
+                            PinStyle(pinColorHex, pinShape, pinEmoji),
+                            drafts,
+                            editedTs,
+                            movedLat ?: initialLat,
+                            movedLon ?: initialLon,
+                        )
                     },
                     enabled = hasFix && name.isNotBlank(),
                     modifier = Modifier.padding(start = 8.dp),
@@ -291,6 +338,30 @@ fun MarkPointSheet(
                 }
             }
         }
+    }
+}
+
+/** One of the three compact media actions on the sheet's single action row: icon + short label, equal widths. */
+@Composable
+private fun RowScope.MediaActionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        modifier = Modifier.weight(1f),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 
