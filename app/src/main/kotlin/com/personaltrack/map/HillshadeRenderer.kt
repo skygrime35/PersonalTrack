@@ -51,6 +51,9 @@ object HillshadeRenderer {
             is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
             LayerAnchor.Anchor.OnTop -> style.addLayer(layer)
         }
+        // Anchors via chooseBase rather than TrackRenderer.addAnchored, so it doesn't get that
+        // function's automatic call for free — see TrackRenderer.afterTrackLayersChanged's doc.
+        TrackRenderer.afterTrackLayersChanged(style)
     }
 
     /** Removes the hillshade layer and its DEM source — also stops the 2D DEM tile traffic. */

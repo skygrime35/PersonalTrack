@@ -158,4 +158,35 @@ class LayerAnchorTest {
 
         assertEquals(LayerAnchor.Anchor.OnTop, anchor)
     }
+
+    @Test
+    fun `choose never anchors below the waypoint pin layer even when it is the first symbol layer`() {
+        // The waypoint layer is always re-inserted at the very top right after any other layer is
+        // added (TrackRenderer.afterTrackLayersChanged), so anchoring a new layer below it would be
+        // pointless and racy — it must be invisible to the anchor search entirely.
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "global-map-waypoints-layer" to Kind.SYMBOL,
+                "place-label" to Kind.SYMBOL,
+            )
+
+        val anchor = LayerAnchor.choose(layers, aboveRoads = false)
+
+        assertEquals(LayerAnchor.Anchor.Below("place-label"), anchor)
+    }
+
+    @Test
+    fun `chooseBase never anchors below the waypoint pin layer even when it is the first symbol or line layer`() {
+        val layers =
+            listOf(
+                "background" to Kind.OTHER,
+                "global-map-waypoints-layer" to Kind.SYMBOL,
+                "highway-motorway" to Kind.LINE,
+            )
+
+        val anchor = LayerAnchor.chooseBase(layers)
+
+        assertEquals(LayerAnchor.Anchor.Below("highway-motorway"), anchor)
+    }
 }

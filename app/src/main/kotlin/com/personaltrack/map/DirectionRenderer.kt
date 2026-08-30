@@ -211,7 +211,12 @@ object DirectionRenderer {
         return bitmap
     }
 
-    /** Same anchor logic as [TrackRenderer]; duplicated locally since that helper is private there. */
+    /**
+     * Same anchor logic as [TrackRenderer]; duplicated locally since that helper is internal there
+     * (same module, but kept as its own copy rather than reused, matching this file's existing
+     * style). Also brings the waypoint pins back to front afterward, like
+     * [TrackRenderer.addAnchored] — see [TrackRenderer.afterTrackLayersChanged]'s doc.
+     */
     private fun addAnchored(
         style: Style,
         layer: Layer,
@@ -230,5 +235,6 @@ object DirectionRenderer {
             is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
             LayerAnchor.Anchor.OnTop -> style.addLayer(layer)
         }
+        TrackRenderer.afterTrackLayersChanged(style)
     }
 }

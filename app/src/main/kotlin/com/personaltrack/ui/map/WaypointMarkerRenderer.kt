@@ -73,6 +73,11 @@ object WaypointMarkerRenderer {
                 ),
             )
         }
+        // Track/chevron/hillshade layers can be (re-)added by other renderers after this layer
+        // was first created — always re-assert "on top" here too, not just from those renderers'
+        // own call to bringToFront, so a waypoint list refresh alone is enough to fix an order a
+        // previous, unrelated layer change may have disturbed.
+        bringToFront(style)
     }
 
     private fun registerPinImages(
@@ -107,6 +112,27 @@ object WaypointMarkerRenderer {
         if (!style.isFullyLoaded) return
         style.removeLayer(LAYER_ID)
         style.removeSource(SOURCE_ID)
+    }
+
+    /**
+     * Re-inserts the waypoint layer at the very top of the style's layer stack, above whatever a
+     * track/chevron/hillshade renderer last added there. MapLibre has no "moveLayer" call — the
+     * only way to reorder an existing layer is to remove it and add it back — so this captures the
+     * live [style]'s `getLayer(LAYER_ID)` reference *before* removing it and re-adds that exact
+     * instance rather than building a new [SymbolLayer], preserving every property already set on
+     * it (icon image, `iconAllowOverlap`/`iconIgnorePlacement`, visibility) untouched.
+     *
+     * This is the invariant's enforcement point: called from [addOrUpdate] itself and from
+     * [com.personaltrack.map.TrackRenderer.afterTrackLayersChanged] — the single spot every
+     * track/chevron/hillshade layer addition funnels through — so pins end up back on top no
+     * matter which side (waypoints or map layers) changed last. No-op if the style isn't loaded or
+     * the layer doesn't exist yet (nothing to reorder before the first [addOrUpdate] call).
+     */
+    fun bringToFront(style: Style) {
+        if (!style.isFullyLoaded) return
+        val layer = style.getLayer(LAYER_ID) ?: return
+        style.removeLayer(LAYER_ID)
+        style.addLayer(layer)
     }
 
     private fun WaypointEntity.toFeature(): Feature =

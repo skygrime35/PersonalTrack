@@ -1,5 +1,6 @@
 package com.personaltrack.map
 
+import com.personaltrack.ui.map.WaypointMarkerRenderer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -379,7 +380,10 @@ object TrackRenderer {
     /**
      * Inserts [layer] either at the very top of the style (above roads, buildings and labels — the
      * default) or below the road network entirely, per [aboveRoads]. See [LayerAnchor] for the pure
-     * anchor-selection logic. Internal (not private): [SpeedTrackRenderer] reuses it for its own layer.
+     * anchor-selection logic. Internal (not private): [GradientTrackRenderer] (and, through it,
+     * [SpeedTrackRenderer]/`AltitudeTrackRenderer`) and [DirectionRenderer] reuse it for their own
+     * layers. Always followed by [afterTrackLayersChanged] so a freshly (re-)added layer never
+     * leaves the waypoint pins buried underneath it.
      */
     internal fun addAnchored(
         style: Style,
@@ -391,6 +395,23 @@ object TrackRenderer {
             is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
             LayerAnchor.Anchor.OnTop -> style.addLayer(layer)
         }
+        afterTrackLayersChanged(style)
+    }
+
+    /**
+     * The single point every place that adds or re-adds a track, direction-chevron or hillshade
+     * layer must reach afterward, so waypoint pins ([WaypointMarkerRenderer]) always end up back on
+     * top — of tracks (trip/overlay/heatmap/speed/altitude), direction chevrons, hillshade, and the
+     * base style alike. Called from [addAnchored] itself (covers every [TrackRenderer] function
+     * plus, through it, [GradientTrackRenderer] and [DirectionRenderer]'s own anchored layers) and
+     * from [HillshadeRenderer.ensure], which anchors via [LayerAnchor.chooseBase] instead and so
+     * doesn't go through [addAnchored]. A plain re-export of [WaypointMarkerRenderer.bringToFront]
+     * kept here (rather than called directly from those call sites) so this invariant has exactly
+     * one named, documented entry point instead of being an implicit side effect readers have to
+     * discover independently at each call site.
+     */
+    fun afterTrackLayersChanged(style: Style) {
+        WaypointMarkerRenderer.bringToFront(style)
     }
 
     private fun Layer.kind(): LayerAnchor.Kind =

@@ -18,6 +18,18 @@ object LayerAnchor {
     private val ROAD_ID_HINTS = listOf("road", "highway", "bridge", "tunnel", "transportation")
 
     /**
+     * Literal copy of `com.personaltrack.ui.map.WaypointMarkerRenderer.LAYER_ID` — [LayerAnchor]
+     * lives in the `map` package and must not depend on `ui.map`. The waypoint pin layer is always
+     * re-inserted at the very top of the style's stack right after any other layer is added (see
+     * [com.personaltrack.map.TrackRenderer.afterTrackLayersChanged]), so it never actually stays at
+     * whatever position it happened to occupy when a *later* layer is anchored — picking it as that
+     * later layer's anchor would be pointless and racy (an `addLayerBelow` reference to a layer id
+     * that MapLibre may remove-then-re-add moments later). Both [choose] and [chooseBase] filter it
+     * out of their candidate list up front so it can never be selected.
+     */
+    private const val WAYPOINT_LAYER_ID = "global-map-waypoints-layer"
+
+    /**
      * [aboveRoads] true (default, "tracks on top"): added at the very top of the style's layer
      * stack — above roads, buildings (fill/fill-extrusion) and labels alike. Anchoring below the
      * first symbol layer used to be the "above roads" behavior, but OpenFreeMap's liberty/dark
@@ -33,12 +45,13 @@ object LayerAnchor {
         aboveRoads: Boolean,
     ): Anchor {
         if (aboveRoads) return Anchor.OnTop
+        val filtered = layers.filterNot { (id, _) -> id == WAYPOINT_LAYER_ID }
         val firstRoadLine =
-            layers.firstOrNull { (id, kind) ->
+            filtered.firstOrNull { (id, kind) ->
                 kind == Kind.LINE && ROAD_ID_HINTS.any { hint -> id.contains(hint, ignoreCase = true) }
             }
         if (firstRoadLine != null) return Anchor.Below(firstRoadLine.first)
-        val firstSymbol = layers.firstOrNull { (_, kind) -> kind == Kind.SYMBOL }
+        val firstSymbol = filtered.firstOrNull { (_, kind) -> kind == Kind.SYMBOL }
         return firstSymbol?.let { Anchor.Below(it.first) } ?: Anchor.OnTop
     }
 
@@ -49,7 +62,8 @@ object LayerAnchor {
      * symbol layer found, in stack order; [Anchor.OnTop] if the style has neither.
      */
     fun chooseBase(layers: List<Pair<String, Kind>>): Anchor {
-        val firstLineOrSymbol = layers.firstOrNull { (_, kind) -> kind == Kind.LINE || kind == Kind.SYMBOL }
+        val filtered = layers.filterNot { (id, _) -> id == WAYPOINT_LAYER_ID }
+        val firstLineOrSymbol = filtered.firstOrNull { (_, kind) -> kind == Kind.LINE || kind == Kind.SYMBOL }
         return firstLineOrSymbol?.let { Anchor.Below(it.first) } ?: Anchor.OnTop
     }
 }
