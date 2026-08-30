@@ -8,6 +8,7 @@ import android.graphics.PointF
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.foundation.Image
@@ -615,6 +616,14 @@ private fun RelocateContent(
                 MapLibreMap.OnCameraMoveListener {
                     pinScreen = currentMap.projection.toScreenLocation(currentPin.value)
                 }
+            // Safety net for the MapView-resize case below (keyboard opening/closing the coordinate
+            // panel shrinks/grows the map's Box without moving the camera, so MapLibre never fires
+            // onCameraMove for it): if the resize also nudges the camera idle state, this recomputes
+            // the overlay one more time from the settled projection.
+            val idleListener =
+                MapLibreMap.OnCameraIdleListener {
+                    pinScreen = currentMap.projection.toScreenLocation(currentPin.value)
+                }
             val clickListener =
                 MapLibreMap.OnMapClickListener { latLng ->
                     if (editorOwnsTouch()) {
@@ -633,9 +642,11 @@ private fun RelocateContent(
                     true
                 }
             currentMap.addOnCameraMoveListener(cameraListener)
+            currentMap.addOnCameraIdleListener(idleListener)
             currentMap.addOnMapClickListener(clickListener)
             onDispose {
                 currentMap.removeOnCameraMoveListener(cameraListener)
+                currentMap.removeOnCameraIdleListener(idleListener)
                 currentMap.removeOnMapClickListener(clickListener)
             }
         }
@@ -647,6 +658,27 @@ private fun RelocateContent(
         if (currentMap == null || view == null) {
             onDispose { }
         } else {
+            // The keyboard opening/closing behind the coordinate panel resizes this MapView's Box
+            // without moving the camera, so neither OnCameraMoveListener nor OnCameraIdleListener
+            // above ever fires for it — MapLibre keeps the geographic center and silently recomputes
+            // its projection to the new size, which is exactly what leaves the (screen-space) overlay
+            // stuck at its pre-resize position until something else nudges pinScreen back in sync.
+            // View.layout() runs the MapView's own onSizeChanged (which is what updates the native
+            // projection) before it notifies OnLayoutChangeListeners, but the resize the native side
+            // reacts to is dispatched to the GL/render thread rather than applied synchronously, so
+            // reading map.projection from inside the listener itself can still observe the old size;
+            // posting the read runs it on the next frame, after that dispatch has settled.
+            val layoutListener =
+                View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    val sizeChanged = (right - left != oldRight - oldLeft) || (bottom - top != oldBottom - oldTop)
+                    if (sizeChanged) {
+                        v.post {
+                            pinScreen = currentMap.projection.toScreenLocation(currentPin.value)
+                        }
+                    }
+                }
+            view.addOnLayoutChangeListener(layoutListener)
+
             var dragging = false
             // A gesture that landed while the coordinate editor was open: it is spent dismissing the
             // editor, and stays consumed to its very last event so MapLibre's gesture detector never
@@ -716,7 +748,10 @@ private fun RelocateContent(
                     else -> dragging || dismissing
                 }
             }
-            onDispose { view.setOnTouchListener(null) }
+            onDispose {
+                view.setOnTouchListener(null)
+                view.removeOnLayoutChangeListener(layoutListener)
+            }
         }
     }
 
