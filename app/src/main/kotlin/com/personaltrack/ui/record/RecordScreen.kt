@@ -822,26 +822,37 @@ private fun RecordingContent(
             onDispose { currentMap.removeOnMapClickListener(listener) }
         }
 
-        liveSummary?.let { summary ->
-            StatsHud(
-                summary = summary,
-                metrics = hudMetrics,
-                autoPaused = snapshot.autoPaused,
-                onClick = { snapshot.tripId?.let(onOpenStats) },
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp),
-            )
-        }
-
-        Button(
-            onClick = onStop,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+        // HUD (start) and Stop (end) share one row so they always sit on the same baseline, at the
+        // same inset/padding/height (MAP_CONTROL_HEIGHT) — previously each aligned itself
+        // independently (TopStart vs TopEnd, 12.dp vs 16.dp padding), which visibly misaligned Stop
+        // a few dp below the HUD. The HUD's own horizontalScroll (an owner-picked, unbounded metric
+        // count) is capped by weight(1f, fill = false) so a wide selection never grows under Stop.
+        Row(
+            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.record_stop))
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                liveSummary?.let { summary ->
+                    StatsHud(
+                        summary = summary,
+                        metrics = hudMetrics,
+                        autoPaused = snapshot.autoPaused,
+                        onClick = { snapshot.tripId?.let(onOpenStats) },
+                    )
+                }
+            }
+            Button(
+                onClick = onStop,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                modifier = Modifier.height(MAP_CONTROL_HEIGHT),
+            ) {
+                Text(stringResource(R.string.record_stop))
+            }
         }
 
         val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))

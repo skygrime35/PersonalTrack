@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -93,6 +95,7 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.MAP_CONTROL_HEIGHT
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
@@ -567,27 +570,41 @@ fun GlobalMapScreen(
                         filter.tripIds.size,
                     )
             }
-        FilterChip(
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(top = 8.dp),
-            selected = uiState.displayFilter != TripDisplayFilter.Period(PeriodFilter.AllTime),
-            onClick = { showFilterDialog = true },
-            leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null) },
-            label = { Text(currentFilterLabel) },
-        )
-
-        // Top-start is otherwise empty on this screen (the filter chip above sits top-center) — no
-        // overlay to dodge, unlike RecordScreen's stop button sharing the top row.
-        liveSummary?.let { summary ->
-            StatsHud(
-                summary = summary,
-                metrics = hudMetrics,
-                autoPaused = recordingSnapshot.autoPaused,
-                onClick = { recordingSnapshot.tripId?.let(onOpenStats) },
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp),
+        // HUD (start) and the period filter (end) share one row, at the same inset/padding/height
+        // (MAP_CONTROL_HEIGHT) as RecordScreen's own HUD+Stop row — mirrors that screen's fix for
+        // the same top-row alignment. The HUD's own horizontalScroll (an owner-picked, unbounded
+        // metric count) is capped by weight(1f, fill = false) so a wide selection never grows under
+        // the filter chip. The chip gets an opaque surface + elevation (instead of the M3 default's
+        // near-transparent unselected style) so it reads clearly over every base map, including
+        // SATELLITE.
+        Row(
+            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                liveSummary?.let { summary ->
+                    StatsHud(
+                        summary = summary,
+                        metrics = hudMetrics,
+                        autoPaused = recordingSnapshot.autoPaused,
+                        onClick = { recordingSnapshot.tripId?.let(onOpenStats) },
+                    )
+                }
+            }
+            FilterChip(
+                modifier = Modifier.height(MAP_CONTROL_HEIGHT),
+                selected = uiState.displayFilter != TripDisplayFilter.Period(PeriodFilter.AllTime),
+                onClick = { showFilterDialog = true },
+                leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null) },
+                label = { Text(currentFilterLabel) },
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                elevation = FilterChipDefaults.filterChipElevation(elevation = 4.dp),
             )
         }
 
