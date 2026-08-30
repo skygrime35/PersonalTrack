@@ -64,14 +64,7 @@ object WaypointMarkerRenderer {
         if (layer != null) {
             layer.setProperties(visibility(if (visible) VISIBLE else NONE))
         } else {
-            style.addLayer(
-                SymbolLayer(LAYER_ID, SOURCE_ID).withProperties(
-                    iconImage(get(PIN_ICON_PROP)),
-                    iconAllowOverlap(true),
-                    iconIgnorePlacement(true),
-                    visibility(if (visible) VISIBLE else NONE),
-                ),
-            )
+            style.addLayer(buildLayer(visible))
         }
         // Track/chevron/hillshade layers can be (re-)added by other renderers after this layer
         // was first created — always re-assert "on top" here too, not just from those renderers'
@@ -117,23 +110,50 @@ object WaypointMarkerRenderer {
     /**
      * Re-inserts the waypoint layer at the very top of the style's layer stack, above whatever a
      * track/chevron/hillshade renderer last added there. MapLibre has no "moveLayer" call — the
-     * only way to reorder an existing layer is to remove it and add it back — so this captures the
-     * live [style]'s `getLayer(LAYER_ID)` reference *before* removing it and re-adds that exact
-     * instance rather than building a new [SymbolLayer], preserving every property already set on
-     * it (icon image, `iconAllowOverlap`/`iconIgnorePlacement`, visibility) untouched.
+     * only way to reorder an existing layer is to remove it and add it back.
+     *
+     * Does NOT reuse the removed `Layer` instance, and does NOT call `Style.removeLayer(Layer)`
+     * either — both would still be a use-after-free. Decompiling the cached
+     * `org.maplibre.gl:android-sdk-opengl:13.4.1` AAR's `classes.jar` shows `Style.removeLayer`
+     * (either the `String` or the `Layer` overload) bottoms out in
+     * `NativeMapView.removeLayer(Layer)`, which resolves `layer.getNativePtr()` and calls
+     * `nativeRemoveLayer(ptr)` — destroying the native peer that pointer addresses — while
+     * `Layer.setDetached()` (native-invoked, unreachable from Java) flips the instance's
+     * `detached` flag so any later `setProperties()` on it silently no-ops. Crucially,
+     * `NativeMapView.addLayer(Layer)` has none of the defensive checks `removeLayer(Layer)` does
+     * (no `isDetached()`/`nativePtr == 0` guard): it unconditionally calls
+     * `nativeAddLayer(layer.getNativePtr(), null)`. Re-adding the very instance that was just
+     * removed — via either overload — hands that call a pointer to freed native memory: a
+     * use-after-free, not merely a stale reference. The only safe move is to hand `addLayer` a
+     * *new* native peer, hence [buildLayer] here instead of reusing `layer`.
+     *
+     * No-op if the style isn't loaded, the layer doesn't exist yet (nothing to reorder before the
+     * first [addOrUpdate] call), or the layer is already the topmost one — [Style.getLayers] is
+     * returned in native (bottom-to-top) stack order, so `layers.last()` is what's on top; skipping
+     * the rebuild in that case avoids flashing the pins layer out and back in on every call.
      *
      * This is the invariant's enforcement point: called from [addOrUpdate] itself and from
      * [com.personaltrack.map.TrackRenderer.afterTrackLayersChanged] — the single spot every
      * track/chevron/hillshade layer addition funnels through — so pins end up back on top no
-     * matter which side (waypoints or map layers) changed last. No-op if the style isn't loaded or
-     * the layer doesn't exist yet (nothing to reorder before the first [addOrUpdate] call).
+     * matter which side (waypoints or map layers) changed last.
      */
     fun bringToFront(style: Style) {
         if (!style.isFullyLoaded) return
         val layer = style.getLayer(LAYER_ID) ?: return
+        if (style.layers.lastOrNull()?.id == LAYER_ID) return
+        val visible = layer.visibility.value != NONE
         style.removeLayer(LAYER_ID)
-        style.addLayer(layer)
+        style.addLayer(buildLayer(visible))
     }
+
+    /** Builds a fresh [SymbolLayer] with this renderer's fixed properties; see [bringToFront]'s doc for why it's never reused across a remove/re-add. */
+    private fun buildLayer(visible: Boolean): SymbolLayer =
+        SymbolLayer(LAYER_ID, SOURCE_ID).withProperties(
+            iconImage(get(PIN_ICON_PROP)),
+            iconAllowOverlap(true),
+            iconIgnorePlacement(true),
+            visibility(if (visible) VISIBLE else NONE),
+        )
 
     private fun WaypointEntity.toFeature(): Feature =
         Feature.fromGeometry(Point.fromLngLat(lon, lat)).also {
