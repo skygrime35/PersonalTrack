@@ -105,21 +105,19 @@ object TrackRenderer {
     ) {
         val source = GeoJsonSource(TRIP_SOURCE_ID, tripFeatureCollection(points))
         style.addSource(source)
-        val layer =
-            LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID).withProperties(
-                lineColor(accentColorHex),
-                lineWidth(widthDp),
-                lineOpacity(opacity),
-                lineCap(LINE_CAP_ROUND),
-                lineJoin(LINE_JOIN_ROUND),
-            )
-        addAnchored(style, layer, aboveRoads)
+        addAnchored(style, tripLayer(accentColorHex, opacity, widthDp), aboveRoads)
     }
 
     /**
-     * Incrementally refreshes the live trip source (called as new fixes arrive); adds it first if
-     * missing. If the source already exists, [accentColorHex]/[opacity]/[widthDp] are re-applied to
-     * the existing layer via `setProperties` rather than tearing the layer down and recreating it.
+     * Incrementally refreshes the live trip source (called as new fixes arrive), adding whichever of
+     * the source/layer pair is missing. If both already exist, [accentColorHex]/[opacity]/[widthDp]
+     * are re-applied to the existing layer via `setProperties` rather than tearing it down.
+     *
+     * Presence is decided per object, not from the source alone: MapLibre refuses to remove a source
+     * any layer still references, and [DirectionRenderer]'s chevron/flow layers bind to
+     * [TRIP_SOURCE_ID] — so [clear] can leave a source behind whose line layer is gone. Treating
+     * "source present" as "already drawn" made that half-state permanent: the trip line could then
+     * only ever come back with a brand-new [Style].
      */
     fun updateTripTrack(
         style: Style,
@@ -129,23 +127,46 @@ object TrackRenderer {
         opacity: Float = 1f,
         widthDp: Float = TRIP_LINE_WIDTH_DP,
     ) {
-        val existing = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
-        if (existing != null) {
-            existing.setGeoJson(tripFeatureCollection(points))
-            style.getLayerAs<LineLayer>(TRIP_LAYER_ID)?.setProperties(
-                lineColor(accentColorHex),
-                lineWidth(widthDp),
-                lineOpacity(opacity),
-            )
-        } else {
+        val source = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
+        if (source == null) {
+            // A layer whose source is gone draws nothing, and would make addTripTrack's addLayer
+            // throw on the duplicate id — drop it so the pair is rebuilt from scratch.
+            style.removeLayer(TRIP_LAYER_ID)
             addTripTrack(style, points, accentColorHex, aboveRoads, opacity, widthDp)
+            return
+        }
+        source.setGeoJson(tripFeatureCollection(points))
+        val layer = style.getLayerAs<LineLayer>(TRIP_LAYER_ID)
+        if (layer != null) {
+            layer.setProperties(lineColor(accentColorHex), lineWidth(widthDp), lineOpacity(opacity))
+        } else {
+            addAnchored(style, tripLayer(accentColorHex, opacity, widthDp), aboveRoads)
         }
     }
 
+    /**
+     * Removes the trip line and its source. The source removal is best-effort by MapLibre's own
+     * contract: it is refused while any layer still reads [TRIP_SOURCE_ID] (see
+     * [DirectionRenderer]), which is exactly why [updateTripTrack] re-checks the layer rather than
+     * trusting the source's absence.
+     */
     fun removeTripTrack(style: Style) {
         style.removeLayer(TRIP_LAYER_ID)
         style.removeSource(TRIP_SOURCE_ID)
     }
+
+    private fun tripLayer(
+        accentColorHex: String,
+        opacity: Float,
+        widthDp: Float,
+    ): LineLayer =
+        LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID).withProperties(
+            lineColor(accentColorHex),
+            lineWidth(widthDp),
+            lineOpacity(opacity),
+            lineCap(LINE_CAP_ROUND),
+            lineJoin(LINE_JOIN_ROUND),
+        )
 
     /**
      * Fits the camera to every point, with [paddingPx] on all sides. No-op on an empty list.
@@ -205,23 +226,16 @@ object TrackRenderer {
     ) {
         val source = GeoJsonSource(OVERLAY_SOURCE_ID, overlayFeatureCollection(tracksByTrip))
         style.addSource(source)
-        val layer =
-            LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
-                lineColor(colorHex),
-                lineWidth(widthDp),
-                lineOpacity(opacity),
-                lineCap(LINE_CAP_ROUND),
-                lineJoin(LINE_JOIN_ROUND),
-            )
-        addAnchored(style, layer, aboveRoads)
+        addAnchored(style, overlayLayer(colorHex, opacity, widthDp), aboveRoads)
     }
 
     /**
      * Incrementally refreshes the traces overlay (called as the active trip grows, or the period
      * filter/completed trips change); adds it first if missing. Avoids the clear+rebuild every
-     * screen using this data would otherwise pay on every live fix. If the source already exists,
-     * [colorHex]/[opacity]/[widthDp] are re-applied to the existing layer via `setProperties`
-     * rather than tearing the layer down and recreating it.
+     * screen using this data would otherwise pay on every live fix. Adds back whichever of the
+     * source/layer pair is missing (same per-object presence check as [updateTripTrack], see its
+     * doc); when both exist, [colorHex]/[opacity]/[widthDp] are re-applied to the existing layer via
+     * `setProperties` rather than tearing the layer down and recreating it.
      */
     fun updateAllTracksOverlay(
         style: Style,
@@ -231,16 +245,18 @@ object TrackRenderer {
         opacity: Float = OVERLAY_LINE_OPACITY,
         widthDp: Float = OVERLAY_LINE_WIDTH_DP,
     ) {
-        val existing = style.getSourceAs<GeoJsonSource>(OVERLAY_SOURCE_ID)
-        if (existing != null) {
-            existing.setGeoJson(overlayFeatureCollection(tracksByTrip))
-            style.getLayerAs<LineLayer>(OVERLAY_LAYER_ID)?.setProperties(
-                lineColor(colorHex),
-                lineWidth(widthDp),
-                lineOpacity(opacity),
-            )
-        } else {
+        val source = style.getSourceAs<GeoJsonSource>(OVERLAY_SOURCE_ID)
+        if (source == null) {
+            style.removeLayer(OVERLAY_LAYER_ID)
             addAllTracksOverlay(style, tracksByTrip, aboveRoads, colorHex, opacity, widthDp)
+            return
+        }
+        source.setGeoJson(overlayFeatureCollection(tracksByTrip))
+        val layer = style.getLayerAs<LineLayer>(OVERLAY_LAYER_ID)
+        if (layer != null) {
+            layer.setProperties(lineColor(colorHex), lineWidth(widthDp), lineOpacity(opacity))
+        } else {
+            addAnchored(style, overlayLayer(colorHex, opacity, widthDp), aboveRoads)
         }
     }
 
@@ -248,6 +264,19 @@ object TrackRenderer {
         style.removeLayer(OVERLAY_LAYER_ID)
         style.removeSource(OVERLAY_SOURCE_ID)
     }
+
+    private fun overlayLayer(
+        colorHex: String,
+        opacity: Float,
+        widthDp: Float,
+    ): LineLayer =
+        LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
+            lineColor(colorHex),
+            lineWidth(widthDp),
+            lineOpacity(opacity),
+            lineCap(LINE_CAP_ROUND),
+            lineJoin(LINE_JOIN_ROUND),
+        )
 
     // --- global map: heatmap halo mode ---
 
@@ -263,65 +292,68 @@ object TrackRenderer {
     ) {
         val source = GeoJsonSource(HEATMAP_SOURCE_ID, heatmapFeatureCollection(allPoints))
         style.addSource(source)
-        val layer =
-            HeatmapLayer(HEATMAP_LAYER_ID, HEATMAP_SOURCE_ID).withProperties(
-                heatmapWeight(literal(1f)),
-                heatmapRadius(
-                    interpolate(
-                        exponential(1.5f),
-                        zoom(),
-                        stop(0, literal(2f)),
-                        stop(9, literal(4f)),
-                        stop(13, literal(12f)),
-                        stop(16, literal(24f)),
-                    ),
-                ),
-                // rgba()'s alpha is 0..1 (not 0..255): an out-of-range 'a' makes the native side
-                // reject the whole heatmap-color property silently (logcat-only Mbgl error) and
-                // fall back to MapLibre's default ramp — which is what shipped until this fix.
-                heatmapColor(
-                    interpolate(
-                        linear(),
-                        heatmapDensity(),
-                        stop(0.0, rgba(0, 0, 255, 0f)),
-                        stop(0.25, rgba(0, 0, 255, 0.78f)),
-                        stop(0.5, rgba(0, 220, 0, 0.78f)),
-                        stop(0.75, rgba(255, 220, 0, 0.86f)),
-                        stop(1.0, rgba(255, 0, 0, 1f)),
-                    ),
-                ),
-                // Intensity compensates density pile-up when zooming out — ratios track the inverse
-                // ground-radius ratio between the radius stops; z16 stays at 1 so the zoomed-in look
-                // is unchanged.
-                heatmapIntensity(
-                    interpolate(
-                        exponential(1.5f),
-                        zoom(),
-                        stop(0, literal(HEATMAP_INTENSITY_Z0)),
-                        stop(9, literal(HEATMAP_INTENSITY_Z9)),
-                        stop(13, literal(HEATMAP_INTENSITY_Z13)),
-                        stop(16, literal(HEATMAP_INTENSITY_Z16)),
-                    ),
-                ),
-            )
-        addAnchored(style, layer, aboveRoads)
+        addAnchored(style, heatmapLayer(), aboveRoads)
     }
 
+    private fun heatmapLayer(): HeatmapLayer =
+        HeatmapLayer(HEATMAP_LAYER_ID, HEATMAP_SOURCE_ID).withProperties(
+            heatmapWeight(literal(1f)),
+            heatmapRadius(
+                interpolate(
+                    exponential(1.5f),
+                    zoom(),
+                    stop(0, literal(2f)),
+                    stop(9, literal(4f)),
+                    stop(13, literal(12f)),
+                    stop(16, literal(24f)),
+                ),
+            ),
+            // rgba()'s alpha is 0..1 (not 0..255): an out-of-range 'a' makes the native side
+            // reject the whole heatmap-color property silently (logcat-only Mbgl error) and
+            // fall back to MapLibre's default ramp — which is what shipped until this fix.
+            heatmapColor(
+                interpolate(
+                    linear(),
+                    heatmapDensity(),
+                    stop(0.0, rgba(0, 0, 255, 0f)),
+                    stop(0.25, rgba(0, 0, 255, 0.78f)),
+                    stop(0.5, rgba(0, 220, 0, 0.78f)),
+                    stop(0.75, rgba(255, 220, 0, 0.86f)),
+                    stop(1.0, rgba(255, 0, 0, 1f)),
+                ),
+            ),
+            // Intensity compensates density pile-up when zooming out — ratios track the inverse
+            // ground-radius ratio between the radius stops; z16 stays at 1 so the zoomed-in look
+            // is unchanged.
+            heatmapIntensity(
+                interpolate(
+                    exponential(1.5f),
+                    zoom(),
+                    stop(0, literal(HEATMAP_INTENSITY_Z0)),
+                    stop(9, literal(HEATMAP_INTENSITY_Z9)),
+                    stop(13, literal(HEATMAP_INTENSITY_Z13)),
+                    stop(16, literal(HEATMAP_INTENSITY_Z16)),
+                ),
+            ),
+        )
+
     /**
-     * Incrementally refreshes the heatmap source (called as the active trip grows); adds it first
-     * if missing. Same rationale as [updateAllTracksOverlay].
+     * Incrementally refreshes the heatmap source (called as the active trip grows), adding back
+     * whichever of the source/layer pair is missing. Same rationale as [updateAllTracksOverlay].
      */
     fun updateHeatmapHalo(
         style: Style,
         allPoints: List<TrackPoint>,
         aboveRoads: Boolean = true,
     ) {
-        val existing = style.getSourceAs<GeoJsonSource>(HEATMAP_SOURCE_ID)
-        if (existing != null) {
-            existing.setGeoJson(heatmapFeatureCollection(allPoints))
-        } else {
+        val source = style.getSourceAs<GeoJsonSource>(HEATMAP_SOURCE_ID)
+        if (source == null) {
+            style.removeLayer(HEATMAP_LAYER_ID)
             addHeatmapHalo(style, allPoints, aboveRoads)
+            return
         }
+        source.setGeoJson(heatmapFeatureCollection(allPoints))
+        if (style.getLayer(HEATMAP_LAYER_ID) == null) addAnchored(style, heatmapLayer(), aboveRoads)
     }
 
     fun removeHeatmapHalo(style: Style) {

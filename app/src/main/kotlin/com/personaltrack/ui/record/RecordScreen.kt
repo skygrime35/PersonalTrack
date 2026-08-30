@@ -97,6 +97,7 @@ import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.GradientTrackRenderer
 import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.LiveGradientGate
+import com.personaltrack.map.LiveRenderGate
 import com.personaltrack.map.SpeedColorScale
 import com.personaltrack.map.SpeedTrackCalculator
 import com.personaltrack.map.SpeedTrackRenderer
@@ -142,9 +143,10 @@ import org.maplibre.android.maps.Style
 private const val LIVE_POSITION_ZOOM = 17.0
 private const val SNACKBAR_GAP_DP = 16
 
-/** Throttle for TRACES/HALO's live point-set upload, and the catch-up delay after a skipped one
- *  (see the `liveTrackGate`/`uploadLiveTrack` doc below) — same cadence as [LiveGradientGate]'s own
- *  default, kept as an explicit local constant since that default is private to that class. */
+/** Throttle window for TRACES/CLASSIC/HALO's live point-set upload — also the longest a postponed
+ *  draw can wait before [LiveRenderGate] replays it (see the `liveTrackGate`/`uploadLiveTrack` doc
+ *  below). Same cadence as [LiveGradientGate]'s own default, kept as an explicit local constant
+ *  since that default is private to that class. */
 private const val TRACK_RENDER_THROTTLE_MS = 5_000L
 
 /**
@@ -628,49 +630,68 @@ private fun RecordingContent(
                 }
             }
 
-        // Same throttle for TRACES/HALO's raw-point upload: re-serializing the full trip
+        // Same throttle for TRACES/CLASSIC/HALO's raw-point upload: re-serializing the full trip
         // FeatureCollection via setGeoJson on every accepted fix is just as costly as SPEED/
         // ALTITUDE's segment re-render once a trip runs into the thousands of points (Ultra
-        // precision = 1 fix/s). No color ramp here, so K is a placeholder Unit — the gate is reused
-        // purely for its time-gating. Keyed on style like speedGate/altitudeGate above, so a fresh/
-        // reloaded style has no `lastRenderTs` yet and always renders on its first tick.
-        val liveTrackGate: LiveGradientGate<TrackRenderer.TrackPoint, Unit> =
-            remember(style) {
-                LiveGradientGate(minRefreshIntervalMs = TRACK_RENDER_THROTTLE_MS) { pts -> pts to Unit }
-            }
+        // precision = 1 fix/s). No color ramp here, so the bare timing gate is enough. Keyed on
+        // style like speedGate/altitudeGate above, so a fresh/reloaded style has no window armed yet
+        // and always draws on its first tick.
+        val liveTrackGate: LiveRenderGate<List<TrackRenderer.TrackPoint>> =
+            remember(style) { LiveRenderGate(TRACK_RENDER_THROTTLE_MS) { it.size < 2 } }
 
+        // The track render is an idempotent function of (loaded style, points, mode, options): each
+        // of those is an effect key, so any change replays the draw and nothing else can trigger
+        // one. Two invariants keep that true under cancellation — this effect restarts on every
+        // sampled fix, so it is cancelled far more often than it completes:
+        //   - the throttle only ever *postpones* a draw (LiveRenderGate.Decision.RenderAfter carries
+        //     the window's remaining time, replayed at its end); it never drops one, and an upload
+        //     with nothing to draw never arms the window in the first place — see LiveRenderGate's
+        //     doc for why that one rule is what kept the live track invisible on a fresh screen;
+        //   - the lastRender* sentinels are committed only after the draw actually ran, so a
+        //     cancellation between clear() and the draw can never record "already rendered" over an
+        //     empty map: the next run simply clears and draws again.
         LaunchedEffect(style, points, tracesAboveRoads, heatmapMode, hillshadeActive) {
             val s = style ?: return@LaunchedEffect
-            // Forces an immediate render (bypassing the gate's rate limit) the instant the mode
-            // itself changes — the user just tapped the FAB, they shouldn't wait up to 5s to see it.
-            val force = lastRenderMode != heatmapMode
-            val now = System.currentTimeMillis()
 
-            fun needsClear(rampChanged: Boolean = false) =
+            // True when an input other than the points moved. Anchor, color ramp and mode are baked
+            // into the layers at creation time, so those transitions need a full clear + rebuild —
+            // and must bypass the throttle: the user just tapped the FAB or flipped a toggle.
+            fun rebuildNeeded(rampChanged: Boolean = false) =
                 lastRenderMode != heatmapMode ||
                     (lastAboveRoads != null && lastAboveRoads != tracesAboveRoads) ||
                     (lastHillshadeActive != null && lastHillshadeActive != hillshadeActive) ||
                     rampChanged
 
-            // TRACES/HALO: clear+force render on the same transitions that already force a clear
-            // (mode entry, aboveRoads/hillshade flip) — the FAB/toggle just changed, don't make the
-            // user wait up to 5s to see it. Otherwise let liveTrackGate throttle the upload. When
-            // throttled, wait out the rest of the window and render anyway: `points` never changing
-            // again (recording stops, or fixes stop arriving while auto-paused) means this effect
-            // never re-fires, so without this the last points in flight could stay unrendered
-            // indefinitely. If a newer fix arrives first, the effect restarts and cancels this delay,
-            // so it never races a fresher render.
-            suspend fun uploadLiveTrack(render: () -> Unit) {
-                val clearNeeded = needsClear()
-                if (clearNeeded) TrackRenderer.clear(s)
+            fun commitOptions() {
                 lastRenderMode = heatmapMode
                 lastAboveRoads = tracesAboveRoads
                 lastHillshadeActive = hillshadeActive
-                if (liveTrackGate.onPoints(trackPoints, now, force = clearNeeded) == null) {
-                    delay(TRACK_RENDER_THROTTLE_MS)
-                    liveTrackGate.onPoints(trackPoints, System.currentTimeMillis(), force = true)
+            }
+
+            // Waits out whatever is left of the throttle window, then reports whether a draw is due.
+            // False only when this exact point list is already on screen. A newer fix landing during
+            // the wait cancels and restarts the whole effect, which re-decides against the fresher
+            // list — never a race, never a lost frame.
+            suspend fun renderDue(
+                gate: LiveRenderGate<List<TrackRenderer.TrackPoint>>,
+                force: Boolean,
+            ): Boolean =
+                when (val decision = gate.decide(trackPoints, System.currentTimeMillis(), force)) {
+                    LiveRenderGate.Decision.RenderNow -> true
+                    LiveRenderGate.Decision.UpToDate -> false
+                    is LiveRenderGate.Decision.RenderAfter -> {
+                        delay(decision.delayMs)
+                        true
+                    }
                 }
-                render()
+
+            suspend fun uploadLiveTrack(draw: () -> Unit) {
+                val rebuild = rebuildNeeded()
+                if (!renderDue(liveTrackGate, force = rebuild)) return
+                if (rebuild) TrackRenderer.clear(s)
+                draw()
+                liveTrackGate.commit(trackPoints, System.currentTimeMillis())
+                commitOptions()
             }
 
             when (heatmapMode) {
@@ -697,21 +718,18 @@ private fun RecordingContent(
                 HeatmapMode.HALO ->
                     uploadLiveTrack { TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads) }
                 HeatmapMode.SPEED -> {
-                    val render = speedGate.onPoints(trackPoints, now, force = force) ?: return@LaunchedEffect
-                    if (needsClear(render.rampChanged)) TrackRenderer.clear(s)
-                    lastRenderMode = heatmapMode
-                    lastAboveRoads = tracesAboveRoads
-                    lastHillshadeActive = hillshadeActive
+                    if (!renderDue(speedGate.timing, force = rebuildNeeded())) return@LaunchedEffect
+                    val render = speedGate.render(trackPoints, System.currentTimeMillis())
+                    if (rebuildNeeded(render.rampChanged)) TrackRenderer.clear(s)
                     val bounds = render.boundsKey ?: SpeedColorScale.bounds(emptyList())
                     SpeedTrackRenderer.updateSpeedTracks(s, render.segments, bounds, aboveRoads = tracesAboveRoads)
                     speedBounds = bounds
+                    commitOptions()
                 }
                 HeatmapMode.ALTITUDE -> {
-                    val render = altitudeGate.onPoints(trackPoints, now, force = force) ?: return@LaunchedEffect
-                    if (needsClear(render.rampChanged)) TrackRenderer.clear(s)
-                    lastRenderMode = heatmapMode
-                    lastAboveRoads = tracesAboveRoads
-                    lastHillshadeActive = hillshadeActive
+                    if (!renderDue(altitudeGate.timing, force = rebuildNeeded())) return@LaunchedEffect
+                    val render = altitudeGate.render(trackPoints, System.currentTimeMillis())
+                    if (rebuildNeeded(render.rampChanged)) TrackRenderer.clear(s)
                     val bounds = render.boundsKey
                     if (bounds != null) {
                         AltitudeTrackRenderer.update(
@@ -731,6 +749,7 @@ private fun RecordingContent(
                         AltitudeTrackRenderer.remove(s)
                     }
                     altitudeBounds = bounds
+                    commitOptions()
                 }
             }
         }
