@@ -57,7 +57,6 @@
     <string name="waypoint_relocate_lat">Latitud</string>
     <string name="waypoint_relocate_lon">Longitud</string>
     <string name="waypoint_relocate_invalid">Coordenadas no válidas</string>
-    <string name="waypoint_relocate_apply">Aplicar</string>
     <string name="waypoint_relocate_undo">Deshacer</string>
     <string name="waypoint_relocate_redo">Rehacer</string>
 </resources>

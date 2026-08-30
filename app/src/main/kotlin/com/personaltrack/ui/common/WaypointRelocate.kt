@@ -16,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,8 +39,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -165,6 +161,30 @@ object CoordinateInput {
     fun format(value: Double): String = String.format(Locale.US, "%.${COORDINATE_DECIMALS}f", value)
 }
 
+/**
+ * The single rule deciding whether a touch landing on the map belongs to the coordinate editor
+ * (dismiss it) or to the map (place the pin), kept out of the composable so a unit test can pin it.
+ */
+object CoordinateEditor {
+    /**
+     * True when the lat/lon editor owns the next touch on the map: it is open (a field holds focus,
+     * so the on-screen keyboard belongs to it) *or* it still holds an edit nobody has applied.
+     *
+     * [fieldFocused] is the load-bearing half, and the one that used to be missing. [textEdited] —
+     * `RelocateContent`'s `editingCoords` — only means "the text changed since the last apply", and
+     * *every* apply clears it: the one behind the "Next" IME action, and the one the Latitude field's
+     * own focus loss fires when the user moves to Longitude. So it is false through most of a live
+     * editing session, keyboard up and all, which is exactly when a map tap was still being read as
+     * "place the pin here". It stays ORed in because an *invalid* edit survives focus loss
+     * (`applyTypedCoordinates` leaves it pending and clears nothing), and that pending edit should be
+     * resolved by the same dismissing tap rather than by a pin jump.
+     */
+    fun ownsMapTouch(
+        fieldFocused: Boolean,
+        textEdited: Boolean,
+    ): Boolean = fieldFocused || textEdited
+}
+
 /** A lat/lon pair for [PositionHistory], kept free of any MapLibre type so the undo/redo logic is plain-JVM testable. */
 data class GeoPoint(val lat: Double, val lon: Double)
 
@@ -247,9 +267,23 @@ class PositionHistory(initial: GeoPoint) {
  * - `Gravity.TOP`: if anything ever re-imposes a short explicit height, the shortfall shows up as a
  *   gap at the bottom instead of being split top *and* bottom by the default centring — a gap the
  *   fallback insets below then absorb, whereas clipping cannot be undone.
- * - `SOFT_INPUT_ADJUST_RESIZE` below API 31, mirroring what `DialogWrapper.updateParameters` does on
- *   that path: on API 29 `WindowInsetsCompat` synthesises `Type.ime()` from the growth of
- *   `systemWindowInsets.bottom`, which only happens if the window resizes for the keyboard.
+ * - The soft-input *adjust* mode, pinned on every API level, so the keyboard has exactly one effect
+ *   on this window. The content is padded with `WindowInsets.safeDrawing`, which folds `Type.ime()`
+ *   in, so the window manager must not move the window as well:
+ *   - API 31+: `SOFT_INPUT_ADJUST_NOTHING`. `DialogWrapper.updateParameters` returns before touching
+ *     `softInputMode` there (its `SDK_INT < 31` guard), and `FullScreenDialogWindow` used to leave it
+ *     alone too, so the field stayed at the theme's `adjustUnspecified` and the window manager picked
+ *     resize-or-pan on its own. The panel was then lifted twice — once by the window, once by the
+ *     padding — leaving a keyboard-sized band of bare surface between the fields and the keyboard.
+ *     `Type.ime()` is a real, framework-reported inset from API 30 on, so nothing is lost by telling
+ *     the window manager to keep still.
+ *   - Below API 31: `SOFT_INPUT_ADJUST_RESIZE`, which is *also* exactly what
+ *     `DialogWrapper.updateParameters` sets on that path, so the two `SideEffect`s can never fight
+ *     over the value. It is still needed there: `WindowInsetsCompat` has no real IME inset to report
+ *     on API 29 and synthesises `Type.ime()` from the growth of `systemWindowInsets.bottom`, which
+ *     only happens when the window is told to resize — and `FLAG_LAYOUT_IN_SCREEN |
+ *     FLAG_LAYOUT_INSET_DECOR` turns that growth into an inset report rather than a shorter frame,
+ *     so the single lift is still the padding's.
  */
 internal object FullScreenDialogWindow {
     /** Rewrites [params] in place. Safe to re-apply: every write is idempotent. */
@@ -268,12 +302,14 @@ internal object FullScreenDialogWindow {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             params.fitInsetsTypes = 0
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            // Keep the STATE_* bits, replace only the ADJUST_* ones.
-            params.softInputMode =
-                (params.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+        // Keep the STATE_* bits, replace only the ADJUST_* ones.
+        params.softInputMode =
+            (params.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        }
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            }
     }
 }
 
@@ -357,18 +393,23 @@ private fun Context.findActivity(): Activity? {
  * - tap anywhere on the map ([MapLibreMap.OnMapClickListener]) → the pin jumps there;
  * - drag from the pin itself → fine placement at [RELOCATE_DRAG_GAIN] × the finger's travel.
  *
- * The drag is intercepted on the [MapView] itself ([android.view.View.setOnTouchListener]): a touch that
- * starts within [PIN_GRAB_RADIUS] of the pin is swallowed for the whole gesture (the map never pans),
- * every other touch is passed straight through to MapLibre's own gesture handling. [TrackMap] hands out
- * its [MapView] via `onMapViewReady`, fired once when the view is created.
+ * Both are arbitrated on the [MapView] itself ([android.view.View.setOnTouchListener]), at
+ * `ACTION_DOWN`, because that is the only moment at which the decision is still knowable: MapLibre
+ * reports a tap from `onSingleTapConfirmed`, a double-tap timeout after the finger lifts, and reports
+ * a position rather than a decision. A touch made while the lat/lon editor is open is spent closing it
+ * ([CoordinateEditor.ownsMapTouch]) and swallowed whole, so MapLibre never sees it and cannot move the
+ * pin; a touch that starts within [PIN_GRAB_RADIUS] of the pin is swallowed as a drag (the map never
+ * pans); every other touch is passed straight through to MapLibre's own gesture handling. [TrackMap]
+ * hands out its [MapView] via `onMapViewReady`, fired once when the view is created.
  *
  * This dialog also asks [TrackMap] for `textureMode = true`: a plain `SurfaceView` (MapLibre's default)
  * renders as a black rectangle inside an Android [Dialog] window, whose own window doesn't compose with
  * a `SurfaceView`'s separate hardware layer the way a normal activity window does.
  *
- * Known limits of that interception: a pinch/rotate whose *first* finger lands on the pin is
- * swallowed as a drag (MapLibre never sees the gesture), and the pin is invisible to TalkBack like
- * every other MapLibre-side map content (see AGENTS.md) — Cancel/Confirm stay reachable.
+ * Known limits of that interception: a pinch/rotate whose *first* finger lands on the pin — or on the
+ * map while the coordinate editor is open — is swallowed whole (MapLibre never sees the gesture), and
+ * the pin is invisible to TalkBack like every other MapLibre-side map content (see AGENTS.md) —
+ * Cancel/Confirm stay reachable.
  */
 @Composable
 fun WaypointRelocateDialog(
@@ -439,6 +480,10 @@ private fun RelocateContent(
     var lonText by rememberSaveable { mutableStateOf(CoordinateInput.format(pinLon)) }
     var editingCoords by remember { mutableStateOf(false) }
     var coordError by rememberSaveable { mutableStateOf(false) }
+    // Focus, followed per field, because it — not editingCoords — is what "the coordinate editor is
+    // open" actually means for a touch landing on the map. See [CoordinateEditor.ownsMapTouch].
+    var latFocused by remember { mutableStateOf(false) }
+    var lonFocused by remember { mutableStateOf(false) }
 
     // Captured via rememberUpdatedState so the map-touch listeners below (registered once per MapView
     // in a DisposableEffect, not on every recomposition) always call the current controller/manager
@@ -454,6 +499,15 @@ private fun RelocateContent(
     val positionHistory = remember { PositionHistory(GeoPoint(initialLat, initialLon)) }
     var canUndo by remember { mutableStateOf(positionHistory.canUndo) }
     var canRedo by remember { mutableStateOf(positionHistory.canRedo) }
+
+    /**
+     * [CoordinateEditor.ownsMapTouch] over the live state, called from the map listeners at the
+     * instant the finger lands. Deliberately not a `rememberUpdatedState` snapshot: these are this
+     * composable's own [androidx.compose.runtime.MutableState]s, captured by the listeners once and
+     * read through ever after, so a focus change is visible to the very next touch event instead of
+     * to the next touch event *after* the recomposition that would refresh a snapshot of it.
+     */
+    fun editorOwnsTouch(): Boolean = CoordinateEditor.ownsMapTouch(latFocused || lonFocused, editingCoords)
 
     fun refreshUndoRedoState() {
         canUndo = positionHistory.canUndo
@@ -513,15 +567,21 @@ private fun RelocateContent(
     }
 
     /**
-     * Behind the Apply button, the "Done" IME action, a map tap while typing and a touch on the pin
-     * while typing: applies the in-flight edit if it parses (an invalid one just sets [coordError],
-     * leaving the pin untouched), then unconditionally dismisses the keyboard and ends the editing
-     * session either way — matching how a plain map tap already abandoned an in-flight edit before
-     * this dialog grew an explicit Apply action.
+     * Behind the "Done" IME action and every touch on the map made while the editor is open: applies
+     * the in-flight edit if there is one and it parses (an invalid one just sets [coordError],
+     * leaving the pin untouched), then ends the editing session and dismisses the keyboard either
+     * way.
+     *
+     * Nothing is applied when no edit is pending — a touch that merely dismisses the keyboard must
+     * not re-push the position it is already on, which would add a phantom undo step and re-centre
+     * the camera. The two flags are cleared *before* [androidx.compose.ui.focus.FocusManager.clearFocus]
+     * so the `onFocusChanged` handlers it fires cannot run [applyTypedCoordinates] a second time.
      */
     fun applyAndCloseKeyboard() {
-        applyTypedCoordinates()
+        if (editingCoords) applyTypedCoordinates()
         editingCoords = false
+        latFocused = false
+        lonFocused = false
         currentFocusManager.value.clearFocus()
         currentKeyboardController.value?.hide()
     }
@@ -557,10 +617,12 @@ private fun RelocateContent(
                 }
             val clickListener =
                 MapLibreMap.OnMapClickListener { latLng ->
-                    if (editingCoords) {
-                        // Typing in progress: the tap doesn't place the pin — it applies the in-flight
-                        // edit (or flags it invalid) and dismisses the keyboard. The next, non-editing
-                        // tap is the one that moves the pin.
+                    if (editorOwnsTouch()) {
+                        // Belt and braces only: a touch made while the editor is open is swallowed by
+                        // the MapView's own OnTouchListener below, so MapLibre never turns it into a
+                        // click and this branch is not reached. It stays because the touch listener is
+                        // only installed once TrackMap has handed out its MapView, and a click arriving
+                        // before that must not place the pin either.
                         applyAndCloseKeyboard()
                     } else {
                         pinLat = latLng.latitude
@@ -586,32 +648,38 @@ private fun RelocateContent(
             onDispose { }
         } else {
             var dragging = false
+            // A gesture that landed while the coordinate editor was open: it is spent dismissing the
+            // editor, and stays consumed to its very last event so MapLibre's gesture detector never
+            // sees the sequence and can never fire onMapClick for it.
+            var dismissing = false
             var startPin = PointF()
             var startFinger = PointF()
             view.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        val projected = currentMap.projection.toScreenLocation(currentPin.value)
-                        val touch = PointF(event.x, event.y)
-                        val onPin = RelocateMath.isOnPin(projected, touch, grabRadiusPx)
-                        when {
-                            onPin && editingCoords -> {
-                                // Same rule as a map tap while typing: apply/flag the in-flight edit
-                                // and dismiss the keyboard, but don't start a drag — consume the touch
-                                // so MapLibre never turns it into a click or a pan either.
-                                applyAndCloseKeyboard()
-                                dragging = false
-                                true
-                            }
-                            onPin -> {
+                        if (editorOwnsTouch()) {
+                            // The editor owns this touch: apply the pending edit (or flag it invalid),
+                            // dismiss the keyboard, leave the pin where it is. The *next* touch, with
+                            // the editor closed, is the one that places it.
+                            //
+                            // The decision has to happen here, at ACTION_DOWN, and consume the gesture:
+                            // MapLibre only reports a tap from onSingleTapConfirmed, one double-tap
+                            // timeout after the finger lifts, and it reports a *position*, not a
+                            // decision — leaving the guard to be re-read far too late to still be true.
+                            applyAndCloseKeyboard()
+                            dragging = false
+                            dismissing = true
+                            true
+                        } else {
+                            val projected = currentMap.projection.toScreenLocation(currentPin.value)
+                            val touch = PointF(event.x, event.y)
+                            dismissing = false
+                            if (RelocateMath.isOnPin(projected, touch, grabRadiusPx)) {
                                 dragging = true
                                 startPin = projected
                                 startFinger = touch
-                                currentFocusManager.value.clearFocus()
-                                currentKeyboardController.value?.hide()
                                 true
-                            }
-                            else -> {
+                            } else {
                                 dragging = false
                                 false
                             }
@@ -625,24 +693,27 @@ private fun RelocateContent(
                             pinLon = latLng.longitude
                             pinScreen = moved
                         }
-                        dragging
+                        dragging || dismissing
                     }
                     MotionEvent.ACTION_UP -> {
-                        val handled = dragging
+                        val handled = dragging || dismissing
                         // One history entry for the whole drag, recorded here at its end — not on
                         // every ACTION_MOVE, which only updates the live pin/overlay position.
                         if (dragging) pushPosition(pinLat, pinLon)
                         dragging = false
+                        dismissing = false
                         handled
                     }
                     MotionEvent.ACTION_CANCEL -> {
-                        val handled = dragging
+                        val handled = dragging || dismissing
                         dragging = false
+                        dismissing = false
                         handled
                     }
-                    // Extra fingers landing mid-drag stay swallowed: a gesture that started on the pin
-                    // belongs to the pin until it ends.
-                    else -> dragging
+                    // Extra fingers landing mid-gesture stay swallowed: a gesture that started on the
+                    // pin belongs to the pin until it ends, and one that started on an open editor
+                    // belongs to the editor.
+                    else -> dragging || dismissing
                 }
             }
             onDispose { view.setOnTouchListener(null) }
@@ -652,8 +723,10 @@ private fun RelocateContent(
     Surface(Modifier.fillMaxSize()) {
         // max(what this dialog's window reports, what the activity's window knows) — see
         // rememberHostWindowInsets. safeDrawing already folds the IME in (systemBars ∪ ime ∪
-        // displayCutout), which is what lifts the coordinate panel over the keyboard: no separate
-        // imePadding(), which would double-count the same inset.
+        // displayCutout), and this padding is the *only* thing that lifts the coordinate panel over
+        // the keyboard: no separate imePadding(), and no window-side adjustment either — the window
+        // manager is told to keep the window still (see FullScreenDialogWindow's soft-input bullet),
+        // because a second lift would push the panel a whole keyboard height above the keyboard.
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(hostInsets))) {
             TopAppBar(
                 title = {
@@ -713,33 +786,39 @@ private fun RelocateContent(
                         )
                     }
                 }
-                // Both buttons share one width — the widest label's — via IntrinsicSize.Max on the
-                // Column plus fillMaxWidth() on each button, so the map-mode label (which varies in
-                // width per mode and per locale) never leaves the pair visually unaligned.
-                Column(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).width(IntrinsicSize.Max),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { localMapMode = nextMapMode(localMapMode) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(mapModeLabelRes(localMapMode)), modifier = Modifier.padding(start = 6.dp))
-                    }
-                    FilledTonalButton(
-                        onClick = { map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.waypoint_relocate_recenter), modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
+                // The same speed-dial menu the Map and Record tabs use, in the same corner with the
+                // same insets and paddings: one FAB that opens "map mode" and "recenter". The
+                // windowInsetsPadding is inert here — the dialog's outer Column has already consumed
+                // safeDrawing, so it resolves to zero — but the call is kept identical to
+                // GlobalMapScreen's so the corner can't drift between screens.
+                val currentMapModeLabel = stringResource(mapModeLabelRes(localMapMode))
+                MapActionsMenu(
+                    modifier = Modifier.fillMaxSize(),
+                    fabModifier =
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    items =
+                        listOf(
+                            MapMenuItem(
+                                icon = Icons.Filled.Map,
+                                label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                                stateDescription = currentMapModeLabel,
+                                onClick = { localMapMode = nextMapMode(localMapMode) },
+                            ),
+                            MapMenuItem(
+                                icon = Icons.Filled.MyLocation,
+                                label = stringResource(R.string.waypoint_relocate_recenter),
+                                onClick = {
+                                    map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM))
+                                },
+                            ),
+                        ),
+                )
             }
             // The coordinate panel lives BELOW the map, where a thumb reaches it: the Column's
             // bottom inset padding (system bars, or the IME when it is up) keeps it clear of the
-            // navigation bar, and the map above simply gives up the room. The map Box's
-            // BottomEnd "Recenter" button therefore sits just above the panel, never under it.
+            // navigation bar, and the map above simply gives up the room. The map Box's BottomEnd
+            // actions menu therefore sits just above the panel, never under it. There is no Apply
+            // button: the keyboard's own "Done" key applies, and so does a touch on the map.
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -761,6 +840,7 @@ private fun RelocateContent(
                         ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
+                            latFocused = focus.isFocused
                             if (!focus.isFocused && editingCoords) applyTypedCoordinates()
                         },
                 )
@@ -780,12 +860,10 @@ private fun RelocateContent(
                         ),
                     modifier =
                         Modifier.weight(1f).onFocusChanged { focus ->
+                            lonFocused = focus.isFocused
                             if (!focus.isFocused && editingCoords) applyTypedCoordinates()
                         },
                 )
-                FilledIconButton(onClick = { applyAndCloseKeyboard() }) {
-                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.waypoint_relocate_apply))
-                }
             }
             if (coordError) {
                 Text(

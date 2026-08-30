@@ -16,10 +16,11 @@ import org.robolectric.annotation.Config
  * bottom coordinate panel to survive the navigation bar — the one part of that fix that can be checked
  * without a device, since the rest is what the window manager then does with them.
  *
- * Runs on the three cached Robolectric images, which happen to be exactly the three branches: 29 (no
- * `fitInsetsTypes`, `ADJUST_RESIZE` still meaningful), 33 and 35 (`fitInsetsTypes`, no soft-input
- * override). The starting point of every case is what `DialogWrapper.updateParameters` leaves behind —
- * a `WRAP_CONTENT` window fitted inside the system bars.
+ * Runs on the three cached Robolectric images, which happen to be exactly the branches that matter: 29
+ * (no `fitInsetsTypes`, `ADJUST_RESIZE` still the only way to see the keyboard), 33 and 35
+ * (`fitInsetsTypes`, and `ADJUST_NOTHING` so the window manager leaves the lifting to the padding).
+ * The starting point of every case is what `DialogWrapper.updateParameters` leaves behind — a
+ * `WRAP_CONTENT` window fitted inside the system bars.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 33, 35])
@@ -83,23 +84,39 @@ class FullScreenDialogWindowTest {
 
     @Test
     @Suppress("DEPRECATION") // SOFT_INPUT_ADJUST_RESIZE: deprecated at API 30, still the API 29 mechanism.
-    fun `below API 31 the window resizes for the keyboard, keeping the requested soft-input state`() {
+    fun `the keyboard moves the window only where that is the only way to see it, keeping the soft-input state`() {
         val params = dialogDefaults()
 
         FullScreenDialogWindow.applyTo(params)
 
         val adjust = params.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            // API 29 has no real IME inset: WindowInsetsCompat synthesises Type.ime() from the growth
+            // of the system-window insets, which needs the window to be told to resize. Compose's own
+            // DialogWrapper sets exactly this below 31, so the two SideEffects agree.
             assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjust)
         } else {
-            // API 31+ ignores ADJUST_RESIZE once the decor no longer fits system windows; Compose's own
-            // DialogWrapper leaves it alone there too, and the IME arrives as a real inset instead.
-            assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN, adjust)
+            // From 31 up, DialogWrapper stops touching softInputMode and the IME is a real inset the
+            // content is already padded by: anything but ADJUST_NOTHING lifts the panel a second time
+            // — a keyboard-high band of surface between the fields and the keyboard.
+            assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING, adjust)
         }
         assertEquals(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
             params.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE,
         )
+    }
+
+    @Test
+    fun `whatever the theme left in the adjust field is replaced, never merged`() {
+        // The bug this pins: the field was left untouched from API 31 up, so it kept the platform's
+        // adjustUnspecified and the window manager picked resize-or-pan on its own.
+        val params = dialogDefaults().apply { softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED }
+
+        FullScreenDialogWindow.applyTo(params)
+
+        val adjust = params.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        assertTrue(adjust != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED)
     }
 
     @Test
