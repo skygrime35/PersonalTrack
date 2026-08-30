@@ -2,7 +2,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_theme_label">Theme</string>
-    <string name="settings_theme_desc">Choose the app\'s colour scheme, or follow the device setting.</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -10,7 +9,6 @@
     <string name="settings_hint_theme_light">Theme: light</string>
     <string name="settings_hint_theme_dark">Theme: dark</string>
     <string name="settings_language_label">Language</string>
-    <string name="settings_language_desc">Choose the app\'s display language, or follow the device setting.</string>
     <string name="settings_language_system">System</string>
     <string name="settings_language_en" translatable="false">English</string>
     <string name="settings_language_fr" translatable="false">Français</string>
@@ -22,19 +20,16 @@
     <string name="settings_hint_language_es">Language: Spanish</string>
     <string name="settings_hint_language_de">Language: German</string>
     <string name="settings_units_label">Units</string>
-    <string name="settings_units_desc">Distance, speed and elevation shown in metric or imperial units. GPX files always store metric values.</string>
     <string name="settings_units_metric">Metric</string>
     <string name="settings_units_imperial">Imperial</string>
     <string name="settings_hint_units_metric">Units: metric</string>
     <string name="settings_hint_units_imperial">Units: imperial</string>
     <string name="settings_section_recording">Recording</string>
     <string name="settings_gps_interval_label">GPS interval</string>
-    <string name="settings_gps_interval_desc">Shorter intervals give a more detailed trace but use more battery.</string>
     <string name="settings_gps_interval_seconds">%1$d s</string>
     <string name="settings_auto_pause_label">Auto-pause</string>
-    <string name="settings_auto_pause_desc">Stop recording points while stationary; resumes automatically on movement.</string>
     <string name="settings_ultra_precision_label">Ultra precision</string>
-    <string name="settings_ultra_precision_desc">Maximum GPS fidelity: one fix per second, tighter accuracy filtering, CPU kept awake. Heavy battery use.</string>
+    <string name="settings_ultra_precision_desc">Heavy battery use.</string>
     <string name="settings_hint_ultra_precision_on">Ultra precision enabled</string>
     <string name="settings_hint_ultra_precision_off">Ultra precision disabled</string>
     <string name="settings_battery_optimization_label">Battery optimization</string>
@@ -42,19 +37,12 @@
     <string name="settings_battery_optimization_not_exempted">Not exempted — the system may kill recording in the background.</string>
     <string name="settings_battery_optimization_exempt_action">Exempt</string>
     <string name="settings_section_map">Map</string>
-    <string name="settings_offline_maps_desc">Download map areas for use without a connection</string>
     <string name="settings_open_history">History</string>
-    <string name="settings_open_history_desc">Trips, merging, GPX import and export</string>
     <string name="settings_open_stats">Statistics</string>
-    <string name="settings_open_stats_desc">Distance, speed, records and exploration over time</string>
     <string name="settings_customize_title">Customize</string>
-    <string name="settings_customize_desc">Stats box contents, legends</string>
     <string name="settings_tracks_over_roads_label">Tracks on top</string>
-    <string name="settings_tracks_over_roads_desc">Tracks and heatmap draw above roads and buildings. Turn off to keep the road network readable above them.</string>
     <string name="settings_hillshade_label">Hillshade</string>
-    <string name="settings_hillshade_desc">Overlays a shaded relief on the map (downloads elevation tiles).</string>
     <string name="settings_direction_display_label">Direction of travel</string>
-    <string name="settings_direction_display_desc">Shows which way a track was travelled, on the live map and trip detail.</string>
     <string name="settings_direction_display_off">Off</string>
     <string name="settings_direction_display_chevrons">Chevrons</string>
     <string name="settings_direction_display_animated">Animated</string>
@@ -65,7 +53,6 @@
     <string name="settings_hint_direction_display_both">Direction: both</string>
     <string name="settings_section_hints">Hints</string>
     <string name="settings_confirmation_hints_label">Confirmation hints</string>
-    <string name="settings_confirmation_hints_desc">Brief popups confirm your changes; tap to dismiss.</string>
     <string name="settings_hint_auto_pause_on">Auto-pause enabled</string>
     <string name="settings_hint_auto_pause_off">Auto-pause disabled</string>
     <string name="settings_hint_interval_set">Interval set to %1$d s</string>
@@ -77,9 +64,7 @@
     <string name="settings_hint_hints_off">Hints disabled</string>
     <string name="settings_section_backup">Backup</string>
     <string name="settings_export">Export backup</string>
-    <string name="settings_export_desc">Save the whole database and photos to a file you choose.</string>
     <string name="settings_restore">Restore backup</string>
-    <string name="settings_restore_desc">Replace all current data from a backup file.</string>
     <string name="settings_restore_confirm_title">Replace all current data?</string>
     <string name="settings_restore_confirm_body">Restoring a backup replaces all current data. This cannot be undone.</string>
     <string name="settings_restore_confirm_action">Restore</string>
@@ -95,7 +80,6 @@
     <string name="settings_restore_error_invalid">Invalid backup file.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_about_privacy">All data stays on this device.</string>
-    <string name="settings_about_attribution">Map data © OpenStreetMap contributors, © OpenFreeMap, © OpenMapTiles</string>
     <string name="settings_about_version">Version %1$s</string>
     <string name="settings_map_data_title">Map data</string>
     <string name="settings_map_data_osm">© OpenStreetMap contributors (ODbL)</string>

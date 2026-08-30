@@ -249,11 +249,6 @@ private fun AppearanceSection(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 12.dp),
         )
-        Text(
-            stringResource(R.string.settings_theme_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             THEME_MODE_CHOICES.forEachIndexed { index, choice ->
                 SegmentedButton(
@@ -309,11 +304,6 @@ private fun LanguageSelector(feedbackHints: FeedbackHintState) {
         stringResource(R.string.settings_language_label),
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(top = 16.dp),
-    )
-    Text(
-        stringResource(R.string.settings_language_desc),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -380,11 +370,6 @@ private fun UnitsSelector(
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(top = 16.dp),
     )
-    Text(
-        stringResource(R.string.settings_units_desc),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         UNIT_SYSTEM_CHOICES.forEachIndexed { index, choice ->
             SegmentedButton(
@@ -428,11 +413,6 @@ private fun CustomizeRow(onClick: () -> Unit) {
         Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.settings_customize_title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.settings_customize_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
@@ -458,11 +438,6 @@ private fun RecordingSection(
                     stringResource(R.string.settings_gps_interval_label),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    stringResource(R.string.settings_gps_interval_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Column(Modifier.selectableGroup().padding(top = 4.dp)) {
                     SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
@@ -509,11 +484,6 @@ private fun RecordingSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_auto_pause_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_auto_pause_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = autoPauseEnabled, onCheckedChange = null)
         }
@@ -650,11 +620,6 @@ private fun MapSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_tracks_over_roads_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_tracks_over_roads_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = tracesAboveRoads, onCheckedChange = null)
         }
@@ -680,11 +645,6 @@ private fun MapSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_hillshade_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_hillshade_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = map3dEnabled, onCheckedChange = null)
         }
@@ -693,11 +653,6 @@ private fun MapSection(
             stringResource(R.string.settings_direction_display_label),
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            stringResource(R.string.settings_direction_display_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             DIRECTION_DISPLAY_CHOICES.forEachIndexed { index, choice ->
@@ -721,11 +676,6 @@ private fun MapSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_offline_maps_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
@@ -738,11 +688,6 @@ private fun MapSection(
             Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_open_history), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_open_history_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
@@ -755,11 +700,6 @@ private fun MapSection(
             Icon(Icons.Filled.BarChart, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_open_stats), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_open_stats_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
@@ -822,11 +762,6 @@ private fun HintsSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_confirmation_hints_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_confirmation_hints_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = feedbackHintsEnabled, onCheckedChange = null)
         }
@@ -841,25 +776,13 @@ private fun BackupSection(
     Column {
         Text(stringResource(R.string.settings_section_backup), style = MaterialTheme.typography.titleMedium)
 
-        Text(
-            stringResource(R.string.settings_export_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
         // heightIn AFTER padding: the chain reads outer-to-inner, so a heightIn placed before the
         // padding would count the 4dp inside its 48dp minimum and leave the button surface at 44dp.
-        Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
+        Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.settings_export))
         }
 
-        Text(
-            stringResource(R.string.settings_restore_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.settings_restore))
         }
     }
@@ -882,19 +805,13 @@ private fun AboutSection(context: Context) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 4.dp),
         )
-        Text(
-            stringResource(R.string.settings_about_attribution),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
 
         // Map data: centralized on-map attribution (see TrackMap.kt / AGENTS.md) — this section is
         // the credit's only home, so it must stay accurate.
         Text(
             stringResource(R.string.settings_map_data_title),
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
         Text(
             stringResource(R.string.settings_map_data_osm),

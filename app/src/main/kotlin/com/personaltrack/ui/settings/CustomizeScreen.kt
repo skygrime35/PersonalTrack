@@ -173,11 +173,6 @@ private fun LegendsSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.customize_legend_units_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.customize_legend_units_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = showUnits, onCheckedChange = null)
         }
@@ -204,11 +199,6 @@ private fun MapMenuSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.customize_menu_labels_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.customize_menu_labels_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Switch(checked = showLabels, onCheckedChange = null)
         }
