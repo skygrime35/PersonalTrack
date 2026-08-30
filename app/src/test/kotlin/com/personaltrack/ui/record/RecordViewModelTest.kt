@@ -11,6 +11,7 @@ import com.personaltrack.data.db.WaypointMediaType
 import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
@@ -80,6 +81,7 @@ class RecordViewModelTest {
         collectorScope.launch { viewModel.showWaypoints.collect {} }
         collectorScope.launch { viewModel.waypoints.collect {} }
         collectorScope.launch { viewModel.liveSummary.collect {} }
+        collectorScope.launch { viewModel.currentTripName.collect {} }
     }
 
     @After
@@ -228,6 +230,52 @@ class RecordViewModelTest {
             // Ending the trip (back to IDLE) drops the summary again.
             RecordingState.snapshot.value = RecordingSnapshot()
             awaitCondition { viewModel.liveSummary.value == null }
+        }
+
+    @Test
+    fun `currentTripName tracks the trip currently being recorded, falling back to the default name`() =
+        runBlocking {
+            awaitCondition { viewModel.currentTripName.value == null }
+
+            val startTs = 1_700_000_000_000L
+            val tripId = container.tripDao.insertTrip(TripEntity(startTs = startTs, state = TripState.RECORDING))
+            RecordingState.snapshot.value = RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = tripId)
+
+            // No name set yet: falls back to the default, timestamp-derived display name.
+            awaitCondition { viewModel.currentTripName.value == TripNaming.defaultName(startTs) }
+
+            // A rename (however it reaches the DB) is reflected live.
+            container.tripDao.renameTrip(tripId, "Coastal Hike")
+            awaitCondition { viewModel.currentTripName.value == "Coastal Hike" }
+
+            // Ending the trip (back to IDLE) drops the name again.
+            RecordingState.snapshot.value = RecordingSnapshot()
+            awaitCondition { viewModel.currentTripName.value == null }
+        }
+
+    @Test
+    fun `renameTrip trims the name and persists it, but refuses to save a blank name`() =
+        runBlocking {
+            val startTs = 0L
+            val tripId = container.tripDao.insertTrip(TripEntity(startTs = startTs, state = TripState.RECORDING))
+            RecordingState.snapshot.value = RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = tripId)
+            awaitCondition { viewModel.currentTripName.value == TripNaming.defaultName(startTs) }
+
+            // A blank (or all-whitespace) name is refused: the default display name is unchanged.
+            viewModel.renameTrip(tripId, "   ")
+            delay(50)
+            assertEquals(TripNaming.defaultName(startTs), viewModel.currentTripName.value)
+
+            // A real name is trimmed and persisted, reflected live via the same currentTripName flow.
+            viewModel.renameTrip(tripId, "  Mountain Loop  ")
+            awaitCondition { viewModel.currentTripName.value == "Mountain Loop" }
+
+            // Ending the trip (back to IDLE) unregisters the live Room observer behind currentTripName
+            // before tearDown() cancels collectorScope and resets Dispatchers.Main — same cleanup as
+            // the currentTripName test above; skipping it here previously left that observer registered
+            // into tearDown, racing a late Room callback against Dispatchers.resetMain().
+            RecordingState.snapshot.value = RecordingSnapshot()
+            awaitCondition { viewModel.currentTripName.value == null }
         }
 
     @Test

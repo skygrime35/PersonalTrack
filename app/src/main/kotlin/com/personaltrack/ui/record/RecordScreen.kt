@@ -68,7 +68,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -179,6 +182,7 @@ fun RecordScreen(
     val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_HUD_METRICS)
     val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle(initialValue = true)
     val liveSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
+    val currentTripName by viewModel.currentTripName.collectAsStateWithLifecycle()
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -186,6 +190,7 @@ fun RecordScreen(
     var showBackgroundRationale by remember { mutableStateOf(false) }
     var showSettingsPrompt by remember { mutableStateOf(false) }
     var showMarkSheet by rememberSaveable { mutableStateOf(false) }
+    var showTripNameDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeDialog by rememberSaveable { mutableStateOf(false) }
     // Set by the resume dialog's "Resume" choice, consumed (and reset) the moment the permission flow
     // actually reaches Step.START — carries the choice across the fine/background permission requests,
@@ -308,6 +313,20 @@ fun RecordScreen(
         )
     }
 
+    if (showTripNameDialog) {
+        TripNameDialog(
+            tripName = currentTripName ?: "",
+            onDismiss = { showTripNameDialog = false },
+            onSaveName = { newName ->
+                snapshot.tripId?.let { viewModel.renameTrip(it, newName) }
+            },
+            onStopRecording = {
+                showTripNameDialog = false
+                viewModel.stop()
+            },
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (snapshot.status == RecordingStatus.RECORDING) {
             RecordingContent(
@@ -325,7 +344,8 @@ fun RecordScreen(
                 legendShowUnits = legendShowUnits,
                 liveSummary = liveSummary,
                 feedbackHints = feedbackHints,
-                onStop = { viewModel.stop() },
+                tripName = currentTripName ?: "",
+                onOpenTripNameDialog = { showTripNameDialog = true },
                 onMarkPoint = { showMarkSheet = true },
                 onToggleWaypoints = viewModel::toggleWaypoints,
                 onCycleMapMode = viewModel::cycleMapMode,
@@ -491,7 +511,8 @@ private fun RecordingContent(
     legendShowUnits: Boolean,
     liveSummary: TripSummary?,
     feedbackHints: FeedbackHintState,
-    onStop: () -> Unit,
+    tripName: String,
+    onOpenTripNameDialog: () -> Unit,
     onMarkPoint: () -> Unit,
     onToggleWaypoints: () -> Unit,
     onCycleMapMode: () -> Unit,
@@ -857,11 +878,12 @@ private fun RecordingContent(
             onDispose { currentMap.removeOnMapClickListener(listener) }
         }
 
-        // HUD (start) and Stop (end) share one row so they always sit on the same baseline, at the
-        // same inset/padding/height (MAP_CONTROL_HEIGHT) — previously each aligned itself
-        // independently (TopStart vs TopEnd, 12.dp vs 16.dp padding), which visibly misaligned Stop
-        // a few dp below the HUD. The HUD's own horizontalScroll (an owner-picked, unbounded metric
-        // count) is capped by weight(1f, fill = false) so a wide selection never grows under Stop.
+        // HUD (start) and the trip-name button (end) share one row so they always sit on the same
+        // baseline, at the same inset/padding/height (MAP_CONTROL_HEIGHT) — mirrors GlobalMapScreen's
+        // own HUD+filter-chip row. The HUD's own horizontalScroll (an owner-picked, unbounded metric
+        // count) is capped by weight(1f, fill = false) so a wide selection never grows under the
+        // trip-name button. That button replaces the former always-visible Stop button: it now opens
+        // [TripNameDialog], which carries Stop as its own (unchanged) danger action.
         Row(
             modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -877,17 +899,7 @@ private fun RecordingContent(
                     )
                 }
             }
-            Button(
-                onClick = onStop,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                modifier = Modifier.height(MAP_CONTROL_HEIGHT),
-            ) {
-                Text(stringResource(R.string.record_stop))
-            }
+            TripNameButton(tripName = tripName, onClick = onOpenTripNameDialog)
         }
 
         val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
@@ -1063,6 +1075,41 @@ private fun RecordingActions(
         }
         FilledTonalIconButton(onClick = onMarkPoint, enabled = hasFix, modifier = Modifier.size(MAP_CONTROL_HEIGHT)) {
             Icon(Icons.Filled.EditLocation, contentDescription = stringResource(R.string.record_mark_point))
+        }
+    }
+}
+
+/**
+ * Replaces the former always-visible Stop button (top row, end): opens [TripNameDialog] on tap,
+ * where Stop now lives. Same footprint/style as [GlobalMapScreen][com.personaltrack.ui.map.GlobalMapScreen]'s
+ * period-filter chip — opaque `surface` background (instead of a near-transparent default), 4.dp
+ * elevation so it reads over every base map including SATELLITE, [MAP_CONTROL_HEIGHT] tall, capped
+ * width with a single truncated+ellipsized line so a long trip name never grows past the HUD.
+ */
+@Composable
+private fun TripNameButton(
+    tripName: String,
+    onClick: () -> Unit,
+) {
+    val contentDescription = stringResource(R.string.record_trip_name_button_desc, tripName)
+    Surface(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .height(MAP_CONTROL_HEIGHT)
+                .widthIn(max = 160.dp)
+                .semantics { this.contentDescription = contentDescription },
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+    ) {
+        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(
+                tripName,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }

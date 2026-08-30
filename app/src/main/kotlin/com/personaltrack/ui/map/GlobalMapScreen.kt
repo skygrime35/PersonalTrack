@@ -563,12 +563,19 @@ fun GlobalMapScreen(
                         is PeriodFilter.Custom -> stringResource(R.string.global_map_filter_custom)
                     }
                 TripDisplayFilter.ActiveOnly -> stringResource(R.string.global_map_filter_button_recording)
-                is TripDisplayFilter.Selection ->
-                    pluralStringResource(
-                        R.plurals.global_map_filter_button_trips,
-                        filter.tripIds.size,
-                        filter.tripIds.size,
-                    )
+                is TripDisplayFilter.Selection -> {
+                    val singleTripId = filter.tripIds.singleOrNull()
+                    val singleTrip = singleTripId?.let { id -> completedTrips.find { it.id == id } }
+                    if (singleTrip != null) {
+                        singleTrip.name ?: TripNaming.defaultName(singleTrip.startTs)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.global_map_filter_button_trips,
+                            filter.tripIds.size,
+                            filter.tripIds.size,
+                        )
+                    }
+                }
             }
         // HUD (start) and the period filter (end) share one row, at the same inset/padding/height
         // (MAP_CONTROL_HEIGHT) as RecordScreen's own HUD+Stop row — mirrors that screen's fix for

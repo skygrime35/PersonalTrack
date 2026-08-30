@@ -44,4 +44,10 @@
     <string name="record_mark_video_preview_desc">Waypoint video preview</string>
     <string name="record_mark_advanced">Advanced</string>
     <string name="record_mark_relocate">Move pin</string>
+
+    <string name="record_trip_dialog_title">Trip</string>
+    <string name="record_trip_dialog_name_label">Name</string>
+    <string name="record_trip_dialog_save_name">Save name</string>
+    <string name="record_trip_dialog_stop">Stop recording</string>
+    <string name="record_trip_name_button_desc">Trip: %1$s. Tap to rename or stop recording.</string>
 </resources>

@@ -44,4 +44,10 @@
     <string name="record_mark_video_preview_desc">Vista previa del vídeo del punto de referencia</string>
     <string name="record_mark_advanced">Avanzado</string>
     <string name="record_mark_relocate">Mover el pin</string>
+
+    <string name="record_trip_dialog_title">Ruta</string>
+    <string name="record_trip_dialog_name_label">Nombre</string>
+    <string name="record_trip_dialog_save_name">Guardar nombre</string>
+    <string name="record_trip_dialog_stop">Detener grabación</string>
+    <string name="record_trip_name_button_desc">Ruta: %1$s. Toca para renombrar o detener la grabación.</string>
 </resources>

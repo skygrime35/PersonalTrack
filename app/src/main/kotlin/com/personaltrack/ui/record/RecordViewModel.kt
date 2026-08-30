@@ -13,6 +13,7 @@ import com.personaltrack.data.db.WaypointMediaEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.TripSummary
@@ -144,12 +145,48 @@ class RecordViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    /**
+     * Display name of the trip currently recording/resumed (SPECS trip-name button): the trip's own
+     * [TripEntity.name] if it was renamed, else [TripNaming.defaultName] falls back on its start
+     * time — same "name or default" resolution [com.personaltrack.ui.map.GlobalMapScreen]'s
+     * trip-picker dialog uses for a completed trip's label. Re-subscribes to
+     * [com.personaltrack.data.db.TripDao.observeTrip] whenever the active trip id changes, same
+     * `snapshot.map { it.tripId }` pattern as [tripPoints]/[waypoints] above. Null whenever there is
+     * no active trip (IDLE) or the trip row hasn't loaded yet.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val currentTripName: StateFlow<String?> =
+        snapshot
+            .map { it.tripId }
+            .distinctUntilChanged()
+            .flatMapLatest { tripId ->
+                if (tripId != null) {
+                    container.tripDao.observeTrip(tripId).map { trip -> trip?.let { it.name ?: TripNaming.defaultName(it.startTs) } }
+                } else {
+                    flowOf(null)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+
     fun start() = container.recordingController.start()
 
     /** Reopens [lastCompletedTrip] and appends new points to it — see [RecordScreen]'s resume dialog. */
     fun resume(tripId: Long) = container.recordingController.resume(tripId)
 
     fun stop() = container.recordingController.stop()
+
+    /** Renames the current trip (SPECS trip-name dialog): trims [name] and refuses (no-op) if that
+     *  leaves it blank — mirrors [com.personaltrack.ui.history.HistoryViewModel.rename]'s trim, but
+     *  never clears the name to null the way that screen's rename does, since this dialog has no
+     *  "reset to the default name" affordance. */
+    fun renameTrip(
+        tripId: Long,
+        name: String,
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) { container.tripDao.renameTrip(tripId, trimmed) }
+    }
 
     /** Cycles the base-map mode (see [MapMode] / [nextMapMode]): STANDARD -> TERRAIN -> SATELLITE -> IGN -> MINIMAL -> STANDARD. */
     fun cycleMapMode() {

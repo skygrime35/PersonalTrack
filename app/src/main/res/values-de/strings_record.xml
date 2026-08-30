@@ -44,4 +44,10 @@
     <string name="record_mark_video_preview_desc">Vorschau des Wegpunktvideos</string>
     <string name="record_mark_advanced">Erweitert</string>
     <string name="record_mark_relocate">Markierung verschieben</string>
+
+    <string name="record_trip_dialog_title">Strecke</string>
+    <string name="record_trip_dialog_name_label">Name</string>
+    <string name="record_trip_dialog_save_name">Namen speichern</string>
+    <string name="record_trip_dialog_stop">Aufzeichnung beenden</string>
+    <string name="record_trip_name_button_desc">Strecke: %1$s. Tippen zum Umbenennen oder Beenden der Aufzeichnung.</string>
 </resources>

@@ -44,4 +44,10 @@
     <string name="record_mark_video_preview_desc">Aperçu de la vidéo du repère</string>
     <string name="record_mark_advanced">Avancé</string>
     <string name="record_mark_relocate">Déplacer le repère</string>
+
+    <string name="record_trip_dialog_title">Trajet</string>
+    <string name="record_trip_dialog_name_label">Nom</string>
+    <string name="record_trip_dialog_save_name">Enregistrer le nom</string>
+    <string name="record_trip_dialog_stop">Arrêter l\'enregistrement</string>
+    <string name="record_trip_name_button_desc">Trajet : %1$s. Toucher pour renommer ou arrêter l\'enregistrement.</string>
 </resources>
