@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,14 @@ private const val FAB_ROTATION_DEGREES = 90f
  * same baseline regardless of screen (GlobalMap, Record, TripDetail).
  */
 val MAP_CONTROL_HEIGHT = 40.dp
+
+/** Whether [MapMenuItemRow] shows its text label next to the icon — backs Settings > Personalization
+ *  "Map menu > Show button labels" (see [com.personaltrack.data.settings.SettingsRepository.mapMenuLabels]),
+ *  provided at the app root ([com.personaltrack.MainActivity]) alongside [com.personaltrack.ui.common.LocalUnitSystem].
+ *  True by default so a screen composed without a provider (e.g. a preview) still shows labels. Icons always keep
+ *  their own `contentDescription`/`stateDescription` regardless of this value — only the visible text surface
+ *  is affected, accessibility is unchanged. */
+val LocalMapMenuLabels = compositionLocalOf { true }
 
 /**
  * A single speed-dial FAB replacing a stack of always-visible FABs on a map screen: tapping the
@@ -142,28 +151,36 @@ private fun MapMenuItemRow(
     item: MapMenuItem,
     onClick: () -> Unit,
 ) {
+    val showLabels = LocalMapMenuLabels.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            shadowElevation = 2.dp,
-            modifier = Modifier.clearAndSetSemantics {},
-        ) {
-            Text(
-                text = item.label,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        if (showLabels) {
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 2.dp,
+                modifier = Modifier.clearAndSetSemantics {},
+            ) {
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
         SmallFloatingActionButton(
             onClick = onClick,
             modifier =
-                Modifier.padding(start = 8.dp).size(MAP_CONTROL_HEIGHT).semantics {
-                    item.stateDescription?.let { stateDescription = it }
-                },
+                Modifier
+                    .let { if (showLabels) it.padding(start = 8.dp) else it }
+                    .size(MAP_CONTROL_HEIGHT)
+                    .semantics {
+                        item.stateDescription?.let { stateDescription = it }
+                    },
         ) {
+            // contentDescription stays item.label regardless of showLabels: TalkBack has no visual
+            // Surface to read from when labels are hidden, so the icon itself must still announce it.
             Icon(imageVector = item.icon, contentDescription = item.label)
         }
     }

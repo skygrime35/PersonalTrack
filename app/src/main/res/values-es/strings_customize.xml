@@ -4,4 +4,7 @@
     <string name="customize_section_legends">Leyendas</string>
     <string name="customize_legend_units_label">Mostrar unidades</string>
     <string name="customize_legend_units_desc">Mostrar los sufijos de unidad (km, km/h, m) junto a los valores de la leyenda y del cuadro de estadísticas.</string>
+    <string name="customize_section_map_menu">Menú del mapa</string>
+    <string name="customize_menu_labels_label">Mostrar etiquetas de los botones</string>
+    <string name="customize_menu_labels_desc">Desactiva para mostrar solo iconos en el menú del mapa</string>
 </resources>

@@ -77,6 +77,10 @@ class SettingsViewModel(
     val legendShowUnits =
         settingsRepository.legendShowUnits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    /** Backs the Customize screen's "Show button labels" switch — mirrors [SettingsRepository.mapMenuLabels]. */
+    val mapMenuLabels =
+        settingsRepository.mapMenuLabels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -123,6 +127,10 @@ class SettingsViewModel(
 
     fun setLegendShowUnits(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setLegendShowUnits(enabled) }
+    }
+
+    fun setMapMenuLabels(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setMapMenuLabels(enabled) }
     }
 
     fun exportBackup(out: OutputStream) {

@@ -47,6 +47,7 @@ import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.ThemeMode
+import com.personaltrack.ui.common.LocalMapMenuLabels
 import com.personaltrack.ui.common.LocalUnitSystem
 import com.personaltrack.ui.history.HistoryScreen
 import com.personaltrack.ui.map.GlobalMapScreen
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val unitSystem by container.settings.unitSystem.collectAsStateWithLifecycle(initialValue = UnitSystem.METRIC)
+            val mapMenuLabels by container.settings.mapMenuLabels.collectAsStateWithLifecycle(initialValue = true)
             val darkTheme =
                 when (themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -93,7 +95,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             PersonalTrackTheme(darkTheme = darkTheme) {
-                CompositionLocalProvider(LocalUnitSystem provides unitSystem) {
+                CompositionLocalProvider(
+                    LocalUnitSystem provides unitSystem,
+                    LocalMapMenuLabels provides mapMenuLabels,
+                ) {
                     AppShell(container)
                 }
             }

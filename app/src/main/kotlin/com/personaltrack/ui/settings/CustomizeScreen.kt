@@ -42,11 +42,13 @@ import com.personaltrack.ui.stats.hudMetricLabelRes
 /**
  * "Personalization" screen (Settings > Customize): lets the owner choose which
  * [com.personaltrack.core.HudMetric]s appear in the HUD frame (`ui/common/StatsHud.kt`, on
- * RecordScreen/GlobalMapScreen while recording) and whether legend/HUD values show their units —
- * see [SettingsRepository.hudMetrics]/[SettingsRepository.legendShowUnits]
- * [com.personaltrack.data.settings.SettingsRepository]. Same [SettingsViewModel]/[BackupManager]
- * factory pattern as [SettingsScreen] — only [SettingsViewModel.hudMetrics]/
- * [SettingsViewModel.legendShowUnits] are read here, but the constructor still needs a
+ * RecordScreen/GlobalMapScreen while recording), whether legend/HUD values show their units, and
+ * whether the map speed-dial menu (`ui/common/MapActionsMenu.kt`) shows text labels next to its
+ * icons — see [SettingsRepository.hudMetrics]/[SettingsRepository.legendShowUnits]/
+ * [SettingsRepository.mapMenuLabels] [com.personaltrack.data.settings.SettingsRepository]. Same
+ * [SettingsViewModel]/[BackupManager] factory pattern as [SettingsScreen] — only
+ * [SettingsViewModel.hudMetrics]/[SettingsViewModel.legendShowUnits]/
+ * [SettingsViewModel.mapMenuLabels] are read here, but the constructor still needs a
  * [BackupManager] since both screens share one [SettingsViewModel].
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +72,7 @@ fun CustomizeScreen(
         )
     val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle()
     val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle()
+    val mapMenuLabels by viewModel.mapMenuLabels.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -95,6 +98,8 @@ fun CustomizeScreen(
             HudMetricsSection(selected = hudMetrics, onChange = viewModel::setHudMetrics)
             HorizontalDivider()
             LegendsSection(showUnits = legendShowUnits, onChange = viewModel::setLegendShowUnits)
+            HorizontalDivider()
+            MapMenuSection(showLabels = mapMenuLabels, onChange = viewModel::setMapMenuLabels)
         }
     }
 }
@@ -175,6 +180,37 @@ private fun LegendsSection(
                 )
             }
             Switch(checked = showUnits, onCheckedChange = null)
+        }
+    }
+}
+
+/** The map speed-dial menu's "Show button labels" switch, backing
+ *  [com.personaltrack.data.settings.SettingsRepository.mapMenuLabels] (see [com.personaltrack.ui.common.MapActionsMenu]). */
+@Composable
+private fun MapMenuSection(
+    showLabels: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Column {
+        Text(stringResource(R.string.customize_section_map_menu), style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .toggleable(value = showLabels, role = Role.Switch, onValueChange = onChange),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.customize_menu_labels_label), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.customize_menu_labels_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = showLabels, onCheckedChange = null)
         }
     }
 }

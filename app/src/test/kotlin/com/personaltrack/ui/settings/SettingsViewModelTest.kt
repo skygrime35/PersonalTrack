@@ -141,6 +141,23 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `setMapMenuLabels writes through to SettingsRepository's mapMenuLabels flow`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context)
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
+
+            assertEquals(true, settings.mapMenuLabels.first())
+
+            viewModel.setMapMenuLabels(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, settings.mapMenuLabels.first { !it })
+
+            database.close()
+        }
+
+    @Test
     fun `exportBackup emits ExportSuccess`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()

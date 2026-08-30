@@ -57,6 +57,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val unitSystem = stringPreferencesKey("unit_system")
         val hudMetrics = stringPreferencesKey("hud_metrics")
         val legendShowUnits = booleanPreferencesKey("legend_show_units")
+        val mapMenuLabels = booleanPreferencesKey("map_menu_labels")
     }
 
     companion object {
@@ -212,5 +213,14 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setLegendShowUnits(enabled: Boolean) {
         dataStore.edit { it[Keys.legendShowUnits] = enabled }
+    }
+
+    /** True (default): the map speed-dial menu (`MapActionsMenu`) shows a text label next to each
+     *  item's icon. False: icons only. */
+    val mapMenuLabels: Flow<Boolean> =
+        dataStore.data.map { it[Keys.mapMenuLabels] ?: true }
+
+    suspend fun setMapMenuLabels(enabled: Boolean) {
+        dataStore.edit { it[Keys.mapMenuLabels] = enabled }
     }
 }

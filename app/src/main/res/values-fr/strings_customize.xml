@@ -4,4 +4,7 @@
     <string name="customize_section_legends">Légendes</string>
     <string name="customize_legend_units_label">Afficher les unités</string>
     <string name="customize_legend_units_desc">Afficher les suffixes d\'unité (km, km/h, m) à côté des valeurs de légende et du cadre de stats.</string>
+    <string name="customize_section_map_menu">Menu carte</string>
+    <string name="customize_menu_labels_label">Afficher les libellés des boutons</string>
+    <string name="customize_menu_labels_desc">Désactiver pour n\'afficher que les icônes dans le menu carte</string>
 </resources>

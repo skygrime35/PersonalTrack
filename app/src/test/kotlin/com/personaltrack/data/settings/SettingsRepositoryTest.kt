@@ -196,4 +196,21 @@ class SettingsRepositoryTest {
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.legendShowUnits.first { !it })
         }
+
+    @Test
+    fun `mapMenuLabels defaults to true and round-trips false`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            assertEquals(true, settings.mapMenuLabels.first())
+
+            settings.setMapMenuLabels(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, settings.mapMenuLabels.first { !it })
+        }
 }
