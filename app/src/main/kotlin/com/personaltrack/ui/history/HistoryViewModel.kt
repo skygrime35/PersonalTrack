@@ -26,7 +26,10 @@ import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -142,6 +145,52 @@ class HistoryViewModel(
             onDone(targetId)
         }
     }
+
+    /**
+     * The trips and points [MergePreviewScreen] renders — chronological order, oldest first
+     * (mirrors [TripOperations.mergeTrips]'s target choice). Null while no preview is open.
+     */
+    private val mergePreviewFlow = MutableStateFlow<MergePreview?>(null)
+    val mergePreview: StateFlow<MergePreview?> = mergePreviewFlow.asStateFlow()
+
+    /**
+     * Loads [ids] (and every point they own) once and opens the merge preview. Mirrors
+     * [TripOperations.mergeTrips]'s own resolution: ids that no longer exist are silently dropped,
+     * and fewer than 2 resolved trips refuses (reported through [events]) instead of opening the
+     * preview — matching the refusal a same-input [mergeTrips] call would report.
+     */
+    fun openMergePreview(ids: Set<Long>) {
+        viewModelScope.launch {
+            val preview =
+                withContext(Dispatchers.IO) {
+                    val trips = ids.mapNotNull { tripDao.getTrip(it) }.sortedBy { it.startTs }
+                    if (trips.size < 2) {
+                        null
+                    } else {
+                        val points = tripDao.getPointsForTrips(trips.map { it.id }.toSet()).groupBy { it.tripId }
+                        MergePreview(trips, points)
+                    }
+                }
+            if (preview == null) {
+                eventsChannel.send(getString(R.string.history_merge_refused))
+            } else {
+                mergePreviewFlow.value = preview
+            }
+        }
+    }
+
+    fun closeMergePreview() {
+        mergePreviewFlow.value = null
+    }
+
+    /**
+     * [trips] is chronological (oldest first); [pointsByTrip] keys are trip ids, each already
+     * sorted by ts (see [TripDao.getPointsForTrips]).
+     */
+    data class MergePreview(
+        val trips: List<TripEntity>,
+        val pointsByTrip: Map<Long, List<TrackPointEntity>>,
+    )
 
     /** Crops both ends in one user action: drops points before [startTs] and after [endTs]. */
     fun cropRange(

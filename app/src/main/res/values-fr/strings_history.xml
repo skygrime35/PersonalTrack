@@ -34,6 +34,12 @@
         <item quantity="other">Fusionner %1$d trajets ?</item>
     </plurals>
     <string name="history_merge_dialog_text">Cela combine chronologiquement les trajets sélectionnés en un seul — le plus ancien est conservé, ses traces et repères sont fusionnés dans celui-ci. Cette action est irréversible.</string>
+    <string name="history_merge_preview_title">Aperçu de la fusion</string>
+    <string name="history_merge_confirm">Fusionner</string>
+    <plurals name="history_merge_summary">
+        <item quantity="one">%1$d trajet · %2$s</item>
+        <item quantity="other">%1$d trajets · %2$s</item>
+    </plurals>
     <plurals name="history_delete_selected_dialog_title">
         <item quantity="one">Supprimer %1$d trajet ?</item>
         <item quantity="other">Supprimer %1$d trajets ?</item>

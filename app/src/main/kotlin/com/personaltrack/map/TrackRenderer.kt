@@ -8,6 +8,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.exponential
+import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.heatmapDensity
 import org.maplibre.android.style.expressions.Expression.interpolate
 import org.maplibre.android.style.expressions.Expression.linear
@@ -69,6 +70,8 @@ object TrackRenderer {
     private const val OVERLAY_LAYER_ID = "track-overlay-layer"
     private const val HEATMAP_SOURCE_ID = "track-heatmap-source"
     private const val HEATMAP_LAYER_ID = "track-heatmap-layer"
+    private const val COLORED_SOURCE_ID = "track-colored-source"
+    private const val COLORED_LAYER_ID = "track-colored-layer"
 
 // Intensity compensates density pile-up when zooming out — ratios track the inverse ground-radius
 // ratio between the radius stops; z16 stays at 1 so the zoomed-in look is unchanged.
@@ -78,6 +81,8 @@ object TrackRenderer {
     private const val HEATMAP_INTENSITY_Z16 = 1f
 
     private const val TRIP_ID_PROPERTY = "tripId"
+    private const val COLOR_PROPERTY = "color"
+    private const val COLORED_LINE_WIDTH_DP = 4f
 
     /** Vivid, semi-transparent overlay color: repeated passes over the same street compound visually (Strava-style). */
     const val DEFAULT_OVERLAY_COLOR = "#FF6B00"
@@ -278,6 +283,56 @@ object TrackRenderer {
             lineJoin(LINE_JOIN_ROUND),
         )
 
+    // --- multi-trip preview: one distinct color per trip ---
+
+    /**
+     * One LineString per trip, each carrying its own [colors] entry as a `color` GeoJSON property
+     * consumed by the layer's `lineColor(get("color"))` expression — unlike [addAllTracksOverlay],
+     * which paints every trip the same [colorHex][addAllTracksOverlay]. Built for
+     * [com.personaltrack.ui.history.MergePreviewScreen]'s selection preview, where each candidate
+     * trip needs to stay visually distinguishable before the merge is confirmed. A trip missing
+     * from [colors] falls back to [DEFAULT_OVERLAY_COLOR].
+     */
+    fun addColoredTracks(
+        style: Style,
+        tracks: Map<Long, List<TrackPoint>>,
+        colors: Map<Long, String>,
+        aboveRoads: Boolean = true,
+        widthDp: Float = COLORED_LINE_WIDTH_DP,
+    ) {
+        val source = GeoJsonSource(COLORED_SOURCE_ID, coloredFeatureCollection(tracks, colors))
+        style.addSource(source)
+        addAnchored(style, coloredLayer(widthDp), aboveRoads)
+    }
+
+    fun removeColoredTracks(style: Style) {
+        style.removeLayer(COLORED_LAYER_ID)
+        style.removeSource(COLORED_SOURCE_ID)
+    }
+
+    private fun coloredLayer(widthDp: Float): LineLayer =
+        LineLayer(COLORED_LAYER_ID, COLORED_SOURCE_ID).withProperties(
+            lineColor(get(COLOR_PROPERTY)),
+            lineWidth(widthDp),
+            lineCap(LINE_CAP_ROUND),
+            lineJoin(LINE_JOIN_ROUND),
+        )
+
+    private fun coloredFeatureCollection(
+        tracks: Map<Long, List<TrackPoint>>,
+        colors: Map<Long, String>,
+    ): FeatureCollection {
+        val features =
+            tracks.mapNotNull { (tripId, points) ->
+                multiLineStringOf(points)?.let { geometry ->
+                    Feature.fromGeometry(geometry).also {
+                        it.addStringProperty(COLOR_PROPERTY, colors[tripId] ?: DEFAULT_OVERLAY_COLOR)
+                    }
+                }
+            }
+        return FeatureCollection.fromFeatures(features)
+    }
+
     // --- global map: heatmap halo mode ---
 
     /**
@@ -366,6 +421,7 @@ object TrackRenderer {
         removeTripTrack(style)
         removeAllTracksOverlay(style)
         removeHeatmapHalo(style)
+        removeColoredTracks(style)
         SpeedTrackRenderer.remove(style)
         AltitudeTrackRenderer.remove(style)
     }

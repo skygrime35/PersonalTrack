@@ -60,14 +60,18 @@ class HistoryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private suspend fun seedTrip(): Long {
-        val tripId = db.tripDao().insertTrip(TripEntity(name = "Ride", startTs = 0L))
+    /**
+     * [startTs] defaults to 0L for every existing call site; pass a distinct value to seed trips
+     * with a real chronological order (e.g. for merge-preview ordering assertions).
+     */
+    private suspend fun seedTrip(startTs: Long = 0L): Long {
+        val tripId = db.tripDao().insertTrip(TripEntity(name = "Ride", startTs = startTs))
         db.tripDao().insertPoints(
             listOf(
-                TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0),
-                TrackPointEntity(tripId = tripId, ts = 10_000L, lat = 45.01, lon = 5.01),
-                TrackPointEntity(tripId = tripId, ts = 20_000L, lat = 45.02, lon = 5.02),
-                TrackPointEntity(tripId = tripId, ts = 30_000L, lat = 45.03, lon = 5.03),
+                TrackPointEntity(tripId = tripId, ts = startTs, lat = 45.0, lon = 5.0),
+                TrackPointEntity(tripId = tripId, ts = startTs + 10_000L, lat = 45.01, lon = 5.01),
+                TrackPointEntity(tripId = tripId, ts = startTs + 20_000L, lat = 45.02, lon = 5.02),
+                TrackPointEntity(tripId = tripId, ts = startTs + 30_000L, lat = 45.03, lon = 5.03),
             ),
         )
         return tripId
@@ -211,6 +215,81 @@ class HistoryViewModelTest {
             job.cancel()
             assertNull(result)
             assertTrue(message.orEmpty().contains("Merge refused"))
+        }
+    }
+
+    @Test
+    fun `openMergePreview exposes the selected trips chronologically with their points`() {
+        runBlocking {
+            val tripA = seedTrip(startTs = 0L)
+            val tripB = seedTrip(startTs = 100_000L)
+            // Passed in reverse chronological order on purpose — the preview must still list the
+            // oldest trip first, matching TripOperations.mergeTrips' own target choice.
+            viewModel.openMergePreview(setOf(tripB, tripA))
+            awaitCondition { viewModel.mergePreview.value != null }
+
+            val preview = requireNotNull(viewModel.mergePreview.value)
+            assertEquals(listOf(tripA, tripB), preview.trips.map { it.id })
+            assertEquals(4, preview.pointsByTrip[tripA]?.size)
+            assertEquals(4, preview.pointsByTrip[tripB]?.size)
+        }
+    }
+
+    @Test
+    fun `openMergePreview refuses fewer than 2 trips and reports it via events`() {
+        val eventLatch = CountDownLatch(1)
+        var message: String? = null
+        runBlocking {
+            val tripId = seedTrip()
+            val job =
+                GlobalScope.launch {
+                    message = viewModel.events.first()
+                    eventLatch.countDown()
+                }
+            viewModel.openMergePreview(setOf(tripId))
+            assertTrue(eventLatch.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            assertNull(viewModel.mergePreview.value)
+            assertTrue(message.orEmpty().contains("Merge refused"))
+        }
+    }
+
+    @Test
+    fun `closeMergePreview clears the preview`() {
+        runBlocking {
+            val tripA = seedTrip()
+            val tripB = seedTrip()
+            viewModel.openMergePreview(setOf(tripA, tripB))
+            awaitCondition { viewModel.mergePreview.value != null }
+
+            viewModel.closeMergePreview()
+
+            assertNull(viewModel.mergePreview.value)
+        }
+    }
+
+    @Test
+    fun `merging the ids surfaced by the preview produces a single trip`() {
+        val latch = CountDownLatch(1)
+        var targetId: Long? = null
+        runBlocking {
+            val tripA = seedTrip()
+            val tripB = seedTrip()
+            viewModel.openMergePreview(setOf(tripA, tripB))
+            awaitCondition { viewModel.mergePreview.value != null }
+            val ids = viewModel.mergePreview.value!!.trips.map { it.id }.toSet()
+
+            viewModel.mergeTrips(ids) { result ->
+                targetId = result
+                latch.countDown()
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+
+            val resolvedTargetId = requireNotNull(targetId)
+            assertTrue(resolvedTargetId in ids)
+            val mergedAwaySourceId = (ids - resolvedTargetId).single()
+            assertNull(db.tripDao().getTrip(mergedAwaySourceId))
+            assertEquals(8, db.tripDao().getPoints(resolvedTargetId).size)
         }
     }
 

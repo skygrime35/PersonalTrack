@@ -34,6 +34,12 @@
         <item quantity="other">%1$d Strecken zusammenführen?</item>
     </plurals>
     <string name="history_merge_dialog_text">Dies führt die ausgewählten Strecken chronologisch zu einer Strecke zusammen — die älteste Strecke bleibt erhalten, ihre Spuren und Wegpunkte werden eingefügt. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="history_merge_preview_title">Zusammenführung – Vorschau</string>
+    <string name="history_merge_confirm">Zusammenführen</string>
+    <plurals name="history_merge_summary">
+        <item quantity="one">%1$d Strecke · %2$s</item>
+        <item quantity="other">%1$d Strecken · %2$s</item>
+    </plurals>
     <plurals name="history_delete_selected_dialog_title">
         <item quantity="one">%1$d Strecke löschen?</item>
         <item quantity="other">%1$d Strecken löschen?</item>

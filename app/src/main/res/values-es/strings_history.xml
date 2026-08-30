@@ -34,6 +34,12 @@
         <item quantity="other">¿Combinar %1$d rutas?</item>
     </plurals>
     <string name="history_merge_dialog_text">Esto combina cronológicamente las rutas seleccionadas en una sola: se conserva la ruta más antigua, con sus trazados y puntos de referencia combinados. No se puede deshacer.</string>
+    <string name="history_merge_preview_title">Vista previa de la fusión</string>
+    <string name="history_merge_confirm">Combinar</string>
+    <plurals name="history_merge_summary">
+        <item quantity="one">%1$d ruta · %2$s</item>
+        <item quantity="other">%1$d rutas · %2$s</item>
+    </plurals>
     <plurals name="history_delete_selected_dialog_title">
         <item quantity="one">¿Eliminar %1$d ruta?</item>
         <item quantity="other">¿Eliminar %1$d rutas?</item>

@@ -98,6 +98,7 @@ fun HistoryScreen(
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val activeTrip by viewModel.activeTrip.collectAsStateWithLifecycle()
     val snapshot by container.recordingController.state.collectAsStateWithLifecycle()
+    val mergePreview by viewModel.mergePreview.collectAsStateWithLifecycle()
     var selectedTripId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -120,40 +121,58 @@ fun HistoryScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         val currentTripId = selectedTripId
-        if (currentTripId == null) {
-            val recordingTrip = activeTrip?.takeIf { snapshot.status == RecordingStatus.RECORDING }
-            HistoryListScreen(
-                trips = trips,
-                recordingTrip = recordingTrip,
-                recordingDistanceMeters = snapshot.distanceMeters,
-                recordingElapsedMillis = snapshot.elapsedMillis,
-                onOpenRecord = onOpenRecord,
-                onOpenTrip = { selectedTripId = it },
-                onImportClick = { importLauncher.launch(arrayOf("*/*")) },
-                onDeleteTrips = viewModel::deleteTrips,
-                onMergeTrips = viewModel::mergeTrips,
-                onBack = onBack,
-                modifier = Modifier.padding(padding),
-            )
-        } else {
-            TripDetailScreen(
-                tripId = currentTripId,
-                viewModel = viewModel,
-                container = container,
-                onBack = { selectedTripId = null },
-                onDeleted = { selectedTripId = null },
-                modifier = Modifier.padding(padding),
-            )
+        val preview = mergePreview
+        when {
+            preview != null ->
+                MergePreviewScreen(
+                    preview = preview,
+                    container = container,
+                    onBack = viewModel::closeMergePreview,
+                    onMerge = {
+                        val ids = preview.trips.map { it.id }.toSet()
+                        viewModel.mergeTrips(ids) { viewModel.closeMergePreview() }
+                    },
+                    modifier = Modifier.padding(padding),
+                )
+            currentTripId == null -> {
+                val recordingTrip = activeTrip?.takeIf { snapshot.status == RecordingStatus.RECORDING }
+                HistoryListScreen(
+                    trips = trips,
+                    recordingTrip = recordingTrip,
+                    recordingDistanceMeters = snapshot.distanceMeters,
+                    recordingElapsedMillis = snapshot.elapsedMillis,
+                    onOpenRecord = onOpenRecord,
+                    onOpenTrip = { selectedTripId = it },
+                    onImportClick = { importLauncher.launch(arrayOf("*/*")) },
+                    onDeleteTrips = viewModel::deleteTrips,
+                    onOpenMergePreview = viewModel::openMergePreview,
+                    onBack = onBack,
+                    modifier = Modifier.padding(padding),
+                )
+            }
+            else ->
+                TripDetailScreen(
+                    tripId = currentTripId,
+                    viewModel = viewModel,
+                    container = container,
+                    onBack = { selectedTripId = null },
+                    onDeleted = { selectedTripId = null },
+                    modifier = Modifier.padding(padding),
+                )
         }
     }
 }
 
 /**
  * The trip list, plus its own multi-select mode (long-press a card to enter it): a contextual
- * header replaces the title/import row, tapping toggles membership instead of opening the trip,
- * and the header's Merge/Delete actions dispatch to [onMergeTrips]/[onDeleteTrips] after a
- * confirmation dialog. Selection lives here rather than in [HistoryScreen] — it never needs to
- * survive a switch to the detail screen, since opening a trip is itself disabled while selecting.
+ * header replaces the title/import row, tapping toggles membership instead of opening the trip.
+ * The header's Delete action still dispatches to [onDeleteTrips] behind a confirmation dialog;
+ * Merge instead opens [MergePreviewScreen] via [onOpenMergePreview] — [HistoryScreen] owns that
+ * screen switch, mirroring how it owns the list <-> detail switch. Selection itself stays local to
+ * this composable — it never needs to survive a switch to the detail screen, since opening a trip
+ * is itself disabled while selecting — and outlives a merge-preview round trip via
+ * [rememberSaveable], which is why the cleanup effect below exists: a successful merge deletes the
+ * source trips out from under a selection this composable never sees change.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,14 +185,22 @@ private fun HistoryListScreen(
     onOpenTrip: (Long) -> Unit,
     onImportClick: () -> Unit,
     onDeleteTrips: (Set<Long>, () -> Unit) -> Unit,
-    onMergeTrips: (Set<Long>, (Long?) -> Unit) -> Unit,
+    onOpenMergePreview: (Set<Long>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedIds by rememberSaveable(stateSaver = SelectedIdsSaver) { mutableStateOf(emptySet<Long>()) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var showMergeDialog by rememberSaveable { mutableStateOf(false) }
     val selectionActive = selectedIds.isNotEmpty()
+
+    // Drops ids no longer present in `trips` from the selection — the only way that happens is a
+    // merge started from this same selection deleting its source trips (see the class doc above);
+    // without this, a stale id lingers in `selectedIds` (surviving here via rememberSaveable across
+    // the MergePreviewScreen round trip) and keeps selection mode showing a wrong count.
+    LaunchedEffect(trips) {
+        val liveIds = trips.mapTo(HashSet()) { it.id }
+        if (selectedIds.any { it !in liveIds }) selectedIds = selectedIds.intersect(liveIds)
+    }
 
     BackHandler(enabled = selectionActive) { selectedIds = emptySet() }
 
@@ -182,7 +209,7 @@ private fun HistoryListScreen(
             SelectionTopBar(
                 count = selectedIds.size,
                 onCancel = { selectedIds = emptySet() },
-                onMergeClick = { showMergeDialog = true },
+                onMergeClick = { onOpenMergePreview(selectedIds) },
                 onDeleteClick = { showDeleteDialog = true },
             )
         } else {
@@ -265,31 +292,6 @@ private fun HistoryListScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.history_cancel)) }
-            },
-        )
-    }
-
-    if (showMergeDialog) {
-        AlertDialog(
-            onDismissRequest = { showMergeDialog = false },
-            title = {
-                Text(
-                    pluralStringResource(
-                        R.plurals.history_merge_dialog_title,
-                        selectedIds.size,
-                        selectedIds.size,
-                    ),
-                )
-            },
-            text = { Text(stringResource(R.string.history_merge_dialog_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showMergeDialog = false
-                    onMergeTrips(selectedIds) { selectedIds = emptySet() }
-                }) { Text(stringResource(R.string.history_merge)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showMergeDialog = false }) { Text(stringResource(R.string.history_cancel)) }
             },
         )
     }

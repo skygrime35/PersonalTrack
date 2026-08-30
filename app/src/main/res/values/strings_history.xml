@@ -34,6 +34,12 @@
         <item quantity="other">Merge %1$d trips?</item>
     </plurals>
     <string name="history_merge_dialog_text">This combines the selected trips chronologically into one trip — the oldest trip is kept, its tracks and waypoints merged in. This cannot be undone.</string>
+    <string name="history_merge_preview_title">Merge preview</string>
+    <string name="history_merge_confirm">Merge</string>
+    <plurals name="history_merge_summary">
+        <item quantity="one">%1$d trip · %2$s</item>
+        <item quantity="other">%1$d trips · %2$s</item>
+    </plurals>
     <plurals name="history_delete_selected_dialog_title">
         <item quantity="one">Delete %1$d trip?</item>
         <item quantity="other">Delete %1$d trips?</item>
