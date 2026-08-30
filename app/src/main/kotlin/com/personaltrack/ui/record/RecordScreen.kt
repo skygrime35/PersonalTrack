@@ -639,6 +639,14 @@ private fun RecordingContent(
         val liveTrackGate: LiveRenderGate<List<TrackRenderer.TrackPoint>> =
             remember(style) { LiveRenderGate(TRACK_RENDER_THROTTLE_MS) { it.size < 2 } }
 
+        // Flips true the first time TrackRenderer.updateTripTrack actually draws for the CURRENT
+        // trip — i.e. once TrackRenderer.TRIP_SOURCE_ID exists in the style — which is what
+        // DirectionRenderer.apply needs to attach chevrons to (see its DisposableEffect below).
+        // Reset (remember re-keyed) on style AND tripId change: a style reload has no source yet,
+        // and stop+clear followed by a new recording gets a fresh tripId with an empty trip until
+        // its own first draw, so a stale "ready" from the previous trip must not leak into it.
+        var tripSourceReady by remember(style, snapshot.tripId) { mutableStateOf(false) }
+
         // The track render is an idempotent function of (loaded style, points, mode, options): each
         // of those is an effect key, so any change replays the draw and nothing else can trigger
         // one. Two invariants keep that true under cancellation — this effect restarts on every
@@ -704,6 +712,7 @@ private fun RecordingContent(
                             opacity = 0.25f,
                             widthDp = 3f,
                         )
+                        tripSourceReady = true
                     }
                 HeatmapMode.CLASSIC ->
                     uploadLiveTrack {
@@ -714,6 +723,7 @@ private fun RecordingContent(
                             accentColorHex = TrackRenderer.CLASSIC_COLOR,
                             opacity = 1f,
                         )
+                        tripSourceReady = true
                     }
                 HeatmapMode.HALO ->
                     uploadLiveTrack { TrackRenderer.updateHeatmapHalo(s, trackPoints, aboveRoads = tracesAboveRoads) }
@@ -755,19 +765,25 @@ private fun RecordingContent(
         }
 
         // Direction-of-travel overlay: shares TrackRenderer's live source, so it redraws itself
-        // whenever that source's geojson changes — no separate points sync needed here. `points`
-        // is read via rememberUpdatedState below rather than as a DisposableEffect key: keying on
-        // the full live track (which changes on nearly every GPS fix) would tear down and recreate
-        // this animated overlay every few seconds instead of just leaving it alone. Applies in
-        // TRACES and CLASSIC modes: the chevrons reference the trip source, which is absent in every
-        // other mode.
-        val latestPoints = rememberUpdatedState(points)
-        DisposableEffect(style, tracesAboveRoads, directionDisplay, heatmapMode) {
+        // whenever that source's geojson changes — no separate points sync needed here (that's why
+        // `points`/`trackPoints` aren't a key: keying on the full live track, which changes on
+        // nearly every GPS fix, would tear down and recreate this animated overlay every few
+        // seconds instead of just leaving it alone). `tripSourceReady` IS a key though — on a fresh
+        // Record screen this effect's other keys (style, tracesAboveRoads, directionDisplay,
+        // heatmapMode) are all already stable by the time the points-driven effect above creates
+        // TrackRenderer.TRIP_SOURCE_ID, so without this key DirectionRenderer.apply's own
+        // "source may not exist yet" bail-out (see its doc) would never get a chance to re-run once
+        // the source actually exists — chevrons would just never show up on that first trip.
+        // tripSourceReady resets to false on every style/tripId change (see its declaration above),
+        // so a stop+clear followed by a new recording re-arms this the same way. Applies in TRACES
+        // and CLASSIC modes: the chevrons reference the trip source, which is absent in every other
+        // mode.
+        DisposableEffect(style, tracesAboveRoads, directionDisplay, heatmapMode, tripSourceReady) {
             val s = style
             val animator =
                 if (s != null &&
                     (heatmapMode == HeatmapMode.TRACES || heatmapMode == HeatmapMode.CLASSIC) &&
-                    latestPoints.value.isNotEmpty()
+                    tripSourceReady
                 ) {
                     DirectionRenderer.apply(
                         context,
