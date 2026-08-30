@@ -82,6 +82,7 @@ class RecordViewModelTest {
         collectorScope.launch { viewModel.waypoints.collect {} }
         collectorScope.launch { viewModel.liveSummary.collect {} }
         collectorScope.launch { viewModel.currentTripName.collect {} }
+        collectorScope.launch { viewModel.resumableTrips.collect {} }
     }
 
     @After
@@ -276,6 +277,45 @@ class RecordViewModelTest {
             // into tearDown, racing a late Room callback against Dispatchers.resetMain().
             RecordingState.snapshot.value = RecordingSnapshot()
             awaitCondition { viewModel.currentTripName.value == null }
+        }
+
+    @Test
+    fun `resumableTrips lists every completed trip, newest first`() =
+        runBlocking {
+            awaitCondition { viewModel.resumableTrips.value.isEmpty() }
+
+            val olderId = container.tripDao.insertTrip(TripEntity(startTs = 0L, endTs = 1_000L, state = TripState.COMPLETED))
+            val newerId = container.tripDao.insertTrip(TripEntity(startTs = 5_000L, endTs = 6_000L, state = TripState.COMPLETED))
+
+            awaitCondition { viewModel.resumableTrips.value.size == 2 }
+            assertEquals(listOf(newerId, olderId), viewModel.resumableTrips.value.map { it.id })
+        }
+
+    @Test
+    fun `resume reopens an arbitrary (not just the most recently completed) trip, leaving the other one untouched`() =
+        runBlocking {
+            val olderId =
+                container.tripDao.insertTrip(
+                    TripEntity(startTs = 0L, endTs = 1_000L, distanceMeters = 50.0, state = TripState.COMPLETED),
+                )
+            val mostRecentId =
+                container.tripDao.insertTrip(
+                    TripEntity(startTs = 5_000L, endTs = 6_000L, distanceMeters = 900.0, state = TripState.COMPLETED),
+                )
+            awaitCondition { viewModel.resumableTrips.value.size == 2 }
+
+            // Resumes the OLDER trip explicitly (as ResumeTripPicker's selection would), proving
+            // RecordViewModel.resume isn't limited to lastCompletedTrip.
+            viewModel.resume(olderId)
+
+            // check is a plain (non-suspend) lambda, so poll the already-collected snapshot field
+            // rather than a suspend DAO call — the DB assertions below run once this settles.
+            awaitCondition { RecordingState.snapshot.value.tripId == olderId }
+
+            val resumedTrip = container.tripDao.getTrip(olderId)!!
+            assertEquals(TripState.RECORDING, resumedTrip.state)
+            val untouchedTrip = container.tripDao.getTrip(mostRecentId)!!
+            assertEquals(TripState.COMPLETED, untouchedTrip.state)
         }
 
     @Test

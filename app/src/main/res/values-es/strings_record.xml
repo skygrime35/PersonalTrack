@@ -17,6 +17,8 @@
     <string name="record_resume_dialog_text">Continuar grabando en «%1$s» (%2$s), o iniciar una nueva ruta.</string>
     <string name="record_resume_confirm">Reanudar</string>
     <string name="record_resume_new_trip">Nueva ruta</string>
+    <string name="record_resume_other">Reanudar otra ruta…</string>
+    <string name="record_resume_picker_title">Elige una ruta para reanudar</string>
     <string name="record_approximate_location_warning">La ubicación precisa está desactivada; los trazados serán imprecisos.</string>
     <string name="record_battery_optimization_reminder">La optimización de batería podría interrumpir la grabación.</string>
 
@@ -50,4 +52,6 @@
     <string name="record_trip_dialog_save_name">Guardar nombre</string>
     <string name="record_trip_dialog_stop">Detener grabación</string>
     <string name="record_trip_name_button_desc">Ruta: %1$s. Toca para renombrar o detener la grabación.</string>
+    <string name="record_recording_indicator">Grabando</string>
+    <string name="record_paused_indicator">En pausa</string>
 </resources>

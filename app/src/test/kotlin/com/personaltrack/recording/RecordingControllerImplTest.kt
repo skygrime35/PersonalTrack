@@ -188,4 +188,43 @@ class RecordingControllerImplTest {
             assertEquals(TripState.COMPLETED, trip.state)
             assertEquals(10_000L, trip.endTs)
         }
+
+    @Test
+    fun `resumeInternal on a trip that is not the most recent still adopts it, scoping later points to it`() =
+        runTest {
+            // Older completed trip: the one this test resumes, deliberately NOT the most recent one —
+            // proves resumeInternal was always generic over an arbitrary tripId, never restricted to
+            // "the last trip" the way ResumeTripDialog's default entry point frames it in the UI.
+            val olderTripId =
+                db.tripDao().insertTrip(
+                    TripEntity(startTs = 0L, endTs = 5_000L, distanceMeters = 100.0, state = TripState.COMPLETED),
+                )
+            db.tripDao().insertPoint(TrackPointEntity(tripId = olderTripId, ts = 1_000L, lat = 1.0, lon = 1.0, segment = 0))
+
+            val mostRecentTripId =
+                db.tripDao().insertTrip(
+                    TripEntity(startTs = 10_000L, endTs = 15_000L, distanceMeters = 500.0, state = TripState.COMPLETED),
+                )
+            db.tripDao().insertPoint(TrackPointEntity(tripId = mostRecentTripId, ts = 11_000L, lat = 2.0, lon = 2.0, segment = 0))
+
+            controller.resumeInternal(olderTripId)
+
+            val trip = db.tripDao().getTrip(olderTripId)!!
+            assertEquals(TripState.RECORDING, trip.state)
+            assertEquals(olderTripId, RecordingState.snapshot.value.tripId)
+
+            // A point appended after resume (standing in for RecordingService.handleFix's own insert,
+            // which always targets whatever trip is RECORDING) lands on the resumed trip.
+            db.tripDao().insertPoint(TrackPointEntity(tripId = olderTripId, ts = 20_000L, lat = 3.0, lon = 3.0, segment = 1))
+
+            val olderPoints = db.tripDao().getPoints(olderTripId)
+            assertEquals(2, olderPoints.size)
+            assertEquals(20_000L, olderPoints.last().ts)
+
+            // The untouched, still-most-recent trip is unaffected: still COMPLETED, still just its own
+            // original single point.
+            val mostRecentTrip = db.tripDao().getTrip(mostRecentTripId)!!
+            assertEquals(TripState.COMPLETED, mostRecentTrip.state)
+            assertEquals(1, db.tripDao().getPoints(mostRecentTripId).size)
+        }
 }

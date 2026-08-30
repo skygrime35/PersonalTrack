@@ -17,6 +17,8 @@
     <string name="record_resume_dialog_text">„%1$s“ (%2$s) fortsetzen oder eine neue Strecke starten.</string>
     <string name="record_resume_confirm">Fortsetzen</string>
     <string name="record_resume_new_trip">Neue Strecke</string>
+    <string name="record_resume_other">Andere Strecke fortsetzen…</string>
+    <string name="record_resume_picker_title">Strecke zum Fortsetzen auswählen</string>
     <string name="record_approximate_location_warning">Präziser Standort ist deaktiviert — Spuren werden ungenau sein.</string>
     <string name="record_battery_optimization_reminder">Die Akkuoptimierung kann die Aufzeichnung unterbrechen.</string>
 
@@ -50,4 +52,6 @@
     <string name="record_trip_dialog_save_name">Namen speichern</string>
     <string name="record_trip_dialog_stop">Aufzeichnung beenden</string>
     <string name="record_trip_name_button_desc">Strecke: %1$s. Tippen zum Umbenennen oder Beenden der Aufzeichnung.</string>
+    <string name="record_recording_indicator">Aufzeichnung läuft</string>
+    <string name="record_paused_indicator">Pausiert</string>
 </resources>

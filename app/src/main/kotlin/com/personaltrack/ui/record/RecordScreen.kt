@@ -8,6 +8,13 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +29,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,6 +73,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -127,6 +137,7 @@ import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.common.rememberMeasureFormatter
+import com.personaltrack.ui.common.rememberReduceMotion
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -145,6 +156,11 @@ import org.maplibre.android.maps.Style
 
 private const val LIVE_POSITION_ZOOM = 17.0
 private const val SNACKBAR_GAP_DP = 16
+
+/** [TripNameButton]'s REC indicator: dot size and blink half-cycle (full period is twice this, alpha
+ *  ramping 1 -> 0.2 -> 1 via [RepeatMode.Reverse]). */
+private const val RECORDING_DOT_SIZE_DP = 8
+private const val RECORDING_DOT_BLINK_MS = 1_000
 
 /** Throttle window for TRACES/CLASSIC/HALO's live point-set upload — also the longest a postponed
  *  draw can wait before [LiveRenderGate] replays it (see the `liveTrackGate`/`uploadLiveTrack` doc
@@ -183,6 +199,7 @@ fun RecordScreen(
     val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle(initialValue = true)
     val liveSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
     val currentTripName by viewModel.currentTripName.collectAsStateWithLifecycle()
+    val resumableTrips by viewModel.resumableTrips.collectAsStateWithLifecycle()
     val feedbackHints = rememberFeedbackHintState(container.settings)
 
     var permissions by remember { mutableStateOf(PermissionsState.from(context)) }
@@ -192,9 +209,11 @@ fun RecordScreen(
     var showMarkSheet by rememberSaveable { mutableStateOf(false) }
     var showTripNameDialog by rememberSaveable { mutableStateOf(false) }
     var showResumeDialog by rememberSaveable { mutableStateOf(false) }
-    // Set by the resume dialog's "Resume" choice, consumed (and reset) the moment the permission flow
-    // actually reaches Step.START — carries the choice across the fine/background permission requests,
-    // which the dialog itself may have to wait behind.
+    var showResumeOtherPicker by rememberSaveable { mutableStateOf(false) }
+    // Set by the resume dialog's "Resume" choice or the resume-another-trip picker's selection,
+    // consumed (and reset) the moment the permission flow actually reaches Step.START — carries the
+    // choice across the fine/background permission requests, which the dialog itself may have to
+    // wait behind.
     var pendingResumeTripId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     fun proceed() {
@@ -282,6 +301,10 @@ fun RecordScreen(
                     pendingResumeTripId = trip.id
                     beginPermissionFlow()
                 },
+                onResumeOther = {
+                    showResumeDialog = false
+                    showResumeOtherPicker = true
+                },
                 onNewTrip = {
                     showResumeDialog = false
                     pendingResumeTripId = null
@@ -290,6 +313,18 @@ fun RecordScreen(
                 onDismiss = { showResumeDialog = false },
             )
         }
+    }
+
+    if (showResumeOtherPicker) {
+        ResumeTripPicker(
+            trips = resumableTrips,
+            onSelect = { tripId ->
+                showResumeOtherPicker = false
+                pendingResumeTripId = tripId
+                beginPermissionFlow()
+            },
+            onDismiss = { showResumeOtherPicker = false },
+        )
     }
 
     if (showMarkSheet) {
@@ -357,6 +392,7 @@ fun RecordScreen(
                 lastTrip = lastTrip,
                 permissions = permissions,
                 onStart = { onStartClicked() },
+                onResumeOther = { showResumeOtherPicker = true },
             )
         }
     }
@@ -367,6 +403,7 @@ private fun IdleContent(
     lastTrip: TripEntity?,
     permissions: PermissionsState,
     onStart: () -> Unit,
+    onResumeOther: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -434,6 +471,14 @@ private fun IdleContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+        } else {
+            // No last trip to prime ResumeTripDialog with (SPECS resume-another-trip): the picker is
+            // still reachable directly from here so an older completed trip can be resumed even when
+            // there's no "last" one to offer through the usual Start-tap dialog.
+            Spacer(Modifier.height(24.dp))
+            TextButton(onClick = onResumeOther) {
+                Text(stringResource(R.string.record_resume_other))
             }
         }
         if (!batteryExempted) {
@@ -899,7 +944,7 @@ private fun RecordingContent(
                     )
                 }
             }
-            TripNameButton(tripName = tripName, onClick = onOpenTripNameDialog)
+            TripNameButton(tripName = tripName, autoPaused = snapshot.autoPaused, onClick = onOpenTripNameDialog)
         }
 
         val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
@@ -1085,13 +1130,21 @@ private fun RecordingActions(
  * period-filter chip — opaque `surface` background (instead of a near-transparent default), 4.dp
  * elevation so it reads over every base map including SATELLITE, [MAP_CONTROL_HEIGHT] tall, capped
  * width with a single truncated+ellipsized line so a long trip name never grows past the HUD.
+ *
+ * Carries a small REC indicator ([RecordingIndicatorDot]) to the right of the name, inside the same
+ * frame: blinking red while actively recording, a fixed (non-blinking) outline-colored dot while
+ * [autoPaused] — this composable is only ever shown while [snapshot's status][RecordingSnapshot.status]
+ * is RECORDING (see [RecordingContent]'s IDLE/RECORDING split), so [autoPaused] alone decides which.
  */
 @Composable
 private fun TripNameButton(
     tripName: String,
+    autoPaused: Boolean,
     onClick: () -> Unit,
 ) {
-    val contentDescription = stringResource(R.string.record_trip_name_button_desc, tripName)
+    val statusDescription =
+        stringResource(if (autoPaused) R.string.record_paused_indicator else R.string.record_recording_indicator)
+    val contentDescription = stringResource(R.string.record_trip_name_button_desc, tripName) + " $statusDescription."
     Surface(
         onClick = onClick,
         modifier =
@@ -1103,15 +1156,50 @@ private fun TripNameButton(
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
     ) {
-        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 tripName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            Spacer(Modifier.width(6.dp))
+            RecordingIndicatorDot(autoPaused = autoPaused)
         }
     }
+}
+
+/** See [TripNameButton]'s own doc for when each of blinking/fixed applies. Reduced-motion (system
+ *  "remove animations" accessibility setting, see [rememberReduceMotion]) drops the blink but keeps
+ *  the dot itself fully opaque and correctly colored — flashing content is exactly what that setting
+ *  asks to avoid, unlike [RecordingIndicatorDot]'s color, which still carries live status. */
+@Composable
+private fun RecordingIndicatorDot(autoPaused: Boolean) {
+    val reduceMotion = rememberReduceMotion()
+    val alpha: Float
+    if (!autoPaused && !reduceMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "recordingIndicator")
+        val animatedAlpha by
+            infiniteTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 0.2f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(RECORDING_DOT_BLINK_MS, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "recordingIndicatorAlpha",
+            )
+        alpha = animatedAlpha
+    } else {
+        alpha = 1f
+    }
+    val color = if (autoPaused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
+    Box(Modifier.size(RECORDING_DOT_SIZE_DP.dp).alpha(alpha).background(color, CircleShape))
 }
 
 @Composable
@@ -1143,19 +1231,28 @@ private fun LocationDeniedDialog(
 }
 
 /** Offered on every Start tap while a finished trip exists (SPECS resume): reopen it and keep
- *  appending to it, or leave it alone and start a brand-new trip. Dismissing cancels either way. */
+ *  appending to it, leave it alone and start a brand-new trip, or pick a different completed trip
+ *  entirely via [onResumeOther] (opens [ResumeTripPicker]). Dismissing cancels every choice. */
 @Composable
 private fun ResumeTripDialog(
     tripName: String,
     tripDistance: String,
     onResume: () -> Unit,
+    onResumeOther: () -> Unit,
     onNewTrip: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.record_resume_dialog_title)) },
-        text = { Text(stringResource(R.string.record_resume_dialog_text, tripName, tripDistance)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.record_resume_dialog_text, tripName, tripDistance))
+                TextButton(onClick = onResumeOther) {
+                    Text(stringResource(R.string.record_resume_other))
+                }
+            }
+        },
         confirmButton = { TextButton(onClick = onResume) { Text(stringResource(R.string.record_resume_confirm)) } },
         dismissButton = { TextButton(onClick = onNewTrip) { Text(stringResource(R.string.record_resume_new_trip)) } },
     )

@@ -17,6 +17,8 @@
     <string name="record_resume_dialog_text">Continue recording into “%1$s” (%2$s), or start a new trip.</string>
     <string name="record_resume_confirm">Resume</string>
     <string name="record_resume_new_trip">New trip</string>
+    <string name="record_resume_other">Resume another trip…</string>
+    <string name="record_resume_picker_title">Choose a trip to resume</string>
     <string name="record_approximate_location_warning">Precise location is off — tracks will be inaccurate.</string>
     <string name="record_battery_optimization_reminder">Battery optimization may interrupt recording.</string>
 
@@ -50,4 +52,6 @@
     <string name="record_trip_dialog_save_name">Save name</string>
     <string name="record_trip_dialog_stop">Stop recording</string>
     <string name="record_trip_name_button_desc">Trip: %1$s. Tap to rename or stop recording.</string>
+    <string name="record_recording_indicator">Recording</string>
+    <string name="record_paused_indicator">Paused</string>
 </resources>

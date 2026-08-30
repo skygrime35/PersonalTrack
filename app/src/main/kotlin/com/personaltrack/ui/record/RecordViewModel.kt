@@ -78,6 +78,14 @@ class RecordViewModel(
             .map { it.firstOrNull() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
+    /** Every completed trip, newest first (same ordering as [lastCompletedTrip]'s own source query):
+     *  backs [ResumeTripPicker], opened from the resume-last-trip dialog's "Resume another trip…"
+     *  choice, or straight from the Idle screen when there is no last trip to prime that dialog with. */
+    val resumableTrips: StateFlow<List<TripEntity>> =
+        container.tripDao
+            .observeCompletedTrips()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     /** Mirrors [com.personaltrack.data.settings.SettingsRepository.mapMode]. STANDARD by default. */
     val mapMode: StateFlow<MapMode> =
         container.settings.mapMode
@@ -170,7 +178,9 @@ class RecordViewModel(
 
     fun start() = container.recordingController.start()
 
-    /** Reopens [lastCompletedTrip] and appends new points to it — see [RecordScreen]'s resume dialog. */
+    /** Reopens the given completed trip — [lastCompletedTrip] from the resume-last-trip dialog, or any
+     *  other one picked via [ResumeTripPicker] — and appends new points to it; [RecordingController.resume]
+     *  was always generic over an arbitrary trip id, never limited to "the last trip". */
     fun resume(tripId: Long) = container.recordingController.resume(tripId)
 
     fun stop() = container.recordingController.stop()
