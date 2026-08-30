@@ -17,6 +17,8 @@
     <string name="global_map_filter_current_recording">Aktuelle Aufnahme</string>
     <string name="global_map_filter_choose_trips">Strecken wählen…</string>
     <string name="global_map_filter_apply">Übernehmen</string>
+    <string name="global_map_filter_multi_hint">Strecke lange drücken, um mehrere auszuwählen</string>
+    <string name="global_map_filter_multi_select_label">Mehrfachauswahl</string>
 
     <string name="global_map_mode_traces">Spuren</string>
     <string name="global_map_mode_classic">Klassisch</string>

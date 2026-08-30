@@ -54,3 +54,36 @@ sealed interface TripDisplayFilter {
 
     data class Selection(val tripIds: Set<Long>) : TripDisplayFilter
 }
+
+/**
+ * Pure selection state backing `ChooseTripsDialog` (see GlobalMapScreen): the trip list starts in
+ * single-tap mode, where tapping any row applies that trip alone (`TripDisplayFilter.Selection`
+ * of one id) and closes the dialog immediately — no Apply button needed. A long-press on a row
+ * switches to multi-select mode ([multiSelect] = true), where a tap instead toggles that row's
+ * checkbox and an explicit Apply button is needed to commit [selectedIds].
+ */
+data class TripSelectionState(
+    val multiSelect: Boolean,
+    val selectedIds: Set<Long>,
+) {
+    /** Multi-select mode only: flips [id]'s checked state. Throws outside multi-select — see [enterMulti]. */
+    fun toggle(id: Long): TripSelectionState {
+        check(multiSelect) { "toggle() only applies once multi-select mode is entered — see enterMulti()" }
+        return copy(selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id)
+    }
+
+    /** Switches into multi-select mode (idempotent) with [id] checked alongside whatever is already selected. */
+    fun enterMulti(id: Long): TripSelectionState = copy(multiSelect = true, selectedIds = selectedIds + id)
+
+    companion object {
+        /**
+         * Starting state for the dialog: mirrors what [TripDisplayFilter.Selection] the map is
+         * currently showing. More than one id already selected means the user built that set via
+         * multi-select before, so the list reopens directly in multi-select mode with those trips
+         * checked; zero or one id (no selection yet, or a single trip picked by a plain tap) starts
+         * in single-tap mode instead.
+         */
+        fun initial(currentlySelected: Set<Long>): TripSelectionState =
+            TripSelectionState(multiSelect = currentlySelected.size > 1, selectedIds = currentlySelected)
+    }
+}

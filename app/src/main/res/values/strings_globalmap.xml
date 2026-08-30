@@ -17,6 +17,8 @@
     <string name="global_map_filter_current_recording">Current recording</string>
     <string name="global_map_filter_choose_trips">Choose trips…</string>
     <string name="global_map_filter_apply">Apply</string>
+    <string name="global_map_filter_multi_hint">Long-press a trip to select several</string>
+    <string name="global_map_filter_multi_select_label">Multi-select</string>
 
     <string name="global_map_mode_traces">Traces</string>
     <string name="global_map_mode_classic">Classic</string>

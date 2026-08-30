@@ -17,6 +17,8 @@
     <string name="global_map_filter_current_recording">Grabación actual</string>
     <string name="global_map_filter_choose_trips">Elegir rutas…</string>
     <string name="global_map_filter_apply">Aplicar</string>
+    <string name="global_map_filter_multi_hint">Mantén pulsada una ruta para seleccionar varias</string>
+    <string name="global_map_filter_multi_select_label">Selección múltiple</string>
 
     <string name="global_map_mode_traces">Trazados</string>
     <string name="global_map_mode_classic">Clásico</string>
