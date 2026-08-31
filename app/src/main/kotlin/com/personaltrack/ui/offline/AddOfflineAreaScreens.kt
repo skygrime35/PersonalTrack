@@ -41,6 +41,8 @@ import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.PredefinedPacks
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.map.includesBaseMap
+import com.personaltrack.map.includesTerrain
 import com.personaltrack.ui.common.rememberAppLocale
 
 /** First step of "Add" (must-have #4): choose between a predefined pack and a custom framed area. */
@@ -198,10 +200,10 @@ fun AddPacksScreen(
                                     availability.message,
                                     style = MaterialTheme.typography.bodySmall,
                                     color =
-                                        if (availability.isError) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
+                                        if (availability.enabled) {
                                             MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.error
                                         },
                                 )
                             }
@@ -216,7 +218,7 @@ fun AddPacksScreen(
 /** Packs cover whole countries/regions: a low min zoom keeps the low-detail overview tiles too. */
 private const val PACK_MIN_ZOOM = 0
 
-private data class PackAvailability(val enabled: Boolean, val message: String, val isError: Boolean)
+private data class PackAvailability(val enabled: Boolean, val message: String)
 
 /** Estimates a pack's download for [selection] — base map, terrain, or both — and whether it's within limits. */
 @Composable
@@ -228,8 +230,8 @@ private fun packAvailability(
     val terrainEstimate = remember(pack) { DemSpec.estimate(pack.bounds, pack.maxZoom) }
     val locale = rememberAppLocale()
 
-    val includeBase = selection != OfflineContentSelection.TERRAIN
-    val includeTerrain = selection != OfflineContentSelection.BASE_MAP
+    val includeBase = selection.includesBaseMap
+    val includeTerrain = selection.includesTerrain
     val baseTooLarge = includeBase && baseEstimate is TileEstimate.TooLarge
     val terrainTooLarge = includeTerrain && terrainEstimate is TileEstimate.TooLarge
 
@@ -256,5 +258,5 @@ private fun packAvailability(
                 }.joinToString(" · ")
         }
 
-    return PackAvailability(enabled = !baseTooLarge && !terrainTooLarge, message = message, isError = baseTooLarge || terrainTooLarge)
+    return PackAvailability(enabled = !baseTooLarge && !terrainTooLarge, message = message)
 }

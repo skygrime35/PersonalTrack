@@ -19,14 +19,6 @@ class TripEditMathTest {
     }
 
     @Test
-    fun `fractionForIndex is the inverse of indexForFraction at exact indices`() {
-        assertEquals(0f, TripEditMath.fractionForIndex(5, 0), 0.0001f)
-        assertEquals(0.5f, TripEditMath.fractionForIndex(5, 2), 0.0001f)
-        assertEquals(1f, TripEditMath.fractionForIndex(5, 4), 0.0001f)
-        assertEquals(0f, TripEditMath.fractionForIndex(1, 0), 0.0001f)
-    }
-
-    @Test
     fun `clampSplitIndex never leaves either side empty`() {
         assertEquals(1, TripEditMath.clampSplitIndex(0, 4))
         assertEquals(3, TripEditMath.clampSplitIndex(10, 4))
@@ -46,5 +38,43 @@ class TripEditMathTest {
         assertEquals(3, TripEditMath.clampCropEnd(endIndex = 1, startIndex = 2, pointCount = 5))
         assertEquals(4, TripEditMath.clampCropEnd(endIndex = 4, startIndex = 2, pointCount = 5))
         assertEquals(4, TripEditMath.clampCropEnd(endIndex = 99, startIndex = 2, pointCount = 5))
+    }
+
+    @Test
+    fun `keptAndRemoved splits a middle window into the window itself and everything outside it`() {
+        val items = listOf(10, 11, 12, 13, 14)
+
+        val (kept, removed) = TripEditMath.keptAndRemoved(items, startIndex = 1, endIndex = 3)
+
+        assertEquals(listOf(11, 12, 13), kept)
+        assertEquals(listOf(10, 14), removed)
+    }
+
+    @Test
+    fun `keptAndRemoved keeps everything when the window spans the whole list`() {
+        val items = listOf(1, 2, 3)
+
+        val (kept, removed) = TripEditMath.keptAndRemoved(items, startIndex = 0, endIndex = 2)
+
+        assertEquals(items, kept)
+        assertEquals(emptyList<Int>(), removed)
+    }
+
+    @Test
+    fun `keptAndRemoved clamps an end index past the list bounds`() {
+        val items = listOf(1, 2, 3)
+
+        val (kept, removed) = TripEditMath.keptAndRemoved(items, startIndex = 1, endIndex = 99)
+
+        assertEquals(listOf(2, 3), kept)
+        assertEquals(listOf(1), removed)
+    }
+
+    @Test
+    fun `keptAndRemoved on an empty list returns two empty lists`() {
+        val (kept, removed) = TripEditMath.keptAndRemoved(emptyList<Int>(), startIndex = 0, endIndex = 0)
+
+        assertEquals(emptyList<Int>(), kept)
+        assertEquals(emptyList<Int>(), removed)
     }
 }

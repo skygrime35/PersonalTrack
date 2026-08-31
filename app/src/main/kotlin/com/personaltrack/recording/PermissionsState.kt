@@ -13,9 +13,6 @@ data class PermissionsState(
     val notificationsGranted: Boolean,
     val coarseLocationGranted: Boolean = true,
 ) {
-    /** Minimum required to start a recording session; background/notifications are best-effort. */
-    val canRecord: Boolean get() = fineLocationGranted
-
     /** Android 12+ "Approximate location only" case: the user granted coarse but declined fine. */
     val approximateLocationOnly: Boolean get() = !fineLocationGranted && coarseLocationGranted
 

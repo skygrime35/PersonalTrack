@@ -1,6 +1,7 @@
 package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
+import com.personaltrack.core.groupConsecutiveBySegment
 import com.personaltrack.data.db.TrackPointEntity
 
 /**
@@ -22,6 +23,12 @@ object TripFinalizer {
         val endTs = points.lastOrNull()?.ts ?: startTs
         var distanceMeters = 0.0
         var movingTimeMillis = 0L
+        // groupConsecutiveBySegment (core/TrackSegments.kt) is shared with
+        // com.personaltrack.data.trips.TripMetrics — same splitting, so a resumed trip's points span
+        // two runs (old session, new session) separated by whatever gap elapsed between them, and
+        // distance/moving time both stop at that boundary instead of counting the jump. Unlike
+        // TripMetrics, moving time here is NOT gap-filtered (no MAX_MOVING_GAP_MILLIS bound) — a
+        // known, out-of-scope divergence between the two, not something this pass corrects.
         groupConsecutiveBySegment(points).forEach { segment ->
             segment.zipWithNext().forEach { (a, b) ->
                 // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): a single corrupted
@@ -32,25 +39,5 @@ object TripFinalizer {
             }
         }
         return Result(endTs, distanceMeters, movingTimeMillis)
-    }
-
-    /** Splits points already ordered by ts into contiguous runs sharing the same `segment` value —
-     *  same grouping as [com.personaltrack.data.trips.TripMetrics]'s private helper of the same name,
-     *  reimplemented locally rather than shared so this package's pure engines stay independent of
-     *  data/trips. A resumed trip's points span two runs (old session, new session) separated by
-     *  whatever gap elapsed in between; distance and moving time must both stop at that boundary
-     *  instead of counting the jump between the old trip's last fix and the resumed session's first.
-     */
-    private fun groupConsecutiveBySegment(points: List<TrackPointEntity>): List<List<TrackPointEntity>> {
-        val groups = mutableListOf<MutableList<TrackPointEntity>>()
-        for (point in points) {
-            val current = groups.lastOrNull()
-            if (current != null && current.last().segment == point.segment) {
-                current.add(point)
-            } else {
-                groups.add(mutableListOf(point))
-            }
-        }
-        return groups
     }
 }

@@ -18,22 +18,11 @@ object SpeedTrackRenderer {
     private const val SPEED_PROPERTY = "speed"
 
     /**
-     * Adds the SPEED track layer. [bounds] must be the same value handed to the on-screen legend
-     * (see [SpeedColorScale.bounds]) — the ramp and the legend share one source of truth so a
-     * given color always means the same speed in both places.
-     */
-    fun addSpeedTracks(
-        style: Style,
-        segments: List<SpeedTrackCalculator.SpeedSegment>,
-        bounds: SpeedColorScale.Bounds,
-        aboveRoads: Boolean = true,
-    ) {
-        GradientTrackRenderer.update(style, spec(bounds), segments.map { it.toGradientSegment() }, aboveRoads)
-    }
-
-    /**
-     * Incrementally refreshes the SPEED source (called as the active trip grows); adds it first if
-     * missing. Same rationale as [TrackRenderer.updateAllTracksOverlay].
+     * Adds or incrementally refreshes the SPEED source (called as the active trip grows); adds it
+     * first if missing. Same rationale as [TrackRenderer.updateAllTracksOverlay]. [bounds] must be
+     * the same value handed to the on-screen legend (see [SpeedColorScale.bounds]) — the ramp and
+     * the legend share one source of truth so a given color always means the same speed in both
+     * places.
      */
     fun updateSpeedTracks(
         style: Style,
@@ -45,22 +34,27 @@ object SpeedTrackRenderer {
     }
 
     fun remove(style: Style) {
-        GradientTrackRenderer.remove(style, spec(stops = emptyList()))
+        GradientTrackRenderer.remove(style, spec { emptyList() })
     }
 
     private fun SpeedTrackCalculator.SpeedSegment.toGradientSegment() =
         GradientTrackRenderer.Segment(fromLat = fromLat, fromLon = fromLon, toLat = toLat, toLon = toLon, value = speedMps)
 
-    /** Builds the SPEED [GradientTrackRenderer.Spec] from [SpeedColorScale.STOPS], mapped onto [bounds]. */
+    /**
+     * Builds the SPEED [GradientTrackRenderer.Spec], its stops mapped from [SpeedColorScale.STOPS]
+     * onto [bounds] only when [GradientTrackRenderer.Spec.stops] is actually read (the `add` path;
+     * see that property's doc) — [updateSpeedTracks] calls this on every refresh, most of which
+     * never need the mapped stops at all.
+     */
     private fun spec(bounds: SpeedColorScale.Bounds): GradientTrackRenderer.Spec =
-        spec(
+        spec {
             SpeedColorScale.STOPS.map { stopSpec ->
                 val speedAtStop = bounds.minMps + stopSpec.fraction * (bounds.maxMps - bounds.minMps)
                 speedAtStop.toFloat() to stopSpec.colorHex
-            },
-        )
+            }
+        }
 
-    private fun spec(stops: List<Pair<Float, String>>): GradientTrackRenderer.Spec =
+    private fun spec(stops: () -> List<Pair<Float, String>>): GradientTrackRenderer.Spec =
         GradientTrackRenderer.Spec(
             sourceId = SPEED_SOURCE_ID,
             layerId = SPEED_LAYER_ID,

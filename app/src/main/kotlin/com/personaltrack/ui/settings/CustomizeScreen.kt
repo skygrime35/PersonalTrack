@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,12 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.R
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
-import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.ui.stats.hudMetricLabelRes
 
 /**
@@ -46,10 +42,9 @@ import com.personaltrack.ui.stats.hudMetricLabelRes
  * whether the map speed-dial menu (`ui/common/MapActionsMenu.kt`) shows text labels next to its
  * icons — see [SettingsRepository.hudMetrics]/[SettingsRepository.legendShowUnits]/
  * [SettingsRepository.mapMenuLabels] [com.personaltrack.data.settings.SettingsRepository]. Same
- * [SettingsViewModel]/[BackupManager] factory pattern as [SettingsScreen] — only
- * [SettingsViewModel.hudMetrics]/[SettingsViewModel.legendShowUnits]/
- * [SettingsViewModel.mapMenuLabels] are read here, but the constructor still needs a
- * [BackupManager] since both screens share one [SettingsViewModel].
+ * [SettingsViewModel.factory] as [SettingsScreen] — only [SettingsViewModel.hudMetrics]/
+ * [SettingsViewModel.legendShowUnits]/[SettingsViewModel.mapMenuLabels] are read here, but the
+ * factory still needs a [android.content.Context] since both screens share one [SettingsViewModel].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,18 +53,7 @@ fun CustomizeScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: SettingsViewModel =
-        viewModel(
-            factory =
-                viewModelFactory {
-                    initializer {
-                        SettingsViewModel(
-                            container.settings,
-                            BackupManager(context.applicationContext, container.database),
-                        )
-                    }
-                },
-        )
+    val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container, context))
     val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle()
     val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle()
     val mapMenuLabels by viewModel.mapMenuLabels.collectAsStateWithLifecycle()
@@ -162,20 +146,12 @@ private fun LegendsSection(
 ) {
     Column {
         Text(stringResource(R.string.customize_section_legends), style = MaterialTheme.typography.titleMedium)
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .toggleable(value = showUnits, role = Role.Switch, onValueChange = onChange),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.customize_legend_units_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = showUnits, onCheckedChange = null)
-        }
+        SwitchSettingRow(
+            label = stringResource(R.string.customize_legend_units_label),
+            checked = showUnits,
+            onCheckedChange = onChange,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 
@@ -188,19 +164,11 @@ private fun MapMenuSection(
 ) {
     Column {
         Text(stringResource(R.string.customize_section_map_menu), style = MaterialTheme.typography.titleMedium)
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .toggleable(value = showLabels, role = Role.Switch, onValueChange = onChange),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.customize_menu_labels_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = showLabels, onCheckedChange = null)
-        }
+        SwitchSettingRow(
+            label = stringResource(R.string.customize_menu_labels_label),
+            checked = showLabels,
+            onCheckedChange = onChange,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }

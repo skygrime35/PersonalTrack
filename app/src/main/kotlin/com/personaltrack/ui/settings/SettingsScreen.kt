@@ -7,7 +7,6 @@ import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +19,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Tune
@@ -34,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
@@ -46,7 +42,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -71,12 +66,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.R
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
-import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.settings.AppLanguage
 import com.personaltrack.data.settings.AppLocale
@@ -101,18 +93,7 @@ fun SettingsScreen(
     onOpenCustomize: () -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: SettingsViewModel =
-        viewModel(
-            factory =
-                viewModelFactory {
-                    initializer {
-                        SettingsViewModel(
-                            container.settings,
-                            BackupManager(context.applicationContext, container.database),
-                        )
-                    }
-                },
-        )
+    val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container, context))
 
     val snackbarHostState = remember { SnackbarHostState() }
     val feedbackHints = rememberFeedbackHintState(container.settings)
@@ -405,17 +386,7 @@ private fun unitSystemHintRes(units: UnitSystem): Int =
  *  since it isn't specific to the Map section. */
 @Composable
 private fun CustomizeRow(onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.settings_customize_title), style = MaterialTheme.typography.bodyLarge)
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-    }
+    NavigationRow(label = stringResource(R.string.settings_customize_title), onClick = onClick, icon = Icons.Filled.Tune)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -465,58 +436,32 @@ private fun RecordingSection(
             }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .toggleable(
-                    value = autoPauseEnabled,
-                    role = Role.Switch,
-                    onValueChange = { checked ->
-                        viewModel.setAutoPauseEnabled(checked)
-                        feedbackHints.show(
-                            context.getString(if (checked) R.string.settings_hint_auto_pause_on else R.string.settings_hint_auto_pause_off),
-                        )
-                    },
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_auto_pause_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = autoPauseEnabled, onCheckedChange = null)
-        }
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .toggleable(
-                    value = ultraPrecisionEnabled,
-                    role = Role.Switch,
-                    onValueChange = { checked ->
-                        viewModel.setUltraPrecisionEnabled(checked)
-                        feedbackHints.show(
-                            context.getString(
-                                if (checked) R.string.settings_hint_ultra_precision_on else R.string.settings_hint_ultra_precision_off,
-                            ),
-                        )
-                    },
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_ultra_precision_label), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_ultra_precision_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_auto_pause_label),
+            checked = autoPauseEnabled,
+            onCheckedChange = { checked ->
+                viewModel.setAutoPauseEnabled(checked)
+                feedbackHints.show(
+                    context.getString(if (checked) R.string.settings_hint_auto_pause_on else R.string.settings_hint_auto_pause_off),
                 )
-            }
-            Switch(checked = ultraPrecisionEnabled, onCheckedChange = null)
-        }
+            },
+            modifier = Modifier.padding(top = 16.dp),
+        )
+
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_ultra_precision_label),
+            checked = ultraPrecisionEnabled,
+            onCheckedChange = { checked ->
+                viewModel.setUltraPrecisionEnabled(checked)
+                feedbackHints.show(
+                    context.getString(
+                        if (checked) R.string.settings_hint_ultra_precision_on else R.string.settings_hint_ultra_precision_off,
+                    ),
+                )
+            },
+            description = stringResource(R.string.settings_ultra_precision_desc),
+            modifier = Modifier.padding(top = 16.dp),
+        )
 
         BatteryOptimizationRow()
     }
@@ -599,55 +544,31 @@ private fun MapSection(
     Column {
         Text(stringResource(R.string.settings_section_map), style = MaterialTheme.typography.titleMedium)
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .toggleable(
-                    value = tracesAboveRoads,
-                    role = Role.Switch,
-                    onValueChange = { checked ->
-                        viewModel.setTracesAboveRoads(checked)
-                        feedbackHints.show(
-                            context.getString(
-                                if (checked) R.string.settings_hint_tracks_on_top_on else R.string.settings_hint_tracks_on_top_off,
-                            ),
-                        )
-                    },
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_tracks_over_roads_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = tracesAboveRoads, onCheckedChange = null)
-        }
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_tracks_over_roads_label),
+            checked = tracesAboveRoads,
+            onCheckedChange = { checked ->
+                viewModel.setTracesAboveRoads(checked)
+                feedbackHints.show(
+                    context.getString(
+                        if (checked) R.string.settings_hint_tracks_on_top_on else R.string.settings_hint_tracks_on_top_off,
+                    ),
+                )
+            },
+            modifier = Modifier.padding(top = 12.dp),
+        )
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .toggleable(
-                    value = map3dEnabled,
-                    role = Role.Switch,
-                    onValueChange = { checked ->
-                        viewModel.setMap3dEnabled(checked)
-                        feedbackHints.show(
-                            context.getString(
-                                if (checked) R.string.settings_hint_hillshade_on else R.string.settings_hint_hillshade_off,
-                            ),
-                        )
-                    },
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_hillshade_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = map3dEnabled, onCheckedChange = null)
-        }
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_hillshade_label),
+            checked = map3dEnabled,
+            onCheckedChange = { checked ->
+                viewModel.setMap3dEnabled(checked)
+                feedbackHints.show(
+                    context.getString(if (checked) R.string.settings_hint_hillshade_on else R.string.settings_hint_hillshade_off),
+                )
+            },
+            modifier = Modifier.padding(top = 16.dp),
+        )
 
         Text(
             stringResource(R.string.settings_direction_display_label),
@@ -669,40 +590,9 @@ private fun MapSection(
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onOpenOfflineMaps).padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.bodyLarge)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        }
-
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onOpenHistory).padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_open_history), style = MaterialTheme.typography.bodyLarge)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        }
-
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onOpenStats).padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.BarChart, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_open_stats), style = MaterialTheme.typography.bodyLarge)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        }
+        NavigationRow(label = stringResource(R.string.offline_title), onClick = onOpenOfflineMaps)
+        NavigationRow(label = stringResource(R.string.settings_open_history), onClick = onOpenHistory, icon = Icons.Filled.History)
+        NavigationRow(label = stringResource(R.string.settings_open_stats), onClick = onOpenStats, icon = Icons.Filled.BarChart)
     }
 }
 
@@ -736,35 +626,24 @@ private fun HintsSection(
     Column {
         Text(stringResource(R.string.settings_section_hints), style = MaterialTheme.typography.titleMedium)
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .toggleable(
-                    value = feedbackHintsEnabled,
-                    role = Role.Switch,
-                    onValueChange = { checked ->
-                        // force=true: the gate's `enabled` snapshot hasn't recomposed from this same click
-                        // yet (DataStore write is async), so a plain show() would be dropped either way —
-                        // this switch's own confirmation is the one deliberate exception to "hints off means
-                        // silent," including the final "Hints disabled" wink on the way out.
-                        if (checked) {
-                            viewModel.setFeedbackHintsEnabled(true)
-                            feedbackHints.show(context.getString(R.string.settings_hint_hints_on), force = true)
-                        } else {
-                            feedbackHints.show(context.getString(R.string.settings_hint_hints_off), force = true)
-                            viewModel.setFeedbackHintsEnabled(false)
-                        }
-                    },
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_confirmation_hints_label), style = MaterialTheme.typography.bodyLarge)
-            }
-            Switch(checked = feedbackHintsEnabled, onCheckedChange = null)
-        }
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_confirmation_hints_label),
+            checked = feedbackHintsEnabled,
+            onCheckedChange = { checked ->
+                // force=true: the gate's `enabled` snapshot hasn't recomposed from this same click
+                // yet (DataStore write is async), so a plain show() would be dropped either way —
+                // this switch's own confirmation is the one deliberate exception to "hints off means
+                // silent," including the final "Hints disabled" wink on the way out.
+                if (checked) {
+                    viewModel.setFeedbackHintsEnabled(true)
+                    feedbackHints.show(context.getString(R.string.settings_hint_hints_on), force = true)
+                } else {
+                    feedbackHints.show(context.getString(R.string.settings_hint_hints_off), force = true)
+                    viewModel.setFeedbackHintsEnabled(false)
+                }
+            },
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 
@@ -791,7 +670,9 @@ private fun BackupSection(
 @Composable
 private fun AboutSection(context: Context) {
     val versionName =
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+        remember(context) {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+        }
 
     Column {
         Text(stringResource(R.string.settings_section_about), style = MaterialTheme.typography.titleMedium)

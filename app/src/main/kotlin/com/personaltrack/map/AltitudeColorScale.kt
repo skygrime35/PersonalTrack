@@ -66,12 +66,4 @@ object AltitudeColorScale {
     }
 
     private fun cleanStep(spanMeters: Double): Double = CLEAN_STEPS_METERS.first { (_, ceiling) -> spanMeters <= ceiling }.first
-
-    private fun percentile(
-        sorted: List<Double>,
-        fraction: Double,
-    ): Double {
-        val index = (ceil(fraction * sorted.size).toInt() - 1).coerceIn(0, sorted.size - 1)
-        return sorted[index]
-    }
 }

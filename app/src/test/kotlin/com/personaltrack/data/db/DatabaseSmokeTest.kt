@@ -27,7 +27,7 @@ class DatabaseSmokeTest {
                         TrackPointEntity(tripId = tripId, ts = 8_000L, lat = 45.001, lon = 5.001),
                     ),
                 )
-                assertEquals(2, db.tripDao().countPoints(tripId))
+                assertEquals(2, db.tripDao().getPoints(tripId).size)
                 assertEquals(tripId, db.tripDao().getActiveTrip()?.id)
             } finally {
                 db.close()

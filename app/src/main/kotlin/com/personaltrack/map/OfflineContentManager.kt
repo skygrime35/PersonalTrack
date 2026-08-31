@@ -1,6 +1,7 @@
 package com.personaltrack.map
 
 import com.personaltrack.data.db.OfflineAreaDao
+import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
 import com.personaltrack.map.dem.DemDownloader
@@ -22,6 +23,15 @@ import kotlinx.coroutines.launch
 
 /** Which content(s) an offline area download should fetch. */
 enum class OfflineContentSelection { BASE_MAP, TERRAIN, BOTH }
+
+/** True when [this] selection includes the native base-map region. */
+val OfflineContentSelection.includesBaseMap: Boolean get() = this != OfflineContentSelection.TERRAIN
+
+/** True when [this] selection includes the DEM terrain content. */
+val OfflineContentSelection.includesTerrain: Boolean get() = this != OfflineContentSelection.BASE_MAP
+
+/** [GeoBounds] reconstructed from an [OfflineAreaEntity]'s own min/max lat/lon columns. */
+val OfflineAreaEntity.bounds: GeoBounds get() = GeoBounds(minLat, minLon, maxLat, maxLon)
 
 /** Live progress for both contents of one area; either side is null while that content isn't downloading. */
 data class ContentProgress(val base: DownloadProgress?, val terrain: DownloadProgress?)
@@ -126,8 +136,8 @@ class OfflineContentManager(
         selection: OfflineContentSelection,
     ) {
         scope.launch {
-            val includeBaseMap = selection != OfflineContentSelection.TERRAIN
-            val includeTerrain = selection != OfflineContentSelection.BASE_MAP
+            val includeBaseMap = selection.includesBaseMap
+            val includeTerrain = selection.includesTerrain
             val demMaxZoom = if (includeTerrain) DemSpec.demMaxZoom(maxZoom) else null
 
             val areaId =
@@ -165,8 +175,7 @@ class OfflineContentManager(
             val entity = offlineAreaDao.get(areaId) ?: return@launch
             val demMaxZoom = DemSpec.demMaxZoom(entity.maxZoom)
             offlineAreaDao.enableTerrain(areaId, OfflineAreaState.DOWNLOADING, demMaxZoom)
-            val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
-            startDemJob(areaId, bounds, demMaxZoom)
+            startDemJob(areaId, entity.bounds, demMaxZoom)
         }
     }
 
@@ -176,8 +185,7 @@ class OfflineContentManager(
             val entity = offlineAreaDao.get(areaId) ?: return@launch
             val demMaxZoom = entity.demMaxZoom ?: DemSpec.demMaxZoom(entity.maxZoom)
             offlineAreaDao.updateTerrainState(areaId, OfflineAreaState.DOWNLOADING)
-            val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
-            startDemJob(areaId, bounds, demMaxZoom)
+            startDemJob(areaId, entity.bounds, demMaxZoom)
         }
     }
 
@@ -194,8 +202,7 @@ class OfflineContentManager(
             val entity = offlineAreaDao.get(areaId) ?: return@launch
             areaManager.deleteNativeRegion(areaId)
             offlineAreaDao.updateBaseState(areaId, OfflineAreaState.DOWNLOADING)
-            val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
-            areaManager.downloadRegion(areaId, bounds, entity.minZoom, entity.maxZoom, styleUrl)
+            areaManager.downloadRegion(areaId, entity.bounds, entity.minZoom, entity.maxZoom, styleUrl)
                 .onCompletion { updateProgress(areaId) { it.copy(base = null) } }
                 .collect { progress -> updateProgress(areaId) { it.copy(base = progress) } }
         }
@@ -231,8 +238,7 @@ class OfflineContentManager(
                     val hasLiveJob = synchronized(demJobs) { entity.id in demJobs }
                     if (!hasLiveJob) {
                         val demMaxZoom = entity.demMaxZoom ?: DemSpec.demMaxZoom(entity.maxZoom)
-                        val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
-                        startDemJob(entity.id, bounds, demMaxZoom)
+                        startDemJob(entity.id, entity.bounds, demMaxZoom)
                     }
                 }
                 OfflineAreaState.READY -> {

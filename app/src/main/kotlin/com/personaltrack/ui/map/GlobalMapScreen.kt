@@ -50,14 +50,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +103,7 @@ import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.SpeedLegend
 import com.personaltrack.ui.common.StatsHud
 import com.personaltrack.ui.common.WaypointDetailSheet
+import com.personaltrack.ui.common.WaypointSelectionSaver
 import com.personaltrack.ui.common.heatmapModeHintRes
 import com.personaltrack.ui.common.heatmapModeLabelRes
 import com.personaltrack.ui.common.mapModeHintRes
@@ -112,17 +111,20 @@ import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.common.rememberTrackMapState
+import com.personaltrack.ui.common.rememberWaypointTapEffect
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import com.personaltrack.ui.theme.LocationPuckDark
 import com.personaltrack.ui.theme.LocationPuckLight
 import com.personaltrack.ui.theme.SlateSurfaceDark
 import com.personaltrack.ui.theme.SlateSurfaceLight
 import com.personaltrack.ui.theme.toMapLibreHex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 
 /** Fallback camera when nothing is displayed yet: roughly the center of continental Europe. */
@@ -141,16 +143,86 @@ private const val CENTER_ON_ME_ZOOM = 15.0
 private const val LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS = 5_000L
 
 /**
- * [rememberSaveable] has no built-in [Saver] for [List]; stores the selection as a flat list, with an
- * empty list standing in for `null` (findWaypointIds' callers only ever set this to a non-empty stack —
- * see the click listener below — so the two states are never ambiguous). Same pattern as
- * [com.personaltrack.ui.history.HistoryScreen]'s local `SelectedIdsSaver`.
+ * Generic per-mode cache for a heavy `tracksByTrip -> (segments, bounds)` computation — backs both
+ * SPEED ([SpeedTrackCalculator]/[SpeedColorScale]) and ALTITUDE ([AltitudeTrackCalculator]/
+ * [AltitudeColorScale]) in [GlobalMapScreen], which used to each keep an almost-identical copy of
+ * this whole cache.
+ *
+ * REGRESSION this fixes (found while investigating "SPEED is bugged / very slow to load"): a plain
+ * `remember(tracksByTrip, heatmapMode)` keeps only ONE remembered slot, for the single
+ * most-recently-seen key combination. The Display FAB cycles TRACES -> HALO -> SPEED -> TRACES ->
+ * ... on repeated taps, so every tap changes the `heatmapMode` key; by the time SPEED comes back
+ * around, the slot last held (tracksByTrip, HALO) has already evicted the (tracksByTrip, SPEED)
+ * result computed just one tap earlier, even though `tracksByTrip` itself never changed — so *every*
+ * re-entry into SPEED/ALTITUDE re-paid the full O(n) walk over every point of every trip (up to
+ * ~200k), synchronously, blocking the UI/composition thread for a multi-frame (potentially
+ * multi-second) freeze on *every single tap*.
+ *
+ * Two fixes, combined: (1) cache the computation by [tracksByTrip]'s identity alone, independent of
+ * [active] mode, in state that survives across mode changes — entering the mode costs nothing extra
+ * beyond the FIRST time for a given [tracksByTrip]; cycling through the other modes and back is then
+ * free, matching the FAB's actual usage pattern. (2) run the heavy [compute] itself off the main
+ * thread ([Dispatchers.Default]) inside a [LaunchedEffect] instead of synchronously in the
+ * composable body, so entering the mode never blocks a frame even on the very first computation —
+ * there is a brief window where the cache still shows the previous mode's leftover value until the
+ * async compute lands, which the previous synchronous version didn't have, traded here for never
+ * freezing the UI thread.
+ *
+ * LIVE-TICK THROTTLE (same underlying walk): [tracksByTrip] also gets a brand new identity on every
+ * ~1s live GPS tick while recording ([GlobalMapViewModel.applySnapshot] merges the active trip's
+ * growing points into a fresh map every time), so the cache-by-identity fix above would still re-pay
+ * the SAME full O(n) walk over the WHOLE history once per second while a recording is in progress —
+ * exactly the pattern [com.personaltrack.map.LiveGradientGate] throttles for the single-trip Record
+ * screen. Telling "the history actually changed" (filter/trip added/removed — must recompute
+ * immediately) apart from "only the active trip grew" (must throttle) needs a signal the merged
+ * [tracksByTrip] map can't provide by itself, since both cases change its identity the same way —
+ * [historicalDataVersion] is that signal, bumped by the ViewModel only on a genuine historical
+ * reload. A live-tick-only identity change instead waits for [LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS]
+ * since the last recompute before paying the walk again, using whatever [tracksByTrip] has grown to
+ * by then.
  */
-private val SelectedWaypointIdsSaver: Saver<List<Long>?, List<Long>> =
-    Saver(
-        save = { it ?: emptyList() },
-        restore = { if (it.isEmpty()) null else it },
-    )
+@Composable
+private fun <S, B> rememberSegmentCache(
+    active: Boolean,
+    tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+    historicalDataVersion: Int,
+    emptyBounds: B,
+    compute: (Map<Long, List<TrackRenderer.TrackPoint>>) -> Pair<List<S>, B>,
+): Pair<List<S>, B> {
+    var cacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
+    var cacheHistoricalVersion by remember { mutableStateOf<Int?>(null) }
+    var cacheRecomputedAtMs by remember { mutableStateOf(0L) }
+    var cacheSegments by remember { mutableStateOf<List<S>>(emptyList()) }
+    var cacheBounds by remember { mutableStateOf(emptyBounds) }
+
+    // A cheap `!==` identity check (mirrors the original synchronous version's own check) bumps this
+    // counter, which is what LaunchedEffect actually keys on below — NOT `tracksByTrip` itself.
+    // Keying directly on the map would make Compose's key-changed check call `Map.equals()` on every
+    // recomposition just to decide whether to relaunch the effect: an O(n) structural walk over up
+    // to ~200k points, on EVERY recomposition (not just a mode entry) — exactly the cost this whole
+    // cache exists to avoid paying outside the throttle window.
+    var recomputeTrigger by remember { mutableStateOf(0) }
+    if (active && cacheSourceTracks !== tracksByTrip) {
+        recomputeTrigger++
+    }
+
+    LaunchedEffect(active, recomputeTrigger) {
+        if (!active || cacheSourceTracks === tracksByTrip) return@LaunchedEffect
+        val historicalChanged = cacheHistoricalVersion != historicalDataVersion
+        val liveTickThrottled =
+            cacheSourceTracks != null && !historicalChanged &&
+                System.currentTimeMillis() - cacheRecomputedAtMs < LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS
+        if (liveTickThrottled) return@LaunchedEffect
+        val (freshSegments, freshBounds) = withContext(Dispatchers.Default) { compute(tracksByTrip) }
+        cacheSegments = freshSegments
+        cacheBounds = freshBounds
+        cacheSourceTracks = tracksByTrip
+        cacheHistoricalVersion = historicalDataVersion
+        cacheRecomputedAtMs = System.currentTimeMillis()
+    }
+
+    return if (active) cacheSegments to cacheBounds else emptyList<S>() to emptyBounds
+}
 
 /**
  * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
@@ -179,20 +251,24 @@ fun GlobalMapScreen(
     val currentPositionColor = if (darkTheme) LocationPuckDark.toMapLibreHex() else LocationPuckLight.toMapLibreHex()
     val currentPositionStrokeColor = if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex()
 
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
+    val trackMapState = rememberTrackMapState()
+    val map = trackMapState.map
+    val style = trackMapState.style
     var showCustomRangePicker by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var showChooseTripsDialog by remember { mutableStateOf(false) }
-    var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
+    var selectedWaypointIds by rememberSaveable(stateSaver = WaypointSelectionSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
 
+    // Reads `trackMapState.map` live (not the shadowed `map` local) so this keeps working correctly
+    // even when called from inside a `remember`-memoized click handler built before the map finished
+    // loading — see the MapActionsMenu items below.
     fun centerOn(
         lat: Double,
         lon: Double,
     ) {
-        map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), CENTER_ON_ME_ZOOM))
+        trackMapState.map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), CENTER_ON_ME_ZOOM))
     }
 
     suspend fun centerOnLastKnownPointOrWarn() {
@@ -241,11 +317,8 @@ fun GlobalMapScreen(
             // the reload starts, well before a new one is ready — every effect below already guards
             // on `style == null`, so dropping the stale reference here is what keeps them from
             // racing to mutate a style MapLibre has already superseded.
-            onStyleLoading = { style = null },
-            onMapReady = { readyMap, readyStyle ->
-                map = readyMap
-                style = readyStyle
-            },
+            onStyleLoading = trackMapState.onStyleLoading,
+            onMapReady = trackMapState.onMapReady,
         )
 
         // Hillshade is on whenever 3D is enabled, or the base map mode is TERRAIN (relief at a flat
@@ -288,96 +361,37 @@ fun GlobalMapScreen(
         var lastUploadedAltitudeSegments by remember { mutableStateOf<List<AltitudeTrackCalculator.AltitudeSegment>?>(null) }
         var lastUploadedGradientStyle by remember { mutableStateOf<Style?>(null) }
 
-        // Pure math (no MapLibre types): SPEED mode's per-pair segments and the legend/ramp bounds
-        // derived from them (single source of truth shared with SpeedTrackRenderer's color
-        // expression — see SpeedColorScale's doc), always computed together so the map's ramp and
-        // the legend can never disagree for even one frame.
-        //
-        // REGRESSION (found while investigating "SPEED is bugged / very slow to load"): a plain
-        // `remember(uiState.tracksByTrip, uiState.heatmapMode)` here — the previous, "audit #3" fix —
-        // only keeps ONE remembered slot, for the single most-recently-seen key combination. The
-        // Display FAB cycles TRACES -> HALO -> SPEED -> TRACES -> ... on repeated taps, so every tap
-        // changes the `heatmapMode` key; by the time SPEED comes back around, the slot last held
-        // (tracksByTrip, HALO) — the intervening tap — which has already evicted the
-        // (tracksByTrip, SPEED) result computed just one tap earlier, even though tracksByTrip itself
-        // never changed. So *every* re-entry into SPEED re-pays the full O(n) walk over every point of
-        // every trip (speedSegments) plus the O(n log n) sort behind SpeedColorScale.bounds — and both
-        // run synchronously in the composable body, with no suspension point, so they block the
-        // UI/composition thread for their whole duration. On a history of any real size that is a
-        // multi-frame (potentially multi-second) freeze on *every single tap into SPEED* — which is
-        // exactly what reads as "very very slow to load", and, if long enough, as "doesn't display /
-        // bugged" (the user taps away before the frozen frame ever resolves).
-        //
-        // Fix: cache the computation by tracksByTrip's identity alone, independent of mode, in state
-        // that survives across mode changes (a plain remember cannot express "recompute only when
-        // *this* input changes, ignore that other input's history" — it has only one slot). Entering
-        // SPEED still costs nothing extra beyond the FIRST time for a given tracksByTrip; cycling
-        // through the other modes and back is then free, matching the FAB's actual usage pattern.
-        // TRACES/HALO still never pay this walk at all — audit #3's fix is preserved unchanged.
-        //
-        // LIVE-TICK THROTTLE (second perf fix, same underlying walk): tracksByTrip also gets a brand
-        // new identity on every ~1s live GPS tick while recording (GlobalMapViewModel.applySnapshot
-        // merges the active trip's growing points into a fresh map every time), so the cache-by-
-        // identity fix above still re-pays the SAME full O(n) walk over the WHOLE history (up to
-        // ~200k points) once per second while a recording is in progress and SPEED/ALTITUDE is on
-        // screen — exactly the pattern LiveGradientGate throttles for the single-trip Record screen
-        // (see its doc). Telling "the history actually changed" (filter/trip added/removed — must
-        // recompute immediately) apart from "only the active trip grew" (must throttle) needs a
-        // signal the merged tracksByTrip map can't provide by itself, since both cases change its
-        // identity the same way — GlobalMapUiState.historicalDataVersion is that signal, bumped by
-        // the ViewModel only on a genuine historical reload. A live-tick-only identity change instead
-        // waits for LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS since the last recompute before paying the
-        // walk again, using whatever tracksByTrip has grown to by then.
-        var speedCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
-        var speedCacheHistoricalVersion by remember { mutableStateOf<Int?>(null) }
-        var speedCacheRecomputedAtMs by remember { mutableStateOf(0L) }
-        var speedCacheSegments by remember { mutableStateOf<List<SpeedTrackCalculator.SpeedSegment>>(emptyList()) }
-        var speedCacheBounds by remember { mutableStateOf(SpeedColorScale.bounds(emptyList())) }
-        if (uiState.heatmapMode == HeatmapMode.SPEED && speedCacheSourceTracks !== uiState.tracksByTrip) {
-            val historicalChanged = speedCacheHistoricalVersion != uiState.historicalDataVersion
-            val liveTickThrottled =
-                speedCacheSourceTracks != null && !historicalChanged &&
-                    System.currentTimeMillis() - speedCacheRecomputedAtMs < LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS
-            if (!liveTickThrottled) {
-                val freshSegments = SpeedTrackCalculator.speedSegments(uiState.tracksByTrip)
-                speedCacheSegments = freshSegments
-                speedCacheBounds = SpeedColorScale.bounds(freshSegments.map { it.speedMps })
-                speedCacheSourceTracks = uiState.tracksByTrip
-                speedCacheHistoricalVersion = uiState.historicalDataVersion
-                speedCacheRecomputedAtMs = System.currentTimeMillis()
+        // Pure math (no MapLibre types): SPEED/ALTITUDE modes' per-pair segments and the legend/ramp
+        // bounds derived from them (single source of truth shared with SpeedTrackRenderer/
+        // AltitudeTrackRenderer's color expressions), always computed together so the map's ramp and
+        // the legend can never disagree for even one frame. See [rememberSegmentCache]'s own doc for
+        // the REGRESSION this cache-by-tracksByTrip-identity + LIVE-TICK THROTTLE scheme fixes (was
+        // "SPEED is bugged / very slow to load" — a synchronous O(n) walk on every mode re-entry) —
+        // both modes used to duplicate this whole cache near-identically; this is the single copy.
+        val (speedSegments, speedBounds) =
+            rememberSegmentCache<SpeedTrackCalculator.SpeedSegment, SpeedColorScale.Bounds>(
+                active = uiState.heatmapMode == HeatmapMode.SPEED,
+                tracksByTrip = uiState.tracksByTrip,
+                historicalDataVersion = uiState.historicalDataVersion,
+                emptyBounds = SpeedColorScale.bounds(emptyList()),
+            ) { tracks ->
+                val segments = SpeedTrackCalculator.speedSegments(tracks)
+                segments to SpeedColorScale.bounds(segments.map { it.speedMps })
             }
-        }
-        val speedSegments = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheSegments else emptyList()
-        val speedBounds = if (uiState.heatmapMode == HeatmapMode.SPEED) speedCacheBounds else SpeedColorScale.bounds(emptyList())
 
-        // Mirrors the SPEED cache immediately above (see its REGRESSION and LIVE-TICK THROTTLE
-        // comments for the full rationale): cached by tracksByTrip's identity, independent of mode, in
-        // state that survives across mode changes, and throttled the same way on live-tick-only
-        // changes to that identity.
-        var altitudeCacheSourceTracks by remember { mutableStateOf<Map<Long, List<TrackRenderer.TrackPoint>>?>(null) }
-        var altitudeCacheHistoricalVersion by remember { mutableStateOf<Int?>(null) }
-        var altitudeCacheRecomputedAtMs by remember { mutableStateOf(0L) }
-        var altitudeCacheSegments by remember { mutableStateOf<List<AltitudeTrackCalculator.AltitudeSegment>>(emptyList()) }
-        var altitudeCacheBounds by remember { mutableStateOf<AltitudeColorScale.Bounds?>(null) }
-        if (uiState.heatmapMode == HeatmapMode.ALTITUDE && altitudeCacheSourceTracks !== uiState.tracksByTrip) {
-            val historicalChanged = altitudeCacheHistoricalVersion != uiState.historicalDataVersion
-            val liveTickThrottled =
-                altitudeCacheSourceTracks != null && !historicalChanged &&
-                    System.currentTimeMillis() - altitudeCacheRecomputedAtMs < LIVE_GRADIENT_RECOMPUTE_MIN_INTERVAL_MS
-            if (!liveTickThrottled) {
-                val freshSegments = AltitudeTrackCalculator.altitudeSegments(uiState.tracksByTrip)
-                altitudeCacheSegments = freshSegments
-                altitudeCacheBounds = AltitudeColorScale.bounds(freshSegments.map { it.altitudeM })
-                altitudeCacheSourceTracks = uiState.tracksByTrip
-                altitudeCacheHistoricalVersion = uiState.historicalDataVersion
-                altitudeCacheRecomputedAtMs = System.currentTimeMillis()
-            }
-        }
-        val altitudeSegments = if (uiState.heatmapMode == HeatmapMode.ALTITUDE) altitudeCacheSegments else emptyList()
         // Null (not a zero-span Bounds, unlike SPEED): distinguishes "ALTITUDE mode but no point
         // carries an altitude" from "a real, if narrow, altitude spread" — see the "No altitude
         // data" placard below, which reads this same value.
-        val altitudeBounds = if (uiState.heatmapMode == HeatmapMode.ALTITUDE) altitudeCacheBounds else null
+        val (altitudeSegments, altitudeBounds) =
+            rememberSegmentCache<AltitudeTrackCalculator.AltitudeSegment, AltitudeColorScale.Bounds?>(
+                active = uiState.heatmapMode == HeatmapMode.ALTITUDE,
+                tracksByTrip = uiState.tracksByTrip,
+                historicalDataVersion = uiState.historicalDataVersion,
+                emptyBounds = null,
+            ) { tracks ->
+                val segments = AltitudeTrackCalculator.altitudeSegments(tracks)
+                segments to AltitudeColorScale.bounds(segments.map { it.altitudeM })
+            }
 
         // Not wrapped in withContext(Dispatchers.Default): TrackRenderer's add*/update* calls build
         // their FeatureCollection and mutate the MapLibre Style (addSource/addLayer/setGeoJson) in
@@ -513,24 +527,14 @@ fun GlobalMapScreen(
             WaypointMarkerRenderer.setVisible(currentStyle, uiState.showWaypoints)
         }
 
-        // Waypoint tap-to-open: DisposableEffect(map), not onMapReady — onMapReady refires on every
-        // style reload (mode/theme switch), which would stack duplicate click listeners.
-        DisposableEffect(map) {
-            val currentMap = map ?: return@DisposableEffect onDispose {}
-            val listener =
-                MapLibreMap.OnMapClickListener { latLng ->
-                    if (!currentShowWaypoints.value) return@OnMapClickListener false
-                    val ids = WaypointTap.findWaypointIds(currentMap, latLng, tapTolerancePx)
-                    if (ids.isNotEmpty()) {
-                        selectedWaypointIds = ids
-                        true
-                    } else {
-                        false
-                    }
-                }
-            currentMap.addOnMapClickListener(listener)
-            onDispose { currentMap.removeOnMapClickListener(listener) }
-        }
+        // Waypoint tap-to-open: shared with TripDetailScreen's identical effect (see its own doc for
+        // why it keys on `map` alone, not onMapReady). Gated on the waypoints toggle — TripDetailScreen
+        // has no such toggle, hence the default-true [enabled] there.
+        rememberWaypointTapEffect(
+            map = map,
+            tapTolerancePx = tapTolerancePx,
+            enabled = { currentShowWaypoints.value },
+        ) { ids -> selectedWaypointIds = ids }
 
         // Initial + per-filter camera fit: bounds of what is displayed, Europe fallback when empty.
         // Keyed on the set of trip ids shown (not on uiState.allPoints itself): a trip's own growth
@@ -556,28 +560,46 @@ fun GlobalMapScreen(
             }
         }
 
+        // stringResource/pluralStringResource must be called directly from composition (Compose
+        // disallows composable calls inside a `remember` calculation), so every possible label is
+        // resolved here first; the selection among them below is what's actually remembered.
+        val allTimeLabel = stringResource(R.string.global_map_filter_all_time)
+        val thisYearLabel = stringResource(R.string.global_map_filter_this_year)
+        val thisMonthLabel = stringResource(R.string.global_map_filter_this_month)
+        val thisWeekLabel = stringResource(R.string.global_map_filter_this_week)
+        val customPeriodLabel = stringResource(R.string.global_map_filter_custom)
+        val activeOnlyLabel = stringResource(R.string.global_map_filter_button_recording)
+        val selectionFilter = uiState.displayFilter as? TripDisplayFilter.Selection
+        val selectionTripsLabel =
+            selectionFilter?.let {
+                pluralStringResource(R.plurals.global_map_filter_button_trips, it.tripIds.size, it.tripIds.size)
+            }
         val currentFilterLabel =
-            when (val filter = uiState.displayFilter) {
-                is TripDisplayFilter.Period ->
-                    when (filter.period) {
-                        PeriodFilter.AllTime -> stringResource(R.string.global_map_filter_all_time)
-                        PeriodFilter.ThisYear -> stringResource(R.string.global_map_filter_this_year)
-                        PeriodFilter.ThisMonth -> stringResource(R.string.global_map_filter_this_month)
-                        PeriodFilter.ThisWeek -> stringResource(R.string.global_map_filter_this_week)
-                        is PeriodFilter.Custom -> stringResource(R.string.global_map_filter_custom)
-                    }
-                TripDisplayFilter.ActiveOnly -> stringResource(R.string.global_map_filter_button_recording)
-                is TripDisplayFilter.Selection -> {
-                    val singleTripId = filter.tripIds.singleOrNull()
-                    val singleTrip = singleTripId?.let { id -> completedTrips.find { it.id == id } }
-                    if (singleTrip != null) {
-                        singleTrip.name ?: TripNaming.defaultName(singleTrip.startTs)
-                    } else {
-                        pluralStringResource(
-                            R.plurals.global_map_filter_button_trips,
-                            filter.tripIds.size,
-                            filter.tripIds.size,
-                        )
+            remember(
+                uiState.displayFilter,
+                completedTrips,
+                allTimeLabel,
+                thisYearLabel,
+                thisMonthLabel,
+                thisWeekLabel,
+                customPeriodLabel,
+                activeOnlyLabel,
+                selectionTripsLabel,
+            ) {
+                when (val filter = uiState.displayFilter) {
+                    is TripDisplayFilter.Period ->
+                        when (filter.period) {
+                            PeriodFilter.AllTime -> allTimeLabel
+                            PeriodFilter.ThisYear -> thisYearLabel
+                            PeriodFilter.ThisMonth -> thisMonthLabel
+                            PeriodFilter.ThisWeek -> thisWeekLabel
+                            is PeriodFilter.Custom -> customPeriodLabel
+                        }
+                    TripDisplayFilter.ActiveOnly -> activeOnlyLabel
+                    is TripDisplayFilter.Selection -> {
+                        val singleTripId = filter.tripIds.singleOrNull()
+                        val singleTrip = singleTripId?.let { id -> completedTrips.find { it.id == id } }
+                        singleTrip?.let { it.name ?: TripNaming.defaultName(it.startTs) } ?: selectionTripsLabel.orEmpty()
                     }
                 }
             }
@@ -639,17 +661,38 @@ fun GlobalMapScreen(
 
         val currentModeLabel = stringResource(heatmapModeLabelRes(uiState.heatmapMode))
         val currentMapModeLabel = stringResource(mapModeLabelRes(uiState.mapMode))
-        MapActionsMenu(
-            modifier = Modifier.fillMaxSize(),
-            fabModifier =
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-            items =
+        // stringResource must be called directly from composition, so every label/description this
+        // list needs is resolved here first — the list itself (with its onClick closures) is what's
+        // remembered below, only rebuilt when one of the content-affecting keys actually changes.
+        val resetViewLabel = stringResource(R.string.map3d_reset_view)
+        val waypointsMenuLabel = stringResource(R.string.global_map_menu_waypoints)
+        val waypointsStateDescription =
+            stringResource(
+                if (uiState.showWaypoints) R.string.global_map_state_waypoints_shown else R.string.global_map_state_waypoints_hidden,
+            )
+        val mapModeMenuLabel = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel)
+        val trackMenuLabel = stringResource(R.string.global_map_menu_track, currentModeLabel)
+        val centerOnMeLabel = stringResource(R.string.global_map_center_on_me)
+        val mapActionsItems =
+            remember(
+                uiState.showWaypoints,
+                currentMapModeLabel,
+                currentModeLabel,
+                resetViewLabel,
+                waypointsMenuLabel,
+                waypointsStateDescription,
+                mapModeMenuLabel,
+                trackMenuLabel,
+                centerOnMeLabel,
+            ) {
                 listOf(
                     MapMenuItem(
                         icon = Icons.Filled.RestartAlt,
-                        label = stringResource(R.string.map3d_reset_view),
+                        label = resetViewLabel,
                         onClick = {
-                            val currentMap = map
+                            // Read live (not the shadowed `map` local, see `centerOn`'s own doc) so a
+                            // map that finishes loading after this list was last built is never stale.
+                            val currentMap = trackMapState.map
                             if (currentMap != null) {
                                 if (uiState.allPoints.isEmpty()) {
                                     val flat =
@@ -673,15 +716,8 @@ fun GlobalMapScreen(
                     ),
                     MapMenuItem(
                         icon = if (uiState.showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        label = stringResource(R.string.global_map_menu_waypoints),
-                        stateDescription =
-                            stringResource(
-                                if (uiState.showWaypoints) {
-                                    R.string.global_map_state_waypoints_shown
-                                } else {
-                                    R.string.global_map_state_waypoints_hidden
-                                },
-                            ),
+                        label = waypointsMenuLabel,
+                        stateDescription = waypointsStateDescription,
                         onClick = {
                             viewModel.toggleWaypoints()
                             val hint =
@@ -695,7 +731,7 @@ fun GlobalMapScreen(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.Map,
-                        label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                        label = mapModeMenuLabel,
                         stateDescription = currentMapModeLabel,
                         onClick = {
                             viewModel.cycleMapMode()
@@ -704,7 +740,7 @@ fun GlobalMapScreen(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.Timeline,
-                        label = stringResource(R.string.global_map_menu_track, currentModeLabel),
+                        label = trackMenuLabel,
                         stateDescription = currentModeLabel,
                         onClick = {
                             viewModel.toggleHeatmapMode()
@@ -713,10 +749,16 @@ fun GlobalMapScreen(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.MyLocation,
-                        label = stringResource(R.string.global_map_center_on_me),
+                        label = centerOnMeLabel,
                         onClick = { centerOnMe() },
                     ),
-                ),
+                )
+            }
+        MapActionsMenu(
+            modifier = Modifier.fillMaxSize(),
+            fabModifier =
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            items = mapActionsItems,
         )
 
         val legendModifier =

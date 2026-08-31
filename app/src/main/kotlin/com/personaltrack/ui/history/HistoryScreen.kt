@@ -196,11 +196,29 @@ private fun HistoryListScreen(
     // Drops ids no longer present in `trips` from the selection — the only way that happens is a
     // merge started from this same selection deleting its source trips (see the class doc above);
     // without this, a stale id lingers in `selectedIds` (surviving here via rememberSaveable across
-    // the MergePreviewScreen round trip) and keeps selection mode showing a wrong count.
+    // the MergePreviewScreen round trip) and keeps selection mode showing a wrong count. Nothing to
+    // reconcile outside selection mode — skips building the full-list HashSet on every `trips`
+    // change (GPX import, a trip completing, ...) while selectedIds is empty, the common case.
     LaunchedEffect(trips) {
+        if (selectedIds.isEmpty()) return@LaunchedEffect
         val liveIds = trips.mapTo(HashSet()) { it.id }
         if (selectedIds.any { it !in liveIds }) selectedIds = selectedIds.intersect(liveIds)
     }
+
+    // Stable (built once, never rebuilt): read `selectedIds` live at invocation time instead of
+    // closing over the `selectionActive` snapshot, so `items(trips)` below can hand every row the
+    // same callback reference — was a fresh closure allocated per row on every recomposition.
+    val onTripClick =
+        remember {
+            { id: Long ->
+                if (selectedIds.isNotEmpty()) {
+                    selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                } else {
+                    onOpenTrip(id)
+                }
+            }
+        }
+    val onTripLongClick = remember { { id: Long -> if (selectedIds.isEmpty()) selectedIds = setOf(id) } }
 
     BackHandler(enabled = selectionActive) { selectedIds = emptySet() }
 
@@ -257,14 +275,8 @@ private fun HistoryListScreen(
                         trip = trip,
                         selected = trip.id in selectedIds,
                         selectionActive = selectionActive,
-                        onClick = {
-                            if (selectionActive) {
-                                selectedIds = if (trip.id in selectedIds) selectedIds - trip.id else selectedIds + trip.id
-                            } else {
-                                onOpenTrip(trip.id)
-                            }
-                        },
-                        onLongClick = { if (!selectionActive) selectedIds = setOf(trip.id) },
+                        onClick = onTripClick,
+                        onLongClick = onTripLongClick,
                     )
                 }
             }
@@ -329,13 +341,13 @@ private fun TripListItem(
     trip: TripEntity,
     selected: Boolean,
     selectionActive: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onClick: (Long) -> Unit,
+    onLongClick: (Long) -> Unit,
 ) {
     val fmt = rememberMeasureFormatter()
     Card(
         modifier =
-            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(trip.id) }, onLongClick = { onLongClick(trip.id) }),
         colors =
             if (selected) {
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)

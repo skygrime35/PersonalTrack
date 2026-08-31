@@ -26,6 +26,7 @@ import com.personaltrack.R
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.settings.AppLocale
+import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.stats.MeasureFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ class RecordingService : LifecycleService() {
     private val autoPause = AutoPauseDetector()
     private val displayPositionGate = DisplayPositionGate()
     private var autoPauseEnabled = true
-    private var userIntervalMillis = SettingsRepositoryDefaults.DEFAULT_INTERVAL_MILLIS
+    private var userIntervalMillis = SettingsRepository.DEFAULT_INTERVAL_SECONDS * 1_000L
     private var ultraPrecisionEnabled = false
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -294,23 +295,37 @@ class RecordingService : LifecycleService() {
                 accuracyMeters = accuracy,
                 speedMps = speedMps,
             )
-        val snapshot = RecordingState.snapshot.value
-        RecordingState.snapshot.value =
-            snapshot.copy(
-                lastLat = displayPosition.lat,
-                lastLon = displayPosition.lon,
-                autoPaused = paused,
-                elapsedMillis = System.currentTimeMillis() - startedAtTs,
-            )
-        updateNotificationThrottled(paused)
-        if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
-        if (paused) return
+        val elapsedMillis = System.currentTimeMillis() - startedAtTs
+        val snapshotBeforeFix = RecordingState.snapshot.value
+        updateNotificationThrottled(paused, elapsedMillis, snapshotBeforeFix.distanceMeters)
+
+        // Position/auto-pause fields common to every branch below. On the nominal (fix stored) path
+        // they are folded into that single .copy() together with the refreshed metrics instead of a
+        // second, separate write — one emission per fix, not two.
+        fun publishPositionOnly() {
+            RecordingState.snapshot.value =
+                snapshotBeforeFix.copy(
+                    lastLat = displayPosition.lat,
+                    lastLon = displayPosition.lon,
+                    autoPaused = paused,
+                    elapsedMillis = elapsedMillis,
+                )
+        }
+
+        if (paused) {
+            publishPositionOnly()
+            if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
+            return
+        }
 
         // Still candidate-stationary (not yet paused) and this fix is an obvious micro-jump from the
         // anchor: skip storing it. It would get deleted retroactively once the pause actually
         // triggers anyway (see cleanUpStationaryJitter) — this just avoids the extra writes/segment
         // churn while waiting out pauseAfterMillis.
-        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(location.latitude, location.longitude, accuracy)) return
+        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(location.latitude, location.longitude, accuracy)) {
+            publishPositionOnly()
+            return
+        }
 
         val rawFix =
             TrackPointProcessor.RawFix(
@@ -322,7 +337,11 @@ class RecordingService : LifecycleService() {
                 speedMps = speedMps,
             )
         val activeSegmentBeforeFix = processor.activeSegment
-        val processed = processor.process(rawFix, effectiveIntervalMillis) ?: return
+        val processed = processor.process(rawFix, effectiveIntervalMillis)
+        if (processed == null) {
+            publishPositionOnly()
+            return
+        }
         if (autoPauseEnabled) {
             // A genuine break: start (or continue) trusting processor's own storage decisions over
             // autoPause's per-fix confirmation for the rest of this segment — see
@@ -355,8 +374,13 @@ class RecordingService : LifecycleService() {
         // join before it reads points back for finalizeTrip — see PendingWrites' own doc for the race
         // this closes.
         PendingWrites.lastInsert = pendingInsertJob
+        // Nominal path: one emission carrying both the display-position update and the refreshed
+        // metrics, instead of publishPositionOnly() followed by a second, metrics-only write.
         RecordingState.snapshot.value =
-            RecordingState.snapshot.value.copy(
+            snapshotBeforeFix.copy(
+                lastLat = displayPosition.lat,
+                lastLon = displayPosition.lon,
+                autoPaused = paused,
                 distanceMeters = processed.cumulativeDistanceMeters,
                 movingTimeMillis = processed.cumulativeMovingTimeMillis,
                 topSpeedMps = processor.currentTopSpeedMps,
@@ -415,12 +439,15 @@ class RecordingService : LifecycleService() {
         }
     }
 
-    private fun updateNotificationThrottled(paused: Boolean) {
+    private fun updateNotificationThrottled(
+        paused: Boolean,
+        elapsedMillis: Long,
+        distanceMeters: Double,
+    ) {
         val now = System.currentTimeMillis()
         if (now - lastNotificationUpdateTs < NOTIFICATION_MIN_INTERVAL_MILLIS) return
         lastNotificationUpdateTs = now
-        val snapshot = RecordingState.snapshot.value
-        val notification = buildOngoingNotification(snapshot.elapsedMillis, snapshot.distanceMeters, paused)
+        val notification = buildOngoingNotification(elapsedMillis, distanceMeters, paused)
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
@@ -511,9 +538,4 @@ class RecordingService : LifecycleService() {
         private const val ULTRA_INTERVAL_MILLIS = 1_000L
         private const val WAKE_LOCK_TAG = "PersonalTrack:ultra"
     }
-}
-
-/** Mirrors [com.personaltrack.data.settings.SettingsRepository.DEFAULT_INTERVAL_SECONDS] until the first settings emission arrives. */
-private object SettingsRepositoryDefaults {
-    const val DEFAULT_INTERVAL_MILLIS = 7_000L
 }

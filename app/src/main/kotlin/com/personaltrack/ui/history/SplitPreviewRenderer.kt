@@ -2,6 +2,7 @@ package com.personaltrack.ui.history
 
 import com.personaltrack.map.LayerAnchor
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.kind
 import com.personaltrack.ui.theme.TrailGreen
 import com.personaltrack.ui.theme.toMapLibreHex
 import org.maplibre.android.maps.Style
@@ -13,7 +14,6 @@ import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.LineString
@@ -119,21 +119,16 @@ object SplitPreviewRenderer {
         addAnchored(style, layer, aboveRoads)
     }
 
-    /** Same anchor logic as [TrackRenderer]; duplicated locally since that helper is private there. */
+    /**
+     * Same anchor logic as [TrackRenderer]; only the layer classification ([kind]) is shared —
+     * [TrackRenderer.addAnchored] itself is private there.
+     */
     private fun addAnchored(
         style: Style,
         layer: Layer,
         aboveRoads: Boolean,
     ) {
-        val layerInfos =
-            style.layers.map {
-                it.id to
-                    when (it) {
-                        is SymbolLayer -> LayerAnchor.Kind.SYMBOL
-                        is LineLayer -> LayerAnchor.Kind.LINE
-                        else -> LayerAnchor.Kind.OTHER
-                    }
-            }
+        val layerInfos = style.layers.map { it.id to it.kind() }
         when (val anchor = LayerAnchor.choose(layerInfos, aboveRoads)) {
             is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
             LayerAnchor.Anchor.OnTop -> style.addLayer(layer)

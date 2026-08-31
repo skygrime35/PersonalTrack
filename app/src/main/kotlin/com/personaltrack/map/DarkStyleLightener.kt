@@ -35,34 +35,31 @@ import org.maplibre.android.style.layers.PropertyValue
 object DarkStyleLightener {
     private const val LIGHTEN_FACTOR = 0.22f
 
-    fun apply(
-        style: Style,
-        factor: Float = LIGHTEN_FACTOR,
-    ) {
+    fun apply(style: Style) {
         for (layer in style.layers) {
             runCatching {
                 when (layer) {
                     is BackgroundLayer ->
-                        lightened(layer.backgroundColor, factor)?.let {
+                        lightened(layer.backgroundColor)?.let {
                             layer.setProperties(PropertyFactory.backgroundColor(it))
                         }
 
                     is FillLayer -> {
-                        lightened(layer.fillColor, factor)?.let {
+                        lightened(layer.fillColor)?.let {
                             layer.setProperties(PropertyFactory.fillColor(it))
                         }
-                        lightened(layer.fillOutlineColor, factor)?.let {
+                        lightened(layer.fillOutlineColor)?.let {
                             layer.setProperties(PropertyFactory.fillOutlineColor(it))
                         }
                     }
 
                     is LineLayer ->
-                        lightened(layer.lineColor, factor)?.let {
+                        lightened(layer.lineColor)?.let {
                             layer.setProperties(PropertyFactory.lineColor(it))
                         }
 
                     is FillExtrusionLayer ->
-                        lightened(layer.fillExtrusionColor, factor)?.let {
+                        lightened(layer.fillExtrusionColor)?.let {
                             layer.setProperties(PropertyFactory.fillExtrusionColor(it))
                         }
 
@@ -72,16 +69,13 @@ object DarkStyleLightener {
         }
     }
 
-    /** Reads a solid color out of [property], lifted toward white by [factor], or null if unavailable. */
-    private fun lightened(
-        property: PropertyValue<String>,
-        factor: Float,
-    ): Int? {
+    /** Reads a solid color out of [property], lifted toward white by [LIGHTEN_FACTOR], or null if unavailable. */
+    private fun lightened(property: PropertyValue<String>): Int? {
         if (property.isExpression) return null
         val original = property.colorInt ?: return null
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(original, hsl)
-        hsl[2] = hsl[2] + (1 - hsl[2]) * factor
+        hsl[2] = hsl[2] + (1 - hsl[2]) * LIGHTEN_FACTOR
         val lifted = ColorUtils.HSLToColor(hsl)
         return ColorUtils.setAlphaComponent(lifted, Color.alpha(original))
     }

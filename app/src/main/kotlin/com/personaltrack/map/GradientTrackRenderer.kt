@@ -68,12 +68,19 @@ object GradientTrackRenderer {
      */
     private const val COORDINATE_ROUNDING_FACTOR = 1_000_000.0
 
-    /** One mode's identity: source/layer ids, the GeoJSON property carrying the gradient value, and its color ramp. */
+    /**
+     * One mode's identity: source/layer ids, the GeoJSON property carrying the gradient value, and
+     * its color ramp. [stops] is a supplier rather than a plain list: [colorExpression] is the only
+     * reader, and it only runs on the `add` path (a brand-new layer, or one whose source survived
+     * but whose layer didn't) — [update]'s far more common "just refresh the GeoJson" path never
+     * touches it, so a caller that recomputes its stops from scratch on every call (see
+     * [SpeedTrackRenderer]) does that work only when it will actually be used.
+     */
     data class Spec(
         val sourceId: String,
         val layerId: String,
         val propertyKey: String,
-        val stops: List<Pair<Float, String>>,
+        val stops: () -> List<Pair<Float, String>>,
     )
 
     /** A single rendered mini-segment: two endpoints plus the numeric value driving [Spec.stops]. */
@@ -162,7 +169,7 @@ object GradientTrackRenderer {
         interpolate(
             linear(),
             get(spec.propertyKey),
-            *spec.stops
+            *spec.stops()
                 .map { (value, colorHex) -> stop(value, color(AndroidColor.parseColor(colorHex))) }
                 .toTypedArray(),
         )

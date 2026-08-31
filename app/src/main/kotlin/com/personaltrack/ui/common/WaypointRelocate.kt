@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -417,7 +419,7 @@ fun WaypointRelocateDialog(
     initialLat: Double,
     initialLon: Double,
     pinStyle: PinStyle?,
-    mapMode: MapMode = MapMode.STANDARD,
+    mapMode: MapMode,
     onConfirm: (lat: Double, lon: Double) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -471,7 +473,11 @@ private fun RelocateContent(
     var cameraPlaced by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
-    var pinScreen by remember { mutableStateOf<PointF?>(null) }
+    // Exposed as the State object itself (not just the `pinScreen` delegate below) so the pin overlay
+    // can be handed the state and read it in its own composable scope — see RelocatePinOverlay's doc
+    // for why that isolates recomposition to just the overlay on every drag frame.
+    val pinScreenState = remember { mutableStateOf<PointF?>(null) }
+    var pinScreen by pinScreenState
     var localMapMode by rememberSaveable { mutableStateOf(mapMode) }
 
     // The lat/lon text fields mirror pinLat/pinLon, except while the user is actively typing —
@@ -804,49 +810,38 @@ private fun RelocateContent(
                     },
                     onMapViewReady = { view -> mapView = view },
                 )
-                pinScreen?.let { screen ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .offset { IntOffset(screen.x.roundToInt() - handleSizePx / 2, screen.y.roundToInt() - handleSizePx / 2) }
-                                .size(PIN_HANDLE_SIZE)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), CircleShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            bitmap = pinBitmap,
-                            contentDescription = stringResource(R.string.waypoint_relocate_pin_desc),
-                            modifier = Modifier.size(PIN_ICON_SIZE),
-                        )
-                    }
-                }
+                RelocatePinOverlay(pinScreenState = pinScreenState, pinBitmap = pinBitmap, handleSizePx = handleSizePx)
                 // The same speed-dial menu the Map and Record tabs use, in the same corner with the
                 // same insets and paddings: one FAB that opens "map mode" and "recenter". The
                 // windowInsetsPadding is inert here — the dialog's outer Column has already consumed
                 // safeDrawing, so it resolves to zero — but the call is kept identical to
                 // GlobalMapScreen's so the corner can't drift between screens.
                 val currentMapModeLabel = stringResource(mapModeLabelRes(localMapMode))
-                MapActionsMenu(
-                    modifier = Modifier.fillMaxSize(),
-                    fabModifier =
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    items =
+                val mapModeMenuLabel = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel)
+                val recenterLabel = stringResource(R.string.waypoint_relocate_recenter)
+                val menuItems =
+                    remember(mapModeMenuLabel, currentMapModeLabel, recenterLabel) {
                         listOf(
                             MapMenuItem(
                                 icon = Icons.Filled.Map,
-                                label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                                label = mapModeMenuLabel,
                                 stateDescription = currentMapModeLabel,
                                 onClick = { localMapMode = nextMapMode(localMapMode) },
                             ),
                             MapMenuItem(
                                 icon = Icons.Filled.MyLocation,
-                                label = stringResource(R.string.waypoint_relocate_recenter),
+                                label = recenterLabel,
                                 onClick = {
                                     map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pinLat, pinLon), RELOCATE_ZOOM))
                                 },
                             ),
-                        ),
+                        )
+                    }
+                MapActionsMenu(
+                    modifier = Modifier.fillMaxSize(),
+                    fabModifier =
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    items = menuItems,
                 )
             }
             // The coordinate panel lives BELOW the map, where a thumb reaches it: the Column's
@@ -910,5 +905,38 @@ private fun RelocateContent(
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+/**
+ * The dragged pin's own overlay, isolated into its own composable so [pinScreenState] — updated on
+ * every `ACTION_MOVE` frame of a drag — only recomposes this small [Box], not [RelocateContent]'s
+ * whole map [Box] (which also hosts [TrackMap] and the [MapActionsMenu]). Reading [pinScreenState]
+ * here via `by` rather than the caller passing its already-unwrapped value is what achieves that:
+ * a [androidx.compose.runtime.State] object is itself stable, so handing it down doesn't subscribe
+ * the caller's scope — only this composable's own read of `.value` does.
+ */
+@Composable
+private fun RelocatePinOverlay(
+    pinScreenState: State<PointF?>,
+    pinBitmap: ImageBitmap,
+    handleSizePx: Int,
+) {
+    val screen by pinScreenState
+    val current = screen ?: return
+    Box(
+        modifier =
+            Modifier
+                .offset { IntOffset(current.x.roundToInt() - handleSizePx / 2, current.y.roundToInt() - handleSizePx / 2) }
+                .size(PIN_HANDLE_SIZE)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = pinBitmap,
+            contentDescription = stringResource(R.string.waypoint_relocate_pin_desc),
+            modifier = Modifier.size(PIN_ICON_SIZE),
+        )
     }
 }

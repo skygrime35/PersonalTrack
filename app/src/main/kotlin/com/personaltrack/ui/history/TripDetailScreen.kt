@@ -44,7 +44,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +60,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
-import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.MapMode
@@ -71,17 +69,19 @@ import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.TrackThinning
+import com.personaltrack.map.toTrackPoints
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
 import com.personaltrack.ui.common.WaypointDetailSheet
+import com.personaltrack.ui.common.WaypointSelectionSaver
 import com.personaltrack.ui.common.mapModeLabelRes
 import com.personaltrack.ui.common.rememberMeasureFormatter
+import com.personaltrack.ui.common.rememberTrackMapState
+import com.personaltrack.ui.common.rememberWaypointTapEffect
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
 import kotlinx.coroutines.delay
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.Style
 import kotlin.math.ceil
 
 private enum class EditMode { NONE, SPLIT, CROP }
@@ -91,18 +91,6 @@ private val EditModeSaver: Saver<EditMode, String> =
     Saver(
         save = { it.name },
         restore = { EditMode.valueOf(it) },
-    )
-
-/**
- * [rememberSaveable] has no built-in [Saver] for a nullable [List]; same pattern as HistoryScreen's
- * `SelectedIdsSaver`, adapted to a nullable, order-preserving list (null means "no waypoint tapped",
- * as opposed to an empty selection — the tap handler only ever assigns a non-empty list, so the
- * null <-> empty-list round trip below is safe).
- */
-private val SelectedWaypointIdsSaver: Saver<List<Long>?, Any> =
-    listSaver(
-        save = { it ?: emptyList() },
-        restore = { if (it.isEmpty()) null else it },
     )
 
 /**
@@ -146,9 +134,10 @@ fun TripDetailScreen(
     val mapMode by viewModel.mapMode.collectAsStateWithLifecycle()
     val darkTheme = LocalAppDarkTheme.current
 
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
-    var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
+    val trackMapState = rememberTrackMapState()
+    val map = trackMapState.map
+    val style = trackMapState.style
+    var selectedWaypointIds by rememberSaveable(stateSaver = WaypointSelectionSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
 
     // Mapped once per data load instead of on every split/crop slider drag frame (each frame only
@@ -163,6 +152,14 @@ fun TripDetailScreen(
     var cropEndIndex by rememberSaveable { mutableIntStateOf(0) }
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Computed once per (points.size, splitFraction) pair instead of at each of the three call sites
+    // below (full-render effect, throttled drag-preview effect, split confirm) re-deriving the same
+    // clamped index from scratch.
+    val splitIndex =
+        remember(points.size, splitFraction) {
+            TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
+        }
 
     BackHandler(enabled = true) {
         if (editMode != EditMode.NONE) {
@@ -205,7 +202,7 @@ fun TripDetailScreen(
         if (m != null && points.isNotEmpty()) {
             TrackRenderer.cameraToBounds(
                 m,
-                points.toTrackPoints(),
+                trackPoints,
                 bearing = m.cameraPosition.bearing,
                 tilt = m.cameraPosition.tilt,
             )
@@ -226,35 +223,25 @@ fun TripDetailScreen(
                 if (points.isNotEmpty()) {
                     TrackRenderer.addTripTrack(
                         s,
-                        points.toTrackPoints().thinnedForPreview(),
+                        trackPoints.thinnedForPreview(),
                         TrackRenderer.DEFAULT_OVERLAY_COLOR,
                         aboveRoads = tracesAboveRoads,
                     )
                 }
             EditMode.SPLIT -> {
-                val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
                 SplitPreviewRenderer.show(
                     s,
-                    points.take(idx).toTrackPoints().thinnedForPreview(),
-                    points.drop(idx).toTrackPoints().thinnedForPreview(),
+                    trackPoints.take(splitIndex).thinnedForPreview(),
+                    trackPoints.drop(splitIndex).thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
             EditMode.CROP -> {
-                val kept =
-                    if (points.isEmpty()) {
-                        emptyList()
-                    } else {
-                        points.subList(
-                            cropStartIndex,
-                            (cropEndIndex + 1).coerceAtMost(points.size),
-                        )
-                    }
-                val removed = points.take(cropStartIndex) + points.drop((cropEndIndex + 1).coerceAtMost(points.size))
+                val (kept, removed) = TripEditMath.keptAndRemoved(trackPoints, cropStartIndex, cropEndIndex)
                 SplitPreviewRenderer.show(
                     s,
-                    removed.toTrackPoints().thinnedForPreview(),
-                    kept.toTrackPoints().thinnedForPreview(),
+                    removed.thinnedForPreview(),
+                    kept.thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
@@ -282,19 +269,15 @@ fun TripDetailScreen(
         lastPreviewRenderTs = System.currentTimeMillis()
         when (editMode) {
             EditMode.SPLIT -> {
-                val idx = TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
                 SplitPreviewRenderer.update(
                     s,
-                    trackPoints.take(idx).thinnedForPreview(),
-                    trackPoints.drop(idx).thinnedForPreview(),
+                    trackPoints.take(splitIndex).thinnedForPreview(),
+                    trackPoints.drop(splitIndex).thinnedForPreview(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
             EditMode.CROP -> {
-                val kept =
-                    trackPoints.subList(cropStartIndex, (cropEndIndex + 1).coerceAtMost(trackPoints.size))
-                val removed =
-                    trackPoints.take(cropStartIndex) + trackPoints.drop((cropEndIndex + 1).coerceAtMost(trackPoints.size))
+                val (kept, removed) = TripEditMath.keptAndRemoved(trackPoints, cropStartIndex, cropEndIndex)
                 SplitPreviewRenderer.update(
                     s,
                     removed.thinnedForPreview(),
@@ -341,24 +324,9 @@ fun TripDetailScreen(
         WaypointMarkerRenderer.addOrUpdate(context, s, waypoints, visible = true)
     }
 
-    // Waypoint tap-to-open: DisposableEffect(map), not onMapReady — onMapReady refires on every style
-    // reload (mode/theme switch), which would stack duplicate click listeners (same lesson as
-    // GlobalMapScreen's identical effect).
-    DisposableEffect(map) {
-        val currentMap = map ?: return@DisposableEffect onDispose {}
-        val listener =
-            MapLibreMap.OnMapClickListener { latLng ->
-                val ids = WaypointTap.findWaypointIds(currentMap, latLng, tapTolerancePx)
-                if (ids.isNotEmpty()) {
-                    selectedWaypointIds = ids
-                    true
-                } else {
-                    false
-                }
-            }
-        currentMap.addOnMapClickListener(listener)
-        onDispose { currentMap.removeOnMapClickListener(listener) }
-    }
+    // Waypoint tap-to-open: shared with GlobalMapScreen's identical effect (see its own doc for why
+    // it keys on `map` alone, not onMapReady).
+    rememberWaypointTapEffect(map = map, tapTolerancePx = tapTolerancePx) { ids -> selectedWaypointIds = ids }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Map height: 4:3 of the available width when that fits (portrait — visually unchanged from
@@ -383,24 +351,30 @@ fun TripDetailScreen(
                     // See TrackMap's onStyleLoading doc: drops the stale Style before a mode-triggered
                     // reload starts so the effects below (already `style ?: return@...` guarded) don't
                     // race to mutate an instance MapLibre has already superseded.
-                    onStyleLoading = { style = null },
-                    onMapReady = { m, s ->
-                        map = m
-                        style = s
-                    },
+                    onStyleLoading = trackMapState.onStyleLoading,
+                    onMapReady = trackMapState.onMapReady,
                 )
 
                 val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
-                MapActionsMenu(
-                    modifier = Modifier.fillMaxSize(),
-                    fabModifier = Modifier.padding(8.dp),
-                    items =
+                val resetViewLabel = stringResource(R.string.map3d_reset_view)
+                val mapModeMenuLabel = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel)
+                // Remembered so the items list (and its onClick closures) isn't rebuilt on every
+                // unrelated recomposition — only when one of the values its content actually depends
+                // on changes. Deliberately NOT keyed on `points`/`trackPoints` (a `remember` key change
+                // is checked via `List.equals()`, an O(n) walk on every recomposition just to decide
+                // whether to rebuild — the exact cost class this memoization exists to avoid): `map`
+                // and `points` are instead read live inside the click handler (property-delegate reads
+                // resolve at invocation time, not at closure-creation time), so a map that finishes
+                // loading — or a points list that changes — after this list was last built is never
+                // stale, without needing either as a key.
+                val mapActionsItems =
+                    remember(currentMapModeLabel, resetViewLabel, mapModeMenuLabel) {
                         listOf(
                             MapMenuItem(
                                 icon = Icons.Filled.RestartAlt,
-                                label = stringResource(R.string.map3d_reset_view),
+                                label = resetViewLabel,
                                 onClick = {
-                                    val m = map
+                                    val m = trackMapState.map
                                     if (m != null && points.isNotEmpty()) {
                                         TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
                                     }
@@ -408,11 +382,16 @@ fun TripDetailScreen(
                             ),
                             MapMenuItem(
                                 icon = Icons.Filled.Map,
-                                label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                                label = mapModeMenuLabel,
                                 stateDescription = currentMapModeLabel,
                                 onClick = { viewModel.cycleMapMode() },
                             ),
-                        ),
+                        )
+                    }
+                MapActionsMenu(
+                    modifier = Modifier.fillMaxSize(),
+                    fabModifier = Modifier.padding(8.dp),
+                    items = mapActionsItems,
                 )
             }
 
@@ -432,9 +411,7 @@ fun TripDetailScreen(
                             onFractionChange = { splitFraction = it },
                             onCancel = { editMode = EditMode.NONE },
                             onConfirm = {
-                                val idx =
-                                    TripEditMath.clampSplitIndex(TripEditMath.indexForFraction(points.size, splitFraction), points.size)
-                                val atTs = points.getOrNull(idx)?.ts
+                                val atTs = points.getOrNull(splitIndex)?.ts
                                 if (atTs != null) {
                                     viewModel.split(tripId, atTs) { success -> if (success) editMode = EditMode.NONE }
                                 }
@@ -647,11 +624,6 @@ private fun RenameDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_cancel)) } },
     )
 }
-
-private fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> =
-    map {
-        TrackRenderer.TrackPoint(it.lat, it.lon, it.segment, it.ts, it.speedMps, it.altitude)
-    }
 
 /**
  * Thins [this] for what actually reaches the map's GeoJSON layer: the plain track render and the

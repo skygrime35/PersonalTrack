@@ -292,6 +292,22 @@ class RecordViewModelTest {
         }
 
     @Test
+    fun `lastCompletedTrip mirrors the newest entry of resumableTrips`() =
+        runBlocking {
+            collectorScope.launch { viewModel.lastCompletedTrip.collect {} }
+            awaitCondition { viewModel.resumableTrips.value.isEmpty() }
+            assertEquals(null, viewModel.lastCompletedTrip.value)
+
+            val olderId = container.tripDao.insertTrip(TripEntity(startTs = 0L, endTs = 1_000L, state = TripState.COMPLETED))
+            awaitCondition { viewModel.resumableTrips.value.size == 1 }
+            assertEquals(olderId, viewModel.lastCompletedTrip.value?.id)
+
+            val newerId = container.tripDao.insertTrip(TripEntity(startTs = 5_000L, endTs = 6_000L, state = TripState.COMPLETED))
+            awaitCondition { viewModel.resumableTrips.value.size == 2 }
+            assertEquals(newerId, viewModel.lastCompletedTrip.value?.id)
+        }
+
+    @Test
     fun `resume reopens an arbitrary (not just the most recently completed) trip, leaving the other one untouched`() =
         runBlocking {
             val olderId =

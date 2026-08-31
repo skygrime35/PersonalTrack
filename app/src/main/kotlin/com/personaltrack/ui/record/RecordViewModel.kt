@@ -71,20 +71,22 @@ class RecordViewModel(
             .sample(TRIP_POINTS_SAMPLE_INTERVAL_MS)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    /** Most recent finished trip, shown as a summary under the Start button in IDLE state. */
-    val lastCompletedTrip: StateFlow<TripEntity?> =
-        container.tripDao
-            .observeCompletedTrips()
-            .map { it.firstOrNull() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
-
-    /** Every completed trip, newest first (same ordering as [lastCompletedTrip]'s own source query):
-     *  backs [ResumeTripPicker], opened from the resume-last-trip dialog's "Resume another trip…"
-     *  choice, or straight from the Idle screen when there is no last trip to prime that dialog with. */
+    /** Every completed trip, newest first: backs [ResumeTripPicker], opened from the resume-last-trip
+     *  dialog's "Resume another trip…" choice, or straight from the Idle screen when there is no last
+     *  trip to prime that dialog with. */
     val resumableTrips: StateFlow<List<TripEntity>> =
         container.tripDao
             .observeCompletedTrips()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /** Most recent finished trip, shown as a summary under the Start button in IDLE state. Derived
+     *  from [resumableTrips] (same ordering, newest first) rather than its own
+     *  [com.personaltrack.data.db.TripDao.observeCompletedTrips] collection, so the two flows share
+     *  one live Room query instead of running it twice. */
+    val lastCompletedTrip: StateFlow<TripEntity?> =
+        resumableTrips
+            .map { it.firstOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     /** Mirrors [com.personaltrack.data.settings.SettingsRepository.mapMode]. STANDARD by default. */
     val mapMode: StateFlow<MapMode> =

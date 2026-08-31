@@ -1,6 +1,7 @@
 package com.personaltrack.ui.map
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.personaltrack.data.db.WaypointEntity
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
@@ -73,6 +74,19 @@ object WaypointMarkerRenderer {
         bringToFront(style)
     }
 
+    /**
+     * Process-level cache of already-rasterized pin bitmaps, keyed by the same
+     * [WaypointPinBitmaps.styleKey] used as the per-[Style] image name below. Pins are
+     * theme-invariant ([WaypointPinBitmaps] rasterizes fixed slate tones — see AGENTS.md's known
+     * limitations), so a bitmap rasterized for one [Style] is exactly right for every other one; a
+     * mode/theme cycle used to re-rasterize every pin from scratch on each new [Style] purely
+     * because [Style.getImage] is itself scoped to that [Style] instance and starts empty again.
+     * [Style.addImage] must still be called once per [Style] (its image registry stays per-Style),
+     * so [registerPinImages] keeps that call — only the (comparatively expensive) [Canvas][android.graphics.Canvas]
+     * rasterization is now shared.
+     */
+    private val bitmapCache = mutableMapOf<String, Bitmap>()
+
     private fun registerPinImages(
         context: Context,
         style: Style,
@@ -81,7 +95,11 @@ object WaypointMarkerRenderer {
         val byKey = waypoints.associateBy { WaypointPinBitmaps.styleKey(it.colorHex, it.shape, it.emoji) }
         byKey.forEach { (key, waypoint) ->
             if (style.getImage(key) == null) {
-                style.addImage(key, WaypointPinBitmaps.render(context, waypoint.colorHex, waypoint.shape, waypoint.emoji))
+                val bitmap =
+                    bitmapCache.getOrPut(key) {
+                        WaypointPinBitmaps.render(context, waypoint.colorHex, waypoint.shape, waypoint.emoji)
+                    }
+                style.addImage(key, bitmap)
             }
         }
     }
@@ -146,7 +164,10 @@ object WaypointMarkerRenderer {
         style.addLayer(buildLayer(visible))
     }
 
-    /** Builds a fresh [SymbolLayer] with this renderer's fixed properties; see [bringToFront]'s doc for why it's never reused across a remove/re-add. */
+    /**
+     * Builds a fresh [SymbolLayer] with this renderer's fixed properties; see [bringToFront]'s doc
+     * for why it's never reused across a remove/re-add.
+     */
     private fun buildLayer(visible: Boolean): SymbolLayer =
         SymbolLayer(LAYER_ID, SOURCE_ID).withProperties(
             iconImage(get(PIN_ICON_PROP)),

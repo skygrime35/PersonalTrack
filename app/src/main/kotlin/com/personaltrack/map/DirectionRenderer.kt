@@ -10,7 +10,6 @@ import android.graphics.Path
 import android.view.animation.LinearInterpolator
 import com.personaltrack.data.settings.DirectionDisplay
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property.ICON_ROTATION_ALIGNMENT_MAP
 import org.maplibre.android.style.layers.Property.LINE_CAP_BUTT
@@ -126,7 +125,7 @@ object DirectionRenderer {
                 symbolSpacing(CHEVRON_SPACING_PX),
                 iconRotationAlignment(ICON_ROTATION_ALIGNMENT_MAP),
             )
-        addAnchored(style, layer, aboveRoads)
+        TrackRenderer.addAnchored(style, layer, aboveRoads)
     }
 
     /** Adds the dashed flow layer and, unless reduced motion is on, starts the [ValueAnimator] scrolling its dasharray. */
@@ -138,6 +137,9 @@ object DirectionRenderer {
         aboveRoads: Boolean,
     ): ValueAnimator? {
         val phases = DirectionAnimation.dashPhases(ANIMATION_PHASE_STEPS, DASH_LENGTH, GAP_LENGTH)
+        // Pre-allocated once, not inside addUpdateListener below: that listener fires ~60/s while the
+        // animator runs, and Kotlin's Array<Float> has no zero-alloc reuse across lineDasharray calls.
+        val phaseArrays = phases.map { it.toTypedArray() }
         val layer =
             LineLayer(ANIMATED_LAYER_ID, TrackRenderer.TRIP_SOURCE_ID).withProperties(
                 // White flow over the accent-colored base line — same color would be invisible.
@@ -145,17 +147,17 @@ object DirectionRenderer {
                 lineWidth(ANIMATED_LINE_WIDTH_DP),
                 lineOpacity(ANIMATED_LINE_OPACITY),
                 lineCap(LINE_CAP_BUTT),
-                lineDasharray(phases.first().toTypedArray()),
+                lineDasharray(phaseArrays.first()),
             )
-        addAnchored(style, layer, aboveRoads)
+        TrackRenderer.addAnchored(style, layer, aboveRoads)
         if (!DirectionAnimation.shouldAnimate(mode, isReducedMotion(context))) return null
         return ValueAnimator.ofInt(0, phases.size).apply {
             duration = ANIMATION_DURATION_MS
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { animator ->
-                val phase = phases[(animator.animatedValue as Int) % phases.size]
-                layer.setProperties(lineDasharray(phase.toTypedArray()))
+                val phaseArray = phaseArrays[(animator.animatedValue as Int) % phaseArrays.size]
+                layer.setProperties(lineDasharray(phaseArray))
             }
             start()
         }
@@ -209,32 +211,5 @@ object DirectionRenderer {
         canvas.drawPath(path, halo)
         canvas.drawPath(path, chevron)
         return bitmap
-    }
-
-    /**
-     * Same anchor logic as [TrackRenderer]; duplicated locally since that helper is internal there
-     * (same module, but kept as its own copy rather than reused, matching this file's existing
-     * style). Also brings the waypoint pins back to front afterward, like
-     * [TrackRenderer.addAnchored] — see [TrackRenderer.afterTrackLayersChanged]'s doc.
-     */
-    private fun addAnchored(
-        style: Style,
-        layer: Layer,
-        aboveRoads: Boolean,
-    ) {
-        val layerInfos =
-            style.layers.map {
-                it.id to
-                    when (it) {
-                        is SymbolLayer -> LayerAnchor.Kind.SYMBOL
-                        is LineLayer -> LayerAnchor.Kind.LINE
-                        else -> LayerAnchor.Kind.OTHER
-                    }
-            }
-        when (val anchor = LayerAnchor.choose(layerInfos, aboveRoads)) {
-            is LayerAnchor.Anchor.Below -> style.addLayerBelow(layer, anchor.layerId)
-            LayerAnchor.Anchor.OnTop -> style.addLayer(layer)
-        }
-        TrackRenderer.afterTrackLayersChanged(style)
     }
 }

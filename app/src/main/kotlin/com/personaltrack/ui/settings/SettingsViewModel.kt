@@ -1,9 +1,12 @@
 package com.personaltrack.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
+import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.backup.RestoreResult
@@ -18,6 +21,9 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+
+/** Floor between two subscribers before a [SharingStarted.WhileSubscribed] flow tears down — shared by every state in this class. */
+private const val STOP_TIMEOUT_MS = 5_000L
 
 /** One-off outcomes of a backup export/restore, consumed once by [SettingsScreen] (snackbar / restart dialog). */
 sealed interface SettingsEvent {
@@ -40,46 +46,50 @@ class SettingsViewModel(
     val intervalSeconds =
         settingsRepository.intervalSeconds.stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             SettingsRepository.DEFAULT_INTERVAL_SECONDS,
         )
 
     val autoPauseEnabled =
-        settingsRepository.autoPauseEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        settingsRepository.autoPauseEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     val tracesAboveRoads =
-        settingsRepository.tracesAboveRoads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        settingsRepository.tracesAboveRoads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     /** Backs the Settings > Map "Hillshade" toggle — mirrors [SettingsRepository.map3dEnabled]. */
     val map3dEnabled =
-        settingsRepository.map3dEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        settingsRepository.map3dEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     val feedbackHintsEnabled =
-        settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        settingsRepository.feedbackHintsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     val ultraPrecisionEnabled =
-        settingsRepository.ultraPrecisionEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        settingsRepository.ultraPrecisionEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
     val directionDisplay =
-        settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DirectionDisplay.OFF)
+        settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DirectionDisplay.OFF)
 
     val themeMode =
-        settingsRepository.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+        settingsRepository.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ThemeMode.SYSTEM)
 
     val unitSystem =
-        settingsRepository.unitSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnitSystem.METRIC)
+        settingsRepository.unitSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UnitSystem.METRIC)
 
     /** Backs the Customize screen's metric checkboxes — mirrors [SettingsRepository.hudMetrics]. */
     val hudMetrics =
-        settingsRepository.hudMetrics.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_HUD_METRICS)
+        settingsRepository.hudMetrics.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            SettingsRepository.DEFAULT_HUD_METRICS,
+        )
 
     /** Backs the Customize screen's "show units" switch — mirrors [SettingsRepository.legendShowUnits]. */
     val legendShowUnits =
-        settingsRepository.legendShowUnits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        settingsRepository.legendShowUnits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     /** Backs the Customize screen's "Show button labels" switch — mirrors [SettingsRepository.mapMenuLabels]. */
     val mapMenuLabels =
-        settingsRepository.mapMenuLabels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        settingsRepository.mapMenuLabels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
@@ -152,5 +162,18 @@ class SettingsViewModel(
                 is RestoreResult.Failure -> eventChannel.send(SettingsEvent.RestoreInvalid(result.error))
             }
         }
+    }
+
+    companion object {
+        /** [context] backs [BackupManager], which [AppContainer] itself doesn't expose one for. */
+        fun factory(
+            container: AppContainer,
+            context: Context,
+        ): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    SettingsViewModel(container.settings, BackupManager(context.applicationContext, container.database)) as T
+            }
     }
 }

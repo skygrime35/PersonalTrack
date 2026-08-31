@@ -2,13 +2,10 @@ package com.personaltrack.map
 
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.HillshadeLayer
-import org.maplibre.android.style.layers.Layer
-import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.hillshadeAccentColor
 import org.maplibre.android.style.layers.PropertyFactory.hillshadeExaggeration
 import org.maplibre.android.style.layers.PropertyFactory.hillshadeHighlightColor
 import org.maplibre.android.style.layers.PropertyFactory.hillshadeShadowColor
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterDemSource
 import org.maplibre.android.style.sources.TileSet
 
@@ -61,12 +58,4 @@ object HillshadeRenderer {
         style.removeLayer(LAYER_ID)
         style.removeSource(SOURCE_ID)
     }
-
-    /** Same classification as [TrackRenderer]'s private equivalent — kept local since that one isn't shared. */
-    private fun Layer.kind(): LayerAnchor.Kind =
-        when (this) {
-            is SymbolLayer -> LayerAnchor.Kind.SYMBOL
-            is LineLayer -> LayerAnchor.Kind.LINE
-            else -> LayerAnchor.Kind.OTHER
-        }
 }

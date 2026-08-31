@@ -54,7 +54,6 @@ data class MapMenuItem(
     val icon: ImageVector,
     val label: String,
     val stateDescription: String? = null,
-    val visible: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -122,7 +121,7 @@ fun MapActionsMenu(
                 exit = fadeOut(tween(MENU_ANIMATION_MS)) + slideOutVertically(tween(MENU_ANIMATION_MS)) { if (reduceMotion) 0 else it / 2 },
             ) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items.filter { it.visible }.forEach { item ->
+                    items.forEach { item ->
                         MapMenuItemRow(item = item, onClick = item.onClick)
                     }
                 }

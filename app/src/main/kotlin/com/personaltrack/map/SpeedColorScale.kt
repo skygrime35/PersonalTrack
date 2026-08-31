@@ -37,15 +37,9 @@ object SpeedColorScale {
      */
     fun bounds(speedsMps: List<Double>): Bounds {
         if (speedsMps.isEmpty()) return Bounds(0.0, kmhToMps(MIN_SPAN_KMH))
-        val p95Kmh = mpsToKmh(percentile95(speedsMps))
+        val p95Kmh = mpsToKmh(percentile(speedsMps.sorted(), 0.95))
         val roundedKmh = maxOf(roundUpToCleanMultiple(p95Kmh), MIN_SPAN_KMH)
         return Bounds(0.0, kmhToMps(roundedKmh))
-    }
-
-    private fun percentile95(values: List<Double>): Double {
-        val sorted = values.sorted()
-        val index = (ceil(0.95 * sorted.size).toInt() - 1).coerceIn(0, sorted.size - 1)
-        return sorted[index]
     }
 
     private fun roundUpToCleanMultiple(valueKmh: Double): Double {

@@ -1,15 +1,19 @@
 package com.personaltrack.data.trips
 
 import com.personaltrack.core.Geo
+import com.personaltrack.core.groupConsecutiveBySegment
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
+import com.personaltrack.data.db.TripEntity
 
 /**
  * Recomputes a trip's distance, moving time and start/end timestamps from its current points.
  * Shared by GPX import, split and crop so the three operations never drift apart.
  */
 object TripMetrics {
-    private const val MAX_MOVING_GAP_MILLIS = 60_000L
+    /** Same "gap too long to count as moving" bound [com.personaltrack.stats.StatsEngine] applies
+     *  via [com.personaltrack.stats.StatsEngine.pointAttributions] — see that function's own doc. */
+    internal const val MAX_MOVING_GAP_MILLIS = 60_000L
 
     suspend fun recomputeTripMetrics(
         tripDao: TripDao,
@@ -17,9 +21,21 @@ object TripMetrics {
     ) {
         val trip = tripDao.getTrip(tripId) ?: return
         val points = tripDao.getPoints(tripId)
+        tripDao.updateTrip(recompute(trip, points))
+    }
+
+    /**
+     * Pure variant of [recomputeTripMetrics]: same distance/moving-time/start-end recompute, but
+     * over an in-memory [points] list instead of a fresh DB read — lets a caller that already holds
+     * the full point set (e.g. [com.personaltrack.data.gpx.GpxImporter], right after inserting it)
+     * recompute without re-reading everything it just wrote back out of the database.
+     */
+    fun recompute(
+        trip: TripEntity,
+        points: List<TrackPointEntity>,
+    ): TripEntity {
         if (points.isEmpty()) {
-            tripDao.updateTrip(trip.copy(distanceMeters = 0.0, movingTimeMillis = 0))
-            return
+            return trip.copy(distanceMeters = 0.0, movingTimeMillis = 0)
         }
         var distance = 0.0
         var movingTime = 0L
@@ -35,27 +51,11 @@ object TripMetrics {
                 if (delta in 0..MAX_MOVING_GAP_MILLIS) movingTime += delta
             }
         }
-        tripDao.updateTrip(
-            trip.copy(
-                distanceMeters = distance,
-                movingTimeMillis = movingTime,
-                startTs = points.first().ts,
-                endTs = points.last().ts,
-            ),
+        return trip.copy(
+            distanceMeters = distance,
+            movingTimeMillis = movingTime,
+            startTs = points.first().ts,
+            endTs = points.last().ts,
         )
-    }
-
-    /** Splits points already ordered by ts into contiguous runs sharing the same `segment` value. */
-    private fun groupConsecutiveBySegment(points: List<TrackPointEntity>): List<List<TrackPointEntity>> {
-        val groups = mutableListOf<MutableList<TrackPointEntity>>()
-        for (point in points) {
-            val current = groups.lastOrNull()
-            if (current != null && current.last().segment == point.segment) {
-                current.add(point)
-            } else {
-                groups.add(mutableListOf(point))
-            }
-        }
-        return groups
     }
 }

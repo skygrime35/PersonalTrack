@@ -1,6 +1,5 @@
 package com.personaltrack.ui.record
 
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +64,8 @@ import com.personaltrack.ui.common.WaypointAdvancedSection
 import com.personaltrack.ui.common.WaypointShapeSaver
 import com.personaltrack.ui.common.WaypointStyleButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -186,10 +187,15 @@ fun MarkPointSheet(
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
             if (uris.isEmpty()) return@rememberLauncherForActivityResult
             coroutineScope.launch {
+                // Each import does file I/O (copy + decode) independently, so they run concurrently
+                // on Dispatchers.IO rather than sequentially — withContext already hands `async` below
+                // a CoroutineScope on that dispatcher, so no separate coroutineScope{} wrapper is
+                // needed (and would shadow the `coroutineScope` val above). uris.map + awaitAll()
+                // preserves the original ordering of the picked media.
                 val imported =
                     withContext(Dispatchers.IO) {
-                        uris.mapNotNull { uri -> WaypointCapture.importFromUri(context, uri) }
-                    }
+                        uris.map { uri -> async { WaypointCapture.importFromUri(context, uri) } }.awaitAll()
+                    }.filterNotNull()
                 drafts = drafts + imported.map { MediaDraft(it.type, it.relativePath, "", "") }
             }
         }
@@ -239,7 +245,7 @@ fun MarkPointSheet(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    MediaThumbnail(context = context, draft = draft)
+                    MediaThumbnail(draft = draft)
                     Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                         OutlinedTextField(
                             value = draft.title,
@@ -367,10 +373,10 @@ private fun RowScope.MediaActionButton(
 
 @Composable
 private fun MediaThumbnail(
-    context: Context,
     draft: MediaDraft,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Box(modifier = modifier.size(64.dp), contentAlignment = Alignment.Center) {
         val model =
             if (draft.type == WaypointMediaType.VIDEO) {

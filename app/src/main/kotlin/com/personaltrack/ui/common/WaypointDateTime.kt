@@ -45,6 +45,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Pure date/time arithmetic behind the waypoint sheets' "Advanced" section — kept out of the
@@ -98,13 +99,19 @@ object WaypointDateTimeMath {
     ): Int = Instant.ofEpochMilli(millis).atZone(zone).minute
 }
 
+/** [formatWaypointDateTime]'s [DateTimeFormatter], cached per [Locale] instead of rebuilt on every call. */
+private val waypointDateTimeFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+
 /** Localized medium-date + short-time rendering of a waypoint timestamp (shared by the detail and edit sheets). */
 fun formatWaypointDateTime(
     ts: Long,
     locale: Locale,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+    val formatter =
+        waypointDateTimeFormatters.getOrPut(locale) {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+        }
     return Instant.ofEpochMilli(ts).atZone(zone).toLocalDateTime().format(formatter)
 }
 

@@ -16,6 +16,7 @@ import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.TripSummary
@@ -160,6 +161,16 @@ class GlobalMapViewModel(
      * recording changes — never on a live GPS fix, which under the old single-flow pipeline forced a
      * full-table re-read + regroup on every insert (audit #2). [mapLatest] cancels a stale in-flight
      * read if the user changes the filter again before the previous one finished.
+     *
+     * Deliberately its own [TripDao.observeCompletedTrips] subscription rather than reusing
+     * [completedTrips] (tried once, reverted): sharing that eager, viewModelScope-lifetime StateFlow
+     * here let this flow's very first emission complete synchronously off the StateFlow's already-set
+     * initial value, instead of waiting on the real (if fast) first Room query Flow.collect used to
+     * do — under UnconfinedTestDispatcher that pulled `mapLatest`'s `withContext(Dispatchers.IO)` load
+     * eagerly into ViewModel construction and left a coroutine racing `Dispatchers.resetMain()` in
+     * later tests of the same suite (`Dispatchers.Main is used concurrently with setting it`). A
+     * second, independent Room subscription costs one extra live query — negligible next to the
+     * downsample/groupBy work this flow already does on every genuine change.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val historical: Flow<HistoricalSnapshot> =
@@ -180,6 +191,7 @@ class GlobalMapViewModel(
             }
         }
 
+    /** Own [TripDao.observeCompletedTrips] subscription, not [completedTrips] — see [historical]'s doc for why. */
     private val hasAnyTripEver: Flow<Boolean> =
         combine(tripDao.observeCompletedTrips(), activeTripId) { completed, activeId -> completed.isNotEmpty() || activeId != null }
 
@@ -272,7 +284,9 @@ class GlobalMapViewModel(
      */
     suspend fun lastKnownTrackPoint(): TrackRenderer.TrackPoint? =
         withContext(Dispatchers.IO) {
-            tripDao.getAllPoints().maxByOrNull { it.ts }?.let { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) }
+            // A single indexed `ORDER BY ts DESC LIMIT 1` query instead of reading every point in
+            // the database ([TripDao.getAllPoints]) just to fold it down to a max in memory.
+            tripDao.getLastPoint()?.let { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) }
         }
 
     private suspend fun loadHistorical(
@@ -309,6 +323,16 @@ class GlobalMapViewModel(
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
         // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
         // last fix, so the camera-bounds fit is unaffected by this thinning in practice.
+        //
+        // Deliberately NOT derived from `tracksByTrip` above (which would save a second full pass
+        // over `relevant`): SegmentThinning's per-run "every Nth index, plus that run's first/last"
+        // stride isn't composable — thinning an already-thinned run resets the local index base and
+        // re-anchors first/last on the intermediate result, so a 200k-threshold pass followed by a
+        // 25k-threshold pass over ITS output does not, in general, select the same points a single
+        // direct 25k-threshold pass over `relevant` would. The two thresholds also differ (200_000
+        // vs HEATMAP_POINT_THRESHOLD), so the two calls aren't even asking for the same density.
+        // Only stays a no-op-equivalent shortcut when `relevant.size <= DOWNSAMPLE_THRESHOLD` (then
+        // `tracksByTrip`'s pass is itself a no-op) — not worth a special-cased fast path for.
         val heatmapByTrip =
             TrackDownsampler.downsample(relevant, threshold = HEATMAP_POINT_THRESHOLD).groupBy({ it.tripId }, { it.toTrackPoint() })
         return HistoricalSnapshot(tracksByTrip, heatmapByTrip)
@@ -370,6 +394,3 @@ class GlobalMapViewModel(
             }
     }
 }
-
-/** [ts]/[speedMps]/[altitude] are only consumed by SPEED mode and 3D coloring — see [TrackRenderer.TrackPoint]'s doc. */
-private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)

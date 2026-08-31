@@ -53,31 +53,21 @@ import com.personaltrack.R
 import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.ui.map.WaypointPinBitmaps
 import com.personaltrack.ui.theme.SlateSurfaceLight
+import com.personaltrack.ui.theme.WaypointPalette
 import com.personaltrack.ui.theme.hexToComposeColor
 import java.text.BreakIterator
-
-/** Fixed, theme-independent pin color choices (see [WaypointPinBitmaps] for the bitmap they feed). */
-private const val COLOR_RED = "#E53935"
-private const val COLOR_ORANGE = "#FB8C00"
-private const val COLOR_YELLOW = "#FDD835"
-private const val COLOR_GREEN = "#43A047"
-private const val COLOR_TURQUOISE = "#00ACC1"
-private const val COLOR_BLUE = "#1E88E5"
-private const val COLOR_PURPLE = "#8E24AA"
-
-private val PALETTE_COLORS = listOf(COLOR_RED, COLOR_ORANGE, COLOR_YELLOW, COLOR_GREEN, COLOR_TURQUOISE, COLOR_BLUE, COLOR_PURPLE)
 
 /** Maps a palette hex (or `null` for the theme-default swatch) to its accessibility label. */
 private fun colorNameRes(hex: String?): Int =
     when (hex) {
         null -> R.string.waypoint_style_color_default
-        COLOR_RED -> R.string.waypoint_style_color_red
-        COLOR_ORANGE -> R.string.waypoint_style_color_orange
-        COLOR_YELLOW -> R.string.waypoint_style_color_yellow
-        COLOR_GREEN -> R.string.waypoint_style_color_green
-        COLOR_TURQUOISE -> R.string.waypoint_style_color_turquoise
-        COLOR_BLUE -> R.string.waypoint_style_color_blue
-        COLOR_PURPLE -> R.string.waypoint_style_color_purple
+        WaypointPalette.RED -> R.string.waypoint_style_color_red
+        WaypointPalette.ORANGE -> R.string.waypoint_style_color_orange
+        WaypointPalette.YELLOW -> R.string.waypoint_style_color_yellow
+        WaypointPalette.GREEN -> R.string.waypoint_style_color_green
+        WaypointPalette.TURQUOISE -> R.string.waypoint_style_color_turquoise
+        WaypointPalette.BLUE -> R.string.waypoint_style_color_blue
+        WaypointPalette.PURPLE -> R.string.waypoint_style_color_purple
         else -> R.string.waypoint_style_color_default
     }
 
@@ -230,7 +220,7 @@ fun WaypointStylePicker(
                 selected = colorHex.isNullOrBlank(),
                 onClick = { onChange(null, shape, emoji) },
             )
-            PALETTE_COLORS.forEach { hex ->
+            WaypointPalette.COLORS.forEach { hex ->
                 ColorSwatch(
                     swatchColor = hex.hexToComposeColor(),
                     contentDescription = stringResource(colorNameRes(hex)),

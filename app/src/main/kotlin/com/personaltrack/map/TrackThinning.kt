@@ -1,37 +1,42 @@
 package com.personaltrack.map
 
+import kotlin.math.ceil
+
 /**
- * Stride-based point thinning shared by [SpeedTrackCalculator] and [TerrainGeoJson] once their
- * combined pair count exceeds their respective thresholds. Kept every Nth point within each
- * contiguous same-segment run, plus that run's first/last fix, so a thinned track never loses its
- * segment boundaries or endpoints.
+ * Stride-based point thinning shared by [SpeedTrackCalculator] and [AltitudeTrackCalculator] once
+ * their combined pair count exceeds their respective thresholds, and by TripDetailScreen's
+ * `thinnedForPreview` for its map render/preview. The actual per-segment run-splitting + stride
+ * logic lives in [SegmentThinning] (shared, in turn, with
+ * [com.personaltrack.ui.map.TrackDownsampler]'s different point type) — kept every Nth point within
+ * each contiguous same-segment run, plus that run's first/last fix, so a thinned track never loses
+ * its segment boundaries or endpoints.
  */
 internal object TrackThinning {
     fun thin(
         points: List<TrackRenderer.TrackPoint>,
         stride: Int,
-    ): List<TrackRenderer.TrackPoint> {
-        val result = mutableListOf<TrackRenderer.TrackPoint>()
-        var start = 0
-        while (start < points.size) {
-            var end = start + 1
-            while (end < points.size && points[end].segment == points[start].segment) end++
-            result += thinRun(points.subList(start, end), stride)
-            start = end
-        }
-        return result
-    }
+    ): List<TrackRenderer.TrackPoint> = SegmentThinning.thin(points, stride) { it.segment }
 
-    private fun thinRun(
-        run: List<TrackRenderer.TrackPoint>,
-        stride: Int,
-    ): List<TrackRenderer.TrackPoint> {
-        if (run.size <= 2) return run
-        val kept = mutableListOf(run.first())
-        for (i in 1 until run.size - 1) {
-            if (i % stride == 0) kept += run[i]
+    /**
+     * Shared stride/thinning tail for [SpeedTrackCalculator.speedSegments] and
+     * [AltitudeTrackCalculator.altitudeSegments]: derives a uniform stride from [tracksByTrip]'s
+     * combined pair count vs [pairThreshold] (no-op below it), thins each trip's points via [thin]
+     * when a stride applies, then hands the (possibly thinned) points to [segmentsForTrip].
+     */
+    fun <S> buildThinnedSegments(
+        tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+        pairThreshold: Int,
+        segmentsForTrip: (List<TrackRenderer.TrackPoint>) -> List<S>,
+    ): List<S> {
+        val rawPairCount = tracksByTrip.values.sumOf { (it.size - 1).coerceAtLeast(0) }
+        val stride =
+            if (rawPairCount > pairThreshold) {
+                ceil(rawPairCount.toDouble() / pairThreshold).toInt().coerceAtLeast(2)
+            } else {
+                1
+            }
+        return tracksByTrip.values.flatMap { points ->
+            segmentsForTrip(if (stride > 1) thin(points, stride) else points)
         }
-        kept += run.last()
-        return kept
     }
 }

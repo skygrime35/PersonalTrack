@@ -36,6 +36,28 @@ fun DrawScope.drawBar(
     }
 }
 
+/**
+ * A single bar whose height is [value]'s ratio to [maxValue] of this [DrawScope]'s own height,
+ * floored at [minVisiblePx] so a near-zero value still reads as a sliver rather than vanishing —
+ * the "height from value/max + coerceAtLeast + drawBar" arithmetic shared by every bar chart
+ * (period, hourly/weekday rhythm, exploration). Drawn flush with the bottom via [drawBar].
+ */
+fun DrawScope.drawValueBar(
+    value: Double,
+    maxValue: Double,
+    color: Color,
+    cornerRadiusPx: Float,
+    minVisiblePx: Float,
+) {
+    val barHeight = (value / maxValue).toFloat() * size.height
+    drawBar(
+        topLeft = Offset(0f, size.height - barHeight),
+        size = Size(size.width, barHeight.coerceAtLeast(minVisiblePx)),
+        color = color,
+        cornerRadiusPx = cornerRadiusPx,
+    )
+}
+
 /** Engaging empty-state placeholder for a chart with nothing to plot yet. */
 @Composable
 fun EmptyChartPlaceholder(

@@ -23,15 +23,17 @@ class TripOperations(
         tripDao.renameTrip(id, name)
     }
 
-    /** Deletes the trip, its points, its waypoints and the media files those waypoints reference. */
+    /**
+     * Deletes the trip, its points, its waypoints and the media files those waypoints reference.
+     * A constant number of DB calls regardless of waypoint count W (previously 1 + 3·W: one
+     * `getMediaForWaypoint`/`deleteMediaForWaypoint`/`delete` trio per waypoint).
+     */
     suspend fun deleteTrip(id: Long) {
-        waypointDao.getForTrip(id).forEach { waypoint ->
-            waypointDao.getMediaForWaypoint(waypoint.id).forEach { media ->
-                File(context.filesDir, media.path).delete()
-            }
-            waypointDao.deleteMediaForWaypoint(waypoint.id)
-            waypointDao.delete(waypoint)
+        waypointDao.getMediaForTrip(id).forEach { media ->
+            File(context.filesDir, media.path).delete()
         }
+        waypointDao.deleteMediaForTrip(id)
+        waypointDao.deleteWaypointsForTrip(id)
         tripDao.deleteTripWithPoints(id)
     }
 
@@ -85,6 +87,17 @@ class TripOperations(
     }
 
     /**
+     * Resolves [ids] to their existing [TripEntity] rows, sorted chronologically by
+     * [TripEntity.startTs] — the "oldest trip is the merge target" / "preview lists trips
+     * oldest-first" rule both [mergeTrips] and
+     * [com.personaltrack.ui.history.HistoryViewModel.openMergePreview] need, previously duplicated
+     * in each (the latter also paid N sequential [TripDao.getTrip] calls where this pays one batch
+     * [TripDao.getTripsByIds] call). Ids that don't resolve to an existing trip are silently
+     * dropped; callers decide what "fewer than 2 resolved" means for them.
+     */
+    suspend fun resolveForMerge(ids: Collection<Long>): List<TripEntity> = tripDao.getTripsByIds(ids.toSet()).sortedBy { it.startTs }
+
+    /**
      * Merges [ids] into a single trip: a chronological concatenation (by `startTs`), not a blind
      * union. The oldest trip is kept as the target — its id and name survive — and every other
      * trip's points/waypoints are reparented onto it, then the source trip rows are deleted.
@@ -98,10 +111,9 @@ class TripOperations(
      * (nothing to merge).
      */
     suspend fun mergeTrips(ids: List<Long>): Long? {
-        val trips = ids.mapNotNull { tripDao.getTrip(it) }
-        if (trips.size < 2) return null
+        val ordered = resolveForMerge(ids)
+        if (ordered.size < 2) return null
 
-        val ordered = trips.sortedBy { it.startTs }
         val target = ordered.first()
         ordered.drop(1).forEach { source ->
             val offset = tripDao.maxSegment(target.id) + 1

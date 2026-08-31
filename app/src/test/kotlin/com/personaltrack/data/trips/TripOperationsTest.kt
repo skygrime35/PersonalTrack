@@ -285,6 +285,64 @@ class TripOperationsTest {
         }
 
     @Test
+    fun `resolveForMerge orders resolved trips chronologically and silently drops missing ids`() =
+        runTest {
+            val older = db.tripDao().insertTrip(TripEntity(name = "Older", startTs = 0L))
+            val newer = db.tripDao().insertTrip(TripEntity(name = "Newer", startTs = 100_000L))
+
+            // Passed newest-first and with an id that no longer resolves to any trip.
+            val resolved = operations.resolveForMerge(listOf(newer, 999_999L, older))
+
+            assertEquals(listOf(older, newer), resolved.map { it.id })
+        }
+
+    @Test
+    fun `resolveForMerge returns an empty list when nothing resolves`() =
+        runTest {
+            assertEquals(emptyList<TripEntity>(), operations.resolveForMerge(listOf(999_997L, 999_998L)))
+        }
+
+    @Test
+    fun `getTripsByIds returns only the trips that still exist`() =
+        runTest {
+            val tripId = seedTrip()
+
+            val resolved = db.tripDao().getTripsByIds(setOf(tripId, 999_999L))
+
+            assertEquals(listOf(tripId), resolved.map { it.id })
+        }
+
+    @Test
+    fun `getLastPoint returns null when nothing was ever recorded`() =
+        runTest {
+            assertNull(db.tripDao().getLastPoint())
+        }
+
+    @Test
+    fun `getLastPoint returns the most recent fix across every trip`() =
+        runTest {
+            val tripA = db.tripDao().insertTrip(TripEntity(name = "A", startTs = 0L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripA, ts = 0L, lat = 45.0, lon = 5.0),
+                    TrackPointEntity(tripId = tripA, ts = 1_000L, lat = 45.01, lon = 5.01),
+                ),
+            )
+            val tripB = db.tripDao().insertTrip(TripEntity(name = "B", startTs = 2_000L))
+            db.tripDao().insertPoints(
+                listOf(
+                    TrackPointEntity(tripId = tripB, ts = 2_000L, lat = 46.0, lon = 6.0),
+                    TrackPointEntity(tripId = tripB, ts = 5_000L, lat = 47.0, lon = 7.0),
+                ),
+            )
+
+            val last = db.tripDao().getLastPoint()
+
+            assertEquals(47.0, last?.lat)
+            assertEquals(7.0, last?.lon)
+        }
+
+    @Test
     fun `deleteTrip removes media files and waypoint_media rows`() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()

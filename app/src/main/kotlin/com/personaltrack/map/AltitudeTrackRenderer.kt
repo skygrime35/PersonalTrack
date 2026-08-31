@@ -39,11 +39,12 @@ object AltitudeTrackRenderer {
         GradientTrackRenderer.remove(style, spec(emptyList()))
     }
 
+    /** [stops] is already fully resolved by the caller — wrapped rather than mapped again lazily. */
     private fun spec(stops: List<Pair<Float, String>>): GradientTrackRenderer.Spec =
         GradientTrackRenderer.Spec(
             sourceId = ALTITUDE_SOURCE_ID,
             layerId = ALTITUDE_LAYER_ID,
             propertyKey = ALTITUDE_PROPERTY,
-            stops = stops,
+            stops = { stops },
         )
 }

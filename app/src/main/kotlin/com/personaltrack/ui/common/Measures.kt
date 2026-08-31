@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.stats.MeasureFormatter
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
@@ -23,6 +25,17 @@ fun rememberMeasureFormatter(): MeasureFormatter {
     val locale = rememberAppLocale()
     val units = LocalUnitSystem.current
     return remember(locale, units) { MeasureFormatter(locale, units) }
+}
+
+/**
+ * A localized [DateTimeFormatter] for a date-only value, bound to the current Compose locale
+ * ([rememberAppLocale]) and [style] — recomposes automatically when either changes. Shared by every
+ * screen that renders a bare date (Stats records/speed sections today; more to follow).
+ */
+@Composable
+fun rememberDateFormatter(style: FormatStyle = FormatStyle.MEDIUM): DateTimeFormatter {
+    val locale = rememberAppLocale()
+    return remember(locale, style) { DateTimeFormatter.ofLocalizedDate(style).withLocale(locale) }
 }
 
 /**

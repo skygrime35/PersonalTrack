@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -137,12 +136,12 @@ fun PeriodBarChart(
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     Canvas(modifier = Modifier.fillMaxHeight().width(24.dp)) {
-                        val barHeight = (value / maxValue).toFloat() * size.height
-                        drawBar(
-                            topLeft = Offset(0f, size.height - barHeight),
-                            size = Size(size.width, barHeight.coerceAtLeast(2f)),
+                        drawValueBar(
+                            value = value,
+                            maxValue = maxValue,
                             color = if (isSelected) barColor else barColor.copy(alpha = 0.75f),
                             cornerRadiusPx = 4.dp.toPx(),
+                            minVisiblePx = 2f,
                         )
                         drawLine(
                             color = axisColor,

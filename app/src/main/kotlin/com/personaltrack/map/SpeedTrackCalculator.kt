@@ -1,7 +1,6 @@
 package com.personaltrack.map
 
 import com.personaltrack.stats.SpeedEngine
-import kotlin.math.ceil
 
 /**
  * Pure geometry+speed math for the SPEED heatmap mode: turns per-trip point lists into
@@ -42,23 +41,12 @@ object SpeedTrackCalculator {
      * Builds speed segments for every trip in [tracksByTrip]. Points lacking [TrackRenderer.TrackPoint.ts]
      * (callers that never populate it) simply never yield a segment, since a speed can't be derived
      * or attributed without a timestamp. Applies [PAIR_THRESHOLD] thinning across the combined set
-     * when the raw pair count would exceed it.
+     * when the raw pair count would exceed it, via [TrackThinning.buildThinnedSegments].
      */
     fun speedSegments(
         tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
         pairThreshold: Int = PAIR_THRESHOLD,
-    ): List<SpeedSegment> {
-        val rawPairCount = tracksByTrip.values.sumOf { (it.size - 1).coerceAtLeast(0) }
-        val stride =
-            if (rawPairCount > pairThreshold) {
-                ceil(rawPairCount.toDouble() / pairThreshold).toInt().coerceAtLeast(2)
-            } else {
-                1
-            }
-        return tracksByTrip.values.flatMap { points ->
-            segmentsForTrip(if (stride > 1) TrackThinning.thin(points, stride) else points)
-        }
-    }
+    ): List<SpeedSegment> = TrackThinning.buildThinnedSegments(tracksByTrip, pairThreshold, ::segmentsForTrip)
 
     private fun segmentsForTrip(points: List<TrackRenderer.TrackPoint>): List<SpeedSegment> {
         if (points.size < 2) return emptyList()

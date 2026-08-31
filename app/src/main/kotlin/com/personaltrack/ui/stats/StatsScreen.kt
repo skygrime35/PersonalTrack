@@ -52,6 +52,7 @@ import com.personaltrack.R
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.ExplorationStats
 import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.PeriodBucket
 import com.personaltrack.stats.Records
@@ -59,6 +60,7 @@ import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.format
 import com.personaltrack.ui.common.rememberAppLocale
+import com.personaltrack.ui.common.rememberDateFormatter
 import com.personaltrack.ui.common.rememberMeasureFormatter
 import com.personaltrack.ui.common.rememberReduceMotion
 import com.personaltrack.ui.stats.charts.ExplorationTrendChart
@@ -67,8 +69,6 @@ import com.personaltrack.ui.stats.charts.PeriodBarChart
 import com.personaltrack.ui.stats.charts.WeekdayProfileChart
 import com.personaltrack.ui.stats.components.RecordCard
 import com.personaltrack.ui.stats.components.StatTile
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -254,7 +254,7 @@ private fun SessionCard(
 private fun TotalsSection(
     records: Records,
     granularity: Granularity,
-    periodSeries: List<com.personaltrack.stats.PeriodBucket>,
+    periodSeries: List<PeriodBucket>,
     onGranularitySelected: (Granularity) -> Unit,
 ) {
     val fmt = rememberMeasureFormatter()
@@ -296,8 +296,8 @@ private fun TotalsSection(
             buckets = periodSeries,
             granularity = granularity,
             emptyLabel = stringResource(R.string.stats_empty_chart),
-            valueOf = { it.distanceMeters },
-            valueLabel = { fmt.distance(it) },
+            valueOf = PeriodBucket::distanceMeters,
+            valueLabel = remember(fmt) { fmt::distance },
         )
     }
 }
@@ -305,8 +305,7 @@ private fun TotalsSection(
 @Composable
 private fun RecordsSection(records: Records) {
     val fmt = rememberMeasureFormatter()
-    val locale = rememberAppLocale()
-    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    val dateFormatter = rememberDateFormatter()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_records))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -349,8 +348,7 @@ private fun SpeedSection(
     periodSeries: List<PeriodBucket>,
 ) {
     val fmt = rememberMeasureFormatter()
-    val locale = rememberAppLocale()
-    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    val dateFormatter = rememberDateFormatter()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_speed))
         StatTile(
@@ -379,8 +377,8 @@ private fun SpeedSection(
             buckets = periodSeries,
             granularity = granularity,
             emptyLabel = stringResource(R.string.stats_empty_chart),
-            valueOf = { SpeedEngine.bucketAvgSpeedMps(it) },
-            valueLabel = { fmt.speed(it) },
+            valueOf = SpeedEngine::bucketAvgSpeedMps,
+            valueLabel = remember(fmt) { fmt::speed },
         )
     }
 }
@@ -420,7 +418,7 @@ private fun RhythmsSection(
 }
 
 @Composable
-private fun ExplorationSection(exploration: com.personaltrack.stats.ExplorationStats) {
+private fun ExplorationSection(exploration: ExplorationStats) {
     val ratio = currentMonthNoveltyRatio(exploration)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.stats_section_exploration))

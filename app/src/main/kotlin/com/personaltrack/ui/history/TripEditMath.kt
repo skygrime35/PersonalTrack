@@ -18,15 +18,6 @@ object TripEditMath {
         return (clamped * (pointCount - 1)).roundToInt().coerceIn(0, pointCount - 1)
     }
 
-    /** Fraction (0..1) for [index] into a list of [pointCount] items — inverse of [indexForFraction]. */
-    fun fractionForIndex(
-        pointCount: Int,
-        index: Int,
-    ): Float {
-        if (pointCount <= 1) return 0f
-        return index.toFloat() / (pointCount - 1)
-    }
-
     /** Clamps a split cut index so at least one point stays on each side. */
     fun clampSplitIndex(
         index: Int,
@@ -50,4 +41,22 @@ object TripEditMath {
         pointCount: Int,
         minGap: Int = 1,
     ): Int = endIndex.coerceIn((startIndex + minGap).coerceAtMost(pointCount - 1), pointCount - 1)
+
+    /**
+     * Splits [items] into (kept, removed) around a crop window `[startIndex, endIndex]` (both
+     * inclusive): `kept` is the window itself, `removed` is everything outside it. Shared by
+     * TripDetailScreen's full crop-preview render and its throttled live-drag update — the same
+     * kept/removed math used to be duplicated in each.
+     */
+    fun <T> keptAndRemoved(
+        items: List<T>,
+        startIndex: Int,
+        endIndex: Int,
+    ): Pair<List<T>, List<T>> {
+        if (items.isEmpty()) return emptyList<T>() to emptyList()
+        val cappedEnd = (endIndex + 1).coerceAtMost(items.size)
+        val kept = items.subList(startIndex, cappedEnd)
+        val removed = items.take(startIndex) + items.drop(cappedEnd)
+        return kept to removed
+    }
 }

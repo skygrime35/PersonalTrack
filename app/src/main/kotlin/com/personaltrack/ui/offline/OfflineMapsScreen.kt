@@ -56,9 +56,9 @@ import com.personaltrack.data.db.OfflineAreaEntity
 import com.personaltrack.data.db.OfflineAreaKind
 import com.personaltrack.data.db.OfflineAreaState
 import com.personaltrack.map.DownloadProgress
-import com.personaltrack.map.GeoBounds
 import com.personaltrack.map.MapStyles
 import com.personaltrack.map.TileEstimate
+import com.personaltrack.map.bounds
 import com.personaltrack.map.dem.DemSpec
 import com.personaltrack.ui.common.rememberAppLocale
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -230,7 +230,7 @@ private fun OfflineAreaListScreen(
     }
 
     pendingAddTerrain?.let { entity ->
-        val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
+        val bounds = entity.bounds
         val estimate = remember(entity.id) { DemSpec.estimate(bounds, entity.maxZoom) }
         AlertDialog(
             onDismissRequest = { pendingAddTerrain = null },
@@ -330,7 +330,7 @@ private fun OfflineAreaCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        val bounds = GeoBounds(entity.minLat, entity.minLon, entity.maxLat, entity.maxLon)
+                        val bounds = entity.bounds
                         val terrainEstimate = remember(entity.id, entity.maxZoom) { DemSpec.estimate(bounds, entity.maxZoom) }
                         if (terrainEstimate is TileEstimate.Ok) {
                             TextButton(onClick = onAddTerrainRequest) { Text(stringResource(R.string.offline_add_terrain)) }

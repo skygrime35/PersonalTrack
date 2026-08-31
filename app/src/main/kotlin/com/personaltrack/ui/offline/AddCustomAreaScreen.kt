@@ -50,6 +50,8 @@ import com.personaltrack.map.OfflineContentSelection
 import com.personaltrack.map.TileEstimate
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.map.includesBaseMap
+import com.personaltrack.map.includesTerrain
 import com.personaltrack.ui.common.rememberAppLocale
 import org.maplibre.android.maps.MapLibreMap
 
@@ -95,6 +97,7 @@ fun AddCustomAreaScreen(
     var maxZoom by rememberSaveable { mutableStateOf(OfflineAreaManager.CUSTOM_AREA_DEFAULT_MAX_ZOOM.toFloat()) }
     var areaName by rememberSaveable { mutableStateOf("") }
     var selection by rememberSaveable { mutableStateOf(OfflineContentSelection.BASE_MAP) }
+    val isOnWifi by rememberIsOnWifi()
 
     DisposableEffect(mapLibreMap) {
         val map = mapLibreMap
@@ -161,7 +164,7 @@ fun AddCustomAreaScreen(
                     onAreaNameChange = { areaName = it },
                     selection = selection,
                     onSelectionChange = { selection = it },
-                    notOnWifi = !isOnWifi(context),
+                    notOnWifi = !isOnWifi,
                     onDownload = { bounds ->
                         val name = areaName.ifBlank { context.getString(R.string.offline_add_custom) }
                         onDownload(name, bounds, CUSTOM_MIN_ZOOM, maxZoom.toInt(), selection)
@@ -201,8 +204,8 @@ private fun CustomAreaControls(
     notOnWifi: Boolean,
     onDownload: (GeoBounds) -> Unit,
 ) {
-    val includeBase = selection != OfflineContentSelection.TERRAIN
-    val includeTerrain = selection != OfflineContentSelection.BASE_MAP
+    val includeBase = selection.includesBaseMap
+    val includeTerrain = selection.includesTerrain
     val baseEstimate = remember(bounds, maxZoom) { bounds?.let { OfflineAreaManager.estimate(it, CUSTOM_MIN_ZOOM, maxZoom.toInt()) } }
     val terrainEstimate = remember(bounds, maxZoom) { bounds?.let { DemSpec.estimate(it, maxZoom.toInt()) } }
     val locale = rememberAppLocale()

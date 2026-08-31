@@ -64,7 +64,7 @@ object ExplorationEngine {
         val cellsByMonth: Map<YearMonth, Set<GridCell>> =
             points
                 .groupBy { YearMonth.from(Instant.ofEpochMilli(it.ts).atZone(zone)) }
-                .mapValues { (_, monthPoints) -> monthPoints.mapTo(mutableSetOf()) { cellOf(it.lat, it.lon) } }
+                .mapValues { (_, monthPoints) -> cellsOf(monthPoints) }
 
         val firstMonth = cellsByMonth.keys.min()
         val lastMonth = cellsByMonth.keys.max()

@@ -154,16 +154,17 @@ class HistoryViewModel(
     val mergePreview: StateFlow<MergePreview?> = mergePreviewFlow.asStateFlow()
 
     /**
-     * Loads [ids] (and every point they own) once and opens the merge preview. Mirrors
-     * [TripOperations.mergeTrips]'s own resolution: ids that no longer exist are silently dropped,
-     * and fewer than 2 resolved trips refuses (reported through [events]) instead of opening the
-     * preview — matching the refusal a same-input [mergeTrips] call would report.
+     * Loads [ids] (and every point they own) once and opens the merge preview. Shares
+     * [TripOperations.resolveForMerge] with [TripOperations.mergeTrips] for the id-resolution +
+     * chronological-ordering rule: ids that no longer exist are silently dropped, and fewer than 2
+     * resolved trips refuses (reported through [events]) instead of opening the preview — matching
+     * the refusal a same-input [mergeTrips] call would report.
      */
     fun openMergePreview(ids: Set<Long>) {
         viewModelScope.launch {
             val preview =
                 withContext(Dispatchers.IO) {
-                    val trips = ids.mapNotNull { tripDao.getTrip(it) }.sortedBy { it.startTs }
+                    val trips = operations.resolveForMerge(ids)
                     if (trips.size < 2) {
                         null
                     } else {

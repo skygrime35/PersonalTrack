@@ -24,8 +24,7 @@ import com.personaltrack.core.Geo
  * delayed more than the current call, i.e. it reacts on the first fix that shows it, not the next one.
  */
 class DisplayPositionGate {
-    private var anchorLat: Double? = null
-    private var anchorLon: Double? = null
+    private var anchor: DisplayPosition? = null
 
     /** Returns the position to display for this fix: the frozen anchor while jittering in place, or
      *  the fix itself (which becomes the new anchor) once real movement is detected. */
@@ -35,26 +34,22 @@ class DisplayPositionGate {
         accuracyMeters: Float?,
         speedMps: Float?,
     ): DisplayPosition {
-        val currentAnchorLat = anchorLat
-        val currentAnchorLon = anchorLon
-        if (currentAnchorLat == null || currentAnchorLon == null) {
-            return reanchor(lat, lon)
-        }
+        val currentAnchor = anchor ?: return reanchor(lat, lon)
 
-        val displacementMeters = Geo.haversineMeters(currentAnchorLat, currentAnchorLon, lat, lon)
+        val displacementMeters = Geo.haversineMeters(currentAnchor.lat, currentAnchor.lon, lat, lon)
         val displacementThreshold = maxOf(STATIONARY_DISPLACEMENT_METERS, accuracyMeters?.toDouble() ?: 0.0)
         val isJitter = displacementMeters < displacementThreshold && (speedMps?.toDouble() ?: 0.0) < STATIONARY_SPEED_MPS
 
-        return if (isJitter) DisplayPosition(currentAnchorLat, currentAnchorLon) else reanchor(lat, lon)
+        return if (isJitter) currentAnchor else reanchor(lat, lon)
     }
 
     private fun reanchor(
         lat: Double,
         lon: Double,
     ): DisplayPosition {
-        anchorLat = lat
-        anchorLon = lon
-        return DisplayPosition(lat, lon)
+        val position = DisplayPosition(lat, lon)
+        anchor = position
+        return position
     }
 
     data class DisplayPosition(val lat: Double, val lon: Double)

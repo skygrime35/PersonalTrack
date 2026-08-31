@@ -3,6 +3,7 @@ package com.personaltrack.stats
 import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.trips.TripMetrics
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -18,11 +19,6 @@ import java.util.Locale
  * [com.personaltrack.data.db.TrackPointEntity] in, plain data classes out.
  */
 object StatsEngine {
-    /** Same "gap too long to count as moving" bound as
-     *  [com.personaltrack.data.trips.TripMetrics]'s own (private, so duplicated here as a value, not
-     *  as logic) `MAX_MOVING_GAP_MILLIS` — see [pointAttributions]'s doc for why. */
-    private const val MAX_MOVING_GAP_MILLIS = 60_000L
-
     /**
      * Continuous, ordered series of buckets between the first and last [TripEntity.startTs] /
      * point-pair attribution (see [pointAttributions]), bucketed at [granularity] in [zone]. Empty
@@ -169,10 +165,10 @@ object StatsEngine {
     }
 
     /**
-     * Distance per hour of day (0..23), attributed to the hour movement actually happened.
-     * When [points] cover a trip, distance is split segment by segment (a `segment` change means
-     * an auto-pause or GPS gap, so that stretch is skipped rather than teleported across hours).
-     * Trips with no matching points fall back to their [TripEntity.startTs] hour in full.
+     * Distance per hour of day (0..23), attributed to the hour movement actually happened. Built
+     * from [points] via [pointAttributions] — same per-pair split, plausibility gate and
+     * whole-trip fallback as [weekdayProfile] — just bucketed by [ZonedDateTime.getHour] of
+     * [PointAttribution.attributionTs] instead of by day/weekday.
      */
     fun hourlyProfile(
         trips: List<TripEntity>,
@@ -180,26 +176,9 @@ object StatsEngine {
         zone: ZoneId = ZoneId.systemDefault(),
     ): DoubleArray {
         val result = DoubleArray(24)
-        val pointsByTrip = points.groupBy { it.tripId }
-        for (trip in trips) {
-            val tripPoints = pointsByTrip[trip.id]
-            if (tripPoints.isNullOrEmpty()) {
-                val hour = Instant.ofEpochMilli(trip.startTs).atZone(zone).hour
-                result[hour] += trip.distanceMeters
-                continue
-            }
-            val sorted = tripPoints.sortedBy { it.ts }
-            for (i in 1 until sorted.size) {
-                val prev = sorted[i - 1]
-                val curr = sorted[i]
-                if (prev.segment != curr.segment) continue
-                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): a single corrupted
-                // stored point must not inject an absurd distance into one hour's bucket — same class
-                // of bug as "biggest day: 1400 km", seen on real device data.
-                val distance = Geo.plausibleDistanceMeters(prev.lat, prev.lon, prev.ts, curr.lat, curr.lon, curr.ts)
-                val hour = Instant.ofEpochMilli(curr.ts).atZone(zone).hour
-                result[hour] += distance
-            }
+        for (attribution in pointAttributions(trips, points)) {
+            val hour = Instant.ofEpochMilli(attribution.attributionTs).atZone(zone).hour
+            result[hour] += attribution.distanceMeters
         }
         return result
     }
@@ -226,25 +205,23 @@ object StatsEngine {
     /**
      * One entry per unit of distance/moving-time attributable to a point in time — the shared basis
      * behind [periodSeries]'s distance/moving-time columns, [records]'s
-     * [Records.biggestDayByDistance]/[Records.longestActiveDayStreak], and [weekdayProfile]. Built
-     * from [points] the same way [hourlyProfile] already does: grouped by trip, split into
-     * contiguous same-[TrackPointEntity.segment] runs, one entry per consecutive intra-segment pair —
-     * so a trip resumed across multiple days no longer dumps its ENTIRE distance onto the single
-     * day/bucket of [TripEntity.startTs] (real report: a multi-day trip's whole distance landed on
-     * day one).
+     * [Records.biggestDayByDistance]/[Records.longestActiveDayStreak], [hourlyProfile] and
+     * [weekdayProfile]. Built from [points]: grouped by trip, split into contiguous
+     * same-[TrackPointEntity.segment] runs, one entry per consecutive intra-segment pair — so a trip
+     * resumed across multiple days no longer dumps its ENTIRE distance onto the single day/bucket of
+     * [TripEntity.startTs] (real report: a multi-day trip's whole distance landed on day one).
      *
      * **Attribution convention**: a pair's distance/time is attributed to the timestamp of the
-     * SECOND point of the pair ([TrackPointEntity.ts] of `curr`, not `prev`) — mirrors
-     * [hourlyProfile]'s existing choice.
+     * SECOND point of the pair ([TrackPointEntity.ts] of `curr`, not `prev`).
      *
-     * **Distance**: [Geo.plausibleDistanceMeters], same GPS-plausibility gate [hourlyProfile] and
-     * [com.personaltrack.data.trips.TripMetrics.recomputeTripMetrics] already use.
+     * **Distance**: [Geo.plausibleDistanceMeters], same GPS-plausibility gate
+     * [com.personaltrack.data.trips.TripMetrics.recomputeTripMetrics] already uses.
      *
-     * **Moving time**: the pair's raw Δt, counted only when within [MAX_MOVING_GAP_MILLIS] — same
-     * bound/reasoning as [com.personaltrack.data.trips.TripMetrics]'s own moving-time recompute
-     * (private to that file, hence the duplicated constant here, not duplicated logic): a gap that
-     * size is an auto-pause/GPS hole, not time spent moving. A gap beyond the bound still contributes
-     * its (plausible) distance — same asymmetry [TripMetrics] applies — just no moving time.
+     * **Moving time**: the pair's raw Δt, counted only when within
+     * [TripMetrics.MAX_MOVING_GAP_MILLIS] — same bound/reasoning as
+     * [com.personaltrack.data.trips.TripMetrics]'s own moving-time recompute: a gap that size is an
+     * auto-pause/GPS hole, not time spent moving. A gap beyond the bound still contributes its
+     * (plausible) distance — same asymmetry [TripMetrics] applies — just no moving time.
      *
      * Trip *count* is deliberately not produced here: a trip is one event, always attributed whole to
      * the bucket of its own [TripEntity.startTs] — see [periodSeries]'s direct use of `trips` for that.
@@ -275,7 +252,7 @@ object StatsEngine {
                 if (prev.segment != curr.segment) continue
                 val distance = Geo.plausibleDistanceMeters(prev.lat, prev.lon, prev.ts, curr.lat, curr.lon, curr.ts)
                 val deltaMillis = curr.ts - prev.ts
-                val movingTime = if (deltaMillis in 0..MAX_MOVING_GAP_MILLIS) deltaMillis else 0L
+                val movingTime = if (deltaMillis in 0..TripMetrics.MAX_MOVING_GAP_MILLIS) deltaMillis else 0L
                 result += PointAttribution(curr.ts, distance, movingTime)
             }
         }

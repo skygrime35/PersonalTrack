@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,9 +55,13 @@ fun StatsHud(
     if (metrics.isEmpty()) return
 
     val fmt = rememberMeasureFormatter()
-    // map/forEach on a List are inline, so these @Composable calls (stringResource) are allowed
+    // Label resolution (which resource id each metric maps to) only depends on the owner's chosen
+    // metric list, not on the live summary — cached separately from the per-tick value formatting
+    // below, which must re-run on every recomposition (summary changes on every fix while recording).
+    val labelRes = remember(metrics) { metrics.map(::hudMetricShortLabelRes) }
+    // zip/forEach on a List are inline, so these @Composable calls (stringResource) are allowed
     // inside the lambda — the closure is inlined into this composable's own body, not a separate one.
-    val cells = metrics.map { metric -> stringResource(hudMetricLabelRes(metric)) to summary.format(metric, fmt) }
+    val cells = metrics.zip(labelRes) { metric, res -> stringResource(res) to summary.format(metric, fmt) }
     val description = stringResource(R.string.hud_content_description, cells.joinToString(", ") { (label, value) -> "$label $value" })
 
     Surface(
@@ -101,7 +106,7 @@ fun StatsHud(
 }
 
 /** Short label shown above each metric's value in [StatsHud] — see `strings_hud.xml`. */
-fun hudMetricLabelRes(metric: HudMetric): Int =
+fun hudMetricShortLabelRes(metric: HudMetric): Int =
     when (metric) {
         HudMetric.DURATION -> R.string.hud_metric_duration
         HudMetric.DISTANCE -> R.string.hud_metric_distance

@@ -32,16 +32,15 @@ class GpxImporter(private val tripDao: TripDao) {
                 trip.points.indices.map { index -> importTimeMillis + index * 1_000L }
             }
 
-        val tripId =
-            tripDao.insertTrip(
-                TripEntity(
-                    name = trip.name,
-                    startTs = timestamps.first(),
-                    endTs = timestamps.last(),
-                    state = TripState.COMPLETED,
-                ),
+        val newTrip =
+            TripEntity(
+                name = trip.name,
+                startTs = timestamps.first(),
+                endTs = timestamps.last(),
+                state = TripState.COMPLETED,
             )
-        tripDao.insertPoints(
+        val tripId = tripDao.insertTrip(newTrip)
+        val points =
             trip.points.mapIndexed { index, point ->
                 TrackPointEntity(
                     tripId = tripId,
@@ -51,9 +50,14 @@ class GpxImporter(private val tripDao: TripDao) {
                     altitude = point.ele,
                     segment = point.segment,
                 )
-            },
-        )
-        TripMetrics.recomputeTripMetrics(tripDao, tripId)
+            }
+        tripDao.insertPoints(points)
+        // Recomputed from the in-memory points list just built above, rather than re-reading the
+        // whole trip back out of the DB right after writing it (TripMetrics.recomputeTripMetrics).
+        // Sorted by ts first: TripMetrics.recompute expects the same ts-ascending order the DB round
+        // trip's "ORDER BY ts ASC" query used to guarantee, and a GPX file's own point order is not
+        // itself guaranteed chronological.
+        tripDao.updateTrip(TripMetrics.recompute(newTrip.copy(id = tripId), points.sortedBy { it.ts }))
         return tripId
     }
 }

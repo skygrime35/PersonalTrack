@@ -75,11 +75,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
     val autoPauseEnabled: Flow<Boolean> =
         dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }
 
-    val heatmapMode: Flow<HeatmapMode> =
-        dataStore.data.map {
-            it[Keys.heatmapMode]?.let { raw -> runCatching { HeatmapMode.valueOf(raw) }.getOrNull() }
-                ?: HeatmapMode.TRACES
-        }
+    val heatmapMode: Flow<HeatmapMode> = enumFlow(Keys.heatmapMode, HeatmapMode.TRACES)
 
     suspend fun setIntervalSeconds(seconds: Int) {
         dataStore.edit { it[Keys.intervalSeconds] = seconds }
@@ -89,9 +85,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.edit { it[Keys.autoPauseEnabled] = enabled }
     }
 
-    suspend fun setHeatmapMode(mode: HeatmapMode) {
-        dataStore.edit { it[Keys.heatmapMode] = mode.name }
-    }
+    suspend fun setHeatmapMode(mode: HeatmapMode) = setEnum(Keys.heatmapMode, mode)
 
     /** True (default): tracks render on top of roads (below labels). False: below the road network. */
     val tracesAboveRoads: Flow<Boolean> =
@@ -134,37 +128,19 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
     }
 
     /** How the direction of travel is rendered on track lines. OFF by default. */
-    val directionDisplay: Flow<DirectionDisplay> =
-        dataStore.data.map {
-            it[Keys.directionDisplay]?.let { raw -> runCatching { DirectionDisplay.valueOf(raw) }.getOrNull() }
-                ?: DirectionDisplay.OFF
-        }
+    val directionDisplay: Flow<DirectionDisplay> = enumFlow(Keys.directionDisplay, DirectionDisplay.OFF)
 
-    suspend fun setDirectionDisplay(mode: DirectionDisplay) {
-        dataStore.edit { it[Keys.directionDisplay] = mode.name }
-    }
+    suspend fun setDirectionDisplay(mode: DirectionDisplay) = setEnum(Keys.directionDisplay, mode)
 
     /** App colour scheme. SYSTEM (default) follows the device setting. */
-    val themeMode: Flow<ThemeMode> =
-        dataStore.data.map {
-            it[Keys.themeMode]?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
-                ?: ThemeMode.SYSTEM
-        }
+    val themeMode: Flow<ThemeMode> = enumFlow(Keys.themeMode, ThemeMode.SYSTEM)
 
     /** Base-map mode (see [MapMode]). STANDARD by default; applies to every map surface. */
-    val mapMode: Flow<MapMode> =
-        dataStore.data.map {
-            it[Keys.mapMode]?.let { raw -> runCatching { MapMode.valueOf(raw) }.getOrNull() }
-                ?: MapMode.STANDARD
-        }
+    val mapMode: Flow<MapMode> = enumFlow(Keys.mapMode, MapMode.STANDARD)
 
-    suspend fun setMapMode(mode: MapMode) {
-        dataStore.edit { it[Keys.mapMode] = mode.name }
-    }
+    suspend fun setMapMode(mode: MapMode) = setEnum(Keys.mapMode, mode)
 
-    suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[Keys.themeMode] = mode.name }
-    }
+    suspend fun setThemeMode(mode: ThemeMode) = setEnum(Keys.themeMode, mode)
 
     /** One-shot data-heal tracking (see [com.personaltrack.data.trips.MetricsHealer]): 0 (default)
      *  means no heal pass has ever run on this device. */
@@ -176,15 +152,9 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
     }
 
     /** Display unit system (see [UnitSystem]). METRIC by default; GPX files always store meters. */
-    val unitSystem: Flow<UnitSystem> =
-        dataStore.data.map {
-            it[Keys.unitSystem]?.let { raw -> runCatching { UnitSystem.valueOf(raw) }.getOrNull() }
-                ?: UnitSystem.METRIC
-        }
+    val unitSystem: Flow<UnitSystem> = enumFlow(Keys.unitSystem, UnitSystem.METRIC)
 
-    suspend fun setUnitSystem(units: UnitSystem) {
-        dataStore.edit { it[Keys.unitSystem] = units.name }
-    }
+    suspend fun setUnitSystem(units: UnitSystem) = setEnum(Keys.unitSystem, units)
 
     /**
      * HUD frame metrics, in [HudMetric] declaration order (stable regardless of stored/CSV order —
@@ -222,5 +192,27 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setMapMenuLabels(enabled: Boolean) {
         dataStore.edit { it[Keys.mapMenuLabels] = enabled }
+    }
+
+    /**
+     * Shared read side of every enum-backed setting above: [default] when the key was never
+     * written, and also when it holds a name the current [T] doesn't recognize (a legacy build's
+     * removed value, or a future one this build predates) — same `runCatching(valueOf)` degrade
+     * every one of them relied on before this was factored out.
+     */
+    private inline fun <reified T : Enum<T>> enumFlow(
+        key: Preferences.Key<String>,
+        default: T,
+    ): Flow<T> =
+        dataStore.data.map { prefs ->
+            prefs[key]?.let { raw -> runCatching { enumValueOf<T>(raw) }.getOrNull() } ?: default
+        }
+
+    /** Shared write side of every enum-backed setting above: stores [value]'s name verbatim. */
+    private suspend inline fun <reified T : Enum<T>> setEnum(
+        key: Preferences.Key<String>,
+        value: T,
+    ) {
+        dataStore.edit { it[key] = value.name }
     }
 }

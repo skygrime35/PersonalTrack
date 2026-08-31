@@ -88,6 +88,25 @@ fun Color.toMapLibreHex(): String {
 /** Inverse of [toMapLibreHex]: parses a "#RRGGBB" string into a Compose [Color]. */
 fun String.hexToComposeColor(): Color = Color(android.graphics.Color.parseColor(this))
 
+/**
+ * Fixed, theme-independent pin-color palette behind [com.personaltrack.ui.common.WaypointStylePicker]'s
+ * color swatches (see [com.personaltrack.ui.map.WaypointPinBitmaps] for the bitmap they feed) — not
+ * tied to [LightColors]/[DarkColors] above, so the same seven hexes read the same in light, dark and
+ * satellite map modes. Shared so another palette editor (e.g. a future migration of
+ * `ui/history/MergePreviewScreen.kt`'s own, currently separate, palette) can reuse the same swatches.
+ */
+object WaypointPalette {
+    const val RED = "#E53935"
+    const val ORANGE = "#FB8C00"
+    const val YELLOW = "#FDD835"
+    const val GREEN = "#43A047"
+    const val TURQUOISE = "#00ACC1"
+    const val BLUE = "#1E88E5"
+    const val PURPLE = "#8E24AA"
+
+    val COLORS = listOf(RED, ORANGE, YELLOW, GREEN, TURQUOISE, BLUE, PURPLE)
+}
+
 private val LightColors =
     lightColorScheme(
         primary = TrailGreenPrimaryLight,

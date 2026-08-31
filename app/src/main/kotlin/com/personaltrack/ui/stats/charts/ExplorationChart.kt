@@ -14,8 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,7 +39,7 @@ fun ExplorationTrendChart(
         return
     }
     val locale = rememberAppLocale()
-    val maxValue = monthly.maxOf { it.newCells }.coerceAtLeast(1).toDouble()
+    val maxValue = remember(monthly) { monthly.maxOf { it.newCells }.coerceAtLeast(1).toDouble() }
     val barColor = MaterialTheme.colorScheme.secondary
     val last = remember(monthly) { monthly.last() }
     val monthLabel = remember(last, locale) { last.month.month.getDisplayName(TextStyle.FULL, locale) }
@@ -65,12 +63,12 @@ fun ExplorationTrendChart(
         itemsIndexed(monthly) { index, month ->
             Column(modifier = Modifier.width(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(modifier = Modifier.height(60.dp).width(14.dp)) {
-                    val barHeight = (month.newCells / maxValue).toFloat() * size.height
-                    drawBar(
-                        topLeft = Offset(0f, size.height - barHeight),
-                        size = Size(size.width, barHeight.coerceAtLeast(1.5f)),
+                    drawValueBar(
+                        value = month.newCells.toDouble(),
+                        maxValue = maxValue,
                         color = barColor,
                         cornerRadiusPx = 3.dp.toPx(),
+                        minVisiblePx = 1.5f,
                     )
                 }
                 val isEdge = index == 0 || index == monthly.lastIndex

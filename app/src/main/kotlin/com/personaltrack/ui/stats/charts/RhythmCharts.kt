@@ -14,11 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.ui.common.rememberAppLocale
@@ -42,8 +41,6 @@ fun HourlyProfileChart(
         return
     }
     val locale = rememberAppLocale()
-    val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-    val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val activeHours = remember(profile) { profile.count { it > 0.0 } }
     val peakText =
@@ -54,36 +51,21 @@ fun HourlyProfileChart(
         }
     val chartSummary = stringResource(R.string.stats_chart_hour_summary, peakText, activeHours)
 
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(100.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            profile.forEachIndexed { hour, value ->
-                Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    val barHeight = (value / maxValue).toFloat() * size.height
-                    drawBar(
-                        topLeft = Offset(0f, size.height - barHeight),
-                        size = Size(size.width, barHeight.coerceAtLeast(1.5f)),
-                        color = if (hour == peakHour) barColor else barColor.copy(alpha = 0.5f),
-                        cornerRadiusPx = 3.dp.toPx(),
-                    )
-                }
-            }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            profile.indices.forEach { hour ->
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (hour in LABELED_HOURS) {
-                        Text(
-                            text = formatHour(hour, locale).replace(" ", ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = textColor,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+    ProfileBarChart(
+        profile = profile,
+        peakIndex = peakHour,
+        chartSummary = chartSummary,
+        barSpacing = 2.dp,
+        cornerRadius = 3.dp,
+        modifier = modifier,
+    ) { hour ->
+        if (hour in LABELED_HOURS) {
+            Text(
+                text = formatHour(hour, locale).replace(" ", ""),
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -101,8 +83,6 @@ fun WeekdayProfileChart(
         return
     }
     val locale = rememberAppLocale()
-    val maxValue = (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-    val barColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val activeDays = remember(profile) { profile.count { it > 0.0 } }
     val peakText =
@@ -113,32 +93,66 @@ fun WeekdayProfileChart(
         }
     val chartSummary = stringResource(R.string.stats_chart_weekday_summary, peakText, activeDays)
 
+    ProfileBarChart(
+        profile = profile,
+        peakIndex = peakDay,
+        chartSummary = chartSummary,
+        barSpacing = 4.dp,
+        cornerRadius = 4.dp,
+        modifier = modifier,
+    ) { day ->
+        Text(
+            text = weekdayLetter(day, locale),
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Shared bar-chart body behind [HourlyProfileChart] (24 bars) and [WeekdayProfileChart] (7 bars):
+ * each bar's height is its own value's ratio to [profile]'s max ([drawValueBar], 1.5px minimum
+ * visible height so a near-zero bar still reads), with the [peakIndex] bar drawn full-strength and
+ * every other one dimmed. [barSpacing]/[cornerRadius] preserve each caller's own look — 2dp/3dp for
+ * the 24-bar hourly chart, 4dp/4dp for the 7-bar weekday one — an existing visual drift between the
+ * two kept deliberately rather than unified. [axisLabel] renders each bar's own axis text (hourly
+ * shows only [LABELED_HOURS]; weekday shows every letter).
+ */
+@Composable
+private fun ProfileBarChart(
+    profile: DoubleArray,
+    peakIndex: Int?,
+    chartSummary: String,
+    barSpacing: Dp,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    axisLabel: @Composable (index: Int) -> Unit,
+) {
+    val maxValue = remember(profile) { (profile.maxOrNull() ?: 0.0).coerceAtLeast(1.0) }
+    val barColor = MaterialTheme.colorScheme.primary
+
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = chartSummary }) {
         Row(
             modifier = Modifier.fillMaxWidth().height(100.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(barSpacing),
         ) {
-            profile.forEachIndexed { day, value ->
+            profile.forEachIndexed { index, value ->
                 Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    val barHeight = (value / maxValue).toFloat() * size.height
-                    drawBar(
-                        topLeft = Offset(0f, size.height - barHeight),
-                        size = Size(size.width, barHeight.coerceAtLeast(1.5f)),
-                        color = if (day == peakDay) barColor else barColor.copy(alpha = 0.5f),
-                        cornerRadiusPx = 4.dp.toPx(),
+                    drawValueBar(
+                        value = value,
+                        maxValue = maxValue,
+                        color = if (index == peakIndex) barColor else barColor.copy(alpha = 0.5f),
+                        cornerRadiusPx = cornerRadius.toPx(),
+                        minVisiblePx = 1.5f,
                     )
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            profile.indices.forEach { day ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(barSpacing)) {
+            profile.indices.forEach { index ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = weekdayLetter(day, locale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor,
-                        maxLines = 1,
-                    )
+                    axisLabel(index)
                 }
             }
         }

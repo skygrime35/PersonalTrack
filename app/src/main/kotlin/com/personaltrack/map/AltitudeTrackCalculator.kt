@@ -1,7 +1,5 @@
 package com.personaltrack.map
 
-import kotlin.math.ceil
-
 /**
  * Pure geometry+altitude math for the ALTITUDE heatmap mode: turns per-trip point lists into
  * per-pair segments carrying a plausible altitude, so a renderer only has to turn the result into
@@ -23,24 +21,13 @@ object AltitudeTrackCalculator {
      * its two endpoints' altitudes when both are known, the single known altitude when only one
      * is, and the pair is skipped entirely when neither endpoint carries one — unlike
      * [SpeedTrackCalculator], no timestamp is required. Applies [SpeedTrackCalculator.PAIR_THRESHOLD]
-     * thinning (shared with SPEED mode, via [TrackThinning]) across the combined set when the raw
-     * pair count would exceed it.
+     * thinning (shared with SPEED mode, via [TrackThinning.buildThinnedSegments]) across the combined
+     * set when the raw pair count would exceed it.
      */
     fun altitudeSegments(
         tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
         pairThreshold: Int = SpeedTrackCalculator.PAIR_THRESHOLD,
-    ): List<AltitudeSegment> {
-        val rawPairCount = tracksByTrip.values.sumOf { (it.size - 1).coerceAtLeast(0) }
-        val stride =
-            if (rawPairCount > pairThreshold) {
-                ceil(rawPairCount.toDouble() / pairThreshold).toInt().coerceAtLeast(2)
-            } else {
-                1
-            }
-        return tracksByTrip.values.flatMap { points ->
-            segmentsForTrip(if (stride > 1) TrackThinning.thin(points, stride) else points)
-        }
-    }
+    ): List<AltitudeSegment> = TrackThinning.buildThinnedSegments(tracksByTrip, pairThreshold, ::segmentsForTrip)
 
     private fun segmentsForTrip(points: List<TrackRenderer.TrackPoint>): List<AltitudeSegment> {
         if (points.size < 2) return emptyList()

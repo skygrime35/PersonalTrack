@@ -29,9 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -41,48 +39,39 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
-import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
-import com.personaltrack.ui.common.rememberAppLocale
+import com.personaltrack.map.toTrackPoints
+import com.personaltrack.ui.common.rememberDateFormatter
 import com.personaltrack.ui.common.rememberMeasureFormatter
+import com.personaltrack.ui.common.rememberTrackMapState
+import com.personaltrack.ui.theme.WaypointPalette
 import com.personaltrack.ui.theme.hexToComposeColor
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.Style
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * Cyclic, readable categorical palette for the merge preview's per-trip colors (see
- * [TrackRenderer.addColoredTracks]). Same color family as
- * [com.personaltrack.ui.common.WaypointStylePicker]'s style swatches, extended to 8 entries for a
- * comfortable cycle length — a merge selection realistically never exceeds a handful of trips, but
- * cycling (rather than clamping) keeps every trip colored instead of falling back to a shared
- * default past the 8th.
+ * [TrackRenderer.addColoredTracks]). The first 7 entries are [WaypointPalette]'s own swatches (same
+ * hex values [com.personaltrack.ui.common.WaypointStylePicker] uses), extended with one extra 8th
+ * color absent from that palette for a comfortable cycle length — a merge selection realistically
+ * never exceeds a handful of trips, but cycling (rather than clamping) keeps every trip colored
+ * instead of falling back to a shared default past the 8th.
  */
-private const val PALETTE_RED = "#E53935"
-private const val PALETTE_BLUE = "#1E88E5"
-private const val PALETTE_GREEN = "#43A047"
-private const val PALETTE_ORANGE = "#FB8C00"
-private const val PALETTE_PURPLE = "#8E24AA"
-private const val PALETTE_TURQUOISE = "#00ACC1"
-private const val PALETTE_YELLOW = "#FDD835"
 private const val PALETTE_BROWN = "#6D4C41"
 
 private val MERGE_PREVIEW_PALETTE =
     listOf(
-        PALETTE_RED,
-        PALETTE_BLUE,
-        PALETTE_GREEN,
-        PALETTE_ORANGE,
-        PALETTE_PURPLE,
-        PALETTE_TURQUOISE,
-        PALETTE_YELLOW,
+        WaypointPalette.RED,
+        WaypointPalette.BLUE,
+        WaypointPalette.GREEN,
+        WaypointPalette.ORANGE,
+        WaypointPalette.PURPLE,
+        WaypointPalette.TURQUOISE,
+        WaypointPalette.YELLOW,
         PALETTE_BROWN,
     )
 
@@ -103,8 +92,9 @@ fun MergePreviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
+    val trackMapState = rememberTrackMapState()
+    val map = trackMapState.map
+    val style = trackMapState.style
 
     BackHandler(onBack = onBack)
 
@@ -142,11 +132,8 @@ fun MergePreviewScreen(
         Box(Modifier.fillMaxWidth().height(240.dp)) {
             TrackMap(
                 mapMode = mapMode,
-                onStyleLoading = { style = null },
-                onMapReady = { m, s ->
-                    map = m
-                    style = s
-                },
+                onStyleLoading = trackMapState.onStyleLoading,
+                onMapReady = trackMapState.onMapReady,
             )
         }
 
@@ -169,8 +156,7 @@ fun MergePreviewScreen(
 @Composable
 private fun MergeSummary(preview: HistoryViewModel.MergePreview) {
     val fmt = rememberMeasureFormatter()
-    val locale = rememberAppLocale()
-    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    val dateFormatter = rememberDateFormatter()
     val totalDistance = preview.trips.sumOf { it.distanceMeters }
     val earliestTs = preview.trips.minOf { it.startTs }
     val latestTs = preview.trips.maxOf { it.endTs ?: it.startTs }
@@ -222,10 +208,3 @@ private fun LegendRow(
         )
     }
 }
-
-/**
- * Local copy of [TripDetailScreen]'s file-private helper of the same name — not shared across
- * files (Kotlin top-level `private` is file-scoped).
- */
-private fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> =
-    map { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment, it.ts, it.speedMps, it.altitude) }

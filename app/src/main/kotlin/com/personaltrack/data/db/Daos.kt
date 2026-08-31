@@ -19,6 +19,12 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE id = :id")
     suspend fun getTrip(id: Long): TripEntity?
 
+    /** Batch counterpart of [getTrip] for an explicit id set — backs
+     *  [com.personaltrack.data.trips.TripOperations.resolveForMerge], replacing what used to be N
+     *  sequential [getTrip] lookups. Ids that don't resolve to a trip are silently absent from the result. */
+    @Query("SELECT * FROM trips WHERE id IN (:ids)")
+    suspend fun getTripsByIds(ids: Set<Long>): List<TripEntity>
+
     @Query("SELECT * FROM trips WHERE id = :id")
     fun observeTrip(id: Long): Flow<TripEntity?>
 
@@ -58,6 +64,11 @@ interface TripDao {
     @Query("SELECT * FROM track_points ORDER BY ts ASC")
     suspend fun getAllPoints(): List<TrackPointEntity>
 
+    /** Most recent fix across every trip — backs [com.personaltrack.ui.map.GlobalMapViewModel.lastKnownTrackPoint]'s
+     *  "center on me" fallback with a single indexed lookup instead of [getAllPoints] plus an in-memory `maxByOrNull`. */
+    @Query("SELECT * FROM track_points ORDER BY ts DESC LIMIT 1")
+    suspend fun getLastPoint(): TrackPointEntity?
+
     @Query("SELECT * FROM track_points WHERE ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
     suspend fun getPointsBetween(
         fromTs: Long,
@@ -89,9 +100,6 @@ interface TripDao {
         fromTs: Long,
         newTripId: Long,
     )
-
-    @Query("SELECT COUNT(*) FROM track_points WHERE tripId = :tripId")
-    suspend fun countPoints(tripId: Long): Int
 
     @Query("SELECT COALESCE(MAX(segment), -1) FROM track_points WHERE tripId = :tripId")
     suspend fun maxSegment(tripId: Long): Int
@@ -156,6 +164,27 @@ interface WaypointDao {
 
     @Query("DELETE FROM waypoint_media WHERE waypointId = :waypointId")
     suspend fun deleteMediaForWaypoint(waypointId: Long)
+
+    /** Every media row belonging to a waypoint of [tripId], for
+     *  [com.personaltrack.data.trips.TripOperations.deleteTrip] to resolve local file paths to
+     *  delete — batched instead of one `getMediaForWaypoint` call per waypoint. */
+    @Query(
+        "SELECT waypoint_media.* FROM waypoint_media " +
+            "INNER JOIN waypoints ON waypoint_media.waypointId = waypoints.id " +
+            "WHERE waypoints.tripId = :tripId",
+    )
+    suspend fun getMediaForTrip(tripId: Long): List<WaypointMediaEntity>
+
+    /** Batch counterpart of [deleteMediaForWaypoint] for every waypoint of [tripId]. */
+    @Query(
+        "DELETE FROM waypoint_media WHERE waypointId IN " +
+            "(SELECT id FROM waypoints WHERE tripId = :tripId)",
+    )
+    suspend fun deleteMediaForTrip(tripId: Long)
+
+    /** Batch counterpart of [delete] for every waypoint of [tripId]. */
+    @Query("DELETE FROM waypoints WHERE tripId = :tripId")
+    suspend fun deleteWaypointsForTrip(tripId: Long)
 
     /** Inserts [waypoint] then its [media] (each stamped with the resulting waypoint id), atomically. */
     @Transaction

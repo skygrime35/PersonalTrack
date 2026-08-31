@@ -244,7 +244,7 @@ fun WaypointDetailSheet(
             withContext(Dispatchers.IO) {
                 container.waypointDao.updateWithMedia(updatedWaypoint, newMedia, updatedMedia, removedMedia)
                 removedMedia.forEach { File(context.filesDir, it.path).delete() }
-                waypoint = container.waypointDao.get(id)
+                waypoint = updatedWaypoint
                 media = container.waypointDao.getMediaForWaypoint(id)
             }
             newDrafts = emptyList()
@@ -320,8 +320,9 @@ fun WaypointDetailSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             if (mode == SheetMode.VIEW) {
+                val hasMultiple = currentIds.size > 1
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    if (currentIds.size > 1) {
+                    if (hasMultiple) {
                         IconButton(onClick = { currentIndex-- }, enabled = currentIndex > 0) {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -334,7 +335,7 @@ fun WaypointDetailSheet(
                             currentWaypoint.name.ifBlank { stringResource(R.string.waypoint_sheet_untitled) },
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        if (currentIds.size > 1) {
+                        if (hasMultiple) {
                             Text(
                                 stringResource(R.string.waypoint_sheet_counter, currentIndex + 1, currentIds.size),
                                 style = MaterialTheme.typography.labelMedium,
@@ -348,7 +349,7 @@ fun WaypointDetailSheet(
                     IconButton(onClick = { showDeleteDialog = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.waypoint_sheet_delete))
                     }
-                    if (currentIds.size > 1) {
+                    if (hasMultiple) {
                         IconButton(
                             onClick = { currentIndex++ },
                             enabled = currentIndex < currentIds.size - 1,

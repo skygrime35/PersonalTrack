@@ -116,6 +116,7 @@ import com.personaltrack.map.SpeedTrackCalculator
 import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.PermissionsState
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
@@ -216,9 +217,13 @@ fun RecordScreen(
     // wait behind.
     var pendingResumeTripId by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    // Re-reads the live permission state from the system and mirrors it into `permissions` — every
+    // call site below (a proceed()/beginPermissionFlow() re-check, or a launcher callback reporting
+    // the user's just-made choice) needs both the fresh value and the recomposition it triggers.
+    fun refreshPermissions(): PermissionsState = PermissionsState.from(context).also { permissions = it }
+
     fun proceed() {
-        val current = PermissionsState.from(context)
-        permissions = current
+        val current = refreshPermissions()
         when (RecordPermissionFlow.nextStep(current, backgroundRationaleShown)) {
             RecordPermissionFlow.Step.REQUEST_FINE -> Unit // handled by the launcher below
             RecordPermissionFlow.Step.EXPLAIN_BACKGROUND -> showBackgroundRationale = true
@@ -232,18 +237,17 @@ fun RecordScreen(
 
     val fineLocationLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            permissions = PermissionsState.from(context)
+            refreshPermissions()
             if (granted) proceed() else showSettingsPrompt = true
         }
     val backgroundLocationLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            permissions = PermissionsState.from(context)
+            refreshPermissions()
             proceed()
         }
 
     fun beginPermissionFlow() {
-        val current = PermissionsState.from(context)
-        permissions = current
+        val current = refreshPermissions()
         if (RecordPermissionFlow.nextStep(current, backgroundRationaleShown) == RecordPermissionFlow.Step.REQUEST_FINE) {
             fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         } else {
@@ -447,8 +451,9 @@ private fun IdleContent(
                 modifier = Modifier.padding(top = 16.dp),
             )
         } else if (permissions.approximateLocationOnly) {
-            // Not a blocker (canRecord only requires coarse+fine attempt via the usual Start flow) —
-            // purely informational so the user knows why the track may be coarse before they tap Start.
+            // Not a blocker — the usual Start flow only requires a coarse+fine attempt, approximate
+            // location doesn't stop it — purely informational so the user knows why the track may be
+            // coarse before they tap Start.
             ApproximateLocationWarning(
                 onOpenSettings = {
                     val uri = "package:${context.packageName}".toUri()
@@ -526,11 +531,6 @@ private fun ApproximateLocationWarning(
     }
 }
 
-/** [TrackPointEntity] carries [TrackPointEntity.ts]/[TrackPointEntity.speedMps]/[TrackPointEntity.altitude] too —
- * mirrors [com.personaltrack.ui.map.GlobalMapViewModel]'s private mapping, needed here (not just lat/lon/segment)
- * because SPEED and ALTITUDE heatmap modes derive their color from those fields. */
-private fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
-
 /** Mirrors HistoryScreen.kt's `SelectedIdsSaver` pattern, adapted for the nullable single-selection
  *  list used below (empty list and "no selection" collapse to the same `null`, matching how
  *  [selectedWaypointIds] is only ever set to a non-empty list or null, never an empty one). */
@@ -571,8 +571,12 @@ private fun RecordingContent(
     val darkTheme = LocalAppDarkTheme.current
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val currentPositionColor = if (darkTheme) LocationPuckDark.toMapLibreHex() else LocationPuckLight.toMapLibreHex()
-    val currentPositionStrokeColor = if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex()
+    // Depends only on darkTheme, not on any per-fix state — remembered so the hex conversion doesn't
+    // re-run on every GPS fix's recomposition (~1/s while recording).
+    val currentPositionColor =
+        remember(darkTheme) { if (darkTheme) LocationPuckDark.toMapLibreHex() else LocationPuckLight.toMapLibreHex() }
+    val currentPositionStrokeColor =
+        remember(darkTheme) { if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex() }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -593,6 +597,11 @@ private fun RecordingContent(
     var selectedWaypointIds by rememberSaveable(stateSaver = SelectedWaypointIdsSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(density) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(showWaypoints)
+    // Same rememberUpdatedState pattern, for the same reason: recenterOnMe()/resetView() below are
+    // captured into MapActionsMenu's `items`, which is memoized (see that remember block's own doc)
+    // on keys that deliberately don't include every GPS fix — reading through this indirection keeps
+    // both functions seeing the truly latest fix even when the item list itself wasn't rebuilt for it.
+    val currentSnapshot = rememberUpdatedState(snapshot)
 
     // Single conversion shared by the trip track, camera bounds, and SPEED/ALTITUDE computation —
     // mirrors GlobalMapViewModel's own TrackPointEntity -> TrackRenderer.TrackPoint mapping.
@@ -619,8 +628,8 @@ private fun RecordingContent(
     }
 
     fun recenterOnMe() {
-        val lat = snapshot.lastLat
-        val lon = snapshot.lastLon
+        val lat = currentSnapshot.value.lastLat
+        val lon = currentSnapshot.value.lastLon
         if (lat != null && lon != null) {
             centerOn(lat, lon)
             return
@@ -643,6 +652,31 @@ private fun RecordingContent(
             .addOnFailureListener {
                 scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.record_no_fix_yet)) }
             }
+    }
+
+    // MapActionsMenu's "Reset view" item: bearing/tilt back to 0 on the trip's bounds (if any points
+    // are on screen yet) or the last fix, otherwise a no-op. Early-returns on every case with nothing
+    // to reset instead of nesting the follow-paused queue inside two leaf branches — that queue is
+    // written exactly once, right before the single return that actually moved the camera.
+    fun resetView() {
+        val currentMap = map ?: return
+        if (trackPoints.isNotEmpty()) {
+            TrackRenderer.cameraToBounds(currentMap, trackPoints, bearing = 0.0, tilt = 0.0)
+        } else {
+            val lat = currentSnapshot.value.lastLat
+            val lon = currentSnapshot.value.lastLon
+            if (lat == null || lon == null) return
+            val position =
+                CameraPosition.Builder()
+                    .target(LatLng(lat, lon))
+                    .zoom(LIVE_POSITION_ZOOM)
+                    .bearing(0.0)
+                    .tilt(0.0)
+                    .build()
+            currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(position))
+        }
+        followEnabled = false
+        feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -949,66 +983,54 @@ private fun RecordingContent(
 
         val currentMapModeLabel = stringResource(mapModeLabelRes(mapMode))
         val currentModeLabel = stringResource(heatmapModeLabelRes(heatmapMode))
-        MapActionsMenu(
-            modifier = Modifier.fillMaxSize(),
-            fabModifier =
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-            items =
+        val resetViewLabel = stringResource(R.string.map3d_reset_view)
+        val waypointsLabel = stringResource(R.string.global_map_menu_waypoints)
+        val waypointsShownDescription = stringResource(R.string.global_map_state_waypoints_shown)
+        val waypointsHiddenDescription = stringResource(R.string.global_map_state_waypoints_hidden)
+        val waypointsShownHint = stringResource(R.string.global_map_hint_waypoints_shown)
+        val waypointsHiddenHint = stringResource(R.string.global_map_hint_waypoints_hidden)
+        val mapModeMenuLabel = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel)
+        val trackMenuLabel = stringResource(R.string.global_map_menu_track, currentModeLabel)
+        val centerOnMeLabel = stringResource(R.string.global_map_center_on_me)
+        // Rebuilt only when one of these actually changes the menu's content (icon/label/state), not
+        // on every recomposition — this list was previously reconstructed (5 items + closures) on
+        // every single GPS fix (~1/s while recording).
+        val mapActionsMenuItems =
+            remember(
+                map,
+                trackPoints,
+                followEnabled,
+                showWaypoints,
+                mapMode,
+                heatmapMode,
+                resetViewLabel,
+                waypointsLabel,
+                waypointsShownDescription,
+                waypointsHiddenDescription,
+                waypointsShownHint,
+                waypointsHiddenHint,
+                mapModeMenuLabel,
+                trackMenuLabel,
+                centerOnMeLabel,
+            ) {
                 listOf(
                     MapMenuItem(
                         icon = Icons.Filled.RestartAlt,
-                        label = stringResource(R.string.map3d_reset_view),
-                        onClick = {
-                            val currentMap = map
-                            if (currentMap != null) {
-                                if (trackPoints.isNotEmpty()) {
-                                    TrackRenderer.cameraToBounds(currentMap, trackPoints, bearing = 0.0, tilt = 0.0)
-                                    followEnabled = false
-                                    feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
-                                } else {
-                                    val lat = snapshot.lastLat
-                                    val lon = snapshot.lastLon
-                                    if (lat != null && lon != null) {
-                                        val position =
-                                            CameraPosition.Builder()
-                                                .target(LatLng(lat, lon))
-                                                .zoom(LIVE_POSITION_ZOOM)
-                                                .bearing(0.0)
-                                                .tilt(0.0)
-                                                .build()
-                                        currentMap.easeCamera(CameraUpdateFactory.newCameraPosition(position))
-                                        followEnabled = false
-                                        feedbackHints.show(context.getString(R.string.record_hint_follow_paused))
-                                    }
-                                }
-                            }
-                        },
+                        label = resetViewLabel,
+                        onClick = { resetView() },
                     ),
                     MapMenuItem(
                         icon = if (showWaypoints) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        label = stringResource(R.string.global_map_menu_waypoints),
-                        stateDescription =
-                            stringResource(
-                                if (showWaypoints) {
-                                    R.string.global_map_state_waypoints_shown
-                                } else {
-                                    R.string.global_map_state_waypoints_hidden
-                                },
-                            ),
+                        label = waypointsLabel,
+                        stateDescription = if (showWaypoints) waypointsShownDescription else waypointsHiddenDescription,
                         onClick = {
                             onToggleWaypoints()
-                            val hint =
-                                if (showWaypoints) {
-                                    R.string.global_map_hint_waypoints_hidden
-                                } else {
-                                    R.string.global_map_hint_waypoints_shown
-                                }
-                            feedbackHints.show(context.getString(hint))
+                            feedbackHints.show(if (showWaypoints) waypointsHiddenHint else waypointsShownHint)
                         },
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.Map,
-                        label = stringResource(R.string.global_map_menu_map_mode, currentMapModeLabel),
+                        label = mapModeMenuLabel,
                         stateDescription = currentMapModeLabel,
                         onClick = {
                             onCycleMapMode()
@@ -1017,7 +1039,7 @@ private fun RecordingContent(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.Timeline,
-                        label = stringResource(R.string.global_map_menu_track, currentModeLabel),
+                        label = trackMenuLabel,
                         stateDescription = currentModeLabel,
                         onClick = {
                             onCycleHeatmapMode()
@@ -1026,10 +1048,16 @@ private fun RecordingContent(
                     ),
                     MapMenuItem(
                         icon = Icons.Filled.MyLocation,
-                        label = stringResource(R.string.global_map_center_on_me),
+                        label = centerOnMeLabel,
                         onClick = { recenterOnMe() },
                     ),
-                ),
+                )
+            }
+        MapActionsMenu(
+            modifier = Modifier.fillMaxSize(),
+            fabModifier =
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            items = mapActionsMenuItems,
         )
 
         // Legend (when present) and the mark-point action share this bottom-start row, both bottom-

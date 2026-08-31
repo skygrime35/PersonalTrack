@@ -1,5 +1,6 @@
 package com.personaltrack.map
 
+import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -116,7 +117,8 @@ object TrackRenderer {
     /**
      * Incrementally refreshes the live trip source (called as new fixes arrive), adding whichever of
      * the source/layer pair is missing. If both already exist, [accentColorHex]/[opacity]/[widthDp]
-     * are re-applied to the existing layer via `setProperties` rather than tearing it down.
+     * are re-applied to the existing layer via `setProperties` — but only when they actually changed
+     * since the last call (see [updateTrackLayer]'s memoization).
      *
      * Presence is decided per object, not from the source alone: MapLibre refuses to remove a source
      * any layer still references, and [DirectionRenderer]'s chevron/flow layers bind to
@@ -132,21 +134,17 @@ object TrackRenderer {
         opacity: Float = 1f,
         widthDp: Float = TRIP_LINE_WIDTH_DP,
     ) {
-        val source = style.getSourceAs<GeoJsonSource>(TRIP_SOURCE_ID)
-        if (source == null) {
-            // A layer whose source is gone draws nothing, and would make addTripTrack's addLayer
-            // throw on the duplicate id — drop it so the pair is rebuilt from scratch.
-            style.removeLayer(TRIP_LAYER_ID)
-            addTripTrack(style, points, accentColorHex, aboveRoads, opacity, widthDp)
-            return
-        }
-        source.setGeoJson(tripFeatureCollection(points))
-        val layer = style.getLayerAs<LineLayer>(TRIP_LAYER_ID)
-        if (layer != null) {
-            layer.setProperties(lineColor(accentColorHex), lineWidth(widthDp), lineOpacity(opacity))
-        } else {
-            addAnchored(style, tripLayer(accentColorHex, opacity, widthDp), aboveRoads)
-        }
+        updateTrackLayer<LineLayer>(
+            style = style,
+            sourceId = TRIP_SOURCE_ID,
+            layerId = TRIP_LAYER_ID,
+            aboveRoads = aboveRoads,
+            geoJson = { tripFeatureCollection(points) },
+            addFresh = { addTripTrack(style, points, accentColorHex, aboveRoads, opacity, widthDp) },
+            buildLayer = { tripLayer(accentColorHex, opacity, widthDp) },
+            props = LineProps(accentColorHex, widthDp, opacity),
+            applyProps = { it.setProperties(lineColor(accentColorHex), lineWidth(widthDp), lineOpacity(opacity)) },
+        )
     }
 
     /**
@@ -240,7 +238,7 @@ object TrackRenderer {
      * screen using this data would otherwise pay on every live fix. Adds back whichever of the
      * source/layer pair is missing (same per-object presence check as [updateTripTrack], see its
      * doc); when both exist, [colorHex]/[opacity]/[widthDp] are re-applied to the existing layer via
-     * `setProperties` rather than tearing the layer down and recreating it.
+     * `setProperties` only when they changed since the last call (see [updateTrackLayer]).
      */
     fun updateAllTracksOverlay(
         style: Style,
@@ -250,19 +248,17 @@ object TrackRenderer {
         opacity: Float = OVERLAY_LINE_OPACITY,
         widthDp: Float = OVERLAY_LINE_WIDTH_DP,
     ) {
-        val source = style.getSourceAs<GeoJsonSource>(OVERLAY_SOURCE_ID)
-        if (source == null) {
-            style.removeLayer(OVERLAY_LAYER_ID)
-            addAllTracksOverlay(style, tracksByTrip, aboveRoads, colorHex, opacity, widthDp)
-            return
-        }
-        source.setGeoJson(overlayFeatureCollection(tracksByTrip))
-        val layer = style.getLayerAs<LineLayer>(OVERLAY_LAYER_ID)
-        if (layer != null) {
-            layer.setProperties(lineColor(colorHex), lineWidth(widthDp), lineOpacity(opacity))
-        } else {
-            addAnchored(style, overlayLayer(colorHex, opacity, widthDp), aboveRoads)
-        }
+        updateTrackLayer<LineLayer>(
+            style = style,
+            sourceId = OVERLAY_SOURCE_ID,
+            layerId = OVERLAY_LAYER_ID,
+            aboveRoads = aboveRoads,
+            geoJson = { overlayFeatureCollection(tracksByTrip) },
+            addFresh = { addAllTracksOverlay(style, tracksByTrip, aboveRoads, colorHex, opacity, widthDp) },
+            buildLayer = { overlayLayer(colorHex, opacity, widthDp) },
+            props = LineProps(colorHex, widthDp, opacity),
+            applyProps = { it.setProperties(lineColor(colorHex), lineWidth(widthDp), lineOpacity(opacity)) },
+        )
     }
 
     fun removeAllTracksOverlay(style: Style) {
@@ -394,21 +390,25 @@ object TrackRenderer {
 
     /**
      * Incrementally refreshes the heatmap source (called as the active trip grows), adding back
-     * whichever of the source/layer pair is missing. Same rationale as [updateAllTracksOverlay].
+     * whichever of the source/layer pair is missing. Same rationale as [updateAllTracksOverlay]. The
+     * heatmap layer has no per-call mutable paint props (its look is entirely zoom-driven, baked in
+     * at [heatmapLayer]), so unlike the trip/overlay lines this never calls `setProperties` again
+     * once added — the reference case [updateTrackLayer]'s memoization is modeled on.
      */
     fun updateHeatmapHalo(
         style: Style,
         allPoints: List<TrackPoint>,
         aboveRoads: Boolean = true,
     ) {
-        val source = style.getSourceAs<GeoJsonSource>(HEATMAP_SOURCE_ID)
-        if (source == null) {
-            style.removeLayer(HEATMAP_LAYER_ID)
-            addHeatmapHalo(style, allPoints, aboveRoads)
-            return
-        }
-        source.setGeoJson(heatmapFeatureCollection(allPoints))
-        if (style.getLayer(HEATMAP_LAYER_ID) == null) addAnchored(style, heatmapLayer(), aboveRoads)
+        updateTrackLayer<HeatmapLayer>(
+            style = style,
+            sourceId = HEATMAP_SOURCE_ID,
+            layerId = HEATMAP_LAYER_ID,
+            aboveRoads = aboveRoads,
+            geoJson = { heatmapFeatureCollection(allPoints) },
+            addFresh = { addHeatmapHalo(style, allPoints, aboveRoads) },
+            buildLayer = { heatmapLayer() },
+        )
     }
 
     fun removeHeatmapHalo(style: Style) {
@@ -427,6 +427,54 @@ object TrackRenderer {
     }
 
     // --- shared helpers ---
+
+    /** A line layer's mutable per-call paint props (trip line and traces overlay both carry these). */
+    private data class LineProps(val colorHex: String, val widthDp: Float, val opacity: Float)
+
+    /** The last [LineProps] applied per source id, so an unchanged call skips `setProperties`. */
+    private val lastAppliedLineProps = mutableMapOf<String, LineProps>()
+
+    /**
+     * Shared add-or-refresh cascade behind [updateTripTrack]/[updateAllTracksOverlay]/
+     * [updateHeatmapHalo]: when [sourceId]'s source is missing, [addFresh] (one of this object's own
+     * `add*` functions) rebuilds source and layer from scratch; when the source survives but
+     * [layerId]'s layer doesn't — see [updateTripTrack]'s doc for why that split state exists — only
+     * the layer is rebuilt via [buildLayer], through [addAnchored]; otherwise the source's GeoJson is
+     * refreshed in place and, when [props] is given, it is re-applied via [applyProps] only if it
+     * differs from the last value applied to [sourceId] (memoized in [lastAppliedLineProps]). [props]
+     * stays null for [updateHeatmapHalo] (no mutable per-call paint props to begin with), which is
+     * exactly that layer's original never-reapply behavior.
+     */
+    private inline fun <reified L : Layer> updateTrackLayer(
+        style: Style,
+        sourceId: String,
+        layerId: String,
+        aboveRoads: Boolean,
+        geoJson: () -> FeatureCollection,
+        addFresh: () -> Unit,
+        buildLayer: () -> L,
+        props: LineProps? = null,
+        applyProps: (L) -> Unit = {},
+    ) {
+        val source = style.getSourceAs<GeoJsonSource>(sourceId)
+        if (source == null) {
+            // A layer whose source is gone draws nothing, and would make addFresh's addLayer throw
+            // on the duplicate id — drop it so the pair is rebuilt from scratch.
+            style.removeLayer(layerId)
+            addFresh()
+            if (props != null) lastAppliedLineProps[sourceId] = props
+            return
+        }
+        source.setGeoJson(geoJson())
+        val layer = style.getLayerAs<L>(layerId)
+        if (layer == null) {
+            addAnchored(style, buildLayer(), aboveRoads)
+            if (props != null) lastAppliedLineProps[sourceId] = props
+        } else if (props != null && lastAppliedLineProps[sourceId] != props) {
+            applyProps(layer)
+            lastAppliedLineProps[sourceId] = props
+        }
+    }
 
     private fun tripFeatureCollection(points: List<TrackPoint>): FeatureCollection {
         val geometry = multiLineStringOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
@@ -502,12 +550,32 @@ object TrackRenderer {
         WaypointMarkerRenderer.bringToFront(style)
     }
 
-    private fun Layer.kind(): LayerAnchor.Kind =
-        when (this) {
-            is SymbolLayer -> LayerAnchor.Kind.SYMBOL
-            is LineLayer -> LayerAnchor.Kind.LINE
-            else -> LayerAnchor.Kind.OTHER
-        }
-
     private const val DEFAULT_SINGLE_POINT_ZOOM = 15.0
 }
+
+/**
+ * Classifies [this] for [LayerAnchor]'s anchor-selection: shared by [TrackRenderer.addAnchored] and
+ * [HillshadeRenderer.ensure] (which anchors via [LayerAnchor.chooseBase] instead, but needs the same
+ * per-layer [LayerAnchor.Kind] mapping to build its candidate list) — the single definition behind
+ * what used to be a private copy in each. Top-level rather than a member of [TrackRenderer] so both
+ * can call it unqualified from this same `com.personaltrack.map` package.
+ */
+internal fun Layer.kind(): LayerAnchor.Kind =
+    when (this) {
+        is SymbolLayer -> LayerAnchor.Kind.SYMBOL
+        is LineLayer -> LayerAnchor.Kind.LINE
+        else -> LayerAnchor.Kind.OTHER
+    }
+
+/**
+ * Bridges a persisted [TrackPointEntity] (Room) into a renderer-only [TrackRenderer.TrackPoint].
+ * Shared by every screen that reads points from Room and hands them to this renderer — history
+ * detail/merge preview and the global map — replacing three identical private copies each of them
+ * used to keep. [ui/record/RecordScreen.kt]'s own copy is a separate, out-of-scope concern and keeps
+ * its private version. [TrackPointEntity.ts]/[TrackPointEntity.speedMps]/[TrackPointEntity.altitude]
+ * are only consumed by SPEED/ALTITUDE modes and 3D coloring — see [TrackRenderer.TrackPoint]'s own doc.
+ */
+fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
+
+/** [List] counterpart of [toTrackPoint], mapping every point in order. */
+fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> = map { it.toTrackPoint() }
