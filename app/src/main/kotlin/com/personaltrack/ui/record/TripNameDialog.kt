@@ -62,7 +62,10 @@ fun TripNameDialog(
                 label = { Text(stringResource(R.string.record_trip_dialog_name_label)) },
                 singleLine = true,
                 trailingIcon = {
-                    IconButton(onClick = { saveIfChanged() }) {
+                    IconButton(onClick = {
+                        saveIfChanged()
+                        onDismiss()
+                    }) {
                         Icon(Icons.Filled.Check, contentDescription = saveDesc)
                     }
                 },
