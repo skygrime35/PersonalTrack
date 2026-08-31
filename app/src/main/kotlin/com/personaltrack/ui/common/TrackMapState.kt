@@ -1,33 +1,53 @@
 package com.personaltrack.ui.common
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 
 /**
- * Shared `map`/`style` holder behind [com.personaltrack.map.TrackMap]'s `onStyleLoading`/
- * `onMapReady` pair. TripDetailScreen, MergePreviewScreen and GlobalMapScreen each used to repeat
- * their own `mutableStateOf<MapLibreMap?>` + `mutableStateOf<Style?>` + two-lambda wiring; this is
- * the single copy. [onStyleLoading] nulls [style] out — see [com.personaltrack.map.TrackMap]'s own
- * doc for why every effect reading it must stay `style ?: return@...` guarded, since a mode/theme
- * switch invalidates the previous [Style] instance before [onMapReady] delivers the new one.
+ * Shared map/style holder behind [com.personaltrack.map.TrackMap]'s `onStyleLoading`/`onMapReady`
+ * pair. TripDetailScreen, MergePreviewScreen and GlobalMapScreen each used to repeat their own
+ * `mutableStateOf<MapLibreMap?>` + `mutableStateOf<Style?>` + two-lambda wiring; this is the single
+ * copy.
+ *
+ * Both handles are exposed as [State] and MUST be bound with `by`
+ * (`val style by trackMapState.styleState`), never copied into a plain `val` with `=` — which is
+ * why no plain `Style?`/`MapLibreMap?` property exists here. A `by` binding makes every lambda
+ * capture the [State] object, so an effect body reads the value at the moment it *runs*; an `=`
+ * binding freezes the composition-time value inside the lambda. That distinction is the 0.17.2
+ * regression: the screens' `style ?: return@...` guards kept seeing a captured, already-superseded
+ * [Style] instead of the nulled-out state, and a map-mode switch crashed with
+ * `IllegalStateException: Calling removeLayer when a newer style is loading/has loaded`.
+ *
+ * [styleState] additionally hides a [Style] MapLibre has already superseded: [Style.isFullyLoaded]
+ * reads the very flag [Style]'s internal `validateState` throws on (see
+ * [com.personaltrack.map.DirectionRenderer]'s doc). [onStyleLoading]'s null-out alone cannot close
+ * that window — it flips a state Compose only observes on its own schedule, while `setStyle()`
+ * invalidates the old instance synchronously — so the two together are what make a
+ * `style ?: return@...` guard mean "still the live style" rather than merely "not yet replaced".
  */
 class TrackMapState internal constructor() {
-    var map: MapLibreMap? by mutableStateOf(null)
-        private set
+    private val currentMap = mutableStateOf<MapLibreMap?>(null)
+    private val currentStyle = mutableStateOf<Style?>(null)
 
-    var style: Style? by mutableStateOf(null)
-        private set
+    /** The map, or null until the first style load completes. Bind with `by` — see the class doc. */
+    val mapState: State<MapLibreMap?> = currentMap
 
-    val onStyleLoading: () -> Unit = { style = null }
+    /** The live style, or null while one is (re)loading and once MapLibre has superseded it. */
+    val styleState: State<Style?> =
+        object : State<Style?> {
+            override val value: Style?
+                get() = currentStyle.value?.takeIf { it.isFullyLoaded }
+        }
+
+    val onStyleLoading: () -> Unit = { currentStyle.value = null }
 
     val onMapReady: (MapLibreMap, Style) -> Unit = { newMap, newStyle ->
-        map = newMap
-        style = newStyle
+        currentMap.value = newMap
+        currentStyle.value = newStyle
     }
 }
 

@@ -93,8 +93,10 @@ fun MergePreviewScreen(
 ) {
     val mapMode by container.settings.mapMode.collectAsStateWithLifecycle(initialValue = MapMode.STANDARD)
     val trackMapState = rememberTrackMapState()
-    val map = trackMapState.map
-    val style = trackMapState.style
+    // `by`, not `=`: see TrackMapState's doc — the effect below must read the live value when it
+    // runs, not a Style frozen at composition time that a map-mode switch has superseded since.
+    val map by trackMapState.mapState
+    val style by trackMapState.styleState
 
     BackHandler(onBack = onBack)
 

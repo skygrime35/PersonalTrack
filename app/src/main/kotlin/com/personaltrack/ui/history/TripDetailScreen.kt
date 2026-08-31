@@ -135,8 +135,10 @@ fun TripDetailScreen(
     val darkTheme = LocalAppDarkTheme.current
 
     val trackMapState = rememberTrackMapState()
-    val map = trackMapState.map
-    val style = trackMapState.style
+    // `by`, not `=`: see TrackMapState's doc — the effects below must read the live value when they
+    // run, not a Style frozen at composition time that a map-mode switch has superseded since.
+    val map by trackMapState.mapState
+    val style by trackMapState.styleState
     var selectedWaypointIds by rememberSaveable(stateSaver = WaypointSelectionSaver) { mutableStateOf<List<Long>?>(null) }
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
 
@@ -374,7 +376,7 @@ fun TripDetailScreen(
                                 icon = Icons.Filled.RestartAlt,
                                 label = resetViewLabel,
                                 onClick = {
-                                    val m = trackMapState.map
+                                    val m = map
                                     if (m != null && points.isNotEmpty()) {
                                         TrackRenderer.cameraToBounds(m, points.toTrackPoints(), bearing = 0.0, tilt = 0.0)
                                     }

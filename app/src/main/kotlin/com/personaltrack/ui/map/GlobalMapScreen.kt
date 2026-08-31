@@ -252,8 +252,11 @@ fun GlobalMapScreen(
     val currentPositionStrokeColor = if (darkTheme) SlateSurfaceDark.toMapLibreHex() else SlateSurfaceLight.toMapLibreHex()
 
     val trackMapState = rememberTrackMapState()
-    val map = trackMapState.map
-    val style = trackMapState.style
+    // `by`, not `=`: see TrackMapState's doc — every effect below reads these through the State
+    // object at the moment it runs, so its `?: return@...` guard sees the live value rather than a
+    // Style frozen at composition time and superseded since.
+    val map by trackMapState.mapState
+    val style by trackMapState.styleState
     var showCustomRangePicker by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var showChooseTripsDialog by remember { mutableStateOf(false) }
@@ -261,14 +264,14 @@ fun GlobalMapScreen(
     val tapTolerancePx = with(LocalDensity.current) { WaypointTap.TAP_TOLERANCE_DP.dp.toPx() }
     val currentShowWaypoints = rememberUpdatedState(uiState.showWaypoints)
 
-    // Reads `trackMapState.map` live (not the shadowed `map` local) so this keeps working correctly
-    // even when called from inside a `remember`-memoized click handler built before the map finished
+    // `map` is a State-delegate read (see its declaration), so this keeps working correctly even
+    // when called from inside a `remember`-memoized click handler built before the map finished
     // loading — see the MapActionsMenu items below.
     fun centerOn(
         lat: Double,
         lon: Double,
     ) {
-        trackMapState.map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), CENTER_ON_ME_ZOOM))
+        map?.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), CENTER_ON_ME_ZOOM))
     }
 
     suspend fun centerOnLastKnownPointOrWarn() {
@@ -690,9 +693,9 @@ fun GlobalMapScreen(
                         icon = Icons.Filled.RestartAlt,
                         label = resetViewLabel,
                         onClick = {
-                            // Read live (not the shadowed `map` local, see `centerOn`'s own doc) so a
+                            // `map` reads through its State delegate (see `centerOn`'s own doc), so a
                             // map that finishes loading after this list was last built is never stale.
-                            val currentMap = trackMapState.map
+                            val currentMap = map
                             if (currentMap != null) {
                                 if (uiState.allPoints.isEmpty()) {
                                     val flat =
