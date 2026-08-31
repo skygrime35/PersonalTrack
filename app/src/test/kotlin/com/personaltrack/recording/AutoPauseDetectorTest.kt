@@ -55,6 +55,23 @@ class AutoPauseDetectorTest {
         assertFalse(detector.onFix(45.0, 5.0, 130_001L))
     }
 
+    @Test
+    fun `driftStreak starts at zero uniformly, even on the very first no-prior-anchor fix`() {
+        // confirmResume no longer special-cases the first fix (no prior anchor) with a skipped
+        // driftStreak reset — it is unconditional at every call site now. Observably this fix can only
+        // ever have made driftStreak 0 either way (construction/reset both already leave it there), but
+        // this locks the uniform contract: a lone ambiguous-band fix right after the very first fix
+        // still only starts a streak (needs DRIFT_RESUME_STREAK consecutive), it does not re-anchor by
+        // itself — same as any later anchor, no first-fix exception.
+        val accuracy = 20f // radius = max(15, 30) = 30m, ambiguous band upper bound = 60m
+        val fresh = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        fresh.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy) // very first fix: no-prior-anchor branch
+        val stillCandidate = fresh.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 7_000L, accuracyMeters = accuracy)
+        assertFalse(stillCandidate)
+        // Anchor never moved off the very first fix: waiting 120_001ms from it still pauses.
+        assertTrue(fresh.onFix(45.0, 5.0, 120_001L, accuracyMeters = accuracy))
+    }
+
     // --- Adaptive drift radius (accuracy) --------------------------------------------------------------
 
     @Test

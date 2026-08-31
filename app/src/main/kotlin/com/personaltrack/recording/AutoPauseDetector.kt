@@ -73,10 +73,7 @@ class AutoPauseDetector(
         val lastLat = anchorLat
         val lastLon = anchorLon
         if (lastLat == null || lastLon == null) {
-            // No prior anchor to have accumulated a driftStreak against yet (construction/reset both
-            // already leave it at 0), so this branch — unlike confirmResume's other two call sites —
-            // does not reset it explicitly.
-            confirmResume(lat, lon, ts, resetDriftStreak = false)
+            confirmResume(lat, lon, ts)
             return isPaused
         }
 
@@ -187,22 +184,19 @@ class AutoPauseDetector(
 
     /**
      * Re-anchors at [lat]/[lon]/[ts] and resets the flags that go with a confirmed (or assumed)
-     * resume of movement — the block shared by [onFix]'s two resume branches and [forceAnchor].
-     * [resetDriftStreak] defaults to true; [onFix]'s very-first-fix branch passes false, since
-     * [driftStreak] is already 0 there (no prior anchor to have accumulated one against) and that
-     * branch never explicitly reset it even before this extraction — kept as-is rather than folded
-     * into the same reset every other call site does.
+     * resume of movement — the block shared by [onFix]'s two resume branches (including its
+     * very-first-fix, no-prior-anchor one) and [forceAnchor]. Always clears [driftStreak] along with
+     * the rest: uniform across every call site, no special case left for the first fix.
      */
     private fun confirmResume(
         lat: Double,
         lon: Double,
         ts: Long,
-        resetDriftStreak: Boolean = true,
     ) {
         anchor(lat, lon, ts)
         isCandidateStationary = false
         highSpeedStreak = 0
-        if (resetDriftStreak) driftStreak = 0
+        driftStreak = 0
         isPaused = false
     }
 

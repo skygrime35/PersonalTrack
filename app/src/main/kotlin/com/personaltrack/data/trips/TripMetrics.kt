@@ -2,18 +2,21 @@ package com.personaltrack.data.trips
 
 import com.personaltrack.core.Geo
 import com.personaltrack.core.groupConsecutiveBySegment
+import com.personaltrack.core.movingTimeContributionMillis
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.core.MAX_MOVING_GAP_MILLIS as CORE_MAX_MOVING_GAP_MILLIS
 
 /**
  * Recomputes a trip's distance, moving time and start/end timestamps from its current points.
  * Shared by GPX import, split and crop so the three operations never drift apart.
  */
 object TripMetrics {
-    /** Same "gap too long to count as moving" bound [com.personaltrack.stats.StatsEngine] applies
-     *  via [com.personaltrack.stats.StatsEngine.pointAttributions] — see that function's own doc. */
-    internal const val MAX_MOVING_GAP_MILLIS = 60_000L
+    /** Re-exported for callers that referred to it here before it moved to core/TrackSegments.kt
+     *  (now the single canonical definition, shared with [com.personaltrack.recording.TripFinalizer]
+     *  and [com.personaltrack.stats.StatsEngine] — see its own doc there). */
+    internal const val MAX_MOVING_GAP_MILLIS = CORE_MAX_MOVING_GAP_MILLIS
 
     suspend fun recomputeTripMetrics(
         tripDao: TripDao,
@@ -47,8 +50,7 @@ object TripMetrics {
                 // stored total, which would then contaminate records/"biggest day" — the "1400 km"
                 // bug, seen on real device data.
                 distance += Geo.plausibleDistanceMeters(a.lat, a.lon, a.ts, b.lat, b.lon, b.ts)
-                val delta = b.ts - a.ts
-                if (delta in 0..MAX_MOVING_GAP_MILLIS) movingTime += delta
+                movingTime += movingTimeContributionMillis(b.ts - a.ts)
             }
         }
         return trip.copy(

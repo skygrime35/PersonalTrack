@@ -120,4 +120,31 @@ class TripFinalizerTest {
         val result = TripFinalizer.finalize(startTs = 0L, points = points)
         assertEquals(14_000L, result.movingTimeMillis)
     }
+
+    @Test
+    fun `an intra-segment gap over 60s is excluded from moving time, same as TripMetrics`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                // Same segment (no split), but a 70s gap: must not count as moving time — matches the
+                // MAX_MOVING_GAP_MILLIS gate TripMetrics.recompute already applies, so a resumed trip's
+                // finalize() and a later recompute() agree.
+                TrackPointEntity(tripId = 1L, ts = 70_000L, lat = 45.0001, lon = 5.0001, segment = 0),
+            )
+        val result = TripFinalizer.finalize(startTs = 0L, points = points)
+        assertEquals(0L, result.movingTimeMillis)
+        // Distance itself is still counted — only moving time is gap-gated (same asymmetry as TripMetrics).
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0001, 5.0001), result.distanceMeters, 0.001)
+    }
+
+    @Test
+    fun `an intra-segment gap of exactly 60s still counts as moving time`() {
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
+                TrackPointEntity(tripId = 1L, ts = 60_000L, lat = 45.0001, lon = 5.0001, segment = 0),
+            )
+        val result = TripFinalizer.finalize(startTs = 0L, points = points)
+        assertEquals(60_000L, result.movingTimeMillis)
+    }
 }
