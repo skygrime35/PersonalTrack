@@ -57,10 +57,11 @@ _(empty)_
   `RelocateContent()` 460 · `ui/common/WaypointDetailSheet.kt` 558 / `WaypointDetailSheet()` 386
   · `ui/history/TripDetailScreen.kt` 520 / `TripDetailScreen()` 369. Target: zero active entry.
 
-- [ ] **Host cron wipes Gradle mid-build** (found 2026-09-02): `/home/ubuntu/clean_disk.sh`
-  (crontab `*/30`) deletes `~/.gradle/caches` and `~/.gradle/wrapper/dists` unconditionally, so any
-  Gradle run crossing a `:00`/`:30` tick can fail with a toolchain-looking error. Owner's call, host
-  side: exclude `wrapper/dists` and skip the step while a `GradleDaemon` is alive. Record:
+- [x] **Host cron wipes Gradle mid-build** (found and fixed 2026-09-02): `/home/ubuntu/clean_disk.sh`
+  now skips its Gradle purge while a Gradle/Kotlin daemon is alive and keeps `wrapper/dists`.
+  Remaining host constraint, not fixable from this repo: RAM. R8 (`minify*WithR8`) dies when the
+  host swaps heavily (other sessions' `tsc`/`eslint` fleets); run deploys when `free -m` shows
+  more than about 2.5 GB available. Record:
   `AGENTS/errors/tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md`.
 
 ## §6 Deploy

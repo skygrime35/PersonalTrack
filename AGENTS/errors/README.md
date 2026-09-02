@@ -75,5 +75,5 @@ last_seen: YYYY-MM-DD
 
 | Symptom | Domain | Status | Record |
 |---|---|---|---|
-| Gradle build fails mid-run (`package org.gradle.api does not exist`), `~/.gradle/wrapper/dists` empty after | tooling | worked-around | [tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md](tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md) |
+| Gradle build fails mid-run (`package org.gradle.api does not exist`), `~/.gradle/wrapper/dists` empty after | tooling | fixed | [tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md](tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md) |
 | `dl.google.com` 404 on every SDK URL, `sdkmanager` cannot fetch packages (IPv6 path) | tooling | worked-around | [tooling/2026-09-02-dl-google-com-404-over-ipv6.md](tooling/2026-09-02-dl-google-com-404-over-ipv6.md) |
