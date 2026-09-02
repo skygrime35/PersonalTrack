@@ -23,6 +23,9 @@ android {
         // res/xml/locales_config.xml and data/settings/AppLocale.kt) instead of every locale a
         // dependency happens to carry strings for.
         resourceConfigurations += listOf("en", "fr", "es", "de")
+        // Short commit SHA baked in by scripts/deploy.sh (-PgitSha=...); "unknown" for local/IDE
+        // builds that don't pass it. Not surfaced in the UI — for crash triage / support only.
+        buildConfigField("String", "GIT_SHA", "\"${(project.findProperty("gitSha") as String?) ?: "unknown"}\"")
     }
 
     signingConfigs {
@@ -47,6 +50,18 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // Installable side-by-side with release on the same device (distinct applicationId):
+        // built from develop, deployed to the preprod download page by scripts/deploy.sh.
+        // Same minify/shrink/signing as release so preprod exercises exactly what prod will ship.
+        create("preprod") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preprod"
+            versionNameSuffix = "-preprod"
+            matchingFallbacks += listOf("release")
+            if (rootProject.file("keystore.properties").exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     compileOptions {
@@ -58,6 +73,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests {

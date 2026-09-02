@@ -14,6 +14,9 @@ keystore.properties
 *.iml
 .DS_Store
 
+# Python tooling (scripts/check_*.py)
+__pycache__/
+
 # Logs & captures locales
 captures/
 *.log
@@ -21,4 +24,3 @@ captures/
 # Claude run artifacts
 .claude/new-project/host-snapshot/
 .keystore-pass.txt
-deploy/public/personaltrack.apk

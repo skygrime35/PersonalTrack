@@ -1,0 +1,34 @@
+# Anti-monolith allowlist for scripts/check_file_size.py
+#
+# One repo-relative POSIX path per line. A listed file gets a 600 LOC
+# tolerance (WARNING, non-blocking, beyond that) and is fully exempt from
+# the function-LOC check (>75 LOC). Populated on introduction of the
+# pre-commit gate (2026-09-01) with every file already over threshold at
+# that time, so the gate starts green with zero refactor. This is tracked
+# debt -- see TODO.md for the anti-monolith backlog entry.
+#
+# Each entry's comment records the measured file LOC (non-blank,
+# non-comment) and its single biggest function's LOC at the time it was
+# added, for triage priority when the backlog item is picked up.
+
+app/src/test/kotlin/com/personaltrack/recording/StationaryJitterPurgeScenarioTest.kt  # 99 LOC file, runScenario() 96 LOC
+app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell() 112 LOC
+app/src/main/kotlin/com/personaltrack/recording/RecordingService.kt  # 379 LOC file, handleFix() 124 LOC
+app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
+app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap() 84 LOC
+app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  # 1067 LOC file, RecordingContent() 584 LOC
+app/src/main/kotlin/com/personaltrack/ui/record/MarkPointSheet.kt  # 360 LOC file, MarkPointSheet() 226 LOC
+app/src/main/kotlin/com/personaltrack/ui/offline/OfflineMapsScreen.kt  # 414 LOC file, OfflineAreaCard() 101 LOC
+app/src/main/kotlin/com/personaltrack/ui/offline/AddOfflineAreaScreens.kt  # 244 LOC file, AddPacksScreen() 102 LOC
+app/src/main/kotlin/com/personaltrack/ui/offline/AddCustomAreaScreen.kt  # 276 LOC file, CustomAreaControls() 123 LOC
+app/src/main/kotlin/com/personaltrack/ui/settings/SettingsScreen.kt  # 648 LOC file, SettingsScreen() 127 LOC
+app/src/main/kotlin/com/personaltrack/ui/history/HistoryScreen.kt  # 380 LOC file, HistoryListScreen() 132 LOC
+app/src/main/kotlin/com/personaltrack/ui/history/TripDetailScreen.kt  # 520 LOC file, TripDetailScreen() 369 LOC
+app/src/main/kotlin/com/personaltrack/ui/stats/StatsScreen.kt  # 447 LOC file, biggest fn under 75 LOC (file-size only)
+app/src/main/kotlin/com/personaltrack/ui/common/WaypointDetailSheet.kt  # 558 LOC file, WaypointDetailSheet() 386 LOC
+app/src/main/kotlin/com/personaltrack/ui/common/WaypointStylePicker.kt  # 283 LOC file, WaypointStylePicker() 82 LOC
+app/src/main/kotlin/com/personaltrack/ui/common/WaypointDateTime.kt  # 212 LOC file, WaypointAdvancedSection() 126 LOC
+app/src/main/kotlin/com/personaltrack/ui/common/WaypointRelocate.kt  # 617 LOC file, RelocateContent() 460 LOC
+app/src/main/kotlin/com/personaltrack/ui/map/GlobalMapScreen.kt  # 961 LOC file, GlobalMapScreen() 625 LOC
+app/src/main/kotlin/com/personaltrack/ui/stats/charts/PeriodBarChart.kt  # 154 LOC file, PeriodBarChart() 119 LOC
+app/src/main/kotlin/com/personaltrack/map/dem/DemTileStore.kt  # 161 LOC file, deleteArea() 182 LOC

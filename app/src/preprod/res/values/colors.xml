@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overrides the adaptive icon's background color (see res/mipmap-anydpi-v26/ic_launcher.xml,
+     shared foreground) so the preprod launcher icon reads as visibly distinct from release
+     when both are installed side by side on the same device. -->
+<resources>
+    <color name="ic_launcher_background">#C2410C</color>
+</resources>

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 jobs:
@@ -14,6 +14,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Guardrail scripts (anti-TODO, anti-stub, anti-monolith, errors registry, no emoji)
+        run: |
+          python3 scripts/check_no_todos.py
+          python3 scripts/check_no_stubs.py
+          python3 scripts/check_file_size.py
+          python3 scripts/check_errors_registry.py
+          python3 scripts/check_no_emoji.py
       - uses: gradle/actions/setup-gradle@v4
       - name: Lint (ktlint + Android Lint)
         run: ./gradlew ktlintCheck lintDebug

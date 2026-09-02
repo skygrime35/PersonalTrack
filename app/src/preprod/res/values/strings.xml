@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Preprod build type overrides for the strings that name the app to the user. Both source
+     strings are translatable="false" (see app/src/main/res/values/strings.xml), so a single
+     values/ file here is enough — no values-fr/es/de duplication, no MissingTranslation risk. -->
+<resources>
+    <string name="app_name" translatable="false">PersonalTrack Preprod</string>
+    <string name="tile_label" translatable="false">PersonalTrack Preprod</string>
+</resources>

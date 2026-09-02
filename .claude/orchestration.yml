@@ -5,14 +5,14 @@
 
 version: 1
 detected_at:
-  sha: 3a8e4dd
-  date: 2026-08-29
+  sha: 9e4d2a8
+  date: 2026-09-02
 
 base_doc:
   file: AGENTS.md
   pointer: CLAUDE.md
-  section_heading: "## Multi-agent orchestration"
-  section_span: {start: 16, end: 92}
+  section_heading: "### 5. Multi-agent orchestration"
+  section_span: {start: 55, end: 127}
   language: en
   evidence: "CLAUDE.md contains @AGENTS.md"
 
@@ -39,7 +39,9 @@ doctrine:
   prohibitions: 6
 
 checks:
-  - {name: check_agent_refs, path: .claude/orchestration/check_agent_refs.py, wired: false}
+  - {name: check_agent_refs, path: .claude/orchestration/check_agent_refs.py, wired: true,
+     command: "python3 .claude/orchestration/check_agent_refs.py --doc AGENTS.md --agents-dir ~/.claude/agents --agents-dir .claude/agents --config .claude/orchestration.yml",
+     pre_commit_hook: check-agent-refs}
 
 policy:
   cost_posture: cheapest-capable

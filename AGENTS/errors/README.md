@@ -1,0 +1,79 @@
+# AGENTS/errors/ — Fixed-error registry
+
+Capitalised debugging knowledge: every non-trivial error already solved becomes a readable
+record, so an investigation is never replayed from scratch.
+
+**Before fixing a bug**: `grep -ril "<symptom keyword>" AGENTS/errors/`, then read the index
+below. Record found → restart from its `## Attempts` section, do not repeat what already
+failed, dig on from what is known.
+
+**After fixing**: create the record if it does not exist, otherwise extend `## Attempts` (new
+try) or `## Recurrences` (the symptom came back), and update `last_seen`/`status` — in the
+**same commit** as the fix.
+
+**Threshold**: an error deserves a record when the investigation cost real effort (non-obvious
+cause, more than one attempt, an environment or tooling trap). A typo or a trivial mistake does
+not.
+
+**Domains** — exactly 6 allowed subfolders, one per domain:
+
+| Domain | Covers |
+|---|---|
+| `app` | Compose UI, navigation, view models, theme, permission UX |
+| `map` | MapLibre, styles, offline areas, DEM/hillshade, renderers |
+| `recording` | Foreground service, GPS/fused location, Quick Settings tile, process death |
+| `data` | Room, migrations, DAOs, GPX, backup/restore, trip operations |
+| `tooling` | Gradle, ktlint, Android Lint, unit tests, Robolectric, pre-commit, guardrail scripts |
+| `deploy` | `scripts/deploy.sh`, `scripts/bump.sh`, nginx, docker compose, download pages |
+
+**File name**: `<domain>/<YYYY-MM-DD>-<slug>.md`, date = first occurrence, slug in ASCII
+kebab-case without accents.
+
+**Boundary with the neighbouring registers**: `AGENTS/errors/` = fixing knowledge (how it was
+solved); `TODO.md` = **uncorrected** debt — a record with status `open` points to the matching
+`TODO.md` entry; `AGENTS/adr/` = structural decisions, not incidents.
+
+Mechanically checked by `scripts/check_errors_registry.py` (pre-commit hook
+`check-errors-registry`): frontmatter keys, allowed domain, allowed status, section titles, and
+presence in the index below.
+
+## Record template
+
+```markdown
+---
+symptom: "<exact error message or observed behaviour, greppable>"
+domain: app|map|recording|data|tooling|deploy
+status: fixed|worked-around|open|recurrent
+first_seen: YYYY-MM-DD
+last_seen: YYYY-MM-DD
+---
+# <Title>
+
+## Symptom
+(exact message, reproduction context, device or emulator, Android version)
+
+## Location
+(files, packages, paths)
+
+## Why it matters
+(impact, root cause)
+
+## Attempts
+(dated list: what was tried and the result — failures included)
+
+## Fix
+(what worked, commit)
+
+## Recurrences
+(dates + link to the attempt added)
+
+## Links
+(ADR, TODO.md entry, related records)
+```
+
+## Index
+
+| Symptom | Domain | Status | Record |
+|---|---|---|---|
+| Gradle build fails mid-run (`package org.gradle.api does not exist`), `~/.gradle/wrapper/dists` empty after | tooling | worked-around | [tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md](tooling/2026-09-02-gradle-dist-wiped-by-clean-disk-cron.md) |
+| `dl.google.com` 404 on every SDK URL, `sdkmanager` cannot fetch packages (IPv6 path) | tooling | worked-around | [tooling/2026-09-02-dl-google-com-404-over-ipv6.md](tooling/2026-09-02-dl-google-com-404-over-ipv6.md) |

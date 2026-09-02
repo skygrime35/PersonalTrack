@@ -1,0 +1,140 @@
+# COMMANDS — full reference
+
+> Every command an agent needs on this project, in one place. `AGENTS.md` lists only the vital
+> subset. Keep this file up to date whenever a script, task or check is added.
+>
+> **Bash CWD persists between calls**: prefix commands with an absolute path
+> (`cd /home/ubuntu/projects/PersonalTrack && ...`, or the worktree path) rather than assuming
+> where the shell is.
+
+## Gradle
+
+```bash
+./gradlew ktlintCheck lintDebug          # lint — must stay at zero errors
+./gradlew ktlintFormat                   # auto-format, run before committing
+./gradlew testDebugUnitTest              # JVM unit tests (JUnit + Robolectric)
+./gradlew assembleDebug                  # debug APK
+./gradlew assemblePreprod                # preprod APK -> app/build/outputs/apk/preprod/app-preprod.apk
+./gradlew assembleRelease                # signed release APK (needs keystore.properties)
+```
+
+`assemblePreprod` and `assembleRelease` both need `keystore.properties` at the project root
+(gitignored, never committed). Android Lint treats `MissingTranslation` and `ExtraTranslation` as
+errors: a string added to `res/values/` must land in `values-fr/`, `values-es/` and `values-de/`
+in the same commit.
+
+**Never raise the Gradle memory settings in `gradle.properties`** to make a build pass — the
+frugal values are deliberate on this shared host (absolute guardrail).
+
+## Guardrail scripts
+
+Python standard library only, exit 1 on violation. Run from the repository root.
+
+```bash
+python3 scripts/check_no_todos.py        # no TODO/FIXME/XXX/HACK/OPTIMIZE/REVIEW (exempt: "TODO §N", TODO.md)
+python3 scripts/check_no_stubs.py        # no TODO(), NotImplementedError, "not implemented" throw
+python3 scripts/check_file_size.py       # file <= 400 LOC, function <= 75 LOC (allowlist: scripts/monolith_allowlist.txt, 600)
+python3 scripts/check_errors_registry.py # AGENTS/errors/ frontmatter, domains, sections, index
+python3 scripts/check_no_emoji.py        # no emoji in any .md or in strings.xml
+python3 .claude/orchestration/check_agent_refs.py   # orchestration doc vs installed subagent types
+```
+
+All of them run through pre-commit (`.pre-commit-config.yaml`) and as the first step of
+`.github/workflows/ci.yml` (before lint, unit tests and the debug build), on `push` to `main`
+and `develop` and on pull requests.
+
+## pre-commit
+
+```bash
+pre-commit install                       # once per clone or worktree — wires .pre-commit-config.yaml
+pre-commit run --all-files               # run every hook over the whole repository
+pre-commit run <hook-id> --all-files     # run one hook
+git commit --no-verify                   # bypass — only with an explicit reason, never routine
+```
+
+## Version and release
+
+```bash
+bash scripts/bump.sh X.Y.Z --dry-run     # show the version bump and the CHANGELOG promotion
+bash scripts/bump.sh X.Y.Z               # versionCode +1, versionName, CHANGELOG, commit "chore: bump to X.Y.Z"
+```
+
+Refused on `main`. Run it on `develop`.
+
+## Deploy
+
+```bash
+scripts/deploy.sh preprod  [--allow-branch] [--allow-unpushed] [--no-curl] [--dry-run]
+scripts/deploy.sh prod     [--allow-unpushed] [--no-curl] [--dry-run]
+scripts/deploy.sh rollback [--dry-run]
+```
+
+`preprod`: from a clean `develop` matching `origin/develop`. `prod`: from a clean `main` matching
+`origin/main` and containing `develop` — it creates and pushes the tag `vX.Y.Z` itself, so never
+tag by hand. `rollback` is production-only (preprod has no rollback by design).
+
+`--allow-branch` (preprod only) skips the branch guard and `--allow-unpushed` the remote check:
+both exist to test the script, not to deploy. `--no-curl` skips the post-publish probe.
+`PT_SRV_ROOT=/tmp/srv` retargets the served root for a local rehearsal.
+
+## Environments
+
+```bash
+# which commit is actually served (basic auth on both pages)
+curl -fsS -u '<user>:<pass>' https://preprod-personaltrack.51-178-48-244.nip.io/version.json
+curl -fsS -u '<user>:<pass>' https://personaltrack.51-178-48-244.nip.io/version.json
+
+# compare with the branch
+git rev-parse --short develop
+git rev-parse --short main
+```
+
+A `401` means the credentials are missing, not that the environment is down.
+
+## Containers (host)
+
+Compose project `personaltrack`, two nginx services, files served from
+`/srv/personaltrack/{prod,preprod}/public/`.
+
+```bash
+cd /home/ubuntu/projects/PersonalTrack/deploy
+docker compose -p personaltrack ps
+docker compose -p personaltrack logs --tail 50 preprod
+docker compose -p personaltrack up -d
+docker compose -p personaltrack restart preprod
+```
+
+Shared host: never a global `docker system|volume|container prune`, never another project's
+containers or vhosts. Safe: `docker image prune -f`.
+
+## Git worktrees
+
+One session = one worktree, branched from `develop`.
+
+```bash
+cd /home/ubuntu/projects/PersonalTrack
+git worktree add ../PersonalTrack-<task> -b <type>/<task> develop
+git worktree list
+git worktree remove ../PersonalTrack-<task>       # once the branch is merged
+```
+
+Inside a worktree, before the first change: `git branch --show-current` then
+`git status --short`. On a tree shared with other agents: never `git stash`, `git add -A`,
+`git checkout`, `git reset`.
+
+## Merge and promotion
+
+```bash
+git merge --no-ff develop -m "merge(main): release X.Y.Z — <summary>"
+git push origin main
+# no manual tag: scripts/deploy.sh prod creates and pushes vX.Y.Z
+```
+
+Full gate: `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`.
+
+## Searching the repository
+
+```bash
+grep -ril "<symptom keyword>" AGENTS/errors/      # before debugging anything
+grep -rn "<term>" app/src/main/kotlin             # exclude app/build/ and .gradle/ from any wide search
+```
