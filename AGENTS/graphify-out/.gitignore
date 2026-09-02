@@ -1,0 +1,8 @@
+# Machine-specific graphify regeneration scratch: rebuildable, never versioned.
+# See AGENTS.md section "Knowledge graph".
+cache/
+.graphify_python
+.graphify_root
+.vocab.txt
+manifest.json
+.graphify_labels.json

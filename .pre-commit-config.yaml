@@ -16,6 +16,8 @@ repos:
     rev: v4.6.0
     hooks:
       - id: check-added-large-files
+        # Generated knowledge-graph snapshot (graph.json/graph.html are several MB by design).
+        exclude: ^AGENTS/graphify-out/
         # Blocks files > 500 kB (videos, heavy images, DB dumps).
         args: ["--maxkb=500"]
       - id: check-merge-conflict
@@ -24,7 +26,7 @@ repos:
         # Validates YAML syntax (ci.yml, docker-compose, this file).
       - id: end-of-file-fixer
         # Room exports its schema JSONs without a final newline; leave them as generated.
-        exclude: ^app/schemas/
+        exclude: ^(app/schemas/|AGENTS/graphify-out/)
         # Ensures a trailing newline (unix convention).
       - id: trailing-whitespace
         # Strips trailing whitespace.
