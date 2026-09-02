@@ -1,0 +1,61 @@
+# full-test configuration — written 2026-09-01 with the develop/main flow.
+# Secrets: variable NAMES only, never values.
+
+environments:
+  prod:
+    branch: main
+    url: https://personaltrack.51-178-48-244.nip.io     # port 6401, container personaltrack-web
+    out_of_reach: true                                  # never deployed, never tested by this skill
+  preprod:
+    branch: develop
+    url: https://preprod-personaltrack.51-178-48-244.nip.io   # port 6403, container personaltrack-preprod
+    apk: personaltrack-preprod.apk                      # applicationId com.personaltrack.preprod, installs beside prod
+
+version_endpoint: /version.json     # {"env","version","versionCode","sha","date"} written by deploy.sh
+sha_compare: prefix                 # served sha is a short SHA: compare full[:len(served)]
+
+deploy:
+  trigger: manual                   # no auto-deploy on push: nothing ships without someone running the script
+  command: "bash scripts/deploy.sh preprod"
+  preconditions: "on develop, working tree clean, branch pushed to origin"
+  builds: "./gradlew assemblePreprod -> app/build/outputs/apk/preprod/app-preprod.apk"
+  dry_run: "bash scripts/deploy.sh preprod --dry-run"
+
+suites:
+  unit-jvm:
+    route: "./gradlew testDebugUnitTest"
+    scope: "JUnit + Robolectric, pure engines (recording, stats, data/gpx) and their Android glue"
+    mutating: false
+    cost: moderate
+  lint:
+    route: "./gradlew ktlintCheck lintDebug"
+    scope: "ktlint formatting + Android Lint; MissingTranslation/ExtraTranslation are errors"
+    mutating: false
+    cost: moderate
+  guardrails:
+    route: "python3 scripts/check_no_todos.py && python3 scripts/check_no_stubs.py && python3 scripts/check_file_size.py && python3 scripts/check_errors_registry.py && python3 scripts/check_no_emoji.py"
+    scope: "mechanical repository checks, Python stdlib only, exit 1 on violation; enforced by pre-commit (.pre-commit-config.yaml) and as the first step of ci.yml (push to main/develop and PRs)"
+    mutating: false
+    cost: light
+    note: "the orchestration-doc check .claude/orchestration/check_agent_refs.py runs in pre-commit too but is not part of this suite"
+
+manual_gate:
+  what: "install personaltrack-preprod.apk on the phone (beside the prod app) and exercise the changed feature for real"
+  why: "the only end-to-end coverage this project has; recording, the Quick Settings tile, background survival and Room migrations cannot be proven on the JVM"
+  migration_case: "if the branch carries a Room migration, restore a copy of real data into the preprod app first (in-app restore), then check the migrated screens"
+
+reseed:
+  route: none                       # no server database, nothing to reseed; preprod data is whatever is on the phone
+
+backup:
+  route: none                       # no server database to back up; user data backup is the in-app export (see .claude/safe-merge.yml)
+
+blind_spots:
+  - "No instrumented tests, no device E2E, no screenshot tests: preprod validation is a MANUAL pass on the phone. A green run here proves lint + JVM units only."
+  - "Nothing automated ever exercises the foreground service, the Quick Settings tile, battery-optimisation survival, or a real Room migration on real data."
+  - "Both pages are behind nginx basic auth: an unauthenticated curl returns 401, which is not a deployment failure."
+  - "Deploy is manual by design: this skill must not assume a push updated preprod — check /version.json before trusting the environment."
+
+resources:
+  host: local                       # this machine hosts both containers, shared with other projects
+  never: "no global docker prune (system/volume/container), no edit of another project's vhost, no raise of the Gradle memory settings in gradle.properties"

@@ -6,15 +6,34 @@ structure:
   pointer: CLAUDE.md
   knowledge_dir: AGENTS
   adr_dir: AGENTS/adr
+  errors_dir: AGENTS/errors
+  product_dir: DOCS
+  debt_register: TODO.md
 verified:
-  date: 2026-08-11
+  date: 2026-09-01
   commands_executed:
-    - "./gradlew ktlintCheck lintDebug"
+    - "python3 scripts/check_no_todos.py"      # OK, 199 files scanned
+    - "python3 scripts/check_no_stubs.py"      # OK, 194 files analysed
+    - "python3 scripts/check_file_size.py"     # OK, 4 allowlisted warnings, no blocking violation
+    - "ls / find over AGENTS/, DOCS/, .claude/, deploy/, scripts/, app/schemas/"
+  not_executed_this_run:
+    - "./gradlew ktlintCheck lintDebug"        # verified 2026-08-11; not re-run: frugal shared host, build slot in use
     - "./gradlew testDebugUnitTest"
     - "./gradlew assembleDebug"
+    - "./gradlew assemblePreprod"
     - "./gradlew assembleRelease"
     - "./gradlew ktlintFormat"
+guardrails:
+  scripts_installed: true                      # scripts/check_*.py + .claude/orchestration/check_agent_refs.py
+  wired: [pre-commit, ".github/workflows/ci.yml"]
 notes: >
-  Built by /new-project phase 6 via agents-md init. Single-module Android app;
-  no per-domain AGENTS.md needed at this size. Guardrail scripts not installed
-  (CI runs the same lint/test commands; nothing project-specific to mechanize yet).
+  Rebuilt 2026-09-01 on the DebriefLab documentation shape: AGENTS.md restructured
+  (documentation structure, knowledge graph slot, agent behaviour sections 1-13,
+  project, absolute guardrails, conventions, accepted UX limitations, branches and
+  deployment, verified commands, doc sync rule, knowledge index), thin CLAUDE.md
+  pointer, AGENTS/ knowledge folder (ARCHITECTURE with a doc map and build variants,
+  COMMANDS, DEPLOYMENT, PRE_MAIN_MERGE_CHECKLIST, GLOSSARY, adr/README + ADR 0004,
+  errors/ registry with 6 domains), DOCS/ for product notes and TODO.md for debt.
+  Single-module Android app; no per-domain AGENTS.md needed at this size. Guardrail
+  scripts now installed (they were not in the 2026-08-11 state). AGENTS/graphify-out/
+  is declared in AGENTS.md but not generated yet.

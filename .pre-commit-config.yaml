@@ -1,0 +1,116 @@
+# Pre-commit hooks -- PersonalTrack
+#
+# Install: pipx install pre-commit (or python3 -m pip install --user
+# pre-commit), then `pre-commit install` at the repo root.
+# Run on demand against everything: `pre-commit run --all-files`.
+#
+# No Gradle hook here on purpose: ktlintCheck/lintDebug are too slow for a
+# pre-commit gate. They stay in CI and as a manual pre-push step (see
+# AGENTS.md § Verified commands).
+
+repos:
+  # ---------------------------------------------------------------------
+  # Generic checks (no project-specific dependency)
+  # ---------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: check-added-large-files
+        # Blocks files > 500 kB (videos, heavy images, DB dumps).
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+        # Detects leftover git conflict markers.
+      - id: check-yaml
+        # Validates YAML syntax (ci.yml, docker-compose, this file).
+      - id: end-of-file-fixer
+        # Room exports its schema JSONs without a final newline; leave them as generated.
+        exclude: ^app/schemas/
+        # Ensures a trailing newline (unix convention).
+      - id: trailing-whitespace
+        # Strips trailing whitespace.
+      - id: check-xml
+        # Validates XML syntax (Android res/, manifest).
+
+  # ---------------------------------------------------------------------
+  # Anti-TODO/FIXME/XXX/HACK/OPTIMIZE/REVIEW markers (uppercase only)
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-no-todos
+        name: Anti-TODO/FIXME/XXX/HACK/OPTIMIZE/REVIEW markers
+        language: python
+        entry: python3 scripts/check_no_todos.py
+        pass_filenames: false
+        files: \.(kt|kts)$|^scripts/.*\.(py|sh)$
+
+  # ---------------------------------------------------------------------
+  # Anti-stub -- forbids unimplemented Kotlin function bodies
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-no-stubs
+        name: Anti-stub (TODO(), throw NotImplementedError, throw UnsupportedOperationException stub message)
+        language: python
+        entry: python3 scripts/check_no_stubs.py
+        pass_filenames: false
+        files: \.(kt|kts)$
+
+  # ---------------------------------------------------------------------
+  # Anti-monolith -- LOC thresholds (file 400, function 75)
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-file-size
+        name: Anti-monolith (400 LOC file, 75 LOC function)
+        language: python
+        entry: python3 scripts/check_file_size.py
+        pass_filenames: false
+        files: \.(kt|kts)$
+
+  # ---------------------------------------------------------------------
+  # Error registry -- AGENTS/errors/
+  # Checks frontmatter, filename, template headings, README index, emoji.
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-errors-registry
+        name: Error registry (AGENTS/errors/ -- frontmatter, index, template)
+        language: python
+        entry: python3 scripts/check_errors_registry.py
+        pass_filenames: false
+        files: ^AGENTS/errors/
+
+  # ---------------------------------------------------------------------
+  # Anti-emoji -- docs and Android string resources
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-no-emoji
+        name: Anti-emoji (docs and app/src/main/res/values*/strings.xml)
+        language: python
+        entry: python3 scripts/check_no_emoji.py
+        pass_filenames: false
+        files: \.md$|strings\.xml$
+
+  # ---------------------------------------------------------------------
+  # Agent-orchestration consistency -- AGENTS.md doctrine vs installed
+  # agent types vs .claude/orchestration.yml
+  # Stdlib-only script: no pip install needed.
+  # ---------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: check-agent-refs
+        name: Agent-orchestration references consistency
+        language: python
+        # No --section-heading: AGENTS.md's orchestration section heading and
+        # level are owned/edited by the doc concern (see .claude/orchestration.yml
+        # base_doc.section_heading); scanning the whole doc avoids coupling this
+        # hook to that heading's exact text.
+        entry: python3 .claude/orchestration/check_agent_refs.py --doc AGENTS.md --agents-dir ~/.claude/agents --agents-dir .claude/agents --config .claude/orchestration.yml
+        pass_filenames: false
+        files: ^AGENTS\.md$|^\.claude/orchestration

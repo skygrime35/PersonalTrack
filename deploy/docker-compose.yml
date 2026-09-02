@@ -1,3 +1,9 @@
+name: personaltrack
+
+# Both services serve static download pages from /srv/personaltrack/**/public, entirely outside
+# this git checkout (see scripts/deploy.sh, which renders deploy/prod/index.html and
+# deploy/preprod/index.html into those directories). Neither bind mount is created by this
+# compose file: /srv/personaltrack/{prod,preprod}/public must exist before `docker compose up`.
 services:
   web:
     image: nginx:alpine
@@ -6,6 +12,17 @@ services:
     ports:
       - "127.0.0.1:6401:80"
     volumes:
-      - ./public:/usr/share/nginx/html:ro
+      - /srv/personaltrack/prod/public:/usr/share/nginx/html:ro
+    mem_limit: 64m
+    cpus: 0.25
+
+  preprod:
+    image: nginx:alpine
+    container_name: personaltrack-preprod
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6403:80"
+    volumes:
+      - /srv/personaltrack/preprod/public:/usr/share/nginx/html:ro
     mem_limit: 64m
     cpus: 0.25
