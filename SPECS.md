@@ -1,3 +1,10 @@
+> **Historical document — superseded where it conflicts with the code.** This is the original
+> brief and plan; it has not been maintained since. Known drift: the offline-map mechanism is
+> `OfflineManager` + OpenFreeMap, not PMTiles (ADR 0001); the `site/` directory it mentions was
+> deleted (download pages are built from `deploy/prod/` and `deploy/preprod/`, see
+> `AGENTS/DEPLOYMENT.md`); the branch flow is now `develop`/`main` (ADR 0004). Current truth:
+> `AGENTS.md` and `AGENTS/ARCHITECTURE.md`.
+
 # PersonalTrack — spec & plan (/new-project, Checkpoint 1)
 
 ## Context

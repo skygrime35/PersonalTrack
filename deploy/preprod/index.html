@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PersonalTrack — download</title>
+<title>PersonalTrack Preprod — download</title>
 <style>
-  :root { --bg:#f8fafc; --fg:#0f172a; --card:#ffffff; --accent:#16a34a; --muted:#64748b; }
+  :root { --bg:#f8fafc; --fg:#0f172a; --card:#ffffff; --accent:#ea580c; --muted:#64748b; --banner-fg:#7c2d12; --banner-bg:#ffedd5; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f172a; --fg:#f8fafc; --card:#1e293b; --accent:#4ade80; --muted:#94a3b8; }
+    :root { --bg:#0f172a; --fg:#f8fafc; --card:#1e293b; --accent:#fb923c; --muted:#94a3b8; --banner-fg:#ffedd5; --banner-bg:#7c2d12; }
   }
   * { box-sizing:border-box; margin:0; }
   body { background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, sans-serif;
          min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1.5rem; }
   .card { background:var(--card); border-radius:16px; padding:2rem; max-width:26rem; width:100%;
           box-shadow:0 10px 30px rgb(0 0 0 / 0.15); }
+  .banner { background:var(--banner-bg); color:var(--banner-fg); font-weight:700; font-size:.8rem;
+            letter-spacing:.05em; text-transform:uppercase; text-align:center; border-radius:8px;
+            padding:.5rem .75rem; margin-bottom:1rem; }
   h1 { font-size:1.5rem; margin-bottom:.25rem; }
   h1 span { color:var(--accent); }
   p.tag { color:var(--muted); margin-bottom:1.5rem; }
@@ -29,21 +32,24 @@
 </head>
 <body>
 <main class="card">
+  <p class="banner">Preprod — develop</p>
   <h1>Personal<span>Track</span></h1>
-  <p class="tag">Private, fully local movement tracker for Android.</p>
+  <p class="tag">Private, fully local movement tracker for Android — preprod build, installs
+     alongside the production app.</p>
   <img class="qr" src="qr.png" alt="QR code linking to the APK">
-  <a class="btn" href="personaltrack.apk">Download APK (v0.2.1)</a>
+  <a class="btn" href="personaltrack-preprod.apk">Download APK (v{{VERSION}})</a>
   <details>
     <summary>Install notes</summary>
     <ol>
       <li>Open this page on your Android phone and tap Download.</li>
       <li>Allow your browser to install unknown apps when prompted.</li>
       <li>Open the app once, grant location permissions ("Allow all the time").</li>
-      <li>Disable battery optimization for PersonalTrack (Settings &gt; Battery) so recording survives long sessions.</li>
-      <li>Add the PersonalTrack tile: pull down Quick Settings, tap the edit (pencil) icon, drag the PersonalTrack tile into place.</li>
+      <li>Disable battery optimization for PersonalTrack Preprod (Settings &gt; Battery) so recording survives long sessions.</li>
+      <li>Add the PersonalTrack Preprod tile: pull down Quick Settings, tap the edit (pencil) icon, drag the tile into place.</li>
     </ol>
   </details>
   <p class="meta">All data stays on your phone. This page only serves the app itself.</p>
+  <p class="meta">v{{VERSION}} · {{SHA}} · {{DATE}}</p>
 </main>
 </body>
 </html>

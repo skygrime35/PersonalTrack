@@ -1,0 +1,55 @@
+# safe-merge configuration — written 2026-09-01 with the develop/main flow.
+# Secrets: variable NAMES only, never values.
+
+project_type: mobile-app            # native Android app (Kotlin/Compose), single user, no server-side data
+source_branch: develop
+target_branch: main
+
+deploy:
+  trigger: manual                   # no CI deploy: a human runs the script on the host
+  command: "bash scripts/deploy.sh prod"
+  preconditions: "main clean and equal to origin/main, develop an ancestor of HEAD, tag vX.Y.Z absent or already on HEAD"
+  rollback: "bash scripts/deploy.sh rollback — prod only; restores personaltrack.apk and version.json from the .rollback copies (file swap, no git operation). Preprod has no rollback by design."
+  artifact: "app/build/outputs/apk/release/app-release.apk -> /srv/personaltrack/prod/public/personaltrack.apk"
+  no_auto_on_push: true             # merging into main ships NOTHING by itself; deploy is a separate act
+
+environments:
+  prod:
+    branch: main
+    url: https://personaltrack.51-178-48-244.nip.io
+    host: local                     # this machine IS the host (shared VPS 51.178.48.244)
+    container: personaltrack-web
+    port: 6401
+    public_dir: /srv/personaltrack/prod/public
+  preprod:
+    branch: develop
+    url: https://preprod-personaltrack.51-178-48-244.nip.io
+    host: local
+    container: personaltrack-preprod
+    port: 6403
+    public_dir: /srv/personaltrack/preprod/public
+
+version_endpoint: /version.json     # {"env","version","versionCode","sha","date"} written by deploy.sh
+sha_compare: prefix                 # served sha is a short SHA: compare full[:len(served)]
+
+backups:
+  server_side: none                 # NO server database at all: the only data lives in the Room DB on the phone
+  native: "in-app backup/export (Settings > Backup) — writes a single archive (database + waypoint media) to the phone"
+  before_promotion: "ask the owner to take a fresh in-app backup and copy it off the phone BEFORE installing a build that carries a Room migration"
+  location: "wherever the owner saved the exported file — not tracked by this repo"
+
+migration_rehearsal:
+  procedure: "install the preprod app (applicationId com.personaltrack.preprod, side by side with prod) and restore a copy of REAL data into it through the in-app restore, then exercise the migrated screens"
+  why: "Room migrations are the only irreversible risk of this project: the production database is the owner's single copy, an APK rollback does NOT roll a migrated schema back"
+  detection: "git diff main..develop --stat -- 'app/schemas/**' 'app/src/main/kotlin/**/data/db/**'"
+
+changelog:
+  format: "Keep a Changelog — CHANGELOG.md at the root, '## [Unreleased]' promoted by scripts/bump.sh"
+  language: en
+
+quirks:
+  - "Both download pages sit behind nginx basic auth: any curl of / or /version.json needs credentials (the skill must not read a 401 as a dead environment)."
+  - "Shared host: this VPS runs other projects' containers and vhosts. Never a global docker prune, never touch another project's vhost. Target the compose project personaltrack."
+  - "Never raise the Gradle memory settings in gradle.properties to make a build pass: the frugal values are deliberate on this 11 GB shared host (AGENTS.md, absolute guardrail)."
+  - "No instrumented tests and no device E2E: the real gate is a manual pass on the phone with the preprod app installed. A green suite here proves lint + JVM units only."
+  - "The release keystore lives on the host and is gitignored (keystore.properties, release.keystore): both prod and preprod APKs are signed with it, so a preprod install can be upgraded in place but never becomes the prod app (different applicationId)."

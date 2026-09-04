@@ -1,5 +1,23 @@
 # Architecture — living map
 
+> Companion to `AGENTS.md`. This file describes *what we work on* (the real architecture), not
+> *how we work* (that is `AGENTS.md`). Updated in the same commit as the code that changes it.
+
+## Documentation map (`AGENTS/`)
+
+| File | Load when |
+|---|---|
+| `AGENTS.md` (root) | Always — behaviour, guardrails, conventions, branches, vital commands |
+| `AGENTS/ARCHITECTURE.md` | This file — packages, build variants, data flow, offline maps, 3D |
+| `AGENTS/COMMANDS.md` | You need the exact command: Gradle, scripts, pre-commit, containers, git |
+| `AGENTS/DEPLOYMENT.md` | Touching the pipeline, the host, `deploy/**`, or installing preprod on the phone |
+| `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md` | Promoting `develop` to `main` — every time, in full |
+| `AGENTS/GLOSSARY.md` | Naming anything, or meeting an unfamiliar domain term |
+| `AGENTS/errors/README.md` | Before debugging (search it) and after fixing (write the record) |
+| `AGENTS/adr/README.md` | Making or revisiting a structural decision |
+| `AGENTS/terrain3d-parked.md` | Anything about true 3D, corridor prefetch, or tag `terrain3d-v0.4.0` |
+| `TODO.md`, `DOCS/IDEAS.md` (root) | Leaving debt behind, or recording a product idea |
+
 ## Packages (app/src/main/kotlin/com/personaltrack/)
 
 | Package | Role | Key entry points |
@@ -11,6 +29,48 @@
 | `map/` (3D) | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
 | `stats/` | Pure engines: periods, records, rhythms, exploration grid | `StatsEngine`, `ExplorationEngine` |
 | `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
+
+Single Gradle module `:app`. `PersonalTrackApp.onCreate` runs `MapLibreInit.ensure` **before**
+constructing `AppContainer` (`data/AppContainer.kt`, manual DI: database, settings, DAOs,
+recording controller, offline managers, DEM store, metrics-heal job) — MapLibre must be
+bootstrapped before any map or `OfflineManager` use.
+
+## Build variants
+
+Three build types, no product flavors. All three are built from the same source set.
+
+| Build type | `applicationId` | Name on the phone | `versionName` | Signing | Output |
+|---|---|---|---|---|---|
+| `release` | `com.personaltrack` | PersonalTrack | `X.Y.Z` | release keystore | `app/build/outputs/apk/release/app-release.apk` |
+| `preprod` | `com.personaltrack.preprod` | PersonalTrack Preprod | `X.Y.Z-preprod` | release keystore | `app/build/outputs/apk/preprod/app-preprod.apk` |
+| `debug` | `com.personaltrack` | PersonalTrack | `X.Y.Z` | debug keystore | `app/build/outputs/apk/debug/app-debug.apk` |
+
+`preprod` is declared with `initWith(release)` plus `applicationIdSuffix = ".preprod"` and
+`versionNameSuffix = "-preprod"`, so it carries the same minification, resource shrinking and
+signing as production and therefore exercises exactly what will ship. The release signing config
+is attached only when `keystore.properties` exists at the project root (gitignored, never
+committed); without it, `assembleRelease` and `assemblePreprod` produce unsigned output.
+
+The `preprod` source set (`app/src/preprod/res/values/`) overrides three resources so the two
+apps are never confused on the device: `app_name` and `tile_label` become "PersonalTrack Preprod"
+(both `translatable="false"`, so no `values-fr/es/de` duplication and no `MissingTranslation`
+risk), and `ic_launcher_background` becomes `#C2410C` for a visibly different launcher icon.
+
+`BuildConfig.GIT_SHA` carries the short commit SHA, injected by `scripts/deploy.sh` through
+`-PgitSha=...` and defaulting to `"unknown"` for local and IDE builds. It is not surfaced in the
+UI — it exists for crash triage, and it is what `version.json` reports.
+
+**`preprod` is what makes the pipeline safe**: a different `applicationId` means Android treats
+it as a separate app, so it installs *beside* production with its own empty database. A preprod
+test — including a Room migration rehearsal on restored real data — can never damage the
+production database, which is the only copy of the user's history.
+
+**`debug` shares production's `applicationId`**: installing a debug build replaces the production
+app on the device and its data will be seen by whatever schema that build carries. Use `preprod`,
+not `debug`, for anything installed on the real phone.
+
+Version source of truth: `versionCode` / `versionName` in `app/build.gradle.kts`, moved only by
+`scripts/bump.sh` (see `AGENTS/DEPLOYMENT.md`).
 
 ## Data flow
 
