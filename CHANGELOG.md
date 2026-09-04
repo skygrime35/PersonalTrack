@@ -7,6 +7,14 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Release flow: `develop` deploys a side-by-side preprod app (`com.personaltrack.preprod`), `main`
+  deploys production; `scripts/bump.sh` and `scripts/deploy.sh` replace the manual ritual, and
+  production deploys tag `vX.Y.Z` (ADR 0004).
+- Tooling: guardrail scripts (anti-TODO, anti-stub, anti-monolith, error registry, no emoji) run in
+  pre-commit and CI; CI also runs on `develop`.
+- Documentation: agentic docs rebuilt (AGENTS.md, deployment, commands, glossary, promotion
+  checklist, error registry, knowledge graph). No change to the app itself.
 
 ## [0.17.4] - 2026-09-01
 ### Fixed
