@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-09-06
 ### Changed
 - Recording indicator: the "Recording"/"Auto-paused" text is now accessibility-only
   (`contentDescription`); the colored dot alone carries the state visually, on both the Recording
