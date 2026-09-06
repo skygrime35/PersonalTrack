@@ -19,6 +19,7 @@ import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.HudAggregationCalculator
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.nextHeatmapMode
@@ -89,6 +90,7 @@ private data class Snapshot(
     val active: ActiveTrip,
     val waypoints: List<WaypointEntity>,
     val hasAnyTripEver: Boolean,
+    val liveSummary: TripSummary?,
 )
 
 /**
@@ -106,6 +108,16 @@ private data class HistoricalSnapshot(
      * safely.
      */
     val heatmapByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+    /**
+     * [HudAggregationCalculator] aggregate over every completed trip's own fixes in this snapshot
+     * (the same `relevant` list [heatmapByTrip]/[tracksByTrip] are built from, see [snapshotFrom]) —
+     * computed once per genuine historical reload, never on a live GPS tick, since it walks every
+     * point currently in scope. Null when there is nothing to aggregate (e.g. [TripDisplayFilter.ActiveOnly]
+     * or an empty filter). [GlobalMapViewModel.applySnapshot] merges this with the active trip's own
+     * live summary (cheap: [HudAggregationCalculator.merge] over at most two [TripSummary]s) to build
+     * [GlobalMapViewModel.mapHudSummary].
+     */
+    val hudSummary: TripSummary?,
 )
 
 /** Drives the global map + heatmap toggle + trip display filter (must-have #8). Never touches the UI toolkit. */
@@ -220,6 +232,17 @@ class GlobalMapViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val _mapHudSummary = MutableStateFlow<TripSummary?>(null)
+
+    /**
+     * [com.personaltrack.ui.common.StatsHud]'s numbers on GlobalMapScreen (unlike RecordScreen's own
+     * HUD, which stays [liveSummary]-only): [HistoricalSnapshot.hudSummary] (every completed trip
+     * currently in the display filter) merged with [liveSummary] (the active trip, always merged in
+     * regardless of the filter — same convention [tracksByTrip]/[allPoints] already follow). Null
+     * hides the HUD, same as an empty metric selection.
+     */
+    val mapHudSummary: StateFlow<TripSummary?> = _mapHudSummary.asStateFlow()
+
     init {
         // Pure in-memory merge on every emission from any side — no DB access happens here, which
         // is what makes it safe to run on every (rate-limited) active-trip update. hasAnyTripEver
@@ -227,8 +250,8 @@ class GlobalMapViewModel(
         // in ONE uiState update: two independent collectors racing left a window where allPoints was
         // already populated while hasAnyTripEver still read false.
         viewModelScope.launch {
-            combine(historical, activeTrip, waypoints, hasAnyTripEver) { hist, active, wps, hasAny ->
-                Snapshot(hist, active, wps, hasAny)
+            combine(historical, activeTrip, waypoints, hasAnyTripEver, liveSummary) { hist, active, wps, hasAny, live ->
+                Snapshot(hist, active, wps, hasAny, live)
             }.collect { applySnapshot(it) }
         }
         viewModelScope.launch {
@@ -302,7 +325,7 @@ class GlobalMapViewModel(
                 }
                 // The recording itself still shows (via the always-on activeTrip pipeline merged in
                 // by applySnapshot) — this only empties the *historical* side, i.e. everything else.
-                TripDisplayFilter.ActiveOnly -> HistoricalSnapshot(emptyMap(), emptyMap())
+                TripDisplayFilter.ActiveOnly -> HistoricalSnapshot(emptyMap(), emptyMap(), hudSummary = null)
                 is TripDisplayFilter.Selection -> snapshotFrom(tripDao.getPointsForTrips(filter.tripIds), activeId)
             }
         }
@@ -335,7 +358,7 @@ class GlobalMapViewModel(
         // `tracksByTrip`'s pass is itself a no-op) — not worth a special-cased fast path for.
         val heatmapByTrip =
             TrackDownsampler.downsample(relevant, threshold = HEATMAP_POINT_THRESHOLD).groupBy({ it.tripId }, { it.toTrackPoint() })
-        return HistoricalSnapshot(tracksByTrip, heatmapByTrip)
+        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(relevant))
     }
 
     /**
@@ -354,11 +377,14 @@ class GlobalMapViewModel(
      * regardless of whether [loadHistorical]'s own (load-time) exclusion agrees with this [active].
      */
     private fun applySnapshot(snapshot: Snapshot) {
-        val (hist, active, waypoints, hasAnyTripEver) = snapshot
+        val (hist, active, waypoints, hasAnyTripEver, liveSummary) = snapshot
         if (hist !== lastHistoricalSnapshot) {
             lastHistoricalSnapshot = hist
             historicalDataVersion++
         }
+        // Cheap (at most two TripSummary's worth of arithmetic): the heavy per-point aggregate itself
+        // lives in hist.hudSummary, recomputed only on a genuine historical reload — see its own doc.
+        _mapHudSummary.value = HudAggregationCalculator.merge(listOfNotNull(hist.hudSummary, liveSummary))
         val activePoints = active.points.map { it.toTrackPoint() }
         val historicalTracks = if (active.tripId != null) hist.tracksByTrip - active.tripId else hist.tracksByTrip
         val historicalHeatmap = if (active.tripId != null) hist.heatmapByTrip - active.tripId else hist.heatmapByTrip

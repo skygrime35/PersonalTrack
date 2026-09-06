@@ -240,7 +240,7 @@ fun GlobalMapScreen(
     val completedTrips by viewModel.completedTrips.collectAsStateWithLifecycle()
     val hudMetrics by viewModel.hudMetrics.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_HUD_METRICS)
     val legendShowUnits by viewModel.legendShowUnits.collectAsStateWithLifecycle(initialValue = true)
-    val liveSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
+    val mapHudSummary by viewModel.mapHudSummary.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -619,11 +619,15 @@ fun GlobalMapScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f, fill = false)) {
-                liveSummary?.let { summary ->
+                // Aggregated over the current display filter (all HudMetrics aggregate: sum/max/min,
+                // never an average-of-averages — see HudAggregationCalculator), not the single-trip
+                // live summary RecordScreen's own HUD shows. null, not false, when nothing is
+                // recording: StatsHud then hides its dot entirely rather than showing a fixed one.
+                mapHudSummary?.let { summary ->
                     StatsHud(
                         summary = summary,
                         metrics = hudMetrics,
-                        autoPaused = recordingSnapshot.autoPaused,
+                        autoPaused = if (recordingSnapshot.status == RecordingStatus.RECORDING) recordingSnapshot.autoPaused else null,
                         onClick = { recordingSnapshot.tripId?.let(onOpenStats) },
                     )
                 }
