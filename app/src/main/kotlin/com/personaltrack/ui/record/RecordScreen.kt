@@ -8,13 +8,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -73,7 +65,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -127,6 +118,7 @@ import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.MAP_CONTROL_HEIGHT
 import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.MapMenuItem
+import com.personaltrack.ui.common.RecordingIndicatorDot
 import com.personaltrack.ui.common.SpeedLegend
 import com.personaltrack.ui.common.StatsHud
 import com.personaltrack.ui.common.WaypointDetailSheet
@@ -138,7 +130,6 @@ import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.common.rememberMeasureFormatter
-import com.personaltrack.ui.common.rememberReduceMotion
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
@@ -157,11 +148,6 @@ import org.maplibre.android.maps.Style
 
 private const val LIVE_POSITION_ZOOM = 17.0
 private const val SNACKBAR_GAP_DP = 16
-
-/** [TripNameButton]'s REC indicator: dot size and blink half-cycle (full period is twice this, alpha
- *  ramping 1 -> 0.2 -> 1 via [RepeatMode.Reverse]). */
-private const val RECORDING_DOT_SIZE_DP = 8
-private const val RECORDING_DOT_BLINK_MS = 1_000
 
 /** Throttle window for TRACES/CLASSIC/HALO's live point-set upload — also the longest a postponed
  *  draw can wait before [LiveRenderGate] replays it (see the `liveTrackGate`/`uploadLiveTrack` doc
@@ -973,7 +959,11 @@ private fun RecordingContent(
                     StatsHud(
                         summary = summary,
                         metrics = hudMetrics,
-                        autoPaused = snapshot.autoPaused,
+                        // null, not snapshot.autoPaused: TripNameButton (end of this same row) already
+                        // carries the recording/auto-paused dot on this screen — StatsHud's own dot (kept
+                        // for GlobalMapScreen, which has no TripNameButton) would be a redundant second
+                        // indicator here.
+                        autoPaused = null,
                         onClick = { snapshot.tripId?.let(onOpenStats) },
                     )
                 }
@@ -1199,35 +1189,6 @@ private fun TripNameButton(
             RecordingIndicatorDot(autoPaused = autoPaused)
         }
     }
-}
-
-/** See [TripNameButton]'s own doc for when each of blinking/fixed applies. Reduced-motion (system
- *  "remove animations" accessibility setting, see [rememberReduceMotion]) drops the blink but keeps
- *  the dot itself fully opaque and correctly colored — flashing content is exactly what that setting
- *  asks to avoid, unlike [RecordingIndicatorDot]'s color, which still carries live status. */
-@Composable
-private fun RecordingIndicatorDot(autoPaused: Boolean) {
-    val reduceMotion = rememberReduceMotion()
-    val alpha: Float
-    if (!autoPaused && !reduceMotion) {
-        val infiniteTransition = rememberInfiniteTransition(label = "recordingIndicator")
-        val animatedAlpha by
-            infiniteTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 0.2f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(RECORDING_DOT_BLINK_MS, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "recordingIndicatorAlpha",
-            )
-        alpha = animatedAlpha
-    } else {
-        alpha = 1f
-    }
-    val color = if (autoPaused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
-    Box(Modifier.size(RECORDING_DOT_SIZE_DP.dp).alpha(alpha).background(color, CircleShape))
 }
 
 @Composable

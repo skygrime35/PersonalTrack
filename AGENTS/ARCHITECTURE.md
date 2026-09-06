@@ -27,7 +27,7 @@
 | `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip (db + photos + videos) | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
 | `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
 | `map/` (3D) | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
-| `stats/` | Pure engines: periods, records, rhythms, exploration grid | `StatsEngine`, `ExplorationEngine` |
+| `stats/` | Pure engines: periods, records, rhythms, exploration grid, HUD aggregation | `StatsEngine`, `ExplorationEngine`, `HudAggregationCalculator` |
 | `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
 
 Single Gradle module `:app`. `PersonalTrackApp.onCreate` runs `MapLibreInit.ensure` **before**
@@ -82,6 +82,17 @@ polls. `stop()` finalizes via `TripFinalizer` (distance, moving time, `COMPLETED
 
 `segment` on each point increments after every auto-pause or GPS gap: renderers draw a
 MultiLineString per segment and never a straight line across a hole.
+
+`StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
+`SettingsRepository.hudMetrics` pick, but the two screens feed it different numbers:
+RecordScreen's is `GlobalMapViewModel.liveSummary` (the current recording only), while
+GlobalMapScreen's is `GlobalMapViewModel.mapHudSummary` — `HudAggregationCalculator.aggregate`
+over every completed trip's own fixes currently in the display filter (grouped per trip so a
+Period filter's partial-trip inclusion never invents a fake elevation jump at a trip boundary),
+`merge`d with the active trip's live summary, always regardless of the filter (same convention
+`tracksByTrip`/`allPoints` already follow). The recording/auto-paused dot the HUD frame carries
+(`RecordingIndicatorDot`, shared with `RecordScreen`'s `TripNameButton`) is the sole *visible*
+carrier of that state — no text label.
 
 ## Process-death model
 
