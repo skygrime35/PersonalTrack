@@ -39,10 +39,12 @@ private val HUD_SHAPE = RoundedCornerShape(16.dp)
  * the Stats "Session" card for the trip [onClick] is wired to. Renders nothing when [metrics] is
  * empty, matching the Personalization screen allowing every metric to be unchecked.
  *
- * [autoPaused] keeps the small badge the former `StatsBanner` showed while
- * [com.personaltrack.recording.RecordingSnapshot.autoPaused] holds point storage — not part of the
- * signature the orchestration plan specified verbatim, appended as a trailing default so the badge
- * survives the migration without changing call sites that don't need it.
+ * [autoPaused] controls the small [RecordingIndicatorDot] this frame carries: `null` hides it
+ * entirely (no recording currently feeds this HUD — e.g. GlobalMapScreen showing a purely
+ * historical aggregate), a non-null value shows it, blinking red while actively recording or a
+ * fixed outline-colored dot while [autoPaused] holds point storage. Neither state has visible text
+ * (moved to [contentDescription] instead) — the dot alone carries recording status, same
+ * convention as `RecordScreen`'s `TripNameButton`.
  */
 @Composable
 fun StatsHud(
@@ -50,7 +52,7 @@ fun StatsHud(
     metrics: List<HudMetric>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    autoPaused: Boolean = false,
+    autoPaused: Boolean? = null,
 ) {
     if (metrics.isEmpty()) return
 
@@ -62,7 +64,12 @@ fun StatsHud(
     // zip/forEach on a List are inline, so these @Composable calls (stringResource) are allowed
     // inside the lambda — the closure is inlined into this composable's own body, not a separate one.
     val cells = metrics.zip(labelRes) { metric, res -> stringResource(res) to summary.format(metric, fmt) }
-    val description = stringResource(R.string.hud_content_description, cells.joinToString(", ") { (label, value) -> "$label $value" })
+    val statsDescription = stringResource(R.string.hud_content_description, cells.joinToString(", ") { (label, value) -> "$label $value" })
+    // The dot itself carries no text, so its state is spoken here instead — same strings
+    // TripNameButton's own contentDescription already uses for the identical state.
+    val recordingStatusText =
+        autoPaused?.let { stringResource(if (it) R.string.record_paused_indicator else R.string.record_recording_indicator) }
+    val description = recordingStatusText?.let { "$statsDescription $it." } ?: statsDescription
 
     Surface(
         modifier =
@@ -88,18 +95,8 @@ fun StatsHud(
                     Text(value, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
-            if (autoPaused) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                ) {
-                    Text(
-                        stringResource(R.string.record_auto_paused_badge),
-                        color = MaterialTheme.colorScheme.onSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
+            if (autoPaused != null) {
+                RecordingIndicatorDot(autoPaused = autoPaused)
             }
         }
     }

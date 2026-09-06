@@ -5,7 +5,6 @@
     <string name="record_mark_point">Marquer un point</string>
     <string name="record_stat_duration">Durée</string>
     <string name="record_stat_distance">Distance</string>
-    <string name="record_auto_paused_badge">Pause automatique</string>
     <string name="record_waiting_for_fix">En attente d\'un signal GPS…</string>
     <string name="record_hint_follow_paused">Suivi caméra en pause</string>
     <string name="record_hint_follow_resumed">Suivi caméra repris</string>

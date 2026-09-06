@@ -7,6 +7,15 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Recording indicator: the "Recording"/"Auto-paused" text is now accessibility-only
+  (`contentDescription`); the colored dot alone carries the state visually, on both the Recording
+  and Map tabs.
+- Map tab: the HUD frame now shows the owner's chosen stats aggregated over every trip in the
+  current display filter (distance, moving time, average/top speed, ascent/descent, altitude
+  range, point count — all sum/max/min, never an average of averages), merged live with the
+  currently recording trip when there is one, instead of the current recording session alone. The
+  Recording tab's own HUD is unchanged.
 
 ## [0.17.5] - 2026-09-04
 ### Changed

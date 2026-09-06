@@ -258,8 +258,12 @@ dedicated SharedPreferences file (`app_locale`, read synchronously because DataS
 `attachBaseContext`). Hard rule: never read the display language through `Locale.getDefault()` —
 use `AppLocale.locale(context)` or `LocalConfiguration`.
 
-**HUD metric** — `HudMetric` (`core/HudMetric.kt`), the user-selectable live tiles of the record
-screen (default `DURATION`, `DISTANCE`; key `hud_metrics`).
+**HUD metric** — `HudMetric` (`core/HudMetric.kt`), the user-selectable live tiles shown by
+`ui/common/StatsHud.kt` (default `DURATION`, `DISTANCE`; key `hud_metrics`). Same picked metrics,
+different numbers per screen: the Recording tab shows the current session's own `TripSummary`;
+the Map tab shows `stats/HudAggregationCalculator`'s aggregate over every trip in the current
+display filter (sum/max/min, never an average of averages), merged live with the trip currently
+recording when there is one.
 
 **Settings store** — `data/settings/SettingsRepository.kt`, DataStore Preferences named
 `settings`. Notable defaults: `DEFAULT_INTERVAL_SECONDS = 7` with
