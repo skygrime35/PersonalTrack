@@ -58,6 +58,8 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val hudMetrics = stringPreferencesKey("hud_metrics")
         val legendShowUnits = booleanPreferencesKey("legend_show_units")
         val mapMenuLabels = booleanPreferencesKey("map_menu_labels")
+        val locationSource = stringPreferencesKey("location_source")
+        val smoothedTracksEnabled = booleanPreferencesKey("smoothed_tracks_enabled")
     }
 
     companion object {
@@ -192,6 +194,19 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setMapMenuLabels(enabled: Boolean) {
         dataStore.edit { it[Keys.mapMenuLabels] = enabled }
+    }
+
+    /** GPS fix provider used while recording (see [LocationSource]). FUSED by default. */
+    val locationSource: Flow<LocationSource> = enumFlow(Keys.locationSource, LocationSource.FUSED)
+
+    suspend fun setLocationSource(source: LocationSource) = setEnum(Keys.locationSource, source)
+
+    /** True (default): recorded tracks are smoothed before display/export. False: raw fixes. */
+    val smoothedTracksEnabled: Flow<Boolean> =
+        dataStore.data.map { it[Keys.smoothedTracksEnabled] ?: true }
+
+    suspend fun setSmoothedTracksEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.smoothedTracksEnabled] = enabled }
     }
 
     /**

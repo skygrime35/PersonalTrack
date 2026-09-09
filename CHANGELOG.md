@@ -8,6 +8,26 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-09-09
+### Added
+- Tracking precision programme (ADR 0005). Recording: user-selectable location source
+  (fused, default, or raw GPS chipset fix), GNSS quality gate (satellites used, mean C/N0),
+  bearing-consistency gate, 2D constant-velocity Kalman filter with a chi-square innovation gate
+  for outliers and a filtered live position on the HUD/map, Doppler-speed distance integration
+  replacing noisy fix-to-fix summing, monotonic clock for gaps and speeds, accelerometer
+  stillness reinforcing auto-pause, 15 s location retry when location is disabled. Ultra
+  precision now samples at 1 Hz and records the barometer when the phone has one.
+- Elevation: EGM96 geoid correction (ellipsoid to sea level, about 45-50 m in France), offline DEM
+  correction from downloaded relief tiles, barometer-driven ascent/descent with source-dependent
+  hysteresis (2 m barometer/DEM, 8 m GPS).
+- Display: "Smoothed tracks" switch (Map section) applies a forward-backward Kalman smoother and
+  the corrected elevation at read time to every stored track, GPX export included; raw fixes
+  stay authoritative in the database and the switch is reversible at any time.
+- Track points store vertical accuracy, speed accuracy, bearing, pressure and provider
+  (database v7).
+- Developer tool `scripts/gen_egm96_grid.py` (one-off geoid grid generator, output committed).
+- Research notes behind the programme under `DOCS/research/tracking-precision/`.
+
 ## [0.18.0] - 2026-09-06
 ### Changed
 - Recording indicator: the "Recording"/"Auto-paused" text is now accessibility-only

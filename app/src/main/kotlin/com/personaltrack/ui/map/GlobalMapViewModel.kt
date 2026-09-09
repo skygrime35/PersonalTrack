@@ -20,6 +20,8 @@ import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.HudAggregationCalculator
+import com.personaltrack.stats.PresentedTrack
+import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.nextHeatmapMode
@@ -81,8 +83,20 @@ data class GlobalMapUiState(
     val historicalDataVersion: Int = 0,
 )
 
-/** The trip currently being recorded, if any, paired with its points — always "now", never period-filtered. */
-private data class ActiveTrip(val tripId: Long?, val points: List<TrackPointEntity>)
+/** Everything the heavy [GlobalMapViewModel.historical] path keys on: a change to any of these reloads it. */
+private data class HistoricalKey(val filter: TripDisplayFilter, val activeId: Long?, val smoothed: Boolean)
+
+/**
+ * The trip currently being recorded, if any, paired with its points — always "now", never
+ * period-filtered. Carries both sides: [raw] backs the numbers the recording owns (distance, moving
+ * time, top speed), [presented] the drawn track and its altitude figures. Until the presentation
+ * pass runs, [presented] simply mirrors [raw].
+ */
+private data class ActiveTrip(
+    val tripId: Long?,
+    val raw: List<TrackPointEntity> = emptyList(),
+    val presented: PresentedTrack = PresentedTrack.raw(raw),
+)
 
 /** Everything one uiState update needs, delivered atomically by the single combine in the init block. */
 private data class Snapshot(
@@ -126,6 +140,10 @@ class GlobalMapViewModel(
     private val waypointDao: WaypointDao,
     private val settings: SettingsRepository,
     private val recordingController: RecordingController,
+    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with
+     *  neither geoid nor DEM so a unit test can build this ViewModel without the Android-backed
+     *  elevation sources; production wiring comes from [AppContainer.trackPresenter] via [factory]. */
+    private val presenter: TrackPresenter = TrackPresenter(),
 ) : ViewModel() {
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
     private val _uiState = MutableStateFlow(GlobalMapUiState())
@@ -158,14 +176,26 @@ class GlobalMapViewModel(
      */
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     private val activeTrip: Flow<ActiveTrip> =
-        activeTripId
-            .flatMapLatest { id ->
+        combine(
+            activeTripId.flatMapLatest { id ->
                 if (id == null) {
-                    flowOf(ActiveTrip(null, emptyList()))
+                    flowOf(ActiveTrip(null))
                 } else {
                     tripDao.observePoints(id).map { points -> ActiveTrip(id, points) }
                 }
-            }.sample(SAMPLE_INTERVAL_MS)
+            },
+            settings.smoothedTracksEnabled,
+        ) { active, smoothed -> active to smoothed }
+            .sample(SAMPLE_INTERVAL_MS)
+            // Presented after the sampling, so a burst of fixes costs one pass and not one per fix,
+            // and inside a withContext rather than behind a flowOn: flowOn would move sample()'s own
+            // ticker off Dispatchers.Main, which this class's throttling contract (and the test that
+            // drives it on a virtual clock) is written against. The active trip is presented like any
+            // other so RecordScreen, this screen and the trip detail never disagree about the track
+            // that is being recorded right now.
+            .map { (active, smoothed) ->
+                active.copy(presented = withContext(Dispatchers.Default) { presenter.present(active.raw, smoothed) })
+            }
 
     /**
      * Heavy: full DB read (all points matching the current display filter) + downsample + groupBy.
@@ -186,8 +216,13 @@ class GlobalMapViewModel(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val historical: Flow<HistoricalSnapshot> =
-        combine(displayFilter, tripDao.observeCompletedTrips(), activeTripId) { filter, _, activeId -> filter to activeId }
-            .mapLatest { (filter, activeId) -> loadHistorical(filter, activeId) }
+        combine(
+            displayFilter,
+            tripDao.observeCompletedTrips(),
+            activeTripId,
+            settings.smoothedTracksEnabled,
+        ) { filter, _, activeId, smoothed -> HistoricalKey(filter, activeId, smoothed) }
+            .mapLatest { key -> loadHistorical(key.filter, key.activeId, key.smoothed) }
 
     /** Waypoints matching the current display filter, reactive on the table itself — not gated behind [historical]'s heavy path. */
     private val waypoints: Flow<List<WaypointEntity>> =
@@ -228,7 +263,13 @@ class GlobalMapViewModel(
             if (snap.status != RecordingStatus.RECORDING) {
                 null
             } else {
-                TripSummaryCalculator.compute(active.points, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
+                TripSummaryCalculator.compute(
+                    active.raw,
+                    active.presented,
+                    snap.distanceMeters,
+                    snap.elapsedMillis,
+                    snap.movingTimeMillis,
+                )
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -315,18 +356,19 @@ class GlobalMapViewModel(
     private suspend fun loadHistorical(
         filter: TripDisplayFilter,
         activeId: Long?,
+        smoothed: Boolean,
     ): HistoricalSnapshot =
         withContext(Dispatchers.IO) {
             when (filter) {
                 is TripDisplayFilter.Period -> {
                     val range = filter.period.range()
                     val raw = if (range == null) tripDao.getAllPoints() else tripDao.getPointsBetween(range.first, range.last)
-                    snapshotFrom(raw, activeId)
+                    snapshotFrom(raw, activeId, smoothed)
                 }
                 // The recording itself still shows (via the always-on activeTrip pipeline merged in
                 // by applySnapshot) — this only empties the *historical* side, i.e. everything else.
                 TripDisplayFilter.ActiveOnly -> HistoricalSnapshot(emptyMap(), emptyMap(), hudSummary = null)
-                is TripDisplayFilter.Selection -> snapshotFrom(tripDao.getPointsForTrips(filter.tripIds), activeId)
+                is TripDisplayFilter.Selection -> snapshotFrom(tripDao.getPointsForTrips(filter.tripIds), activeId, smoothed)
             }
         }
 
@@ -340,9 +382,15 @@ class GlobalMapViewModel(
     private fun snapshotFrom(
         raw: List<TrackPointEntity>,
         activeId: Long?,
+        smoothed: Boolean,
     ): HistoricalSnapshot {
+        // Presented before both downsamples, so the lines drawn and the altitude colour scale describe
+        // the same track. Per trip ([TrackPresenter.presentByTrip]): this list is every trip in the
+        // filter, concatenated. The raw fixes are kept alongside — the HUD's distance and moving time
+        // are the recording's own numbers and must not move with the smoothing toggle.
         val relevant = raw.filter { it.tripId != activeId }
-        val tracksByTrip = TrackDownsampler.downsample(relevant).groupBy({ it.tripId }, { it.toTrackPoint() })
+        val presented = presenter.presentByTrip(relevant, smoothed)
+        val tracksByTrip = TrackDownsampler.downsample(presented.points).groupBy({ it.tripId }, { it.toTrackPoint() })
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
         // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
         // last fix, so the camera-bounds fit is unaffected by this thinning in practice.
@@ -357,8 +405,10 @@ class GlobalMapViewModel(
         // Only stays a no-op-equivalent shortcut when `relevant.size <= DOWNSAMPLE_THRESHOLD` (then
         // `tracksByTrip`'s pass is itself a no-op) — not worth a special-cased fast path for.
         val heatmapByTrip =
-            TrackDownsampler.downsample(relevant, threshold = HEATMAP_POINT_THRESHOLD).groupBy({ it.tripId }, { it.toTrackPoint() })
-        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(relevant))
+            TrackDownsampler
+                .downsample(presented.points, threshold = HEATMAP_POINT_THRESHOLD)
+                .groupBy({ it.tripId }, { it.toTrackPoint() })
+        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(relevant, presented))
     }
 
     /**
@@ -385,7 +435,7 @@ class GlobalMapViewModel(
         // Cheap (at most two TripSummary's worth of arithmetic): the heavy per-point aggregate itself
         // lives in hist.hudSummary, recomputed only on a genuine historical reload — see its own doc.
         _mapHudSummary.value = HudAggregationCalculator.merge(listOfNotNull(hist.hudSummary, liveSummary))
-        val activePoints = active.points.map { it.toTrackPoint() }
+        val activePoints = active.presented.points.map { it.toTrackPoint() }
         val historicalTracks = if (active.tripId != null) hist.tracksByTrip - active.tripId else hist.tracksByTrip
         val historicalHeatmap = if (active.tripId != null) hist.heatmapByTrip - active.tripId else hist.heatmapByTrip
         // The active trip is never period-filtered — it's "now" by definition — and is merged in
@@ -415,7 +465,13 @@ class GlobalMapViewModel(
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
-                    GlobalMapViewModel(container.tripDao, container.waypointDao, container.settings, container.recordingController)
+                    GlobalMapViewModel(
+                        container.tripDao,
+                        container.waypointDao,
+                        container.settings,
+                        container.recordingController,
+                        container.trackPresenter,
+                    )
                 }
             }
     }

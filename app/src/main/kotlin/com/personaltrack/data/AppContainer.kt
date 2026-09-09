@@ -1,6 +1,7 @@
 package com.personaltrack.data
 
 import android.content.Context
+import android.util.Log
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.MetricsHealer
@@ -10,8 +11,13 @@ import com.personaltrack.map.dem.DemDownloader
 import com.personaltrack.map.dem.DemTileStore
 import com.personaltrack.map.dem.DemTileStoreApi
 import com.personaltrack.map.dem.OkHttpDemTileFetcher
+import com.personaltrack.map.dem.TerrariumSampler
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
+import com.personaltrack.stats.TrackPresenter
+import com.personaltrack.stats.elevation.DemSampler
+import com.personaltrack.stats.elevation.Geoid
+import com.personaltrack.stats.elevation.GeoidFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,12 +25,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
+/** Logcat tag for the read-side presentation sources; see [AppContainer.trackPresenter]. */
+private const val TRACK_PRESENTER_TAG = "TrackPresenter"
+
 /**
  * Manual dependency container. Single source for the database, repositories
  * and settings. Engines (recording, map, stats) receive their dependencies
  * from here — never construct their own database instance.
  */
 class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
     val database: PersonalTrackDatabase = PersonalTrackDatabase.build(context)
     val settings: SettingsRepository = SettingsRepository(context)
     val tripDao get() = database.tripDao()
@@ -47,6 +57,35 @@ class AppContainer(context: Context) {
 
     /** Standalone DEM (relief) tile store — see `map/dem/DemTileStore.kt` for why it isn't Room. */
     val demTileStore: DemTileStoreApi by lazy { DemTileStore(context) }
+
+    /**
+     * The read side's single presentation choke point (see [TrackPresenter]): every screen and the
+     * GPX export run stored points through this one instance so they cannot disagree about the same
+     * trip.
+     *
+     * Lazy, and deliberately so: building it parses the bundled 2 MB EGM96 grid, which must happen
+     * on whichever background thread first presents a track rather than at app boot. Both
+     * dependencies are process-wide singletons already ([GeoidFactory] caches the parsed grid,
+     * [demTileStore] the SQLite handle), so [TerrariumSampler]'s own tile cache is shared too — a
+     * track walks its tiles in spatial order, which is exactly what that cache is sized for.
+     *
+     * Each source degrades on its own instead of taking a screen down with it: a corrupt grid or an
+     * unopenable tile store is a packaging or storage failure, and the right answer is a track drawn
+     * with less-corrected altitudes plus a log line, not a History screen that cannot open.
+     */
+    val trackPresenter: TrackPresenter by lazy { TrackPresenter(geoidOrNull(), demSamplerOrNull()) }
+
+    /** Null (and logged) when the bundled EGM96 grid cannot be read: altitudes stay ellipsoid heights. */
+    private fun geoidOrNull(): Geoid? =
+        runCatching { GeoidFactory.get(appContext) }
+            .onFailure { Log.e(TRACK_PRESENTER_TAG, "EGM96 grid unavailable; altitudes stay raw ellipsoid heights", it) }
+            .getOrNull()
+
+    /** Null (and logged) when the DEM tile store cannot be opened: elevation falls back to GNSS. */
+    private fun demSamplerOrNull(): DemSampler? =
+        runCatching { TerrariumSampler(demTileStore) }
+            .onFailure { Log.e(TRACK_PRESENTER_TAG, "DEM tile store unavailable; elevation falls back to GNSS", it) }
+            .getOrNull()
 
     /** Native MapLibre base-map region downloads. Lazy: touches `OfflineManager.getInstance`, which needs MapLibre
      * bootstrapped first — done in `PersonalTrackApp.onCreate` before this container is constructed, so laziness

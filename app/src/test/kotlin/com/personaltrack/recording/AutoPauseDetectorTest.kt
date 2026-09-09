@@ -194,6 +194,88 @@ class AutoPauseDetectorTest {
         assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 120_001L, accuracyMeters = accuracy))
     }
 
+    // --- Accelerometer stillness (imuStill) ---------------------------------------------------------------
+
+    @Test
+    fun `imuStill true stops two consecutive ambiguous-band fixes from re-anchoring`() {
+        // Exactly the fixture of `a single fix in the ambiguous band does not re-anchor, a second
+        // consecutive one does` (part 2), with the accelerometer saying motionless throughout: the
+        // drift streak that re-anchored there must never build here.
+        val accuracy = 20f // radius = max(15, 30) = 30m, ambiguous band upper bound = 60m
+        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, imuStill = true)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 7_000L, accuracyMeters = accuracy, imuStill = true)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 14_000L, accuracyMeters = accuracy, imuStill = true)
+        // The GPS-only run re-anchored at t=14_000 and would still be waiting here; the anchor never
+        // moved off t=0, so the pause threshold is reached on schedule instead.
+        assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 120_001L, accuracyMeters = accuracy, imuStill = true))
+    }
+
+    @Test
+    fun `imuStill true never blocks a resume on unambiguous movement`() {
+        // The guard against a stuck pause: while paused nothing is stored at all, so a false stillness
+        // reading (a smoothly cruising vehicle is where StillnessDetector's unvalidated variance
+        // threshold is most likely to misfire) must never hold the pause through real travel.
+        val accuracy = 20f // band upper bound = 60m
+        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, imuStill = true)
+        assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = accuracy, imuStill = true))
+        // 200m from the anchor: far past the band, movement no accelerometer verdict may override.
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(200.0), 127_000L, accuracyMeters = accuracy, imuStill = true))
+    }
+
+    @Test
+    fun `imuStill true vetoes the doppler resume streak`() {
+        // Same fixture as `two consecutive fixes above the doppler resume speed resume via the streak
+        // alone`: a chip reporting velocity while the device is provably motionless is the multipath
+        // case the accelerometer exists to catch.
+        detector.onFix(45.0, 5.0, 0L, speedMps = 0.1f, imuStill = true)
+        detector.onFix(45.0, 5.0, 30_000L, speedMps = 0.1f, imuStill = true)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.0), 61_000L, speedMps = 1.5f, imuStill = true)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 62_000L, speedMps = 1.5f, imuStill = true)
+        // Without the veto the anchor would sit at t=62_000 and this would still be false.
+        assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 120_001L, speedMps = 0.1f, imuStill = true))
+    }
+
+    @Test
+    fun `imuStill true lets a jittery stop reach the pause that gps noise alone keeps resetting`() {
+        // No speedMps anywhere: the Doppler safety net is unavailable (chipset not reporting), so GPS
+        // position is the only signal and its noise repeatedly lands in the ambiguous band. This is the
+        // case the accelerometer is there for.
+        val accuracy = 25f // radius = max(15, 37.5) = 37.5m, band upper bound = 75m
+        val jitter = listOf(0.0 to 0L, 45.0 to 20_000L, 50.0 to 40_000L, 45.0 to 60_000L, 50.0 to 80_000L, 45.0 to 100_000L)
+
+        val gpsOnly = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        for ((offset, ts) in jitter) gpsOnly.onFix(45.0, 5.0 + lonOffsetMeters(offset), ts, accuracyMeters = accuracy)
+        // Two consecutive in-band fixes (t=20_000, t=40_000) re-anchored: the timer restarted there.
+        assertFalse(gpsOnly.onFix(45.0, 5.0 + lonOffsetMeters(50.0), 120_001L, accuracyMeters = accuracy))
+
+        val withImu = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        for ((offset, ts) in jitter) {
+            withImu.onFix(45.0, 5.0 + lonOffsetMeters(offset), ts, accuracyMeters = accuracy, imuStill = true)
+        }
+        assertTrue(withImu.onFix(45.0, 5.0 + lonOffsetMeters(50.0), 120_001L, accuracyMeters = accuracy, imuStill = true))
+    }
+
+    @Test
+    fun `imuStill false is inert - the gps-only resume paths behave exactly as without the signal`() {
+        // A phone vibrating on a dashboard at a red light reports "moving": that must change nothing,
+        // in either direction. Here the GPS evidence alone is enough, and it still resumes.
+        detector.onFix(45.0, 5.0, 0L, speedMps = 0.1f, imuStill = false)
+        detector.onFix(45.0, 5.0, 30_000L, speedMps = 0.1f, imuStill = false)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.0), 61_000L, speedMps = 1.5f, imuStill = false)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 62_000L, speedMps = 1.5f, imuStill = false)
+        // Re-anchored at t=62_000 by the Doppler streak, exactly as the imuStill-less test asserts.
+        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 162_000L, speedMps = 0.1f, imuStill = false))
+    }
+
+    @Test
+    fun `an imuStill false reading never resumes a pause by itself`() {
+        // Doppler-quiet, drift under the radius: nothing but the accelerometer claims movement, and it
+        // has no vote. The pause must still trigger on schedule.
+        detector.onFix(45.0, 5.0, 0L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false)
+        detector.onFix(45.0, 5.0 + lonOffsetMeters(3.0), 60_000L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false)
+        assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false))
+    }
+
     // --- Escape hatch (advisory, non-mutating) -----------------------------------------------------------
 
     @Test

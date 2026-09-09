@@ -40,6 +40,13 @@ data class TrackPointEntity(
     val accuracyMeters: Float? = null,
     val speedMps: Float? = null,
     val segment: Int = 0,
+    val verticalAccuracyMeters: Float? = null,
+    val speedAccuracyMps: Float? = null,
+    val bearingDeg: Float? = null,
+    /** Nearest barometer sample, ultra mode only; null otherwise. */
+    val pressureHpa: Float? = null,
+    /** Location provider that produced this fix: "fused" or "gps". */
+    val provider: String? = null,
 )
 
 /** A user-marked point of interest: name + note, taken mid-trip or standalone. Media (photos/videos) live in [WaypointMediaEntity]. */

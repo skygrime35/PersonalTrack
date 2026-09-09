@@ -5,6 +5,7 @@ import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.trips.TripMetrics
+import com.personaltrack.stats.elevation.ElevationSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,4 +191,33 @@ class HudAggregationCalculatorTest {
             descentMeters = 0.0,
             pointCount = 2,
         )
+
+    @Test
+    fun `distance and moving time come from the raw fixes while altitudes come from the presented ones`() {
+        val raw =
+            listOf(
+                point(1, 0L, 45.000, 5.000, altitude = 150.0),
+                point(1, 10_000L, 45.002, 5.000, altitude = 154.0),
+                point(1, 20_000L, 45.004, 5.000, altitude = 158.0),
+            )
+        // Presented: half the ground covered, altitudes geoid-corrected, and DEM-sourced — so a
+        // smoothing toggle that reached the distance, or a source that got lost, would show here.
+        val presented =
+            PresentedTrack(
+                raw.mapIndexed { index, p -> p.copy(lat = 45.0 + index * 0.001, altitude = p.altitude!! - 49.0) },
+                List(raw.size) { ElevationSource.DEM },
+            )
+        val expected = expectedSummary(raw)
+
+        val actual = HudAggregationCalculator.aggregate(raw, presented)!!
+
+        assertEquals(expected.distanceMeters, actual.distanceMeters, 0.001)
+        assertEquals(expected.movingMillis, actual.movingMillis)
+        assertEquals(expected.topSpeedMps, actual.topSpeedMps, 0.0001)
+        assertEquals(101.0, actual.altMinMeters!!, 0.0001)
+        assertEquals(109.0, actual.altMaxMeters!!, 0.0001)
+        // 4 m steps clear the DEM threshold (2 m) but not the GNSS one (8 m) the raw path would use.
+        assertEquals(8.0, actual.ascentMeters, 0.0001)
+        assertEquals(0.0, expected.ascentMeters, 0.0)
+    }
 }

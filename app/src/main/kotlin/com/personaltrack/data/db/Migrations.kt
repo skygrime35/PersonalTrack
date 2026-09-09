@@ -121,3 +121,21 @@ val MIGRATION_5_6 =
             db.execSQL("ALTER TABLE waypoints ADD COLUMN emoji TEXT")
         }
     }
+
+/**
+ * Adds tracking-precision columns to `track_points` for the tracking-precision programme:
+ * [TrackPointEntity.verticalAccuracyMeters], [TrackPointEntity.speedAccuracyMps],
+ * [TrackPointEntity.bearingDeg], [TrackPointEntity.pressureHpa] (nearest barometer sample, ultra
+ * mode only) and [TrackPointEntity.provider] ("fused" or "gps"). Purely additive; every
+ * pre-existing row reads back null for all five, matching the entity's defaults.
+ */
+val MIGRATION_6_7 =
+    object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE track_points ADD COLUMN verticalAccuracyMeters REAL")
+            db.execSQL("ALTER TABLE track_points ADD COLUMN speedAccuracyMps REAL")
+            db.execSQL("ALTER TABLE track_points ADD COLUMN bearingDeg REAL")
+            db.execSQL("ALTER TABLE track_points ADD COLUMN pressureHpa REAL")
+            db.execSQL("ALTER TABLE track_points ADD COLUMN provider TEXT")
+        }
+    }

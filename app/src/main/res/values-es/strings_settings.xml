@@ -25,9 +25,15 @@
     <string name="settings_gps_interval_seconds">%1$d s</string>
     <string name="settings_auto_pause_label">Pausa automática</string>
     <string name="settings_ultra_precision_label">Ultra precisión</string>
-    <string name="settings_ultra_precision_desc">Consumo de batería elevado.</string>
+    <string name="settings_ultra_precision_desc">Consumo de batería elevado. También muestrea a 1 Hz y registra el barómetro, cuando el teléfono tiene uno.</string>
     <string name="settings_hint_ultra_precision_on">Ultra precisión activada</string>
     <string name="settings_hint_ultra_precision_off">Ultra precisión desactivada</string>
+    <string name="settings_location_source_label">Fuente de ubicación</string>
+    <string name="settings_location_source_desc">La fuente combinada añade correcciones Wi-Fi/red móvil y urbanas del propio dispositivo; el GPS puro es la posición sin alterar del chip. Prueba ambas y compara tus trazados.</string>
+    <string name="settings_location_source_fused">Combinada (Google, predeterminada)</string>
+    <string name="settings_location_source_raw_gps">GPS puro (solo chip)</string>
+    <string name="settings_hint_location_source_fused">Fuente de ubicación: combinada</string>
+    <string name="settings_hint_location_source_raw_gps">Fuente de ubicación: GPS puro</string>
     <string name="settings_battery_optimization_label">Optimización de batería</string>
     <string name="settings_battery_optimization_exempted">Exenta ✓</string>
     <string name="settings_battery_optimization_not_exempted">No exenta; el sistema podría detener la grabación en segundo plano.</string>
@@ -38,6 +44,8 @@
     <string name="settings_customize_title">Personalización</string>
     <string name="settings_tracks_over_roads_label">Trazados por encima</string>
     <string name="settings_hillshade_label">Sombreado del relieve</string>
+    <string name="settings_smoothed_tracks_label">Trazados suavizados</string>
+    <string name="settings_smoothed_tracks_desc">Muestra los trazados con el suavizador de Kalman y la elevación corregida. Desactivado, muestra los puntos GPS en bruto. Los datos brutos siempre se conservan; cambia cuando quieras.</string>
     <string name="settings_direction_display_label">Dirección de desplazamiento</string>
     <string name="settings_direction_display_off">Desactivada</string>
     <string name="settings_direction_display_chevrons">Flechas</string>
@@ -56,6 +64,8 @@
     <string name="settings_hint_tracks_on_top_off">Trazados por encima desactivado</string>
     <string name="settings_hint_hillshade_on">Sombreado del relieve activado</string>
     <string name="settings_hint_hillshade_off">Sombreado del relieve desactivado</string>
+    <string name="settings_hint_smoothed_tracks_on">Trazados suavizados activados</string>
+    <string name="settings_hint_smoothed_tracks_off">Trazados suavizados desactivados</string>
     <string name="settings_hint_hints_on">Avisos activados</string>
     <string name="settings_hint_hints_off">Avisos desactivados</string>
     <string name="settings_section_backup">Copia de seguridad</string>

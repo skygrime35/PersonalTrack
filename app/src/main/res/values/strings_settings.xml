@@ -29,9 +29,15 @@
     <string name="settings_gps_interval_seconds">%1$d s</string>
     <string name="settings_auto_pause_label">Auto-pause</string>
     <string name="settings_ultra_precision_label">Ultra precision</string>
-    <string name="settings_ultra_precision_desc">Heavy battery use.</string>
+    <string name="settings_ultra_precision_desc">Heavy battery use. Also samples at 1 Hz and records the barometer, when the phone has one.</string>
     <string name="settings_hint_ultra_precision_on">Ultra precision enabled</string>
     <string name="settings_hint_ultra_precision_off">Ultra precision disabled</string>
+    <string name="settings_location_source_label">Location source</string>
+    <string name="settings_location_source_desc">Fused adds Wi-Fi/cell and on-device urban corrections; raw GPS is the unaltered chipset fix. Try both and compare your tracks.</string>
+    <string name="settings_location_source_fused">Fused (Google, default)</string>
+    <string name="settings_location_source_raw_gps">Raw GPS (chipset only)</string>
+    <string name="settings_hint_location_source_fused">Location source: fused</string>
+    <string name="settings_hint_location_source_raw_gps">Location source: raw GPS</string>
     <string name="settings_battery_optimization_label">Battery optimization</string>
     <string name="settings_battery_optimization_exempted">Exempted ✓</string>
     <string name="settings_battery_optimization_not_exempted">Not exempted — the system may kill recording in the background.</string>
@@ -42,6 +48,8 @@
     <string name="settings_customize_title">Customize</string>
     <string name="settings_tracks_over_roads_label">Tracks on top</string>
     <string name="settings_hillshade_label">Hillshade</string>
+    <string name="settings_smoothed_tracks_label">Smoothed tracks</string>
+    <string name="settings_smoothed_tracks_desc">Display tracks through the Kalman smoother and corrected elevation. Off shows the raw GPS points. Raw data is always kept; switch any time.</string>
     <string name="settings_direction_display_label">Direction of travel</string>
     <string name="settings_direction_display_off">Off</string>
     <string name="settings_direction_display_chevrons">Chevrons</string>
@@ -60,6 +68,8 @@
     <string name="settings_hint_tracks_on_top_off">Tracks on top disabled</string>
     <string name="settings_hint_hillshade_on">Hillshade enabled</string>
     <string name="settings_hint_hillshade_off">Hillshade disabled</string>
+    <string name="settings_hint_smoothed_tracks_on">Smoothed tracks enabled</string>
+    <string name="settings_hint_smoothed_tracks_off">Smoothed tracks disabled</string>
     <string name="settings_hint_hints_on">Hints enabled</string>
     <string name="settings_hint_hints_off">Hints disabled</string>
     <string name="settings_section_backup">Backup</string>
