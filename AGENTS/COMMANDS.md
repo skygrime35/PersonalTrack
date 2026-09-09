@@ -43,6 +43,23 @@ All of them run through pre-commit (`.pre-commit-config.yaml`) and as the first 
 `.github/workflows/ci.yml` (before lint, unit tests and the debug build), on `push` to `main`
 and `develop` and on pull requests.
 
+## Developer tools (one-off, output committed)
+
+```bash
+python3 scripts/gen_egm96_grid.py                    # download the NGA EGM96 15' grid, write the resource
+python3 scripts/gen_egm96_grid.py --source FILE.pgm   # use an already-downloaded egm96-15.pgm instead
+```
+
+Regenerates `app/src/main/res/raw/egm96_15min.bin` (~2 MB), the bundled geoid undulation grid
+`stats/elevation/Geoid` reads to convert stored GNSS altitude (WGS84 ellipsoid) to mean sea level.
+Not part of any build step: a **developer-run, one-off generator** — its output is a committed
+binary asset, regenerated only if the source grid or the on-disk format changes (see the script's
+own docstring for both). Fetches the public-domain NGA EGM96 15-arc-minute grid, redistributed by
+GeographicLib, from the first of three mirrors that responds
+(`https://downloads.sourceforge.net/project/geographiclib/geoids-distrib/egm96-15.tar.bz2`, a
+SourceForge project-files fallback, and a GitLab mirror) — the only network access anywhere in
+this repository's tooling, never at app runtime (see the no-network guardrail in `AGENTS.md`).
+
 ## pre-commit
 
 ```bash

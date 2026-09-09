@@ -23,6 +23,7 @@
 | Tooling (Gradle, lint, tests, guardrails) | §5 |
 | Deploy (scripts, host, pages) | §6 |
 | Docs (agentic documentation) | §7 |
+| Tracking precision (field validation) | §8 |
 
 ---
 
@@ -71,3 +72,53 @@ _(empty)_
 ## §7 Docs
 
 _(empty)_
+
+## §8 Tracking precision (field validation)
+
+> Introduced with the tracking-precision programme (ADR `AGENTS/adr/0005-tracking-precision-pipeline.md`,
+> 2026-09-09). Every item here is a principled starting estimate, not a value measured against real
+> devices in the field — none of it blocks the feature, all of it needs real-world confirmation
+> before being trusted further.
+
+- [ ] **`StillnessDetector` variance threshold unvalidated**: `recording/sensors/StillnessDetector.DEFAULT_VARIANCE_THRESHOLD = 0.05`
+  is a starting estimate, not sourced from a measured noise floor — see the class's own KDoc. Needs
+  field validation against real accelerometer noise across chipsets before the ZUPT signal it feeds
+  into `AutoPauseDetector.onFix()` is trusted beyond an advisory role.
+
+- [ ] **GNSS quality gate on `FUSED` default to watch**: `recording/FixGates.passesGnssQuality()`
+  (>= `MIN_SATELLITES_USED = 4`, mean C/N0 >= `MIN_MEAN_CN0_DB_HZ = 20f`) reads satellite status
+  regardless of `LocationSource`. The fused provider can blend in a network/Wi-Fi-derived fix that
+  reports no satellite status at all — the gate passes it on missing evidence by design (see
+  `FixGates`'s own KDoc) — so its practical bite is mostly on `RAW_GPS`. Watch whether the default
+  `FUSED` path ever needs its own signal instead of silently passing through.
+
+- [ ] **Barometer 1 hPa/s spike guard vs cable cars**: `recording/BarometricAltimeter.MAX_PRESSURE_RATE_HPA_PER_SECOND = 0.2`
+  (about 1 hPa over the nominal 5 s sample period) rejects a pressure jump that fast as an
+  enclosure artifact (pocket, car door, air conditioning). A genuine climb faster than ~1.7 m/s —
+  a cable car, a fast lift — is indistinguishable from that and gets absorbed the same way, walked
+  back only slowly by `recalibrate()`. No field data yet on how often PersonalTrack's actual usage
+  (foot, bike, vehicle) hits that ceiling for real.
+
+- [ ] **`AscentDescent` 2 m threshold on steep terrain**: `stats/elevation/AscentDescent.BAROMETRIC_THRESHOLD_METERS = 2.0`
+  is applied to DEM-sourced altitude as well as barometer, but `TerrariumSampler`'s own RMSE
+  (~3-6 m against the source data) can exceed that hysteresis band on steep terrain, where
+  consecutive DEM samples can legitimately differ by more than a flat 2 m even at a fixed
+  sampling rate — untested against a real steep-terrain trip.
+
+- [ ] **Chi-square innovation gate drops ~1 % of clean fixes**: `TrackPointProcessor.INNOVATION_CHI_SQUARE_GATE = 9.21`
+  is the 99 % chi-square quantile by design (see `TrackKalmanFilter`'s own KDoc) — on clean
+  Gaussian noise alone, about one fix in a hundred is expected to fail it and be silently dropped.
+  Accepted as the intended cost (a skipped point on an over-sampled trace vs. a visible spike), but
+  never measured against a real trace to confirm the actual rejection rate matches the theoretical
+  one.
+
+- [ ] **GPX export omits the new per-point columns**: `data/gpx/GpxWriter` still writes only
+  `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`,
+  `pressureHpa` and `provider` (Room v7) have no GPX 1.1 `<extensions>` mapping, so they do not
+  round-trip through export/import.
+
+- [ ] **R8 keep check for the bundled geoid resource**: `res/raw/egm96_15min.bin`, read via
+  `R.raw.egm96_15min` by `stats/elevation/GeoidFactory`, has not yet been exercised by an actual
+  `assembleRelease`/`assemblePreprod` (R8-minified) build since this branch landed. `res/raw` assets
+  reached only through a generated `R` reference are not normally stripped, but this has not been
+  verified end-to-end on a minified build.

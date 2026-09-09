@@ -38,6 +38,24 @@ import com.personaltrack.core.Geo
  * movement — even slow walking — accumulates drift past the radius, then past the ambiguous band, well
  * within [pauseAfterMillis], so genuine motion is never permanently mistaken for standing still; see
  * [AutoPauseDetectorTest] for the worked cases.
+ *
+ * **Accelerometer stillness ([onFix]'s `imuStill`), a third, non-GPS signal.** Both signals above are
+ * derived from the same radio: position noise and Doppler share every failure mode of a bad sky view,
+ * so a multipath burst can fool them together. An accelerometer saying the device is *motionless* is
+ * independent evidence that nothing above the drift radius can be real travel. It is used strictly
+ * asymmetrically, in both directions:
+ *  - `true` makes an ambiguous-band drift count as stationary and clears both resume streaks, so a
+ *    stop with a jittery sky view accumulates [pauseAfterMillis] instead of being reset by noise;
+ *  - `true` deliberately does **not** veto `obviousMovement` (drift at or beyond the band's upper
+ *    bound, i.e. tens to hundreds of metres). A stuck pause is not a cosmetic defect: while paused, the
+ *    caller stores no points at all, so a false stillness reading holding the pause through real travel
+ *    would lose that travel outright. [StillnessDetector]'s variance threshold is explicitly an
+ *    unvalidated starting estimate (see its own doc) and a smoothly cruising vehicle is exactly where
+ *    it is most likely to read still, so it is never given the power to suppress a displacement that
+ *    large;
+ *  - `false` (the accelerometer says *moving*) is inert by design — a phone vibrating on a dashboard at
+ *    a red light must never resume a pause by itself. It leaves the GPS-only logic exactly as it was,
+ *    as does `null` (no accelerometer feed to ask).
  */
 class AutoPauseDetector(
     private val driftThresholdMeters: Double = DEFAULT_DRIFT_THRESHOLD_METERS,
@@ -60,13 +78,16 @@ class AutoPauseDetector(
         get() = anchorTs
 
     /** Feeds one fix and returns the updated paused state. [accuracyMeters]/[speedMps] are optional so
-     *  existing callers that only have lat/lon/ts keep the original flat-radius, position-only behavior. */
+     *  existing callers that only have lat/lon/ts keep the original flat-radius, position-only behavior.
+     *  [imuStill] is the accelerometer's verdict for this fix — `true` motionless, `false` moving, `null`
+     *  no feed — and only `true` changes anything; see the class doc for exactly how far that goes. */
     fun onFix(
         lat: Double,
         lon: Double,
         ts: Long,
         accuracyMeters: Float? = null,
         speedMps: Float? = null,
+        imuStill: Boolean? = null,
     ): Boolean {
         recordSpeedSample(speedMps)
 
@@ -83,14 +104,19 @@ class AutoPauseDetector(
         val dopplerMedian = medianSpeedMps()
         val stationaryByDoppler = dopplerMedian != null && dopplerMedian < DOPPLER_STATIONARY_MPS
 
+        // A motionless accelerometer vetoes every gradual resume path below (both streaks, and the
+        // band itself), never the unambiguous one — see the class doc for that asymmetry.
+        val stationaryByImu = imuStill == true
+
         // At or beyond the band's upper bound, drift is unambiguous movement and re-anchors alone (">="
         // so the boundary itself counts as obvious, matching the escape hatch's widened radius below).
         // Inside the band, a lone fix is not enough — see the class doc — it only feeds driftStreak.
         val obviousMovement = drift >= ambiguousBandUpperBound && !stationaryByDoppler
-        val ambiguousMovement = drift > adaptiveDriftThreshold && drift < ambiguousBandUpperBound && !stationaryByDoppler
+        val ambiguousMovement =
+            drift > adaptiveDriftThreshold && drift < ambiguousBandUpperBound && !stationaryByDoppler && !stationaryByImu
 
         driftStreak = if (ambiguousMovement) driftStreak + 1 else 0
-        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS) highSpeedStreak + 1 else 0
+        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS && !stationaryByImu) highSpeedStreak + 1 else 0
         val resumesByDrift = obviousMovement || driftStreak >= DRIFT_RESUME_STREAK
         val resumesByDoppler = highSpeedStreak >= DOPPLER_RESUME_STREAK
 
@@ -114,6 +140,13 @@ class AutoPauseDetector(
      * caller to skip *storing* such fixes while waiting out [pauseAfterMillis]: they get deleted
      * retroactively once the pause actually triggers anyway, this only avoids the extra writes/segment
      * churn in the meantime. Purely advisory — never mutates state.
+     *
+     * Takes no `imuStill` of its own on purpose: it already inherits [onFix]'s verdict through
+     * [isCandidateStationary], so a fix that stillness kept inside the band is covered here too, while
+     * a fix past the band re-anchored and is correctly excluded. Widening the radius further on
+     * accelerometer evidence alone would *drop real points from storage* on a false stillness reading —
+     * the same asymmetry the class doc gives for never resuming on an accelerometer "moving" reading,
+     * pointing the other way.
      */
     fun isWithinStationaryEscapeHatch(
         lat: Double,

@@ -16,8 +16,9 @@ repos:
     rev: v4.6.0
     hooks:
       - id: check-added-large-files
-        # Generated knowledge-graph snapshot (graph.json/graph.html are several MB by design).
-        exclude: ^AGENTS/graphify-out/
+        # Generated knowledge-graph snapshot (graph.json/graph.html are several MB by design), and
+        # the EGM96 geoid grid (2 MB, immutable, generated once by scripts/gen_egm96_grid.py).
+        exclude: ^(AGENTS/graphify-out/|app/src/main/res/raw/egm96_15min\.bin$)
         # Blocks files > 500 kB (videos, heavy images, DB dumps).
         args: ["--maxkb=500"]
       - id: check-merge-conflict

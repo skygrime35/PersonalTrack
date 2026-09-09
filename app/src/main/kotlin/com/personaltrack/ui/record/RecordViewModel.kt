@@ -16,6 +16,7 @@ import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.stats.PresentedTrack
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.PinStyle
@@ -60,15 +61,34 @@ class RecordViewModel(
     // is a hot, never-completing Room flow for as long as something collects it (this StateFlow's own
     // WhileSubscribed keeps it alive across the screen's lifetime): the sampling ticker always gets a
     // chance to fire and flush the latest value, it never gets cancelled mid-window and drops it.
+    //
+    // Presented (see [com.personaltrack.stats.TrackPresenter]) after the sampling, on
+    // Dispatchers.Default: the trip being recorded is drawn on this screen, on the global map and,
+    // the moment it is stopped, in the trip detail — presenting it here too is what keeps the trace
+    // and the HUD's altitude figures from jumping when the recording ends. The extra pass is one
+    // O(n) walk per sampling tick over a list this flow already re-emits whole. Both sides are kept:
+    // [liveSummary] takes its speed and count from the raw fixes and its altitudes from the presented
+    // ones, so a display preference never moves what the recording measured.
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-    val tripPoints: StateFlow<List<TrackPointEntity>> =
-        snapshot
-            .map { it.tripId }
-            .distinctUntilChanged()
-            .flatMapLatest { tripId ->
-                if (tripId != null) container.tripDao.observePoints(tripId) else flowOf(emptyList())
-            }
+    private val liveTrack: StateFlow<LiveTrack> =
+        combine(
+            snapshot
+                .map { it.tripId }
+                .distinctUntilChanged()
+                .flatMapLatest { tripId ->
+                    if (tripId != null) container.tripDao.observePoints(tripId) else flowOf(emptyList())
+                },
+            container.settings.smoothedTracksEnabled,
+        ) { points, smoothed -> points to smoothed }
             .sample(TRIP_POINTS_SAMPLE_INTERVAL_MS)
+            .map { (points, smoothed) ->
+                LiveTrack(points, withContext(Dispatchers.Default) { container.trackPresenter.present(points, smoothed) })
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LiveTrack())
+
+    /** The live track as [RecordScreen] draws it: presented points, see [liveTrack]. */
+    val tripPoints: StateFlow<List<TrackPointEntity>> =
+        liveTrack
+            .map { it.presented.points }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     /** Every completed trip, newest first: backs [ResumeTripPicker], opened from the resume-last-trip
@@ -126,15 +146,21 @@ class RecordViewModel(
      * [snapshot] emission lands). Recomputed from [snapshot] (distance/elapsed/moving time — not
      * persisted on [TripEntity] until the trip completes) and [tripPoints] (already sampled at
      * [TRIP_POINTS_SAMPLE_INTERVAL_MS], see that flow's own doc) in this one combined [StateFlow]
-     * rather than in the composable: [tripPoints] can hold thousands of fixes on a long trip, and
+     * rather than in the composable: [liveTrack] can hold thousands of fixes on a long trip, and
      * [TripSummaryCalculator.compute]'s D+/D- walk would otherwise re-run on every recomposition.
      */
     val liveSummary: StateFlow<TripSummary?> =
-        combine(snapshot, tripPoints) { snap, points ->
+        combine(snapshot, liveTrack) { snap, track ->
             if (snap.status != RecordingStatus.RECORDING) {
                 null
             } else {
-                TripSummaryCalculator.compute(points, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
+                TripSummaryCalculator.compute(
+                    track.raw,
+                    track.presented,
+                    snap.distanceMeters,
+                    snap.elapsedMillis,
+                    snap.movingTimeMillis,
+                )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
@@ -269,6 +295,12 @@ class RecordViewModel(
         private const val TRIP_POINTS_SAMPLE_INTERVAL_MS = 1_000L
     }
 }
+
+/** One sampling tick of the trip being recorded, raw and presented side by side — see [RecordViewModel.liveTrack]. */
+private data class LiveTrack(
+    val raw: List<TrackPointEntity> = emptyList(),
+    val presented: PresentedTrack = PresentedTrack.raw(raw),
+)
 
 class RecordViewModelFactory(
     private val container: AppContainer,

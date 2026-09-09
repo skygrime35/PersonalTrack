@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -41,6 +42,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 class HistoryViewModelTest {
     private lateinit var db: PersonalTrackDatabase
+    private lateinit var settings: SettingsRepository
     private lateinit var viewModel: HistoryViewModel
 
     @Before
@@ -51,7 +53,8 @@ class HistoryViewModelTest {
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao(), SettingsRepository(application))
+        settings = SettingsRepository(application)
+        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao(), settings)
     }
 
     @After
@@ -328,6 +331,56 @@ class HistoryViewModelTest {
             assertNull(viewModel.activeTrip.value)
         }
         job.cancel()
+    }
+
+    /** A track that zig-zags either side of a straight line, so smoothing has something to remove. */
+    private suspend fun seedZigzagTrip(): Long {
+        val tripId = db.tripDao().insertTrip(TripEntity(name = "Zigzag", startTs = 0L))
+        db.tripDao().insertPoints(
+            (0 until 8).map { index ->
+                TrackPointEntity(
+                    tripId = tripId,
+                    ts = index * 5_000L,
+                    lat = 45.0 + index * 0.0005,
+                    lon = 5.0 + if (index % 2 == 0) 0.0002 else -0.0002,
+                    accuracyMeters = 10f,
+                )
+            },
+        )
+        return tripId
+    }
+
+    /**
+     * The read side's contract: what a screen collects is presented, and flipping the setting
+     * reaches a flow that is already being collected — no navigation, no reload. The ViewModel's
+     * default [com.personaltrack.stats.TrackPresenter] carries no geoid, so only the geometry side
+     * shows here; the elevation side is [com.personaltrack.stats.TrackPresenterTest]'s job.
+     */
+    @Test
+    fun `observePoints presents the stored track and re-emits when the smoothing toggle flips`() {
+        val emissions = CopyOnWriteArrayList<List<TrackPointEntity>>()
+        runBlocking {
+            val tripId = seedZigzagTrip()
+            val raw = db.tripDao().getPoints(tripId)
+            settings.setSmoothedTracksEnabled(true)
+
+            val job = GlobalScope.launch { viewModel.observePoints(tripId).collect { emissions.add(it) } }
+            try {
+                awaitCondition { emissions.lastOrNull()?.let { it.size == raw.size && it != raw } == true }
+                val smoothed = emissions.last()
+                assertEquals(raw.map { it.id }, smoothed.map { it.id })
+                assertEquals(raw.map { it.ts }, smoothed.map { it.ts })
+                val rawSpread = raw.maxOf { it.lon } - raw.minOf { it.lon }
+                val smoothedSpread = smoothed.maxOf { it.lon } - smoothed.minOf { it.lon }
+                assertTrue("smoothing must flatten the zig-zag", smoothedSpread < rawSpread * 0.9)
+
+                settings.setSmoothedTracksEnabled(false)
+                awaitCondition { emissions.last() == raw }
+                assertEquals(raw, emissions.last())
+            } finally {
+                job.cancel()
+            }
+        }
     }
 
     private suspend fun awaitCondition(

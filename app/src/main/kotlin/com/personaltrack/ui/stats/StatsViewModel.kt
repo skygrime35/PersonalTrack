@@ -14,6 +14,7 @@ import com.personaltrack.stats.Granularity
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.StatsEngine
+import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
@@ -72,6 +72,14 @@ import java.time.LocalDate
  * immediately, then guarantees at least [liveSampleMillis] between recomputes while always resuming
  * from the freshest buffered emission once the cooldown ends.
  *
+ * **Presentation.** [sessionSummary] describes one trip and shows its altitude range and its
+ * ascent/descent, so it runs on presented points ([TrackPresenter]) and re-derives itself when the
+ * smoothing toggle flips. Every other section here does not: [StatsEngine], [ExplorationEngine] and
+ * [SpeedEngine] read distance, time, position and speed and never touch [TrackPointEntity.altitude],
+ * so presentation could only change them by moving the geometry — which would make the period
+ * totals disagree with each trip's own stored [TripEntity.distanceMeters], the number the recording
+ * pipeline owns and that a display preference must not redefine. They stay on raw points.
+ *
  * `topSpeedMps` is the one field that can still legitimately diverge from the points-based recompute:
  * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live running max
  * propagated fix by fix by [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
@@ -89,6 +97,13 @@ class StatsViewModel(
      *  so tests can pass 0 (`delay(0)` returns without suspending, no virtual-clock dispatcher
      *  needed) and get a recompute on every combine tick instead of waiting out the real cooldown. */
     private val liveSampleMillis: Long = 2_000L,
+    /** Read-side presentation of stored points (see [TrackPresenter]), applied to [sessionSummary]
+     *  only — see the class doc's "Presentation" section. Defaults to a presenter with neither geoid
+     *  nor DEM so a unit test can build this ViewModel without the Android-backed elevation sources. */
+    private val presenter: TrackPresenter = TrackPresenter(),
+    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.smoothedTracksEnabled]; the
+     *  session card re-derives itself whenever it flips. */
+    private val smoothedTracks: Flow<Boolean> = flowOf(true),
 ) : ViewModel() {
     private var completedTrips: List<TripEntity> = emptyList()
     private var completedPoints: List<TrackPointEntity> = emptyList()
@@ -146,12 +161,18 @@ class StatsViewModel(
     private fun liveSessionSummary(id: Long): Flow<SessionSummary> {
         val pointsFlow = tripDao.observePoints(id)
         val sampledPoints = if (liveSampleMillis > 0) pointsFlow.sample(liveSampleMillis) else pointsFlow
-        return combine(recordingState, tripDao.observeTrip(id), sampledPoints) { liveSnapshot, trip, points ->
+        return combine(
+            recordingState,
+            tripDao.observeTrip(id),
+            sampledPoints,
+            smoothedTracks,
+        ) { liveSnapshot, trip, points, smoothed ->
             SessionSummary(
                 tripName = trip?.name,
                 summary =
                     TripSummaryCalculator.compute(
-                        points = points,
+                        rawPoints = points,
+                        presented = withContext(Dispatchers.Default) { presenter.present(points, smoothed) },
                         distanceMeters = liveSnapshot.distanceMeters,
                         elapsedMillis = liveSnapshot.elapsedMillis,
                         movingMillis = liveSnapshot.movingTimeMillis,
@@ -164,26 +185,28 @@ class StatsViewModel(
     /** One-shot load for a trip that is not (or no longer) the live recording: its own stored
      *  distance/moving time, and elapsed derived from its timestamps — see [TripEntity.endTs]'s doc. */
     private fun storedSessionSummary(id: Long): Flow<SessionSummary?> =
-        flow {
+        smoothedTracks.distinctUntilChanged().map { smoothed ->
             val trip = tripDao.getTrip(id)
             if (trip == null) {
-                emit(null)
-                return@flow
-            }
-            val points = tripDao.getPoints(id)
-            emit(
+                null
+            } else {
+                val raw = tripDao.getPoints(id)
+                val presented = withContext(Dispatchers.Default) { presenter.present(raw, smoothed) }
                 SessionSummary(
                     tripName = trip.name,
                     summary =
                         TripSummaryCalculator.compute(
-                            points = points,
+                            rawPoints = raw,
+                            presented = presented,
+                            // Distance and moving time stay the trip's own stored numbers: the toggle
+                            // presents what is displayed, it never rewrites what the recording measured.
                             distanceMeters = trip.distanceMeters,
                             elapsedMillis = (trip.endTs ?: trip.startTs) - trip.startTs,
                             movingMillis = trip.movingTimeMillis,
                         ),
                     live = false,
-                ),
-            )
+                )
+            }
         }
 
     private suspend fun applyTick(tick: LiveTick) {
@@ -235,7 +258,8 @@ class StatsViewModel(
         return completedTrips + overlay
     }
 
-    /** [completedPoints] (cached) plus the active trip's own points (live, current session only). */
+    /** [completedPoints] (cached) plus the active trip's own points (live, current session only).
+     *  Raw on purpose — see the class doc's "Presentation" section. */
     private fun currentPoints(): List<TrackPointEntity> = completedPoints + livePoints
 
     private fun liveOverlay(): TripEntity? {
@@ -268,7 +292,13 @@ class StatsViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    StatsViewModel(container.tripDao, container.recordingController.state, tripId = tripId) as T
+                    StatsViewModel(
+                        container.tripDao,
+                        container.recordingController.state,
+                        tripId = tripId,
+                        presenter = container.trackPresenter,
+                        smoothedTracks = container.settings.smoothedTracksEnabled,
+                    ) as T
             }
     }
 }

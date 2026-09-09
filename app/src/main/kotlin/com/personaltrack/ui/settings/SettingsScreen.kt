@@ -73,6 +73,7 @@ import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.settings.AppLanguage
 import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.data.settings.LocationSource
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.settings.ThemeMode
 import com.personaltrack.ui.common.FeedbackHintHost
@@ -399,6 +400,7 @@ private fun RecordingSection(
     val intervalSeconds by viewModel.intervalSeconds.collectAsStateWithLifecycle()
     val autoPauseEnabled by viewModel.autoPauseEnabled.collectAsStateWithLifecycle()
     val ultraPrecisionEnabled by viewModel.ultraPrecisionEnabled.collectAsStateWithLifecycle()
+    val locationSource by viewModel.locationSource.collectAsStateWithLifecycle()
 
     Column {
         Text(stringResource(R.string.settings_section_recording), style = MaterialTheme.typography.titleMedium)
@@ -463,9 +465,57 @@ private fun RecordingSection(
             modifier = Modifier.padding(top = 16.dp),
         )
 
+        Text(
+            stringResource(R.string.settings_location_source_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            stringResource(R.string.settings_location_source_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.selectableGroup().padding(top = 4.dp)) {
+            LOCATION_SOURCE_CHOICES.forEach { source ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = source == locationSource,
+                            role = Role.RadioButton,
+                            onClick = {
+                                viewModel.setLocationSource(source)
+                                feedbackHints.show(context.getString(locationSourceHintRes(source)))
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = source == locationSource,
+                        onClick = null,
+                    )
+                    Text(stringResource(locationSourceLabelRes(source)))
+                }
+            }
+        }
+
         BatteryOptimizationRow()
     }
 }
+
+private val LOCATION_SOURCE_CHOICES = listOf(LocationSource.FUSED, LocationSource.RAW_GPS)
+
+private fun locationSourceLabelRes(source: LocationSource): Int =
+    when (source) {
+        LocationSource.FUSED -> R.string.settings_location_source_fused
+        LocationSource.RAW_GPS -> R.string.settings_location_source_raw_gps
+    }
+
+private fun locationSourceHintRes(source: LocationSource): Int =
+    when (source) {
+        LocationSource.FUSED -> R.string.settings_hint_location_source_fused
+        LocationSource.RAW_GPS -> R.string.settings_hint_location_source_raw_gps
+    }
 
 /** Reflects [PowerManager.isIgnoringBatteryOptimizations]; re-checked on ON_RESUME since the exemption
  *  is granted (or refused) from a system dialog this row navigates away to. */
@@ -539,6 +589,7 @@ private fun MapSection(
     val context = LocalContext.current
     val tracesAboveRoads by viewModel.tracesAboveRoads.collectAsStateWithLifecycle()
     val map3dEnabled by viewModel.map3dEnabled.collectAsStateWithLifecycle()
+    val smoothedTracksEnabled by viewModel.smoothedTracksEnabled.collectAsStateWithLifecycle()
     val directionDisplay by viewModel.directionDisplay.collectAsStateWithLifecycle()
 
     Column {
@@ -567,6 +618,21 @@ private fun MapSection(
                     context.getString(if (checked) R.string.settings_hint_hillshade_on else R.string.settings_hint_hillshade_off),
                 )
             },
+            modifier = Modifier.padding(top = 16.dp),
+        )
+
+        SwitchSettingRow(
+            label = stringResource(R.string.settings_smoothed_tracks_label),
+            checked = smoothedTracksEnabled,
+            onCheckedChange = { checked ->
+                viewModel.setSmoothedTracksEnabled(checked)
+                feedbackHints.show(
+                    context.getString(
+                        if (checked) R.string.settings_hint_smoothed_tracks_on else R.string.settings_hint_smoothed_tracks_off,
+                    ),
+                )
+            },
+            description = stringResource(R.string.settings_smoothed_tracks_desc),
             modifier = Modifier.padding(top = 16.dp),
         )
 

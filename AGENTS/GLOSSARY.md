@@ -237,6 +237,70 @@ share).
 anchor with `ALTITUDE_NOISE_THRESHOLD_METERS = 3.0`, exposed as `ascentMeters` /
 `descentMeters` in `TripSummary`.
 
+## Tracking precision
+
+See ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` and `AGENTS/ARCHITECTURE.md`'s own
+"Tracking precision" section for the full picture; these entries are the vocabulary only.
+
+**Innovation gate** — the Kalman outlier test in `recording/TrackKalmanFilter.innovationChiSquare()`:
+the 2-DOF Mahalanobis distance between a candidate fix and the filter's current prediction,
+rejected past `TrackPointProcessor.INNOVATION_CHI_SQUARE_GATE = 9.21` (the 99 % chi-square
+quantile). Sharper than a flat speed cap because it scales with how certain the filter currently
+is — tight right after a clean run of fixes, loose right after a gap.
+
+**Doppler distance** — the distance credited per stored point when `recording/DopplerDistanceAccumulator`
+has a usable trapezoidal integral of chip-reported (Doppler) speed since the last stored point,
+preferred over the anchor-to-fix haversine distance because it carries none of the random-walk
+noise that summing noisy positions does. Only used when every hop since the anchor had a usable
+speed accuracy and the integral lands inside a sanity band around the haversine distance
+(`FixGates.DOPPLER_SANITY_MIN_RATIO`/`MAX_RATIO`).
+
+**Presented track vs raw track** — `stats/TrackPresenter.present()`/`presentByTrip()` is the only
+place stored points are transformed for display/export; `data/db/track_points` itself is never
+rewritten. "Raw" means the stored fix; "presented" means the same point run through
+`TrackPresenter` (geometry via `stats/TrackSmoother`, altitude via `stats/elevation/ElevationPipeline`,
+both gated by `SettingsRepository.smoothedTracksEnabled`). Distance/moving-time consumers
+(`TripMetrics`, `TripFinalizer`, `TrackPointProcessor`, the Stats period/records/exploration
+engines) deliberately stay on raw points — see `StatsViewModel`'s own KDoc for why presentation
+must never redefine a stored measurement.
+
+**Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
+`TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level
+(MSL) — the number every topographic map and hiking sign uses. The gap between the two, the geoid
+undulation `N` (about +45 to +51 m over France), has no closed form: `stats/elevation/Geoid`
+bilinearly interpolates a bundled EGM96 15-arc-minute grid (`res/raw/egm96_15min.bin`, built by
+`scripts/gen_egm96_grid.py`) to convert one to the other (`Geoid.mslFromEllipsoid()`). Applied
+unconditionally by `TrackPresenter`, in both states of the smoothing toggle, because it corrects a
+systematic bias rather than smoothing anything.
+
+**Terrarium** — the elevation raster tile encoding already used for the 3D hillshade
+(`map/HillshadeRenderer`, see the Map section's DEM entry) and, since this ADR, also read by
+`map/dem/TerrariumSampler` (implementing `stats/elevation/DemSampler`) to feed
+`ElevationPipeline` with terrain elevation at a point — both consumers share the same downloaded
+offline tiles (`DemTileStore`), sampled bilinearly, `TerrariumSampler` never fetching anything
+itself (no coverage outside a downloaded offline area returns `null`, never a guess).
+
+**ZUPT / stillness** — Zero velocity Update: `recording/sensors/StillnessSensor` feeds
+accelerometer-magnitude samples into `recording/sensors/StillnessDetector`, which flags the device
+motionless once a trailing window's variance and mean both sit near rest for
+`StillnessDetector.ASSERT_AFTER_MILLIS`. Exposed as `RecordingSensors.imuStill` and consumed
+asymmetrically by `AutoPauseDetector.onFix()` — see that class's own KDoc for exactly which resume
+paths it can and cannot veto.
+
+**Location source** — `data/settings/LocationSource { FUSED, RAW_GPS }` (`SettingsRepository.locationSource`,
+default `FUSED`), the user's choice of GPS provider: `FUSED` is the platform's fused location
+provider (existing behaviour); `RAW_GPS` forces bare `LocationManager.GPS_PROVIDER`, unmixed with
+Wi-Fi/cell blending. Both live behind `recording/sensors/LocationSource` (the interface, not the
+enum — see `recording/sensors/FusedLocationSource`/`RawGpsLocationSource`), selected per fix
+request by `recording/RecordingSensors`.
+
+**Segment interval vs request interval** — two different meanings of "interval" that the
+tracking-precision work deliberately kept apart on `RecordingService`: `requestIntervalMillis` is
+what is actually asked of the location source (the user's setting, or `ULTRA_INTERVAL_MILLIS` =
+1 Hz in ultra-precision mode); `segmentIntervalMillis` is what `TrackPointProcessor` sizes a
+segment break against, and stays the user's setting even in ultra mode — conflating the two would
+turn any ordinary 3 s gap at 1 Hz polling into a phantom segment break.
+
 ## Cross-cutting
 
 **`AppContainer`** — `data/AppContainer.kt`, the manual DI singleton (database, settings, DAOs,

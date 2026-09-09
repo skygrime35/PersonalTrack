@@ -16,18 +16,21 @@
 | `AGENTS/errors/README.md` | Before debugging (search it) and after fixing (write the record) |
 | `AGENTS/adr/README.md` | Making or revisiting a structural decision |
 | `AGENTS/terrain3d-parked.md` | Anything about true 3D, corridor prefetch, or tag `terrain3d-v0.4.0` |
+| `DOCS/research/tracking-precision/` | Reviewing the research behind ADR 0005 (dated snapshot from 2026-09-09, not maintained doc — `README.md` there is the synthesis, `research-*.md` the six source reports) |
 | `TODO.md`, `DOCS/IDEAS.md` (root) | Leaving debt behind, or recording a product idea |
 
 ## Packages (app/src/main/kotlin/com/personaltrack/)
 
 | Package | Role | Key entry points |
 |---|---|---|
-| `recording/` | Foreground GPS service, Quick Settings tile, auto-pause | `RecordingService`, `TrackingTileService`, `RecordingControllerImpl` |
+| `recording/` | Foreground GPS service, Quick Settings tile, auto-pause, fix-quality gating, live Kalman filter | `RecordingService`, `TrackingTileService`, `RecordingControllerImpl`, `TrackPointProcessor`, `TrackKalmanFilter` |
+| `recording/sensors/` | Hardware feeds behind `RecordingSensors` (see § Tracking precision below) | `FusedLocationSource`, `RawGpsLocationSource`, `GnssQualityMonitor`, `StillnessSensor`, `PressureSensor` |
 | `data/db/` | Room schema: trips, track_points, waypoints, waypoint_media, offline_areas | `PersonalTrackDatabase`, `Daos.kt` |
 | `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, full backup zip (db + photos + videos) | `GpxWriter/Parser`, `TripOperations`, `BackupManager` |
 | `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
-| `map/` (3D) | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
-| `stats/` | Pure engines: periods, records, rhythms, exploration grid, HUD aggregation | `StatsEngine`, `ExplorationEngine`, `HudAggregationCalculator` |
+| `map/` (3D), `map/dem/` | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail; `TerrariumSampler` also feeds the elevation pipeline below | `Map3dSpec`, `HillshadeRenderer`, `TerrariumSampler` |
+| `stats/` | Pure engines: periods, records, rhythms, exploration grid, HUD aggregation, read-time track presentation | `StatsEngine`, `ExplorationEngine`, `HudAggregationCalculator`, `TrackPresenter`, `TrackSmoother` |
+| `stats/elevation/` | Pure elevation engines behind `TrackPresenter` (see § Tracking precision below) | `ElevationPipeline`, `Geoid`, `AscentDescent` |
 | `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
 
 Single Gradle module `:app`. `PersonalTrackApp.onCreate` runs `MapLibreInit.ensure` **before**
@@ -93,6 +96,60 @@ Period filter's partial-trip inclusion never invents a fake elevation jump at a 
 `tracksByTrip`/`allPoints` already follow). The recording/auto-paused dot the HUD frame carries
 (`RecordingIndicatorDot`, shared with `RecordScreen`'s `TripNameButton`) is the sole *visible*
 carrier of that state — no text label.
+
+## Tracking precision
+
+ADR `0005-tracking-precision-pipeline.md` is the decision record; this section is the living map
+of what it put in place. Full research behind it: `DOCS/research/tracking-precision/`.
+
+**Raw fixes stay authoritative; every correction is read-time.** `RecordingService.handleFix` still
+writes exactly the (gated) fix to `track_points` — Room v7 only widened the row
+(`verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`, `pressureHpa`, `provider`, all
+nullable, `MIGRATION_6_7`). Nothing pulls a corrected value back into storage. Reading a trip back
+out always goes through `TrackPresenter` (`stats/`), the single choke point behind `HistoryViewModel`
+(trip detail, merge preview, GPX export), `GlobalMapViewModel` (historical snapshot and the active
+trip), `RecordViewModel` (live points) and `StatsViewModel` (session summary only — the period/
+records/exploration engines stay on raw points, see `StatsViewModel`'s own KDoc). `AppContainer.trackPresenter`
+is the lazily-built, process-wide instance every screen shares. `SettingsRepository.smoothedTracksEnabled`
+(default `true`) is the toggle: off applies only the geoid altitude correction (a bias fix, not a
+smoothing choice) over raw geometry; on runs `TrackSmoother` (geometry) and `ElevationPipeline`
+(altitude) as well. Distance and moving time are never re-derived from a presented track — they stay
+the stored/live numbers `TripMetrics`/`TripFinalizer`/`TrackPointProcessor` already compute.
+
+**Fix-quality pipeline** (`TrackPointProcessor`, full gate order in its own KDoc): accuracy ceiling,
+GNSS quality (`FixGates.passesGnssQuality`), warm-up cap, bearing-consistency (`FixGates.bearingConsistent`),
+then the jump test — a flat speed backstop plus the **innovation gate**
+(`TrackKalmanFilter.innovationChiSquare`, a 2-DOF Mahalanobis distance rejected past the 99 %
+chi-square quantile, `INNOVATION_CHI_SQUARE_GATE = 9.21`) — and finally the anchored
+minimum-displacement gate. The same `TrackKalmanFilter` (constant-velocity, `LocalPlane`-projected)
+drives `TrackPointProcessor.filteredPosition` for the live HUD/map cursor; `TrackSmoother` re-derives
+a lag-free trace offline with a forward-backward (RTS) pass over the same model, per run (cut on a
+segment change or a gap past `TrackSmoother.MAX_GAP_MILLIS`). Distance credited per stored point
+prefers `DopplerDistanceAccumulator`'s speed-integral over the anchor-to-fix haversine distance
+whenever the chip vouched for its speed on every hop since the anchor and the integral lands in a
+sanity band around the haversine value.
+
+**Sensors** (`recording/sensors/`, orchestrated by `RecordingSensors`, held by `RecordingService`):
+`FusedLocationSource`/`RawGpsLocationSource` behind `SettingsRepository.locationSource`
+(`LocationSource { FUSED, RAW_GPS }`, default `FUSED`); `GnssQualityMonitor` (satellite-used count,
+mean C/N0) and `StillnessSensor` (accelerometer ZUPT feeding `AutoPauseDetector.onFix`'s `imuStill`)
+run for the whole recording session in every mode; `PressureSensor` (`TYPE_PRESSURE`, 5 s sampling)
+runs only while ultra-precision is on. Ultra-precision requests fixes at `RecordingService.ULTRA_INTERVAL_MILLIS`
+(1 Hz) regardless of the user's interval setting, but `TrackPointProcessor`'s segment-break interval
+(`segmentIntervalMillis`) deliberately stays that user setting — see `RecordingService`'s own KDoc
+for why conflating the two would shred an ultra trace into phantom segments.
+
+**Elevation pipeline** (`stats/elevation/ElevationPipeline`, called from `TrackPresenter` when
+smoothing is on): geoid correction (`Geoid`, EGM96 15-arc-minute grid parsed from
+`res/raw/egm96_15min.bin` by `GeoidFactory`) always applied first — ellipsoid height to mean sea
+level, about +45 m over France; DEM (`TerrariumSampler`, `map/dem/`, the same offline Terrarium
+tiles the 3D hillshade uses, min zoom 10, bilinear) preferred over the geoid-corrected GPS altitude
+unless the two disagree by more than `ElevationPipeline.BRIDGE_CANOPY_GUARD_METERS`; barometer
+(`BarometricAltimeter`, `recording/`) drives the fine shape whenever the trip carries at least
+`ElevationPipeline.MIN_PRESSURE_SAMPLES` pressure readings, slowly re-anchored onto the DEM/GPS
+level. `AscentDescent` (shared by `ElevationPipeline`'s consumer `TrackPresenter` and by
+`TripSummaryCalculator`, which always uses the raw-GPS threshold since it only ever sees bare
+fixes) applies a per-step hysteresis that follows the noisier of the two sources being compared.
 
 ## Process-death model
 
