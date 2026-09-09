@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.19.0] - 2026-09-09
 ### Added
 - Tracking precision programme (ADR 0005). Recording: user-selectable location source
   (fused, default, or raw GPS chipset fix), GNSS quality gate (satellites used, mean C/N0),
