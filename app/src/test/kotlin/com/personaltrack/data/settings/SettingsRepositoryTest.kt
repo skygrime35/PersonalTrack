@@ -2,6 +2,7 @@ package com.personaltrack.data.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -74,6 +76,31 @@ class SettingsRepositoryTest {
             settings.setIntervalSeconds(30)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(12, settings.intervalSeconds.first { it == 12 })
+        }
+
+    @Test
+    fun `writing an unrelated key does not re-emit intervalSeconds`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val unrelatedKey = booleanPreferencesKey("show_waypoints")
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+
+            val emissions = mutableListOf<Int>()
+            val job = launch { settings.intervalSeconds.collect { emissions.add(it) } }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(7), emissions)
+
+            // Every dataStore.data emission re-runs every flow's map{} regardless of which key
+            // changed; distinctUntilChanged() must swallow the ones that produce the same value.
+            store.edit { it[unrelatedKey] = true }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(7), emissions)
+
+            job.cancel()
         }
 
     @Test

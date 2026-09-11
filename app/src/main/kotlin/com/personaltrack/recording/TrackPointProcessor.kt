@@ -8,19 +8,24 @@ import com.personaltrack.data.db.TrackPointEntity
  * logic it applies a chain of trace-fidelity gates, in this order — each one either accepts the fix or
  * drops it *without touching any state*, so a rejected fix is invisible to the segment/distance
  * machine downstream:
- *  1. **hard accuracy ceiling** ([Thresholds.maxAccuracyMeters]): never store a fix worse than this,
- *     in any state.
- *  2. **GNSS quality gate** ([FixGates.passesGnssQuality]): satellites used and mean C/N0, when the
- *     fix reports them. A four-satellite floor and a ~20 dB-Hz carrier-to-noise floor cut exactly the
- *     fixes whose *reported* accuracy still looks acceptable while the solution behind it is not.
+ *  1. **hard accuracy ceiling** ([MAX_ACCURACY_METERS]): never store a fix worse than this, in any
+ *     state. The only gate that leaves [lastConsidered] untouched — see the two-gap note below.
+ *  2. **GNSS quality gate** ([FixGates.passesSatelliteCount] / [FixGates.passesCn0]): satellites used
+ *     and mean C/N0, when the fix reports them. A four-satellite floor and a 15 dB-Hz carrier-to-noise
+ *     floor cut exactly the fixes whose *reported* accuracy still looks acceptable while the solution
+ *     behind it is not. Both halves treat an empty reading as unknown rather than as a failure: the
+ *     satellite status is sampled on its own callback, out of phase with the fix stream.
  *  3. **warm-up gate** (first fix of a trip only): must clear [WARMUP_MAX_ACCURACY_METERS], since the
  *     first fixes after a cold GPS start are typically cell/wifi-derived. Bounded by
  *     [WARMUP_WINDOW_MILLIS] measured from the first fix ever seen, so a slow lock never leaves the
  *     trace with a long hole at the start — past the window whatever is available is accepted (still
  *     capped by the absolute ceiling).
- *  4. **bearing-consistency gate** ([FixGates.bearingConsistent]): once an anchor exists, a fast fix
- *     whose own reported course points more than a right angle away from where it claims to have
- *     moved is a multipath sidestep, not travel.
+ *  4. **bearing-consistency gate** ([FixGates.bearingConsistent]): a fast fix whose own reported
+ *     course points more than a right angle away from where it claims to have moved is a multipath
+ *     sidestep, not travel. Measured from the previously *examined* fix ([lastConsidered]) and only
+ *     while that reference is fresher than [FixGates.BEARING_GATE_MAX_REFERENCE_AGE_MILLIS]; against
+ *     the frozen anchor instead, the gate fed itself — each rejection kept the anchor in place, which
+ *     widened the next fix's implied direction, which made the next rejection likelier.
  *  5. **implausible-jump rejection**, now two tests sharing one recovery path:
  *     - the flat [MAX_IMPLIED_SPEED_MPS] backstop (anchor-to-fix implied speed), and
  *     - the **innovation gate**: the fix's 2-DOF Mahalanobis distance against [TrackKalmanFilter]'s
@@ -33,7 +38,9 @@ import com.personaltrack.data.db.TrackPointEntity
  *     Either way, a short streak of mutually consistent rejected fixes still recovers (accepts)
  *     instead of rejecting forever — see [recoversFromOutlierStreak] — so a genuine relocation (GPS
  *     reacquisition after a tunnel) is not permanently stuck against a stale reference point; on
- *     recovery the Kalman filter is re-seeded on the accepted fix rather than dragged to it.
+ *     recovery the Kalman filter is re-seeded on the accepted fix rather than dragged to it. A
+ *     recovered fix is *not* exempt from the accuracy cap below: recovery decides that a relocation
+ *     is real, it says nothing about the quality of the fix describing it.
  *  6. **dynamic accuracy cap**: for fixes that pass the jump check, the allowed accuracy tightens
  *     below the hard ceiling depending on how fast the device is apparently moving — stationary fixes
  *     get the strictest cap since they would otherwise smear the trace with jitter the auto-pause
@@ -70,19 +77,24 @@ import com.personaltrack.data.db.TrackPointEntity
  * an implausible speed, a phantom segment break, or a negative gap out of nothing. Fixes with no
  * monotonic stamp fall back to `ts` and behave exactly as before.
  *
- * The hard ceiling and dynamic caps (not the warm-up cap, nor the jump-speed limit, nor the
- * minimum-displacement gate) come from [precisionMode], mutable at runtime so toggling ultra-precision
- * mid-session ([PrecisionMode.ULTRA]) only swaps which thresholds the *same* single code path above
- * applies — it never resets [lastPoint]/[currentSegment]/the outlier streak.
+ * **Ultra-precision changes nothing here.** It is a *sampling* mode — 1 Hz polling plus the barometer,
+ * both driven by [RecordingService] — not a stricter filter. The accuracy thresholds above are the
+ * same in both modes: tightening them at 1 Hz rejected several times more fixes than at the user's
+ * ordinary cadence (a raw GPS accuracy of 25-35 m is unremarkable in a moving vehicle) and turned the
+ * mode meant to produce the finest trace into the one that produced the most holes.
  *
  * None of these rejections mutate [lastPoint] / [currentSegment] / [totalDistanceMeters]: a rejected
  * fix (including one gated by the minimum-displacement check) is invisible to the segment/distance
  * state machine, so it can never fabricate a spurious segment break or phantom distance. Two
- * deliberate exceptions: [lastConsidered], which tracks *every* fix that reaches the
- * minimum-displacement check (stored or not) — see the two-gap distinction below — and the Kalman
- * filter, which is a *measurement* filter: it folds in every fix that survived gates 1-6, including
- * ones the displacement gate then declines to store, because dropping a good measurement would make
- * the live estimate worse, not safer. It is never fed a fix any gate rejected.
+ * deliberate exceptions: [lastConsidered], which tracks *every* fix that got past the absolute
+ * ceiling — see the two-gap distinction below — and the Kalman filter, which is a *measurement*
+ * filter: it folds in every fix that survived gates 1-6, including ones the displacement gate then
+ * declines to store, because dropping a good measurement would make the live estimate worse, not
+ * safer. It is never fed a fix any gate rejected.
+ *
+ * **Diagnostics.** Every branch above increments a [RejectionCounters] reason, and [diagnostics]
+ * publishes the running tally (see [RecordingDiagnostics]). It carries no decision — it exists so a
+ * hole in a recorded trace can be attributed to a gate instead of guessed at.
  *
  * [ProcessedPoint.segment] increments across GPS gaps/pauses (delta between *stored* points over
  * `3 * intervalMillis`), and keeps running totals. Both distance and moving time only accumulate
@@ -95,19 +107,24 @@ import com.personaltrack.data.db.TrackPointEntity
  * Two distinct notions of "gap" feed those totals, and conflating them would either fabricate segment
  * breaks or blur moving time:
  *  - **segment breaks** use `gapSinceLastConsidered` (this fix minus [lastConsidered]): the real
- *    cadence of fixes *examined* by the pipeline, whether ultimately stored or gated by the
- *    minimum-displacement check. A run of below-threshold fixes never widens this gap beyond the real
- *    fix interval, so the gate above can never itself fabricate a false tunnel/GPS-loss segment break.
+ *    cadence of fixes *examined* by the pipeline, whatever any gate then decided about them. That is
+ *    the whole point — a segment break claims "fixes stopped arriving", so it must be measured on
+ *    fixes arriving, not on fixes surviving. Measured on survivors instead (the pre-0.18.1 behaviour,
+ *    where only the minimum-displacement gate advanced [lastConsidered]) three consecutive rejections
+ *    at any cadence fabricated a break, and the trace grew a hole, a lost distance step and a lost
+ *    moving-time step out of nothing but gate activity.
+ *  - **a genuine total blackout still breaks a segment**, by two honest routes: no fix arrives at all,
+ *    so nothing advances [lastConsidered] and the check above fires; or fixes keep arriving and
+ *    nothing clears every gate for [SEGMENT_BREAK_NO_ACCEPT_MILLIS], measured on `gapMillis` (the
+ *    anchor-to-fix gap, i.e. the time since the last *stored* point). "No fix" and "nothing usable for
+ *    a minute" are both real discontinuities; a run of three rejections is not.
  *  - **moving time** uses `gapMillis` (this fix minus the anchor [lastPoint], i.e. the ordinary
  *    anchor-to-fix gap): whether a point is stored every tick or only every other tick (some skipped
  *    by the gate), the sum of moving-time increments across a segment telescopes to exactly
  *    `lastStoredTs - firstStoredTsOfSegment`, so real elapsed moving time is never inflated or lost by
  *    how many fixes the gate silently skipped in between.
  */
-class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD) {
-    /** Swappable mid-session (ultra-precision toggle); never touches any other field. */
-    var precisionMode: PrecisionMode = precisionMode
-
+class TrackPointProcessor {
     private var lastPoint: StoredFix? = null
     private var currentSegment: Int = 0
     private var totalDistanceMeters: Double = 0.0
@@ -123,16 +140,25 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
 
     private val kalman = TrackKalmanFilter()
     private val doppler = DopplerDistanceAccumulator()
+    private val counters = RejectionCounters()
 
     /** Clock of the last fix fed to [kalman] (predicted or updated), so the filter's `dt` measures the
      *  real interval between the fixes it saw, not the anchor gap — the two diverge as soon as the
      *  displacement gate skips a fix. */
     private var lastFilterClock: FixClock? = null
 
-    /** Clock of the last fix that reached the minimum-displacement check, stored or not — distinct from
-     *  [lastPoint]'s (the anchor, which only moves on an actual store). Feeds `gapSinceLastConsidered`
-     *  in [process]; see the class doc for why segment breaks must use this instead of the anchor gap. */
-    private var lastConsidered: FixClock? = null
+    /** The last fix that got past the absolute accuracy ceiling, stored or not, and whatever any later
+     *  gate decided about it — distinct from [lastPoint] (the anchor, which only moves on an actual
+     *  store). Feeds `gapSinceLastConsidered` in [process] (see the class doc for why segment breaks
+     *  must be measured on fixes *arriving*, not on fixes surviving) and serves as the
+     *  bearing-consistency gate's direction reference. */
+    private var lastConsidered: StoredFix? = null
+
+    /** Clock of the last fix folded into [doppler], so its trapezoid `dt` spans exactly the hop it
+     *  integrates. Deliberately not [lastConsidered]: that one now advances on rejected fixes too, and
+     *  measuring the hop from a fix whose speed sample was never accumulated would silently shorten the
+     *  integral and push it out of its own sanity band. */
+    private var lastDopplerClock: FixClock? = null
 
     /** Set by [seed]'s `forceSegmentBreakOnNextFix`, consumed by the next fix that reaches the
      *  segment-break decision in [process] (accepted or not — a fix rejected earlier, e.g. by the
@@ -180,21 +206,31 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         // below-threshold skip streak (same class of limitation as pendingOutlier/outlierStreak below,
         // already not restored by seed() today) — at worst, one post-restart fix fabricates a segment
         // break it would not have triggered without the restart. Rare and bounded.
-        lastConsidered = points.lastOrNull()?.let { FixClock(it.ts, null) }
+        lastConsidered = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, FixClock(it.ts, null)) }
         pendingSegmentBreak = forceSegmentBreakOnNextFix
         // Derived state, not restorable from stored points: a persisted point carries no covariance and
         // no speed accuracy, so the filter re-seeds on the next live fix and the Doppler window reopens
         // at the next store (its first step therefore falls back to the haversine distance).
         kalman.reset()
         lastFilterClock = null
+        lastDopplerClock = null
         doppler.reset()
+        // Counters describe the run in progress. seed() is called at the start of every trip and again
+        // after a stationary-jitter purge rewrites the point list, which is exactly when a tally of
+        // what the pipeline did to the previous state stops meaning anything.
+        counters.reset()
     }
 
-    /** The active hard ceiling for the current [precisionMode] (see [Thresholds]); exposed so callers
-     *  doing their own coarse pre-filtering (e.g. before auto-pause) reuse the same numbers instead of
-     *  hard-coding a mode-unaware constant. */
+    /** The absolute accuracy ceiling (see [MAX_ACCURACY_METERS]); exposed so callers doing their own
+     *  coarse pre-filtering (e.g. before auto-pause) reuse the same number instead of hard-coding a
+     *  second copy of it. */
     val currentMaxAccuracyMeters: Float
-        get() = thresholds.maxAccuracyMeters
+        get() = MAX_ACCURACY_METERS
+
+    /** Running tally of what this pipeline did with the fixes it saw, for the trip in progress; reset
+     *  by [seed]. See [RecordingDiagnostics] — it is published, never read back as a decision. */
+    val diagnostics: RecordingDiagnostics
+        get() = counters.snapshot()
 
     /** Current cumulative distance, i.e. what the next [ProcessedPoint] would report; exposed so a
      *  caller that retroactively [seed]s from a cleaned-up point list (e.g. after deleting stationary
@@ -238,66 +274,100 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
     val filteredPosition: TrackKalmanFilter.Estimate?
         get() = kalman.estimate
 
-    private val thresholds: Thresholds
-        get() =
-            when (precisionMode) {
-                PrecisionMode.STANDARD -> Thresholds(MAX_ACCURACY_METERS, MOVING_MAX_ACCURACY_METERS, STATIONARY_MAX_ACCURACY_METERS)
-                PrecisionMode.ULTRA ->
-                    Thresholds(ULTRA_MAX_ACCURACY_METERS, ULTRA_MOVING_MAX_ACCURACY_METERS, ULTRA_STATIONARY_MAX_ACCURACY_METERS)
-            }
-
     /** Returns the processed point to store, or null when the fix is rejected. */
     fun process(
         fix: RawFix,
         intervalMillis: Long,
     ): ProcessedPoint? {
-        val active = thresholds
-        // Absolute ceiling: never store a fix worse than this, in any state.
-        if (fix.accuracyMeters != null && fix.accuracyMeters > active.maxAccuracyMeters) return null
-        if (!FixGates.passesGnssQuality(fix.satellitesUsed, fix.meanCn0DbHz)) return null
-
         val previous = lastPoint
+        counters.countFix(previous?.clock?.gapTo(fix.clock) ?: 0L)
+        // Absolute ceiling: never store a fix worse than this, in any state. Deliberately the one
+        // rejection that leaves lastConsidered frozen — a fix this bad is indistinguishable from no
+        // fix at all, so it must not be able to hide a real loss of signal from the segment-break check.
+        if (fix.accuracyMeters != null && fix.accuracyMeters > MAX_ACCURACY_METERS) {
+            counters.countRejection(RejectionReason.CEILING)
+            return null
+        }
+
+        // Past this point the fix counts as examined, whatever any gate below decides: see the class
+        // doc's two-gap note. The previous reference is captured first — the bearing gate needs it.
+        val previousConsidered = lastConsidered
+        val gapSinceLastConsidered = (previousConsidered?.clock ?: previous?.clock)?.gapTo(fix.clock) ?: 0L
+        lastConsidered = StoredFix(fix.lat, fix.lon, fix.clock)
+
+        if (!passesGnssGate(fix)) return null
         if (previous == null) {
-            if (!passesWarmupGate(fix)) return null
+            if (!passesWarmupGate(fix)) {
+                counters.countRejection(RejectionReason.WARMUP)
+                return null
+            }
             feedFilter(fix)
             return store(fix, currentSegment)
         }
-        return processAgainstAnchor(fix, previous, active, intervalMillis)
+        return processAgainstAnchor(fix, previous, previousConsidered, gapSinceLastConsidered, intervalMillis)
     }
 
     private fun processAgainstAnchor(
         fix: RawFix,
         previous: StoredFix,
-        active: Thresholds,
+        previousConsidered: StoredFix?,
+        gapSinceLastConsidered: Long,
         intervalMillis: Long,
     ): ProcessedPoint? {
         val gapMillis = previous.clock.gapTo(fix.clock)
         val distance = Geo.haversineMeters(previous.lat, previous.lon, fix.lat, fix.lon)
-        val bearingConsistent =
-            FixGates.bearingConsistent(
-                anchorLat = previous.lat,
-                anchorLon = previous.lon,
-                fixLat = fix.lat,
-                fixLon = fix.lon,
-                distanceMeters = distance,
-                accuracyMeters = fix.accuracyMeters,
-                reportedBearingDeg = fix.bearingDeg,
-                speedMps = fix.speedMps,
-            )
-        if (!bearingConsistent) return null
-        if (!passesJumpAndAccuracyGates(fix, distance, gapMillis, active)) return null
+        if (!passesBearingGate(fix, previousConsidered, gapSinceLastConsidered)) {
+            counters.countRejection(RejectionReason.BEARING)
+            return null
+        }
+        if (!passesJumpAndAccuracyGates(fix, distance, gapMillis)) return null
 
-        // Anchored minimum-displacement gate (see class doc). Every fix that reaches this point
-        // updates lastConsidered and feeds the Doppler integral, whether or not it ends up gated below.
-        val consideredFrom = lastConsidered ?: previous.clock
-        val gapSinceLastConsidered = consideredFrom.gapTo(fix.clock)
-        doppler.accumulate(fix.speedMps, fix.speedAccuracyMps, gapSinceLastConsidered / 1000.0)
-        lastConsidered = fix.clock
+        // Anchored minimum-displacement gate (see class doc). Every fix that reaches this point feeds
+        // the Doppler integral, whether or not it ends up gated below.
+        val dopplerGapMillis = (lastDopplerClock ?: previous.clock).gapTo(fix.clock)
+        doppler.accumulate(fix.speedMps, fix.speedAccuracyMps, dopplerGapMillis / 1000.0)
+        lastDopplerClock = fix.clock
         val storeThreshold = maxOf(MIN_STORE_DISPLACEMENT_METERS, STORE_DISPLACEMENT_ACCURACY_MULTIPLIER * (fix.accuracyMeters ?: 0f))
-        if (distance < storeThreshold) return null
+        if (distance < storeThreshold) {
+            counters.countRejection(RejectionReason.MIN_DISPLACEMENT)
+            return null
+        }
 
         creditStep(fix, distance, gapMillis, gapSinceLastConsidered, intervalMillis)
         return store(fix, currentSegment)
+    }
+
+    private fun passesGnssGate(fix: RawFix): Boolean {
+        if (!FixGates.passesSatelliteCount(fix.satellitesUsed)) {
+            counters.countRejection(RejectionReason.GNSS_SATELLITES)
+            return false
+        }
+        if (!FixGates.passesCn0(fix.meanCn0DbHz)) {
+            counters.countRejection(RejectionReason.GNSS_CN0)
+            return false
+        }
+        return true
+    }
+
+    /** Gate 4 of the class doc. The direction reference is the previously examined fix, and the gate
+     *  stands down entirely once that reference is stale — see [FixGates.bearingConsistent]. */
+    private fun passesBearingGate(
+        fix: RawFix,
+        reference: StoredFix?,
+        gapSinceReferenceMillis: Long,
+    ): Boolean {
+        if (reference == null) return true
+        if (gapSinceReferenceMillis <= 0L || gapSinceReferenceMillis > FixGates.BEARING_GATE_MAX_REFERENCE_AGE_MILLIS) return true
+        return FixGates.bearingConsistent(
+            referenceLat = reference.lat,
+            referenceLon = reference.lon,
+            fixLat = fix.lat,
+            fixLon = fix.lon,
+            distanceMeters = Geo.haversineMeters(reference.lat, reference.lon, fix.lat, fix.lon),
+            accuracyMeters = fix.accuracyMeters,
+            reportedBearingDeg = fix.bearingDeg,
+            speedMps = fix.speedMps,
+        )
     }
 
     /**
@@ -309,6 +379,11 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
      * of [gapSinceLastConsidered], for the one case where that time-based check can be silently masked;
      * it is consumed here, by whichever fix is the first to actually reach this point (accepted fixes
      * only — see the early returns in [processAgainstAnchor]).
+     *
+     * The two time-based criteria answer two different questions and are both needed — see the class
+     * doc's two-gap note: [gapSinceLastConsidered] catches "fixes stopped arriving" at the user's own
+     * cadence, [gapMillis] against [SEGMENT_BREAK_NO_ACCEPT_MILLIS] catches "fixes kept arriving and
+     * none of them was usable", which the first criterion is now blind to by construction.
      */
     private fun creditStep(
         fix: RawFix,
@@ -317,10 +392,14 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         gapSinceLastConsidered: Long,
         intervalMillis: Long,
     ) {
-        val isNewSegment = pendingSegmentBreak || gapSinceLastConsidered > intervalMillis * SEGMENT_GAP_MULTIPLIER
+        val isNewSegment =
+            pendingSegmentBreak ||
+                gapSinceLastConsidered > intervalMillis * SEGMENT_GAP_MULTIPLIER ||
+                gapMillis > SEGMENT_BREAK_NO_ACCEPT_MILLIS
         pendingSegmentBreak = false
         if (isNewSegment) {
             currentSegment++
+            counters.countSegmentBreak()
             return
         }
         totalMovingTimeMillis += gapMillis
@@ -332,34 +411,40 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
      * (sharing the outlier-streak recovery), then the dynamic accuracy cap. Advances the filter to
      * this fix's time either way — a prediction is not a measurement, so coasting over a fix the
      * accuracy cap declines only widens the covariance, it never lets a bad fix into the state.
+     *
+     * A recovered outlier runs the accuracy cap like every other fix, and only re-seeds the filter
+     * once it has cleared it: recovery establishes that the relocation is real, which says nothing
+     * about the quality of the fix describing it, and re-seeding on a fix that is then rejected would
+     * leave the filter anchored on a position no stored point ever recorded.
      */
     private fun passesJumpAndAccuracyGates(
         fix: RawFix,
         distanceMeters: Double,
         gapMillis: Long,
-        active: Thresholds,
     ): Boolean {
         val impliedSpeedMps = impliedSpeedMps(distanceMeters, gapMillis)
         advanceFilterTo(fix)
         val chiSquare = kalman.innovationChiSquare(fix.lat, fix.lon, fix.accuracyMeters)
-        if (impliedSpeedMps > MAX_IMPLIED_SPEED_MPS || chiSquare > INNOVATION_CHI_SQUARE_GATE) {
-            if (!recoversFromOutlierStreak(fix)) return false
-            // The accepted fix is a relocation, not a correction: dragging the filter to it would
-            // leave a velocity pointing across the jump for the next few fixes. Re-seed on it instead.
-            kalman.reset()
-            feedFilter(fix)
-            return true
+        val isOutlier = impliedSpeedMps > MAX_IMPLIED_SPEED_MPS || chiSquare > INNOVATION_CHI_SQUARE_GATE
+        if (isOutlier) {
+            if (!recoversFromOutlierStreak(fix)) {
+                counters.countRejection(RejectionReason.JUMP_OR_INNOVATION)
+                return false
+            }
+        } else {
+            pendingOutlier = null
+            outlierStreak = 0
         }
-        pendingOutlier = null
-        outlierStreak = 0
         val referenceSpeedMps = fix.speedMps?.toDouble() ?: impliedSpeedMps
         val accuracyCap =
-            if (referenceSpeedMps < STATIONARY_SPEED_THRESHOLD_MPS) {
-                active.stationaryMaxAccuracyMeters
-            } else {
-                active.movingMaxAccuracyMeters
-            }
-        if (fix.accuracyMeters != null && fix.accuracyMeters > accuracyCap) return false
+            if (referenceSpeedMps < STATIONARY_SPEED_THRESHOLD_MPS) STATIONARY_MAX_ACCURACY_METERS else MOVING_MAX_ACCURACY_METERS
+        if (fix.accuracyMeters != null && fix.accuracyMeters > accuracyCap) {
+            counters.countRejection(RejectionReason.ACCURACY_CAP)
+            return false
+        }
+        // The accepted relocation is not a correction: dragging the filter to it would leave a velocity
+        // pointing across the jump for the next few fixes. Re-seed on it instead.
+        if (isOutlier) kalman.reset()
         feedFilter(fix)
         return true
     }
@@ -374,6 +459,8 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         // it — see currentTopSpeedMps's own doc for why that matters.
         fix.speedMps?.let { topSpeedMps = maxOf(topSpeedMps, it.toDouble()) }
         doppler.anchorOn(fix.speedMps, fix.speedAccuracyMps)
+        lastDopplerClock = fix.clock
+        counters.countStored()
         return ProcessedPoint(
             lat = fix.lat,
             lon = fix.lon,
@@ -457,15 +544,6 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
 
     private data class StoredFix(val lat: Double, val lon: Double, val clock: FixClock)
 
-    private data class Thresholds(
-        val maxAccuracyMeters: Float,
-        val movingMaxAccuracyMeters: Float,
-        val stationaryMaxAccuracyMeters: Float,
-    )
-
-    /** Selects which accuracy threshold set [process] applies; see the class doc for what stays fixed. */
-    enum class PrecisionMode { STANDARD, ULTRA }
-
     /**
      * One raw GPS fix. Everything past [ts] is optional: Android reports these fields only on some
      * providers, API levels and chipsets, and every gate that reads one is written to pass when it is
@@ -510,15 +588,11 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         /** Hard ceiling: never store a fix worse than this, in any state. */
         const val MAX_ACCURACY_METERS = 50f
 
-        /** Fine-grained cap once a reference point exists and the fix is not an implausible jump. */
+        /** Fine-grained cap once a reference point exists and the fix is not an implausible jump.
+         *  Mode-independent: ultra-precision samples faster, it does not filter harder (class doc). */
         const val MOVING_MAX_ACCURACY_METERS = 35f
         const val STATIONARY_MAX_ACCURACY_METERS = 20f
         const val STATIONARY_SPEED_THRESHOLD_MPS = 0.5
-
-        /** [PrecisionMode.ULTRA] variants: precision above all else, battery cost accepted (user opt-in). */
-        const val ULTRA_MAX_ACCURACY_METERS = 30f
-        const val ULTRA_MOVING_MAX_ACCURACY_METERS = 25f
-        const val ULTRA_STATIONARY_MAX_ACCURACY_METERS = 15f
 
         /** First-ever fix of a trip: stricter cap, bounded by [WARMUP_WINDOW_MILLIS] so it never blanks the trace. */
         const val WARMUP_MAX_ACCURACY_METERS = 25f
@@ -537,6 +611,13 @@ class TrackPointProcessor(precisionMode: PrecisionMode = PrecisionMode.STANDARD)
         const val INNOVATION_CHI_SQUARE_GATE = 9.21
 
         const val SEGMENT_GAP_MULTIPLIER = 3
+
+        /** Second, interval-independent segment-break criterion: nothing has been *stored* for this
+         *  long while fixes kept arriving (see [creditStep]). Sized well above the longest cadence the
+         *  app offers (`SettingsRepository.INTERVAL_CHOICES` tops out at 12 s, so the interval-scaled
+         *  criterion above never exceeds 36 s) and equal to the 60 s max-gap rule the stats engine
+         *  already applies to moving time, so the two agree on what counts as a pause. */
+        const val SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L
 
         /** Anchor-based minimum displacement before a fix is actually stored (see class doc). Below this,
          *  the fix is silently ignored — lastPoint/segment/distance stay frozen on the current anchor. */

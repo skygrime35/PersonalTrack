@@ -7,11 +7,17 @@ package com.personaltrack.recording.sensors
  * signal, wrong elevation, excluded by the chipset's own solution) would otherwise pull the average
  * down without reflecting what the fix was actually computed from (see `research-android-apis.md`
  * §3: typical open-sky C/N0 is 30-45 dB-Hz, below ~20 dB-Hz reads as weak/urban-canyon/NLOS).
+ *
+ * [meanCn0DbHz] is **null when no satellite is marked as used**, never `0f`: an empty used-set is a
+ * status update that landed between two solutions, not a measurement of zero signal strength.
+ * Fabricating a zero there made a single out-of-phase snapshot fail two supposedly independent
+ * quality gates at once — satellite count and C/N0 — and cost the trace a point every time; see
+ * [com.personaltrack.recording.FixGates]'s absence-of-evidence rule.
  */
 data class GnssQuality(
     val satellitesUsed: Int,
     val satellitesVisible: Int,
-    val meanCn0DbHz: Float,
+    val meanCn0DbHz: Float?,
     val atElapsedRealtimeMillis: Long,
 )
 
@@ -34,7 +40,7 @@ object GnssQualityScorer {
      * [usedInFix] and [cn0DbHz] must be parallel arrays (one entry per satellite, same index space
      * as `GnssStatus`) of the same size. [satellitesVisible] is the total satellite count regardless
      * of use. [meanCn0DbHz][GnssQuality.meanCn0DbHz] averages [cn0DbHz] over only the indices where
-     * [usedInFix] is true; `0f` when no satellite is used in the fix.
+     * [usedInFix] is true; null when no satellite is used in the fix (see [GnssQuality]).
      */
     fun score(
         usedInFix: BooleanArray,
@@ -51,7 +57,7 @@ object GnssQualityScorer {
                 cn0Sum += cn0DbHz[i]
             }
         }
-        val meanCn0 = if (usedCount > 0) cn0Sum / usedCount else 0f
+        val meanCn0 = if (usedCount > 0) cn0Sum / usedCount else null
         return GnssQuality(
             satellitesUsed = usedCount,
             satellitesVisible = satellitesVisible,

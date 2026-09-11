@@ -14,6 +14,12 @@
     <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
     <string name="notification_permission_revoked_title">Recording stopped</string>
     <string name="notification_permission_revoked_text">Location permission was revoked.</string>
+    <!-- Live recording diagnostics, ongoing notification second line: short labels next to raw
+         counts (stored/seen, then rejections grouped by cause). Keep them very short. -->
+    <string name="notification_diagnostics_gnss" translatable="false">GNSS</string>
+    <string name="notification_diagnostics_cap">cap</string>
+    <string name="notification_diagnostics_jump">jump</string>
+    <string name="notification_diagnostics_longest_gap">max</string>
 
     <string name="map_actions_open">Open map options</string>
     <string name="map_actions_close">Close map options</string>

@@ -129,6 +129,14 @@ class RecordingService : LifecycleService() {
      *  for why fire-and-forget inserts race the cleanup without this. */
     private var pendingInsertJob: Job? = null
 
+    /** The three skip counts this class owns, for the fixes that never reach [TrackPointProcessor]:
+     *  its own pre-filter on the absolute accuracy ceiling, auto-pause, and the stationary escape
+     *  hatch. Folded into the processor's own tally on publication ([currentDiagnostics]) so the
+     *  published `stored / seen` ratio covers the whole chain; reset per trip in [beginRecording]. */
+    private var preFilterCeilingDrops = 0
+    private var pausedSkips = 0
+    private var escapeHatchSkips = 0
+
     override fun onCreate() {
         super.onCreate()
         app = application as PersonalTrackApp
@@ -180,8 +188,18 @@ class RecordingService : LifecycleService() {
         // from TrackPointProcessor's own time-based segment-break check. Force it explicitly for this
         // one case instead (see TrackPointProcessor.seed's forceSegmentBreakOnNextFix).
         processor.seed(app.container.tripDao.getPoints(trip.id), forceSegmentBreakOnNextFix = preSeededForThisTrip && preSeeded.resumed)
+        // Same scope as processor.seed()'s own counter reset: these describe the run being started.
+        preFilterCeilingDrops = 0
+        pausedSkips = 0
+        escapeHatchSkips = 0
 
-        val notification = buildOngoingNotification(elapsedMillis = 0L, distanceMeters = trip.distanceMeters, paused = false)
+        val notification =
+            buildOngoingNotification(
+                elapsedMillis = 0L,
+                distanceMeters = trip.distanceMeters,
+                paused = false,
+                diagnostics = currentDiagnostics(),
+            )
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -241,15 +259,14 @@ class RecordingService : LifecycleService() {
         }
     }
 
-    /** Ultra-precision transition: swap the processor's threshold set, hold/release the wake lock that
-     *  keeps the CPU from sleeping between fixes, start/stop the barometer (ultra-only, its samples
-     *  exist purely to stamp stored points for the read-time elevation pipeline), and re-request
-     *  location updates at the new interval. None of this touches [processor]'s last-point/segment
-     *  state — only which thresholds it applies. */
+    /** Ultra-precision transition: hold/release the wake lock that keeps the CPU from sleeping between
+     *  fixes, start/stop the barometer (ultra-only, its samples exist purely to stamp stored points for
+     *  the read-time elevation pipeline), and re-request location updates at the new interval. It is a
+     *  sampling mode and nothing else: [processor] applies the same gates and the same thresholds
+     *  either way, so a mid-session toggle cannot touch its last-point/segment state. */
     private fun applyUltraPrecision(enabled: Boolean) {
         if (enabled == ultraPrecisionEnabled) return
         ultraPrecisionEnabled = enabled
-        processor.precisionMode = if (enabled) TrackPointProcessor.PrecisionMode.ULTRA else TrackPointProcessor.PrecisionMode.STANDARD
         updateWakeLock()
         sensors.setBarometerEnabled(enabled && locationWanted)
         if (locationWanted) startLocationUpdates()
@@ -342,7 +359,10 @@ class RecordingService : LifecycleService() {
         }
 
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
-        if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) return
+        if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) {
+            preFilterCeilingDrops++
+            return
+        }
         val fix = buildRawFix(location, accuracy)
 
         // The raw fix, never the filtered one, drives auto-pause: it decides what gets stored and how
@@ -364,6 +384,7 @@ class RecordingService : LifecycleService() {
         updateNotificationThrottled(paused, elapsedMillis, snapshotBeforeFix.distanceMeters)
 
         if (paused) {
+            pausedSkips++
             publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
             if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
             return
@@ -374,6 +395,7 @@ class RecordingService : LifecycleService() {
         // triggers anyway (see cleanUpStationaryJitter) — this just avoids the extra writes/segment
         // churn while waiting out pauseAfterMillis.
         if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(fix.lat, fix.lon, fix.accuracyMeters)) {
+            escapeHatchSkips++
             publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
             return
         }
@@ -473,6 +495,7 @@ class RecordingService : LifecycleService() {
                 lastLon = displayPosition.lon,
                 autoPaused = paused,
                 elapsedMillis = elapsedMillis,
+                diagnostics = currentDiagnostics(),
             )
     }
 
@@ -491,8 +514,18 @@ class RecordingService : LifecycleService() {
                 movingTimeMillis = processed.cumulativeMovingTimeMillis,
                 topSpeedMps = processor.currentTopSpeedMps,
                 elapsedMillis = System.currentTimeMillis() - startedAtTs,
+                diagnostics = currentDiagnostics(),
             )
     }
+
+    /** The published tally: [processor]'s own counters plus the fixes this class skipped before the
+     *  pipeline ever saw them (see [preFilterCeilingDrops]). */
+    private fun currentDiagnostics(): RecordingDiagnostics =
+        processor.diagnostics.withServiceSkips(
+            ceilingPreFilter = preFilterCeilingDrops,
+            paused = pausedSkips,
+            escapeHatch = escapeHatchSkips,
+        )
 
     /**
      * Queues the row for an accepted fix. The stored position stays the raw measurement (never the
@@ -579,6 +612,12 @@ class RecordingService : LifecycleService() {
             app.container.tripDao.deletePointsAfter(tripId, safeAfterTs)
             val remaining = app.container.tripDao.getPoints(tripId)
             processor.seed(remaining)
+            // seed() just cleared the processor's half of the tally (the point list it described was
+            // rewritten): this class's half has to restart with it, or the published stored/seen ratio
+            // would count skips against a pipeline count that no longer covers them.
+            preFilterCeilingDrops = 0
+            pausedSkips = 0
+            escapeHatchSkips = 0
             RecordingState.snapshot.value =
                 RecordingState.snapshot.value.copy(
                     distanceMeters = processor.currentDistanceMeters,
@@ -596,7 +635,7 @@ class RecordingService : LifecycleService() {
         val now = System.currentTimeMillis()
         if (now - lastNotificationUpdateTs < NOTIFICATION_MIN_INTERVAL_MILLIS) return
         lastNotificationUpdateTs = now
-        val notification = buildOngoingNotification(elapsedMillis, distanceMeters, paused)
+        val notification = buildOngoingNotification(elapsedMillis, distanceMeters, paused, currentDiagnostics())
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
@@ -642,14 +681,22 @@ class RecordingService : LifecycleService() {
         return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
+    /**
+     * The ongoing notification. Its second line is the live rejection tally ([DiagnosticsFormatter]),
+     * carried by [NotificationCompat.BigTextStyle] so the collapsed notification keeps showing only
+     * time and distance and the expanded one answers "why does the trace have holes" without logcat,
+     * an instrumented build or a cable.
+     */
     private fun buildOngoingNotification(
         elapsedMillis: Long,
         distanceMeters: Double,
         paused: Boolean,
+        diagnostics: RecordingDiagnostics,
     ): Notification {
         val strings = localizedContext
         val formatter = measureFormatter
         val text = formatter.elapsed(elapsedMillis) + " · " + formatter.distancePrecise(distanceMeters)
+        val diagnosticsLine = DiagnosticsFormatter.format(diagnostics, diagnosticsLabels(strings))
         val baseTitle =
             if (paused) {
                 strings.getString(R.string.notification_recording_title_paused)
@@ -666,12 +713,21 @@ class RecordingService : LifecycleService() {
             .setSmallIcon(R.drawable.ic_tile_track)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + diagnosticsLine))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent())
             .build()
     }
+
+    private fun diagnosticsLabels(strings: Context): DiagnosticsFormatter.Labels =
+        DiagnosticsFormatter.Labels(
+            gnss = strings.getString(R.string.notification_diagnostics_gnss),
+            cap = strings.getString(R.string.notification_diagnostics_cap),
+            jump = strings.getString(R.string.notification_diagnostics_jump),
+            longestGap = strings.getString(R.string.notification_diagnostics_longest_gap),
+        )
 
     private fun buildPermissionRevokedNotification(): Notification {
         val strings = localizedContext

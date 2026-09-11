@@ -12,6 +12,9 @@
     <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
     <string name="notification_permission_revoked_title">Grabación detenida</string>
     <string name="notification_permission_revoked_text">Se ha revocado el permiso de ubicación.</string>
+    <string name="notification_diagnostics_cap">límite</string>
+    <string name="notification_diagnostics_jump">salto</string>
+    <string name="notification_diagnostics_longest_gap">máx</string>
 
     <string name="map_actions_open">Abrir opciones del mapa</string>
     <string name="map_actions_close">Cerrar opciones del mapa</string>

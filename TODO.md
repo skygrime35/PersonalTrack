@@ -85,12 +85,35 @@ _(empty)_
   field validation against real accelerometer noise across chipsets before the ZUPT signal it feeds
   into `AutoPauseDetector.onFix()` is trusted beyond an advisory role.
 
-- [ ] **GNSS quality gate on `FUSED` default to watch**: `recording/FixGates.passesGnssQuality()`
-  (>= `MIN_SATELLITES_USED = 4`, mean C/N0 >= `MIN_MEAN_CN0_DB_HZ = 20f`) reads satellite status
-  regardless of `LocationSource`. The fused provider can blend in a network/Wi-Fi-derived fix that
-  reports no satellite status at all — the gate passes it on missing evidence by design (see
-  `FixGates`'s own KDoc) — so its practical bite is mostly on `RAW_GPS`. Watch whether the default
-  `FUSED` path ever needs its own signal instead of silently passing through.
+- [x] **GNSS quality gate was rejecting ordinary driving fixes** (found and fixed 2026-09-11):
+  `GnssQualityScorer` fabricated `meanCn0DbHz = 0f` on an empty used-set, so one out-of-phase
+  `GnssStatus` snapshot failed both halves of `FixGates`' gate at once, and the 20 dB-Hz floor sat
+  mid-distribution behind an athermic windscreen. Now: nullable mean C/N0, `satellitesUsed == 0`
+  read as unknown, `MIN_MEAN_CN0_DB_HZ = 15f`, and the gate split into
+  `passesSatelliteCount()`/`passesCn0()` so each rejection is counted separately. Record:
+  `AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`.
+
+- [ ] **GNSS quality gate on `FUSED` default to watch**: `recording/FixGates.passesSatelliteCount()`
+  / `passesCn0()` (>= `MIN_SATELLITES_USED = 4` when the count is non-zero, mean C/N0 >=
+  `MIN_MEAN_CN0_DB_HZ = 15f`) read satellite status regardless of `LocationSource`. The fused
+  provider can blend in a network/Wi-Fi-derived fix that reports no satellite status at all — the
+  gate passes it on missing evidence by design (see `FixGates`'s own KDoc) — so its practical bite
+  is mostly on `RAW_GPS`. Watch whether the default `FUSED` path ever needs its own signal instead
+  of silently passing through. The notification's diagnostics line now measures this directly.
+
+- [x] **Ultra-precision accuracy caps made ultra the hole-ridden mode** (found and fixed
+  2026-09-11): the 30/25/15 m `ULTRA_*` set rejected roughly four times more 3 s-plus runs than the
+  standard set on an identical stream, because raw GPS accuracy in a moving vehicle is routinely
+  25-35 m. The set and `PrecisionMode` are gone — ultra-precision is 1 Hz plus the barometer and
+  nothing else. Same record as above.
+
+- [x] **A run of rejections fabricated segment breaks** (found and fixed 2026-09-11): only the
+  minimum-displacement gate advanced `lastConsidered`, so three consecutive rejections at the user's
+  own cadence produced a phantom tunnel — losing the transition's distance and moving time with it.
+  `lastConsidered` now advances for every fix past the absolute ceiling, with
+  `SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L` added so a real blackout still breaks the trace. The
+  bearing gate's self-amplification against a frozen anchor, and the outlier-recovery path skipping
+  the accuracy cap, were fixed in the same batch. Same record as above.
 
 - [ ] **Barometer 1 hPa/s spike guard vs cable cars**: `recording/BarometricAltimeter.MAX_PRESSURE_RATE_HPA_PER_SECOND = 0.2`
   (about 1 hPa over the nominal 5 s sample period) rejects a pressure jump that fast as an
@@ -110,7 +133,19 @@ _(empty)_
   Gaussian noise alone, about one fix in a hundred is expected to fail it and be silently dropped.
   Accepted as the intended cost (a skipped point on an over-sampled trace vs. a visible spike), but
   never measured against a real trace to confirm the actual rejection rate matches the theoretical
-  one.
+  one. The notification's `jump` counter now makes that measurable in the field.
+
+- [ ] **Stage-1 diagnostics are notification-only**: `RecordingDiagnostics` is published live in
+  `RecordingSnapshot` and rendered as the ongoing notification's second line, but never persisted —
+  closing a trip discards the tally, so a hole noticed on the map afterwards can no longer be
+  attributed. Deliberate for stage 1 (no Room migration, no UI surface). A stage 2 would persist a
+  per-trip summary row and surface it on the trip detail screen.
+
+- [ ] **`SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L` assumes short polling intervals**: the second
+  segment-break criterion is interval-independent, which is safe only while
+  `SettingsRepository.INTERVAL_CHOICES` tops out at 12 s (so the interval-scaled criterion stays
+  under 36 s). Adding a 30 s or 60 s choice without revisiting this constant would break a segment
+  on almost every stored point.
 
 - [ ] **GPX export omits the new per-point columns**: `data/gpx/GpxWriter` still writes only
   `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`,

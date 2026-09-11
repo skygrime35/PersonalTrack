@@ -2,6 +2,7 @@ package com.personaltrack.recording.sensors
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,11 +19,14 @@ class GnssQualityScorerTest {
             )
         assertEquals(2, quality.satellitesUsed)
         assertEquals(3, quality.satellitesVisible)
-        assertEquals(35f, quality.meanCn0DbHz, 0.001f)
+        assertEquals(35f, requireNotNull(quality.meanCn0DbHz), 0.001f)
     }
 
     @Test
-    fun `no satellite used in fix yields zero mean and zero used count`() {
+    fun `no satellite used in fix yields a null mean, not a fabricated zero`() {
+        // A fabricated zero reads downstream as "0 dB-Hz of signal" and fails the C/N0 gate on top of
+        // the satellite-count gate, turning one out-of-phase status update into two charges against a
+        // fix the platform had just computed from a real solution.
         val quality =
             GnssQualityScorer.score(
                 usedInFix = booleanArrayOf(false, false),
@@ -31,7 +35,7 @@ class GnssQualityScorerTest {
                 atElapsedRealtimeMillis = 0L,
             )
         assertEquals(0, quality.satellitesUsed)
-        assertEquals(0f, quality.meanCn0DbHz, 0.001f)
+        assertNull(quality.meanCn0DbHz)
     }
 
     @Test(expected = IllegalArgumentException::class)

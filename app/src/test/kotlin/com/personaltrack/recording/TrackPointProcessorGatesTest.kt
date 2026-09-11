@@ -67,7 +67,24 @@ class TrackPointProcessorGatesTest {
     @Test
     fun `a fix whose mean carrier-to-noise density is below the floor is rejected`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        assertNull(processor.process(fix(45.0, 5.0001, 7_000L, meanCn0DbHz = 19f), intervalMillis))
+        assertNull(processor.process(fix(45.0, 5.0001, 7_000L, meanCn0DbHz = 14f), intervalMillis))
+    }
+
+    @Test
+    fun `a fix recorded through a windscreen is not rejected on carrier-to-noise alone`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // 19 dB-Hz: the regime a phone sits in for an entire drive behind an athermic windscreen. The
+        // old 20 dB-Hz floor rejected most of a car trip on a signal that is weak, not wrong.
+        assertNotNull(processor.process(fix(45.0, 5.0001, 7_000L, satellitesUsed = 8, meanCn0DbHz = 19f), intervalMillis))
+    }
+
+    @Test
+    fun `a satellite status reporting zero used satellites is unknown, not a failed solution`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // The platform just delivered a fix, so a solution existed: a zero used-count means the status
+        // callback landed between two solutions, not that the fix was computed from nothing. With no
+        // used satellites there is no mean C/N0 either, hence null rather than a fabricated 0f.
+        assertNotNull(processor.process(fix(45.0, 5.0001, 7_000L, satellitesUsed = 0, meanCn0DbHz = null), intervalMillis))
     }
 
     @Test
@@ -92,26 +109,30 @@ class TrackPointProcessorGatesTest {
     }
 
     // --- Bearing-consistency gate --------------------------------------------------------------
+    // The reference is the previously EXAMINED fix and the gate only applies while that reference is
+    // fresher than 3 s, so every case below is cut at a 1 s cadence. At the 7 s cadence these cases
+    // used to run at, the gate now stands down entirely -- deliberately: an implied direction measured
+    // over 7 s describes a path with turns in it, which a course reading taken now need not match.
 
     @Test
     fun `a fast fix whose reported course points the opposite way from its displacement is rejected`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
         // ~31.4 m due east, but the chip says the device is heading due west at 10 m/s: a multipath
-        // sidestep, which neither the speed gate (4.5 m/s implied) nor the accuracy gate would catch.
-        assertNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 10f, bearingDeg = 270f), intervalMillis))
+        // sidestep, which neither the speed gate (31 m/s implied) nor the accuracy gate would catch.
+        assertNull(processor.process(fix(45.0, 5.0004, 1_000L, speedMps = 10f, bearingDeg = 270f), intervalMillis))
     }
 
     @Test
     fun `a fix whose reported course agrees with its displacement passes`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        assertNotNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 10f, bearingDeg = 90f), intervalMillis))
+        assertNotNull(processor.process(fix(45.0, 5.0004, 1_000L, speedMps = 10f, bearingDeg = 90f), intervalMillis))
     }
 
     @Test
     fun `the bearing gate tolerates anything up to a right angle`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
         // Due-east displacement (bearing 90) against a reported course of 179: 89 degrees off, accepted.
-        assertNotNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 10f, bearingDeg = 179f), intervalMillis))
+        assertNotNull(processor.process(fix(45.0, 5.0004, 1_000L, speedMps = 10f, bearingDeg = 179f), intervalMillis))
     }
 
     @Test
@@ -119,7 +140,7 @@ class TrackPointProcessorGatesTest {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
         // Same contradiction as the rejection above, but at 2 m/s the reported course is noise, so the
         // gate stands down rather than trusting it.
-        assertNotNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 2f, bearingDeg = 270f), intervalMillis))
+        assertNotNull(processor.process(fix(45.0, 5.0004, 1_000L, speedMps = 2f, bearingDeg = 270f), intervalMillis))
     }
 
     @Test
@@ -128,15 +149,37 @@ class TrackPointProcessorGatesTest {
         // ~31.4 m of displacement against a 35 m accuracy radius: the implied direction is noise by
         // construction, so a contradicting course proves nothing.
         assertNotNull(
-            processor.process(fix(45.0, 5.0004, 7_000L, accuracy = 35f, speedMps = 10f, bearingDeg = 270f), intervalMillis),
+            processor.process(fix(45.0, 5.0004, 1_000L, accuracy = 35f, speedMps = 10f, bearingDeg = 270f), intervalMillis),
         )
+    }
+
+    @Test
+    fun `the bearing gate stands down once its direction reference is stale`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Exactly the contradiction rejected above, 7 s later instead of 1 s. Over 7 s of driving the
+        // straight line from the last examined fix is not the path travelled, so the implied direction
+        // is not a claim the reported course can contradict.
+        assertNotNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 10f, bearingDeg = 270f), intervalMillis))
+    }
+
+    @Test
+    fun `the gate measures from the previously examined fix, not from the frozen anchor`() {
+        // A stored anchor, then a fix the GNSS gate refuses (so the anchor stays put), then a fix whose
+        // reported course matches where it moved SINCE that refused fix and contradicts the direction
+        // from the stale anchor by 180 degrees. Measured from the anchor -- what this gate used to do --
+        // the honest fix is rejected, and each rejection freezes the anchor further: the gate feeds
+        // itself, which is how a car at constant speed accumulated multi-second holes.
+        processor.process(fix(45.0, 5.0, 0L, accuracy = 10f), intervalMillis)
+        assertNull(processor.process(fix(45.0, 5.00127, 1_000L, accuracy = 10f, satellitesUsed = 3), intervalMillis))
+        val westward = processor.process(fix(45.0, 5.00076, 2_000L, accuracy = 10f, speedMps = 20f, bearingDeg = 270f), intervalMillis)
+        assertNotNull(westward)
     }
 
     @Test
     fun `a bearing-rejected fix does not move the anchor`() {
         processor.process(fix(45.0, 5.0, 0L), intervalMillis)
-        assertNull(processor.process(fix(45.0, 5.0004, 7_000L, speedMps = 10f, bearingDeg = 270f), intervalMillis))
-        val next = processor.process(fix(45.0, 5.0001, 14_000L), intervalMillis)
+        assertNull(processor.process(fix(45.0, 5.0004, 1_000L, speedMps = 10f, bearingDeg = 270f), intervalMillis))
+        val next = processor.process(fix(45.0, 5.0001, 2_000L), intervalMillis)
         requireNotNull(next)
         assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), next.cumulativeDistanceMeters, 0.001)
     }

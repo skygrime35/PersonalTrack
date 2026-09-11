@@ -7,6 +7,17 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Recording: runs of rejected fixes no longer cut the trace into segments (every examined fix now
+  advances the segment clock; a 60 s no-accept gap is the second break criterion), the GNSS
+  quality gate no longer rejects on missing satellite data and uses a 15 dB-Hz floor, the ultra
+  mode's stricter accuracy caps are gone (ultra is 1 Hz plus barometer only), the bearing gate no
+  longer feeds back on a frozen anchor, and a segment reduced to one point is drawn as a dot.
+- Settings flows are de-duplicated so an unrelated preference write no longer restarts location
+  updates mid-recording.
+### Added
+- Recording notification shows per-reason rejection counters (stored/seen, GNSS, cap, jump,
+  longest gap) to diagnose trace holes in the field.
 
 ## [0.19.0] - 2026-09-09
 ### Added
