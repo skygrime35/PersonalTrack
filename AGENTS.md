@@ -211,7 +211,8 @@ vocabulary: `AGENTS/GLOSSARY.md`.
   telemetry, no accounts, no cloud sync of any kind.
 - **Never commit secrets**: `release.keystore`, `keystore.properties`, `.keystore-pass.txt`,
   `local.properties` are gitignored and must stay out of git. The release keystore signs both the
-  `release` and `preprod` variants and never leaves the host.
+  `release` and `preprod` variants and never leaves the host. Sole owner-decided exception: the
+  download pages' basic-auth credentials live in `README.md` (private repo, single user).
 - **Do not raise Gradle memory settings** in `gradle.properties`. This project builds on a shared
   11 GB host running other live services; the frugal values are deliberate.
 - **Never modify or push `main` directly.** Work lands on `develop` through a worktree branch;

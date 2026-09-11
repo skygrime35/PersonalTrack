@@ -9,7 +9,18 @@ A personal, fully offline GPS tracking app for Android — record your movements
 
 ## Install on your phone
 
-Two builds are published, both behind the same basic auth (credentials provided separately):
+Two builds are published, both behind the same basic auth:
+
+| Basic auth | Value |
+|---|---|
+| User | `romain` |
+| Password | `Ptrack-2026-preprod` |
+
+WARNING **Security**: these credentials are in plaintext in the README by the owner's explicit
+decision (**private** repository, single user, download page only). To rotate: on the host,
+`printf 'romain:%s\n' "$(openssl passwd -apr1 '<new>')" | sudo tee /etc/nginx/htpasswd-personaltrack`
+(`htpasswd` is not installed there), then update this table. Git history keeps old values.
+
 
 | | Page | App on the phone |
 |---|---|---|
