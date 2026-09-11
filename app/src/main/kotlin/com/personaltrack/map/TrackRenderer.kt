@@ -35,8 +35,6 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
 /**
@@ -493,25 +491,6 @@ object TrackRenderer {
 
     private fun heatmapFeatureCollection(allPoints: List<TrackPoint>): FeatureCollection =
         FeatureCollection.fromFeatures(allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
-
-    /** Groups consecutive same-`segment` points into their own LineString; segments with <2 points are dropped. */
-    private fun multiLineStringOf(points: List<TrackPoint>): MultiLineString? {
-        if (points.size < 2) return null
-        val lineStrings = mutableListOf<LineString>()
-        var currentSegment = points.first().segment
-        var buffer = mutableListOf(points.first())
-        for (p in points.drop(1)) {
-            if (p.segment != currentSegment) {
-                if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
-                buffer = mutableListOf(p)
-                currentSegment = p.segment
-            } else {
-                buffer.add(p)
-            }
-        }
-        if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
-        return if (lineStrings.isEmpty()) null else MultiLineString.fromLineStrings(lineStrings)
-    }
 
     /**
      * Inserts [layer] either at the very top of the style (above roads, buildings and labels — the

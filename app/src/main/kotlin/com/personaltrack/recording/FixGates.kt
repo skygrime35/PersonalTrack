@@ -16,38 +16,54 @@ import kotlin.math.sin
  * passes that gate. These signals are optional everywhere in Android's location stack (older
  * devices, network provider, replayed fixes), and a missing field is an absence of evidence, never
  * evidence of a bad fix.
+ *
+ * **Absence of evidence includes a field that is present but empty.** `GnssStatus` is sampled on its
+ * own callback, out of phase with the fix stream: the snapshot attached to a fix can legitimately
+ * report zero satellites used (the status update landed between two solutions) while the platform
+ * has just delivered a fix that, by definition, was computed from a solution. Reading that zero as
+ * "no satellites, reject" turns an out-of-phase sample into a hole in the trace, so a zero used-count
+ * is treated exactly like a missing one — unknown — and the mean C/N0 derived from an empty used-set
+ * is reported as null rather than fabricated as `0f`
+ * (see [com.personaltrack.recording.sensors.GnssQualityScorer]).
  */
 object FixGates {
     /**
-     * GNSS solution quality, read from the satellite status the fix was computed with. A solution on
-     * fewer than four satellites is under-determined in 3D and a mean carrier-to-noise density below
-     * ~20 dB-Hz is the indoor/deep-canyon regime where reported accuracy stops meaning anything —
-     * both produce fixes whose accuracy radius looks respectable and whose position is not.
+     * Satellite-count half of the GNSS solution-quality gate. A solution on fewer than four
+     * satellites is under-determined in 3D, so such a fix carries an accuracy radius that looks
+     * respectable and a position that does not. Zero is *unknown*, not a failure — see the class doc.
      */
-    fun passesGnssQuality(
-        satellitesUsed: Int?,
-        meanCn0DbHz: Float?,
-    ): Boolean {
-        if (satellitesUsed != null && satellitesUsed < MIN_SATELLITES_USED) return false
-        if (meanCn0DbHz != null && meanCn0DbHz < MIN_MEAN_CN0_DB_HZ) return false
-        return true
-    }
+    fun passesSatelliteCount(satellitesUsed: Int?): Boolean =
+        satellitesUsed == null || satellitesUsed == 0 || satellitesUsed >= MIN_SATELLITES_USED
+
+    /**
+     * Carrier-to-noise half of the same gate: below [MIN_MEAN_CN0_DB_HZ] the signal is the
+     * indoor/deep-canyon regime where reported accuracy stops meaning anything. Null — no satellite
+     * was reported as used, so there is nothing to average — passes, per the class doc.
+     */
+    fun passesCn0(meanCn0DbHz: Float?): Boolean = meanCn0DbHz == null || meanCn0DbHz >= MIN_MEAN_CN0_DB_HZ
 
     /**
      * Rejects a fix whose own reported course contradicts where it claims to have moved: at
      * [BEARING_GATE_MIN_SPEED_MPS] and above, GNSS course over ground is a strong, independently
      * derived signal (Doppler, not position differencing), so a fix sitting more than
-     * [BEARING_GATE_MAX_DEVIATION_DEG] off the anchor-to-fix direction is describing a position it
-     * did not travel to — the classic multipath side-step, which the speed and accuracy gates both
+     * [BEARING_GATE_MAX_DEVIATION_DEG] off the direction it just travelled is describing a position
+     * it did not travel to — the classic multipath side-step, which the speed and accuracy gates both
      * wave through because it is neither fast nor imprecise.
      *
-     * Deliberately narrow: it needs a reported bearing, a speed at which that bearing means anything,
-     * and a displacement larger than the fix's own accuracy (inside the accuracy circle the implied
-     * direction is noise by construction). Any of those missing, the fix passes.
+     * The reference is the **previously examined fix**, not the stored anchor, and the caller must
+     * not apply the gate when that reference is older than [BEARING_GATE_MAX_REFERENCE_AGE_MILLIS]:
+     * an implied direction measured over a stale reference describes a path with turns in it, which a
+     * course reading taken *now* has no reason to match. Measured against a frozen anchor the gate
+     * also self-amplifies — every rejection keeps the anchor where it is, which widens the next fix's
+     * implied direction, which makes the next rejection likelier.
+     *
+     * Deliberately narrow otherwise: it needs a reported bearing, a speed at which that bearing means
+     * anything, and a displacement larger than the fix's own accuracy (inside the accuracy circle the
+     * implied direction is noise by construction). Any of those missing, the fix passes.
      */
     fun bearingConsistent(
-        anchorLat: Double,
-        anchorLon: Double,
+        referenceLat: Double,
+        referenceLon: Double,
         fixLat: Double,
         fixLon: Double,
         distanceMeters: Double,
@@ -59,7 +75,7 @@ object FixGates {
         val speed = speedMps?.toDouble() ?: return true
         if (speed < BEARING_GATE_MIN_SPEED_MPS) return true
         if (distanceMeters <= (accuracyMeters?.toDouble() ?: 0.0)) return true
-        val implied = initialBearingDeg(anchorLat, anchorLon, fixLat, fixLon)
+        val implied = initialBearingDeg(referenceLat, referenceLon, fixLat, fixLon)
         return angularDifferenceDeg(implied, bearing) <= BEARING_GATE_MAX_DEVIATION_DEG
     }
 
@@ -91,11 +107,21 @@ object FixGates {
     /** A GNSS solution needs four satellites to be determined in 3D; below that the fix is a guess. */
     const val MIN_SATELLITES_USED = 4
 
-    /** Mean carrier-to-noise density floor, dB-Hz: below this the signal is indoor/heavy-multipath. */
-    const val MIN_MEAN_CN0_DB_HZ = 20f
+    /** Mean carrier-to-noise density floor, dB-Hz: below this the signal is indoor/heavy-multipath.
+     *  Open sky is 30-45 dB-Hz, but a phone recording from inside a vehicle sits in the low 20s all
+     *  trip long (athermic windscreen, dashboard mount) — a floor set mid-distribution there rejects
+     *  a large share of perfectly ordinary driving fixes, which is the regime this gate was never
+     *  meant to judge. 15 dB-Hz keeps the indoor/deep-canyon bite and gives that back. */
+    const val MIN_MEAN_CN0_DB_HZ = 15f
 
     /** Below this speed the reported bearing carries no information, so the gate does not apply. */
     const val BEARING_GATE_MIN_SPEED_MPS = 3.0
+
+    /** Past this age, the previously examined fix is no longer a usable direction reference for
+     *  [bearingConsistent] — see its doc. Three seconds is about a car's turn radius at urban speed:
+     *  longer than that, "where the device came from" and "where it is pointing now" legitimately
+     *  differ by more than the gate's own tolerance. */
+    const val BEARING_GATE_MAX_REFERENCE_AGE_MILLIS = 3_000L
 
     /** More than a right angle off the travelled direction: the fix and its own course disagree about
      *  which way the device went. Deliberately coarse — this gate is here to catch a sidestep, not to

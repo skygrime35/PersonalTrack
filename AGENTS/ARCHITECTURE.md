@@ -117,11 +117,19 @@ smoothing choice) over raw geometry; on runs `TrackSmoother` (geometry) and `Ele
 the stored/live numbers `TripMetrics`/`TripFinalizer`/`TrackPointProcessor` already compute.
 
 **Fix-quality pipeline** (`TrackPointProcessor`, full gate order in its own KDoc): accuracy ceiling,
-GNSS quality (`FixGates.passesGnssQuality`), warm-up cap, bearing-consistency (`FixGates.bearingConsistent`),
+GNSS quality (`FixGates.passesSatelliteCount` / `FixGates.passesCn0`, both reading an empty value as
+unknown rather than as a failure), warm-up cap, bearing-consistency (`FixGates.bearingConsistent`,
+measured from the previously examined fix and only while that reference is under 3 s old),
 then the jump test — a flat speed backstop plus the **innovation gate**
 (`TrackKalmanFilter.innovationChiSquare`, a 2-DOF Mahalanobis distance rejected past the 99 %
 chi-square quantile, `INNOVATION_CHI_SQUARE_GATE = 9.21`) — and finally the anchored
-minimum-displacement gate. The same `TrackKalmanFilter` (constant-velocity, `LocalPlane`-projected)
+minimum-displacement gate. Every branch books a reason into `RecordingDiagnostics`, published live in
+`RecordingSnapshot.diagnostics` and rendered by `DiagnosticsFormatter` as the recording notification's
+second line, so a hole in a trace names the gate that made it. A segment break is measured on fixes
+*arriving* (`lastConsidered`, advanced by every fix past the absolute ceiling whatever any later gate
+decides) plus a second criterion on the time since the last stored point
+(`SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L`) — a run of rejections must not render as a tunnel, a real
+tunnel must still break the trace. The same `TrackKalmanFilter` (constant-velocity, `LocalPlane`-projected)
 drives `TrackPointProcessor.filteredPosition` for the live HUD/map cursor; `TrackSmoother` re-derives
 a lag-free trace offline with a forward-backward (RTS) pass over the same model, per run (cut on a
 segment change or a gap past `TrackSmoother.MAX_GAP_MILLIS`). Distance credited per stored point

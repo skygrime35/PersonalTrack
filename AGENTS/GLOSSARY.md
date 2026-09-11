@@ -46,9 +46,10 @@ movement. `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRE
 
 **Accuracy gates** — `recording/TrackPointProcessor.kt` decides what is stored at all:
 `MAX_ACCURACY_METERS = 50f` overall, tightened while moving (35 m) and while stationary (20 m),
-tightened again in ultra-precision mode (30/25/15 m) and during the first
-`WARMUP_WINDOW_MILLIS = 30_000L` (25 m). A point is also dropped when it would not move the
-track by `MIN_STORE_DISPLACEMENT_METERS = 6.0`.
+and during the first `WARMUP_WINDOW_MILLIS = 30_000L` (25 m). Mode-independent: ultra-precision
+samples faster, it does not filter harder (the 30/25/15 m ultra set was removed in 0.18.1 — it
+made the mode meant to produce the finest trace produce the most holes). A point is also dropped
+when it would not move the track by `MIN_STORE_DISPLACEMENT_METERS = 6.0`.
 
 **Plausibility gate (teleport guard)** — `core/Geo.kt`:
 `plausibleDistanceMeters()` returns 0 for a pair implying more than
@@ -68,8 +69,25 @@ to `NOTIFICATION_MIN_INTERVAL_MILLIS = 10_000L`; ultra mode polls at `ULTRA_INTE
 
 **Recording snapshot / `RecordingState`** — `recording/RecordingContract.kt` and
 `recording/RecordingState.kt`: a process-wide `MutableStateFlow<RecordingSnapshot>` (status,
-tripId, distance, moving time, elapsed, top speed, last position, autoPaused). Plain singleton,
-not a bound service, so the tile and the UI survive a service kill.
+tripId, distance, moving time, elapsed, top speed, last position, autoPaused, diagnostics). Plain
+singleton, not a bound service, so the tile and the UI survive a service kill.
+
+**Recording diagnostics** — `recording/RecordingDiagnostics.kt` (`RecordingDiagnostics` snapshot +
+`RejectionCounters`, its mutable side held by `TrackPointProcessor`; `RejectionReason` names the
+gates) and `recording/DiagnosticsFormatter.kt`. Per-trip tally of fixes seen, points stored and
+rejections by cause, plus the longest span between two stored points; reset by
+`TrackPointProcessor.seed()`. `RecordingService` folds in the fixes it skips before the pipeline
+(pre-filter ceiling, auto-pause, stationary escape hatch) and renders the result as the ongoing
+notification's second line (`1199/1800 · GNSS 348 · cap 360 · jump 12 · max 6 s`). Attribution
+only — nothing reads it back as a decision.
+
+**Segment break** — a discontinuity in a recorded trace (`TrackPointProcessor` increments
+`ProcessedPoint.segment`; renderers never join across one, and neither distance nor moving time is
+credited for the transition). Three triggers: fixes stopped *arriving* for more than
+`SEGMENT_GAP_MULTIPLIER = 3` times the user's interval, measured on `lastConsidered` (every fix
+past the absolute accuracy ceiling, whatever any later gate decides about it); nothing was *stored*
+for `SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L`; or the one-shot `forceSegmentBreakOnNextFix` a
+resumed trip arms. A run of rejected fixes is deliberately not a trigger.
 
 **Quick Settings tile** — `recording/TrackingTileService.kt`, a `TileService` bound through
 `android.permission.BIND_QUICK_SETTINGS_TILE`. Tap toggles recording; its subtitle is

@@ -121,3 +121,14 @@ GPS.
 ## Registered
 
 `AGENTS/adr/README.md`'s ADR table.
+
+## Amendment (2026-09-11, 0.19.1)
+
+Field use showed the quality gates shredding traces into holes (see
+`AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`). Thresholds above
+that changed: every fix past the absolute ceiling now advances the considered-fix clock (a run of
+rejections no longer fabricates a segment break; a 60 s no-accept gap is the second break
+criterion), the GNSS gate treats missing satellite data as unknown and uses a 15 dB-Hz floor,
+the ultra-specific accuracy caps were removed (ultra means 1 Hz plus barometer only), and the
+bearing gate references the last considered fix. Rejection counters are shown in the recording
+notification.
