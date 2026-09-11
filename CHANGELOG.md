@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.19.1] - 2026-09-11
 ### Fixed
 - Recording: runs of rejected fixes no longer cut the trace into segments (every examined fix now
   advances the segment clock; a 60 s no-accept gap is the second break criterion), the GNSS
