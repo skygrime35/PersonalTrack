@@ -14,6 +14,7 @@
     <string name="notification_permission_revoked_text">Der Standortzugriff wurde entzogen.</string>
     <string name="notification_diagnostics_cap">Limit</string>
     <string name="notification_diagnostics_jump">Sprung</string>
+    <string name="notification_diagnostics_still">ruhig</string>
     <string name="notification_diagnostics_longest_gap">max</string>
 
     <string name="map_actions_open">Kartenoptionen öffnen</string>

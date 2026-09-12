@@ -107,6 +107,58 @@ class TrackPointProcessorSegmentGapsTest {
         assertEquals(1, resumed.segment)
     }
 
+    // --- Caller-side skips are not rejections either ---------------------------------------------
+
+    @Test
+    fun `a run of skipped fixes no longer fabricates a segment break`() {
+        // Ultra precision: 1 Hz requested, fixes examined every 3 s here.
+        val ultraInterval = 3_000L
+        processor.process(fix(45.0, 5.0, 0L), ultraInterval)
+        // 20 s of fixes the caller never submitted at all — auto-pause's stationary escape hatch
+        // swallowed them, which at a walking pace it did for tens of seconds at a time. They arrived
+        // like any others, so they must not read as "fixes stopped arriving": that is the 0.18.1
+        // defect one layer up, where no process() call runs to advance anything.
+        var ts = 3_000L
+        while (ts <= 21_000L) {
+            processor.noteSkipped(fix(45.0, 5.0, ts))
+            ts += 3_000L
+        }
+        val stored = processor.process(fix(45.0, 5.0001, 24_000L), ultraInterval)
+        requireNotNull(stored)
+        assertEquals(0, stored.segment)
+        // And the transition keeps its distance and moving time, which a break would have dropped.
+        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0, 5.0001), stored.cumulativeDistanceMeters, 0.001)
+        assertEquals(24_000L, stored.cumulativeMovingTimeMillis)
+    }
+
+    @Test
+    fun `a real auto-pause still breaks the segment through the no-accept criterion`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Auto-pause engages two minutes after its anchor, so by the time anything is stored again the
+        // time since the last STORED point necessarily exceeds the no-accept ceiling: reporting every
+        // skipped fix can hide a sub-minute stationary window, never a genuine pause.
+        var ts = 3_000L
+        while (ts <= 120_000L) {
+            processor.noteSkipped(fix(45.0, 5.0, ts))
+            ts += 3_000L
+        }
+        val resumed = processor.process(fix(45.0, 5.0001, 123_000L), intervalMillis)
+        requireNotNull(resumed)
+        assertEquals(1, resumed.segment)
+        assertEquals(0.0, resumed.cumulativeDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun `a skipped fix above the absolute ceiling does not hide a loss of signal either`() {
+        processor.process(fix(45.0, 5.0, 0L), intervalMillis)
+        // Same exception process() makes for the hard ceiling: a 60 m fix is a cell tower, not a
+        // position, so it must not advance the examined-fix reference and mask the blackout.
+        for (step in 1..3) processor.noteSkipped(fix(45.0, 5.0, step * 7_000L, accuracy = 60f))
+        val resumed = processor.process(fix(45.0, 5.0001, 28_000L), intervalMillis)
+        requireNotNull(resumed)
+        assertEquals(1, resumed.segment)
+    }
+
     // --- Outlier recovery runs the accuracy cap like everything else ----------------------------
 
     @Test

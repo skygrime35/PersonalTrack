@@ -8,6 +8,16 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-09-12
+### Fixed
+- Recording: jumps at walking pace. Accelerometer stillness no longer vetoes the Doppler-based
+  auto-pause resume, the stationary escape hatch never swallows a fix whose Doppler speed shows
+  movement, skipped fixes advance the segment clock (no fabricated segment break after a stationary
+  window), and the stillness detector is retuned (variance 0.02, peak-to-peak 0.65 m/s2, 5 s to
+  assert) with a window that fills at any sensor rate.
+- Recording notification: the diagnostics line shows a "still" counter (paused and escape-hatch
+  skips) when non-zero.
+
 ## [0.19.1] - 2026-09-11
 ### Fixed
 - Recording: runs of rejected fixes no longer cut the trace into segments (every examined fix now

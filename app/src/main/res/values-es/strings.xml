@@ -14,6 +14,7 @@
     <string name="notification_permission_revoked_text">Se ha revocado el permiso de ubicación.</string>
     <string name="notification_diagnostics_cap">límite</string>
     <string name="notification_diagnostics_jump">salto</string>
+    <string name="notification_diagnostics_still">quieto</string>
     <string name="notification_diagnostics_longest_gap">máx</string>
 
     <string name="map_actions_open">Abrir opciones del mapa</string>
