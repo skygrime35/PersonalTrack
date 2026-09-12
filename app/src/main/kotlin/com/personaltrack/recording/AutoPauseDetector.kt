@@ -36,23 +36,34 @@ import com.personaltrack.core.Geo
  * the position itself has not visibly drifted yet (GPS position lagging behind a real velocity
  * reading). Because drift is always measured from the fixed anchor (not fix-to-fix), any sustained real
  * movement — even slow walking — accumulates drift past the radius, then past the ambiguous band, well
- * within [pauseAfterMillis], so genuine motion is never permanently mistaken for standing still; see
- * [AutoPauseDetectorTest] for the worked cases.
+ * within [pauseAfterMillis], so genuine motion is never *permanently* mistaken for standing still. That
+ * bound is far too loose to rely on alone, though: at a 1.2 m/s walk with 20 m accuracy, crossing the
+ * band's 60 m upper bound takes 50 s, and the caller stores nothing for all of it (see
+ * [isWithinStationaryEscapeHatch]). The Doppler streak is what actually keeps a walk out of this state,
+ * within two fixes — which is why nothing vetoes it; see [AutoPauseDetectorTest] for the worked cases.
  *
- * **Accelerometer stillness ([onFix]'s `imuStill`), a third, non-GPS signal.** Both signals above are
- * derived from the same radio: position noise and Doppler share every failure mode of a bad sky view,
- * so a multipath burst can fool them together. An accelerometer saying the device is *motionless* is
- * independent evidence that nothing above the drift radius can be real travel. It is used strictly
- * asymmetrically, in both directions:
- *  - `true` makes an ambiguous-band drift count as stationary and clears both resume streaks, so a
- *    stop with a jittery sky view accumulates [pauseAfterMillis] instead of being reset by noise;
+ * **Accelerometer stillness ([onFix]'s `imuStill`), a third, non-GPS signal.** The two signals above
+ * are derived from the same radio: position noise and Doppler share every failure mode of a bad sky
+ * view, so a multipath burst can fool them together. An accelerometer saying the device is *motionless*
+ * is independent evidence that an ambiguous drift is not real travel. Its authority stops there, and
+ * the boundary is drawn by what each mistake costs — while stationary (paused, or merely candidate) the
+ * caller stores nothing, so a false stillness reading does not blur the trace, it deletes it:
+ *  - `true` makes an ambiguous-band drift count as stationary and clears the drift streak, so a stop
+ *    with a jittery sky view accumulates [pauseAfterMillis] instead of being reset by noise. That band
+ *    is GPS jitter of a few tens of metres — genuinely ambiguous — which is exactly where a second,
+ *    independent sensor is worth listening to;
+ *  - `true` deliberately does **not** veto the **Doppler resume streak** ([highSpeedStreak] /
+ *    [DOPPLER_RESUME_MPS]). A carrier-frequency shift sustained over [DOPPLER_RESUME_STREAK] fixes is
+ *    *positive* evidence of motion, produced by a different physical mechanism than position noise, and
+ *    it wins over an accelerometer that only ever reports the absence of motion. It vetoed this streak
+ *    until 0.19.2, and that is precisely how a slow walk lost its trace: [StillnessDetector] read a
+ *    hand-steady gait as motionless (its variance threshold was an unvalidated estimate sitting above
+ *    real gait variance, see its own doc), both gradual resume paths were vetoed at once, and the
+ *    stationary state — with its [isWithinStationaryEscapeHatch] skipping every fix — held until drift
+ *    crossed the band's upper bound, tens of seconds and tens of metres later;
  *  - `true` deliberately does **not** veto `obviousMovement` (drift at or beyond the band's upper
- *    bound, i.e. tens to hundreds of metres). A stuck pause is not a cosmetic defect: while paused, the
- *    caller stores no points at all, so a false stillness reading holding the pause through real travel
- *    would lose that travel outright. [StillnessDetector]'s variance threshold is explicitly an
- *    unvalidated starting estimate (see its own doc) and a smoothly cruising vehicle is exactly where
- *    it is most likely to read still, so it is never given the power to suppress a displacement that
- *    large;
+ *    bound, i.e. tens to hundreds of metres) either, for the same reason in its most extreme form: a
+ *    displacement that large is never jitter, whatever any accelerometer says;
  *  - `false` (the accelerometer says *moving*) is inert by design — a phone vibrating on a dashboard at
  *    a red light must never resume a pause by itself. It leaves the GPS-only logic exactly as it was,
  *    as does `null` (no accelerometer feed to ask).
@@ -104,8 +115,9 @@ class AutoPauseDetector(
         val dopplerMedian = medianSpeedMps()
         val stationaryByDoppler = dopplerMedian != null && dopplerMedian < DOPPLER_STATIONARY_MPS
 
-        // A motionless accelerometer vetoes every gradual resume path below (both streaks, and the
-        // band itself), never the unambiguous one — see the class doc for that asymmetry.
+        // A motionless accelerometer vetoes the ambiguous drift band (GPS jitter, where a second
+        // sensor is worth listening to) and nothing else: never the Doppler streak, never unambiguous
+        // drift — both are positive evidence of motion. See the class doc for that asymmetry.
         val stationaryByImu = imuStill == true
 
         // At or beyond the band's upper bound, drift is unambiguous movement and re-anchors alone (">="
@@ -116,7 +128,7 @@ class AutoPauseDetector(
             drift > adaptiveDriftThreshold && drift < ambiguousBandUpperBound && !stationaryByDoppler && !stationaryByImu
 
         driftStreak = if (ambiguousMovement) driftStreak + 1 else 0
-        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS && !stationaryByImu) highSpeedStreak + 1 else 0
+        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS) highSpeedStreak + 1 else 0
         val resumesByDrift = obviousMovement || driftStreak >= DRIFT_RESUME_STREAK
         val resumesByDoppler = highSpeedStreak >= DOPPLER_RESUME_STREAK
 
@@ -147,13 +159,22 @@ class AutoPauseDetector(
      * accelerometer evidence alone would *drop real points from storage* on a false stillness reading —
      * the same asymmetry the class doc gives for never resuming on an accelerometer "moving" reading,
      * pointing the other way.
+     *
+     * [speedMps] is the one piece of evidence that switches the hatch off entirely rather than sizing
+     * it: a fix whose own Doppler speed exceeds [DOPPLER_RESUME_MPS] is a *moving* fix, and no moving
+     * fix is "obvious stationary jitter" to be dropped, however close to the anchor it still is. This
+     * matters exactly one fix before the Doppler streak confirms the resume — at a walking pace, that
+     * first fix would otherwise be skipped, and every later one too for as long as any other signal
+     * (a stale near-zero median, a stillness reading) keeps the streak from completing.
      */
     fun isWithinStationaryEscapeHatch(
         lat: Double,
         lon: Double,
         accuracyMeters: Float?,
+        speedMps: Float?,
     ): Boolean {
         if (!isCandidateStationary) return false
+        if (speedMps != null && speedMps > DOPPLER_RESUME_MPS) return false
         val la = anchorLat ?: return false
         val lo = anchorLon ?: return false
         val distance = Geo.haversineMeters(la, lo, lat, lon)

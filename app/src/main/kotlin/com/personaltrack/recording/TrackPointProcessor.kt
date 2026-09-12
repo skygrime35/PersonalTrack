@@ -123,6 +123,12 @@ import com.personaltrack.data.db.TrackPointEntity
  *    by the gate), the sum of moving-time increments across a segment telescopes to exactly
  *    `lastStoredTs - firstStoredTsOfSegment`, so real elapsed moving time is never inflated or lost by
  *    how many fixes the gate silently skipped in between.
+ *
+ * A fix the caller never submits at all — auto-paused, or swallowed by
+ * [AutoPauseDetector.isWithinStationaryEscapeHatch] — reaches none of that accounting, so it must be
+ * reported through [noteSkipped] instead: this is the same defect as a run of rejections, one layer up.
+ * A caller-side skip run leaves [lastConsidered] frozen just as a rejection run used to, and fabricates
+ * exactly the "fixes stopped arriving" break the rule above exists to prevent.
  */
 class TrackPointProcessor {
     private var lastPoint: StoredFix? = null
@@ -305,6 +311,37 @@ class TrackPointProcessor {
             return store(fix, currentSegment)
         }
         return processAgainstAnchor(fix, previous, previousConsidered, gapSinceLastConsidered, intervalMillis)
+    }
+
+    /**
+     * Reports a fix the caller deliberately did **not** submit to [process] — [RecordingService] calls
+     * this on its auto-paused branch and on [AutoPauseDetector.isWithinStationaryEscapeHatch]'s, the two
+     * places where storage is suspended on purpose. It advances [lastConsidered] and nothing else, which
+     * is the whole point: a run of such skips would otherwise leave the examined-fix reference frozen
+     * and make the next stored fix measure a gap that never happened, fabricating a segment break —
+     * exactly the 0.18.1 defect (see the class doc's two-gap note), except one layer up, where no
+     * `process()` call ran to advance anything. At a walking pace that run lasted tens of seconds, so
+     * every escape of the stationary state started a new segment: a visible hole, and the transition's
+     * distance and moving time dropped with it.
+     *
+     * What it deliberately leaves untouched:
+     *  - **the counters** — the caller owns its own skip tallies (`pausedSkips` / `escapeHatchSkips`,
+     *    folded in by [RecordingDiagnostics.withServiceSkips]); counting here would double them;
+     *  - **[lastPoint], the Kalman filter and the Doppler integral** — a skipped fix cleared no gate, so
+     *    it is not a measurement this pipeline may fold in, and the anchor stays where storage left it;
+     *  - **a fix past [MAX_ACCURACY_METERS]** — the same exception [process] makes for the absolute
+     *    ceiling: such a fix is indistinguishable from no fix at all and must not hide a real loss of
+     *    signal from the arrival-cadence check.
+     *
+     * A real auto-pause still breaks the segment, on the second criterion rather than this one: it
+     * engages only [AutoPauseDetector.DEFAULT_PAUSE_AFTER_MILLIS] after its anchor, so by the time
+     * anything is stored again `gapMillis` necessarily exceeds [SEGMENT_BREAK_NO_ACCEPT_MILLIS]. A
+     * shorter stationary window (never paused) now joins across instead, which is the honest reading:
+     * under the pause threshold, the app counts a stop as movement by design.
+     */
+    fun noteSkipped(fix: RawFix) {
+        if (fix.accuracyMeters != null && fix.accuracyMeters > MAX_ACCURACY_METERS) return
+        lastConsidered = StoredFix(fix.lat, fix.lon, fix.clock)
     }
 
     private fun processAgainstAnchor(

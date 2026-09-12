@@ -80,10 +80,32 @@ _(empty)_
 > devices in the field — none of it blocks the feature, all of it needs real-world confirmation
 > before being trusted further.
 
-- [ ] **`StillnessDetector` variance threshold unvalidated**: `recording/sensors/StillnessDetector.DEFAULT_VARIANCE_THRESHOLD = 0.05`
-  is a starting estimate, not sourced from a measured noise floor — see the class's own KDoc. Needs
-  field validation against real accelerometer noise across chipsets before the ZUPT signal it feeds
-  into `AutoPauseDetector.onFix()` is trusted beyond an advisory role.
+- [ ] **`StillnessDetector` thresholds measured on synthetic signals, not on real devices** (retuned
+  2026-09-12 after the walking-jumps report): `DEFAULT_VARIANCE_THRESHOLD = 0.02` (was 0.05) plus
+  `MAX_PEAK_TO_PEAK_MPS2 = 0.65`, `ASSERT_AFTER_MILLIS = 5_000` (was 3_000), clearing on a single
+  non-quiet window. Chosen from 2 s windows at 16 Hz (`StillnessDetectorTest`, seeded): slow walk
+  (0.4 m/s^2 gait) variance 0.052-0.109 and peak-to-peak 0.739-1.169; gentler 0.25 m/s^2 gait
+  0.019-0.052 (mean 0.039) — under the old threshold, which is what let a walk read as motionless;
+  phone flat on a table 0.0004-0.0015; car idling at a red light 0.0047-0.0164 with peak-to-peak
+  0.28-0.57. Margins against the red-light case are thin on purpose (1.2x on variance, 1.14x on
+  peak-to-peak): a false "moving" is inert, a false "still" loses trace. **Still owed**: confirmation
+  against real accelerometer noise floors, which vary by chipset — and the known detection floor,
+  a gait under ~0.2 m/s^2 (a glide with the phone perfectly steady), where a 2 s window cannot
+  separate the gait from a 0.1 m/s^2 noise floor at all. Record:
+  `AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`.
+
+- [x] **The accelerometer veto over Doppler resume evidence** (found and fixed 2026-09-12): a
+  stillness reading vetoed both of `AutoPauseDetector`'s gradual resume paths, so a slow walk stayed
+  in the candidate-stationary state — nothing stored — until drift crossed the 30-60 m band, then
+  escaped with a fabricated segment break. Now: `imuStill` vetoes only the ambiguous drift band, the
+  escape hatch stands down for a fix above `DOPPLER_RESUME_MPS`, and `TrackPointProcessor.noteSkipped`
+  keeps caller-side skips from fabricating breaks. Same record as above.
+
+- [x] **`StillnessDetector`'s window-full test was device-dependent** (found and fixed 2026-09-12):
+  it required a retained sample exactly `windowMillis` old, which only happens when the sample period
+  divides 2 s — satisfied on 97 % of samples at 20.000 ms but 0.2 % at 19.99 ms and never at 66.5 ms,
+  so on some devices `isStill` could never assert at all. Measured from the feed's own start now,
+  with a minimum sample count and a history restart after a window-long gap. Same record as above.
 
 - [x] **GNSS quality gate was rejecting ordinary driving fixes** (found and fixed 2026-09-11):
   `GnssQualityScorer` fabricated `meanCn0DbHz = 0f` on an empty used-set, so one out-of-phase

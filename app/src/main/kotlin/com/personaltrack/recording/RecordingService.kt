@@ -132,7 +132,10 @@ class RecordingService : LifecycleService() {
     /** The three skip counts this class owns, for the fixes that never reach [TrackPointProcessor]:
      *  its own pre-filter on the absolute accuracy ceiling, auto-pause, and the stationary escape
      *  hatch. Folded into the processor's own tally on publication ([currentDiagnostics]) so the
-     *  published `stored / seen` ratio covers the whole chain; reset per trip in [beginRecording]. */
+     *  published `stored / seen` ratio covers the whole chain; reset per trip in [beginRecording]. The
+     *  last two are also the notification's `still` group (shown only when non-zero, see
+     *  [DiagnosticsFormatter]): no gate ever sees those fixes, so nothing else on that line can reveal
+     *  a stationary state that latched onto real travel. */
     private var preFilterCeilingDrops = 0
     private var pausedSkips = 0
     private var escapeHatchSkips = 0
@@ -385,6 +388,10 @@ class RecordingService : LifecycleService() {
 
         if (paused) {
             pausedSkips++
+            // The fix did arrive; storage is suspended on purpose. Tell the processor so a skip run
+            // cannot fabricate a segment break out of its own duration — see noteSkipped's own doc,
+            // including why a real pause still breaks the segment (on the no-accept criterion).
+            processor.noteSkipped(fix)
             publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
             if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
             return
@@ -394,8 +401,9 @@ class RecordingService : LifecycleService() {
         // anchor: skip storing it. It would get deleted retroactively once the pause actually
         // triggers anyway (see cleanUpStationaryJitter) — this just avoids the extra writes/segment
         // churn while waiting out pauseAfterMillis.
-        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(fix.lat, fix.lon, fix.accuracyMeters)) {
+        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)) {
             escapeHatchSkips++
+            processor.noteSkipped(fix)
             publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
             return
         }
@@ -726,6 +734,7 @@ class RecordingService : LifecycleService() {
             gnss = strings.getString(R.string.notification_diagnostics_gnss),
             cap = strings.getString(R.string.notification_diagnostics_cap),
             jump = strings.getString(R.string.notification_diagnostics_jump),
+            still = strings.getString(R.string.notification_diagnostics_still),
             longestGap = strings.getString(R.string.notification_diagnostics_longest_gap),
         )
 

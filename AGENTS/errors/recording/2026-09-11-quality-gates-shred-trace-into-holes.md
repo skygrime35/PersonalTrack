@@ -1,9 +1,9 @@
 ---
-symptom: "frequent multi-second holes in recorded traces, straight lines across real movement, phantom segment breaks"
+symptom: "frequent multi-second holes in recorded traces, straight lines across real movement, phantom segment breaks, small jumps in the trace while walking slowly"
 domain: recording
 status: fixed
 first_seen: 2026-09-11
-last_seen: 2026-09-11
+last_seen: 2026-09-12
 ---
 # Trace-fidelity gates shredded the trace they were added to protect
 
@@ -28,6 +28,9 @@ more, longest 6 s.
 - `app/src/main/kotlin/com/personaltrack/recording/sensors/GnssQualityScorer.kt` (C/N0 mean)
 - `app/src/main/kotlin/com/personaltrack/recording/RecordingService.kt` (ultra-precision wiring,
   notification)
+- `app/src/main/kotlin/com/personaltrack/recording/AutoPauseDetector.kt` (stationary state, resume
+  paths, escape hatch) and `recording/sensors/StillnessDetector.kt` (the accelerometer verdict that
+  drives them) — the 2026-09-12 recurrence
 
 Introduced by the tracking-precision programme (commit `3bec478`, ADR
 `AGENTS/adr/0005-tracking-precision-pipeline.md`), fixed in the 0.18.1 batch.
@@ -62,6 +65,22 @@ Five independent causes, each individually defensible, compounding:
    the implied direction is not even the right question — the path has turns in it.
 5. **Outlier recovery skipped the accuracy cap**, accepting on relocation confirmation alone a fix
    its neighbours would have been refused.
+6. **(2026-09-12) The same defect one layer above the gates: a run of fixes the service never
+   submitted.** `AutoPauseDetector`'s candidate-stationary state makes `RecordingService.handleFix`
+   skip storage entirely (`isWithinStationaryEscapeHatch`, radius `2 * max(15 m, 1.5 * accuracy)` =
+   30-60 m), and `process()` is never called for those fixes — so cause 1's repair, which advances
+   `lastConsidered` *inside* `process()`, could not help: nothing advanced at all. Three things had to
+   line up, and did: (a) `StillnessDetector`'s variance threshold (0.05 m^2/s^4, an unvalidated
+   estimate) sat *above* the measured variance of a hand-steady slow walk, so the accelerometer
+   reported "motionless" while the owner walked; (b) that reading vetoed **both** gradual resume paths
+   of `AutoPauseDetector.onFix` — the ambiguous drift-band streak *and* the Doppler high-speed streak
+   — leaving only `obviousMovement` (drift past the band's 30-60 m upper bound) to end the state, i.e.
+   25-50 s of walking at 1.2 m/s with nothing stored; (c) the fix that finally escaped measured
+   `gapSinceLastConsidered` over that whole window and fabricated a segment break, so the escape was
+   not merely a jump but a hole with its distance and moving time dropped. Version archaeology
+   confirms the regression window: at tag `v0.18.0` (the owner's production) `recording/sensors/`
+   does not exist and `AutoPauseDetector` has no `imuStill` parameter, so the Doppler streak resumed
+   within two fixes and the hatch closed almost immediately at a walking pace.
 
 ## Attempts
 
@@ -76,6 +95,33 @@ Five independent causes, each individually defensible, compounding:
 - **2026-09-11 — rejected: drop the GNSS gate entirely.** It does catch genuinely under-determined
   solutions. The defect was fabricating evidence (a `0f` mean) and reading an empty reading as a
   failure, not the gate's existence.
+- **2026-09-12 — the stillness threshold, measured instead of estimated.** Synthetic accelerometer
+  magnitude signals at 16 Hz (`StillnessSensor`'s rate) over the detector's 2 s windows, seeded and
+  reproducible (`StillnessDetectorTest`): a slow hand-steady walk (0.4 m/s^2 gait at 1.6 Hz on a
+  0.1 m/s^2 noise floor) measures variance 0.052-0.109 and peak-to-peak 0.739-1.169; a gentler
+  0.25 m/s^2 gait measures 0.019-0.052 (mean 0.039) — **mostly under the shipped 0.05 threshold**, and
+  even the 0.4 m/s^2 gait's quietest window cleared it by only 5 %. The reference quiet cases: phone
+  flat on a table (0.03 m/s^2 noise) 0.0004-0.0015, phone idling in a car at a red light (0.1 m/s^2
+  noise) 0.0047-0.0164 with peak-to-peak 0.28-0.57. Hence 0.02 plus a peak-to-peak bound of 0.65,
+  which catches the gait excursion a whole window's variance dilutes.
+- **2026-09-12 — found while retuning: the window-full test was device-dependent.** The detector
+  asked for a *retained* sample at least `windowMillis` old, which eviction only ever produces when
+  the sample period divides 2 s exactly. Measured over truncated-millisecond timestamps: satisfied on
+  97 % of samples at a 20.000 ms period and 99.5 % at 66.667 ms, but 0.2 % at 19.99 ms and **never**
+  at 66.5 ms — so on a device whose real period is not a divisor of 2 s, `isStill` could never assert
+  and the whole accelerometer signal was silently dead. Which side of that coin the owner's device
+  fell on is not known from the report; the diagnostics line now answers it directly (see "How to
+  recognise it next time").
+- **2026-09-12 — rejected: keep the accelerometer veto and only retune the threshold.** A threshold
+  is a guess about a noise floor that varies by chipset; the veto over *positive* Doppler evidence is
+  wrong at any threshold. An accelerometer reports the absence of motion, a carrier-frequency shift
+  sustained over two fixes reports its presence, and the second outranks the first. The veto now
+  survives only for the ambiguous drift band, which is genuinely GPS jitter.
+- **2026-09-12 — rejected: shrink the escape-hatch radius at walking pace.** Any radius is still a
+  radius: with a false stillness reading holding the state, a slow enough walk stays inside whatever
+  number is chosen. The hatch now *stands down entirely* for a fix whose own Doppler speed exceeds
+  the resume threshold, and skipped fixes are reported to the processor so they can no longer
+  fabricate a break.
 
 ## Fix
 
@@ -98,17 +144,49 @@ Batch 0.18.1, branch `fix/track-gaps`:
 - Stage-1 diagnostics: `RecordingDiagnostics` / `RejectionCounters` / `DiagnosticsFormatter`,
   published in `RecordingSnapshot.diagnostics`.
 
+Batch 0.19.2, branch `fix/walk-jumps` (the 2026-09-12 recurrence, cause 6):
+
+- `AutoPauseDetector.onFix`: `imuStill == true` no longer vetoes the Doppler resume streak
+  (`highSpeedStreak`), only the ambiguous drift band. Two consecutive fixes above
+  `DOPPLER_RESUME_MPS` now end the stationary state whatever the accelerometer says.
+- `AutoPauseDetector.isWithinStationaryEscapeHatch` takes the fix's own `speedMps` and returns false
+  outright above `DOPPLER_RESUME_MPS`: a moving fix is never "obvious stationary jitter".
+- `TrackPointProcessor.noteSkipped(fix)`, called by `handleFix` on the paused and escape-hatch
+  branches: advances `lastConsidered` (and nothing else) for a fix the caller deliberately did not
+  submit, so a skip run cannot fabricate a break. A real auto-pause still breaks the segment through
+  `SEGMENT_BREAK_NO_ACCEPT_MILLIS`, since it engages 120 s after its own anchor.
+- `StillnessDetector`: variance threshold 0.05 -> 0.02 plus `MAX_PEAK_TO_PEAK_MPS2 = 0.65`, assert
+  delay 3 s -> 5 s, and clearing on a single non-quiet window (a false "still" loses trace, a false
+  "moving" is inert — the asymmetry is written down in the class doc). The window-full test is now
+  measured from the feed's own start with a minimum sample count, and a gap as long as the window
+  restarts the history.
+- `DiagnosticsFormatter`: a `still` group, shown only when non-zero, carrying
+  `pausedSkips + escapeHatchSkips` — the fixes no gate ever saw.
+
 ## Recurrences
 
-(none)
+- **2026-09-12** — same symptom class (jumps, phantom segment breaks), new regime (slow walking, on
+  foot, ultra + `RAW_GPS`) and a cause one layer above the gate chain: fixes the service never
+  submitted to `process()` at all. See cause 6 in "Why it matters", the four 2026-09-12 entries in
+  "Attempts", and the 0.19.2 batch in "Fix". Recorded here rather than as a new record because it is
+  cause 1 reappearing through an uncovered path: "a run of non-stores must not read as a loss of
+  signal" was fixed inside `process()`, and the fixes at issue never got there.
 
 ## How to recognise it next time
 
 Expand the recording notification: its second line is the live tally,
-`stored/seen · GNSS n · cap n · jump n · max n s`. On a healthy drive the ratio sits near 1 and
-`max` near the polling interval. A `max` of several seconds names the hole; whichever of GNSS / cap
-/ jump is climbing names the gate that made it. The per-reason counters behind those four groups
-are in `RecordingSnapshot.diagnostics`.
+`stored/seen · GNSS n · cap n · jump n · [still n ·] max n s`. On a healthy drive the ratio sits near
+1 and `max` near the polling interval. A `max` of several seconds names the hole; whichever of GNSS /
+cap / jump is climbing names the gate that made it. The per-reason counters behind those groups are
+in `RecordingSnapshot.diagnostics`.
+
+`still` is the group added for this recurrence, and it is the only one that can name the 2026-09-12
+cause: it counts the fixes auto-pause or its escape hatch swallowed *before* any gate, so no other
+group can see them. It is absent while zero, which is the normal case. **Non-zero while moving means
+the stationary state has latched onto real travel** — the defect above, or a new variant of it. Zero
+while the trace still jumps means the accelerometer signal is not involved at all (it may simply
+never be asserting on that device, see the window-full attempt above), and the honest next suspect is
+raw GNSS noise itself: `RAW_GPS` stores unsmoothed measurements, where 0.18.0 recorded fused ones.
 
 ## Links
 
