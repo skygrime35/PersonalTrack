@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.19.2] - 2026-09-12
 ### Fixed
 - Recording: jumps at walking pace. Accelerometer stillness no longer vetoes the Doppler-based
   auto-pause resume, the stationary escape hatch never swallows a fix whose Doppler speed shows
