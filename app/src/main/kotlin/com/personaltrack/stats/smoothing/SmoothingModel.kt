@@ -1,0 +1,151 @@
+package com.personaltrack.stats.smoothing
+
+/**
+ * Every tuning constant of [RobustTrackSmoother], in one place, each with the reason for its value.
+ * Values were chosen against the synthetic evaluation in `SmootherEvaluationTest` (walk, slow walk,
+ * stop-and-go, bike, car; 1 s and 7 s sampling; 2 % multipath outliers); retune there, not here.
+ */
+internal object SmoothingModel {
+    // --- Runs ---------------------------------------------------------------------------------
+
+    /** Past this, the constant-velocity link between two fixes is fiction and the track is cut into
+     *  independent runs. Same horizon as the legacy [com.personaltrack.stats.TrackSmoother], so a
+     *  7 s cadence missing one fix (14 s) is still bridged. */
+    const val MAX_GAP_MILLIS = 15_000L
+
+    /** Below three points a run has no interior: the endpoints would carry the whole estimate and
+     *  the robust residuals would be meaningless. Such runs come back raw. */
+    const val MIN_RUN_POINTS = 3
+
+    /** Duplicate or out-of-order timestamps would make the predicted covariance singular. */
+    const val MIN_STEP_SECONDS = 0.001
+
+    // --- Position measurement -----------------------------------------------------------------
+
+    /** `R = accuracy^2` per axis. Android's accuracy is a 68 % *radius*, about 1.5 per-axis sigmas,
+     *  so this is deliberately conservative: it leaves margin for the optimistic accuracies of urban
+     *  multipath, and the robust kernel constants below are expressed in this same unit. */
+    const val FALLBACK_ACCURACY_METERS = 20.0
+
+    /** An optimistic (or zero) accuracy must not pin the estimate to a single fix. */
+    const val MIN_ACCURACY_METERS = 1.0
+
+    // --- Doppler velocity measurement ---------------------------------------------------------
+
+    /** Speed sigma when the fix stored a speed but no speed accuracy: conservative, so an
+     *  unqualified speed still helps without overruling the positions. */
+    const val FALLBACK_SPEED_ACCURACY_MPS = 1.0
+
+    /** Some chipsets report near-zero speed accuracy; below this the velocity would be treated as
+     *  exact and a single glitch would bend the track. */
+    const val MIN_SPEED_ACCURACY_MPS = 0.1
+
+    /**
+     * Below this Doppler speed the bearing is ignored, even when stored. Fused providers hold or
+     * freeze the last heading at walking-stop speeds, so a bearing there is not a measurement of the
+     * current direction. The speed alone still constrains the velocity (see [LOW_SPEED_LINEARIZATION_MPS]).
+     */
+    const val BEARING_MIN_SPEED_MPS = 1.0
+
+    /**
+     * Heading error that remains however fast the receiver moves (heading smoothing and latency in
+     * the provider). The rest of the bearing variance is `(speedSigma / speed)^2`: that is what a
+     * velocity *vector* measured with isotropic noise `speedSigma` looks like in polar form, and it
+     * makes the bearing weaker as the speed drops. Cross-track velocity variance is therefore
+     * `speedSigma^2 + (speed * floor)^2`.
+     */
+    const val BEARING_FLOOR_RADIANS = 5.0 * Math.PI / 180.0
+
+    /**
+     * Speed-only constraint (no usable bearing): below this linearisation speed the direction of
+     * motion is unknown, so the reading acts as an isotropic low-velocity constraint (the zero
+     * velocity update); above it, as a constraint on the velocity magnitude along the estimated
+     * direction (an EKF linearisation, re-linearised on the smoothed velocity on every pass).
+     */
+    const val LOW_SPEED_LINEARIZATION_MPS = 0.5
+
+    // --- Process noise (continuous white-noise acceleration, per axis) ------------------------
+
+    /** Apparent regime from the highest Doppler speed within this many points either side: a max,
+     *  so a braking or turning moment keeps the higher-dynamics noise of the regime around it. */
+    const val REGIME_HALF_WINDOW_POINTS = 3
+
+    const val WALK_MAX_SPEED_MPS = 2.5
+    const val CYCLE_MAX_SPEED_MPS = 8.0
+
+    /**
+     * Acceleration sigmas, m/s^2, deliberately below the peak accelerations of each regime (a 5 m/s
+     * bike turn of radius 10 m is 2.5 m/s^2, a 30 m roundabout at 10 m/s 3.3 m/s^2): with a Doppler
+     * velocity at every fix the turn is carried by the velocity measurements, and a turn the Doppler
+     * sees between two sparse fixes raises `q` on its own ([MANEUVER_Q_SCALE]). These only set how
+     * hard straight stretches are smoothed. Doubling cycle/drive cost 4 % RMS in the evaluation for
+     * no measurable corner gain.
+     */
+    const val WALK_ACCELERATION_SIGMA = 0.5
+    const val CYCLE_ACCELERATION_SIGMA = 1.0
+    const val DRIVE_ACCELERATION_SIGMA = 2.0
+
+    /** Stillness regime (see [ProcessNoise]): below this smoothed speed over the whole window. */
+    const val STILL_MAX_SPEED_MPS = 0.3
+
+    /** A parked receiver: the model may still absorb the slow wander of the fixes' correlated error,
+     *  not their second-to-second noise. */
+    const val STILL_ACCELERATION_SIGMA = 0.05
+
+    /** A Doppler velocity change counts as a manoeuvre beyond this many sigmas of its own noise
+     *  (about 2 % false alarms on a straight for a 2D Rayleigh-distributed noise norm). */
+    const val MANEUVER_NOISE_FACTOR = 2.0
+
+    /**
+     * `q = scale * excess^2 / dt` for a manoeuvre the Doppler saw ([ProcessNoise]). With scale 1 the
+     * step's velocity noise is exactly the measured change, but its position noise
+     * (`excess * dt / sqrt(3)`) assumes the change is spread evenly over the step, whereas a corner
+     * takes 2-3 s of a 7 s step and can displace the path by up to `excess * dt / 2`. Scale 3 gives
+     * `excess * dt` at one sigma: the worst case fits comfortably, straights are untouched.
+     */
+    const val MANEUVER_Q_SCALE = 3.0
+
+    /** No Doppler speed anywhere near the point (old or imported data): the legacy smoother's value,
+     *  which covers walking to driving with a single number. */
+    const val DEFAULT_ACCELERATION_SIGMA = 1.5
+
+    // --- Initial state ------------------------------------------------------------------------
+
+    /** Effectively uninformative, so the first fix's own robust weight decides its influence. */
+    const val INITIAL_POSITION_VARIANCE = 1.0e8
+
+    /** Must span every speed a run can start at (same value as the legacy smoother). */
+    const val INITIAL_SPEED_SIGMA_MPS = 25.0
+
+    // --- Robust reweighting (IRLS) ------------------------------------------------------------
+
+    /**
+     * Forward + backward passes per run. The first is a plain (all weights 1) smoother, the second
+     * uses Huber weights from its residuals, the third Cauchy weights from the second's. Huber is
+     * convex, so it reaches the right basin from the plain start; Cauchy is redescending, so a
+     * 30-80 m multipath excursion ends up with almost no influence instead of a bounded one.
+     */
+    const val PASSES = 3
+
+    /** Huber threshold on the normalised residual `|residual| / sigma`. With sigma the (conservative)
+     *  accuracy, a correctly reported inlier stays under 2 about 99 % of the time. */
+    const val HUBER_THRESHOLD = 2.0
+
+    /** Cauchy scale, same unit: weight 0.69 at 1, 0.36 at 2, 0.08 at 5, 0.02 at 10. A typical inlier
+     *  (normalised residual ~0.8 under the conservative accuracy) keeps ~0.8; a 30-80 m excursion
+     *  reported at 10-20 m ends near 0.1. 2.0 left outliers at twice that weight and cost 1 % RMS. */
+    const val CAUCHY_SCALE = 1.5
+
+    /** Keeps `R / weight` finite. */
+    const val MIN_WEIGHT = 1.0e-4
+
+    // --- Incremental tail smoothing -----------------------------------------------------------
+
+    /** History re-smoothed before the requested tail so that its start sees nearly the same past a
+     *  full pass would. 60 s: past that age a smoothed point moves by at most 0.25 m when later fixes
+     *  arrive (evaluation scenarios), so an older prefix can be frozen at no visible cost. */
+    const val TAIL_OVERLAP_MILLIS = 60_000L
+
+    /** At sparse cadences 60 s is only a few fixes; never fewer than this many. */
+    const val MIN_TAIL_OVERLAP_POINTS = 10
+}
