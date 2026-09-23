@@ -26,4 +26,4 @@ Structural decisions of PersonalTrack, in [MADR](https://adr.github.io/madr/) fo
 | [0002](0002-dem-offline-store.md) | DEM offline store: standalone SQLite + app-scoped OkHttp downloader | accepted |
 | [0003](0003-corridor-3d-chunks.md) | Corridor 3D prefetch: persistent chunk queue + two refcounted stores | accepted (feature parked in 0.4.1 — see `AGENTS/terrain3d-parked.md`) |
 | [0004](0004-develop-main-preprod-flow.md) | `develop`/`main` flow with a side-by-side `preprod` build type | accepted |
-| [0005](0005-tracking-precision-pipeline.md) | Tracking precision: raw-authoritative storage, read-time presentation, offline-only signal fusion | accepted |
+| [0005](0005-tracking-precision-pipeline.md) | Tracking precision: raw-authoritative storage, read-time presentation, offline-only signal fusion | accepted, superseded in part (0.20.0: recording back to 0.18.0, elevation down to the geoid) |

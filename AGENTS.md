@@ -329,7 +329,7 @@ Exception: `AGENTS/graphify-out/` is a generated dated snapshot, exempt.
 - `AGENTS/GLOSSARY.md` — domain vocabulary, each term anchored on a real class.
 - `AGENTS/errors/README.md` — fixed-error registry: rules, template, index.
 - `AGENTS/adr/README.md` — ADR convention and table (0001 offline maps, 0002 DEM store, 0003
-  corridor chunks, 0004 develop/main flow).
+  corridor chunks, 0004 develop/main flow, 0005 tracking precision, superseded in part in 0.20.0).
 - `AGENTS/terrain3d-parked.md` — true-3D screen and corridor prefetch removed in 0.4.1: inventory,
   lessons, reinstatement runbook (git tag `terrain3d-v0.4.0`).
 - `TODO.md` — debt register (`TODO §N`). `DOCS/IDEAS.md` — product ideas.

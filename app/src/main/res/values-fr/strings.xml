@@ -12,10 +12,6 @@
     <string name="notification_recording_title_ultra_suffix">%1$s · Ultra</string>
     <string name="notification_permission_revoked_title">Enregistrement arrêté</string>
     <string name="notification_permission_revoked_text">L\'autorisation de localisation a été retirée.</string>
-    <string name="notification_diagnostics_cap">plafond</string>
-    <string name="notification_diagnostics_jump">saut</string>
-    <string name="notification_diagnostics_still">immobile</string>
-    <string name="notification_diagnostics_longest_gap">max</string>
 
     <string name="map_actions_open">Ouvrir les options de la carte</string>
     <string name="map_actions_close">Fermer les options de la carte</string>

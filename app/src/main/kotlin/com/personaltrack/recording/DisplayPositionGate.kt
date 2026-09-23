@@ -22,13 +22,6 @@ import com.personaltrack.core.Geo
  *  - its GPS-reported (Doppler) speed, when available, is under [STATIONARY_SPEED_MPS].
  * Either condition failing re-anchors immediately on that very fix — resuming movement is never
  * delayed more than the current call, i.e. it reacts on the first fix that shows it, not the next one.
- *
- * The `lat`/`lon` fed to [update] are whatever the caller decided to display — since the tracking-
- * precision work that is [TrackPointProcessor.filteredPosition] when the Kalman filter holds a usable
- * estimate, and the raw fix otherwise (see [RecordingService]'s `resolveDisplayPosition`). Nothing
- * here depends on which: this gate only compares a position to its own anchor. `accuracyMeters` and
- * `speedMps` stay the raw fix's, deliberately — they are the *evidence* that the device is moving, and
- * a filter's own smoothed speed would make this gate partly judge its own input.
  */
 class DisplayPositionGate {
     private var anchor: DisplayPosition? = null

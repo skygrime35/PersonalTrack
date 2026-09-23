@@ -11,7 +11,6 @@ import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
-import com.personaltrack.data.settings.LocationSource
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.settings.ThemeMode
 import kotlinx.coroutines.channels.Channel
@@ -66,9 +65,6 @@ class SettingsViewModel(
 
     val ultraPrecisionEnabled =
         settingsRepository.ultraPrecisionEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
-
-    val locationSource =
-        settingsRepository.locationSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LocationSource.FUSED)
 
     /** Backs the Settings > Map "Smoothed tracks" switch — mirrors [SettingsRepository.smoothedTracksEnabled]. */
     val smoothedTracksEnabled =
@@ -125,10 +121,6 @@ class SettingsViewModel(
 
     fun setUltraPrecisionEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setUltraPrecisionEnabled(enabled) }
-    }
-
-    fun setLocationSource(source: LocationSource) {
-        viewModelScope.launch { settingsRepository.setLocationSource(source) }
     }
 
     fun setSmoothedTracksEnabled(enabled: Boolean) {

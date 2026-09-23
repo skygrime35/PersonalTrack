@@ -53,9 +53,9 @@ class HistoryViewModel(
     private val tripDao: TripDao,
     private val waypointDao: WaypointDao,
     private val settings: SettingsRepository,
-    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with
-     *  neither geoid nor DEM so a unit test can build this ViewModel without the Android-backed
-     *  elevation sources; production wiring comes from [AppContainer.trackPresenter] via [factory]. */
+    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with no
+     *  geoid so a unit test can build this ViewModel without the Android-backed grid; production
+     *  wiring comes from [AppContainer.trackPresenter] via [factory]. */
     private val presenter: TrackPresenter = TrackPresenter(),
 ) : AndroidViewModel(application) {
     private val operations = TripOperations(tripDao, waypointDao, application)
@@ -103,7 +103,7 @@ class HistoryViewModel(
      */
     fun observePoints(tripId: Long): Flow<List<TrackPointEntity>> =
         combine(tripDao.observePoints(tripId), settings.smoothedTracksEnabled) { points, smoothed ->
-            presenter.present(points, smoothed).points
+            presenter.present(points, smoothed)
         }.flowOn(Dispatchers.Default)
 
     fun observeWaypoints(tripId: Long): Flow<List<WaypointEntity>> = waypointDao.observeForTrip(tripId)
@@ -188,7 +188,7 @@ class HistoryViewModel(
                         // presentByTrip, not present: this list mixes several trips and each must be
                         // smoothed on its own (see [TrackPresenter.presentByTrip]).
                         val raw = tripDao.getPointsForTrips(trips.map { it.id }.toSet())
-                        val points = presenter.presentByTrip(raw, settings.smoothedTracksEnabled.first()).points.groupBy { it.tripId }
+                        val points = presenter.presentByTrip(raw, settings.smoothedTracksEnabled.first()).groupBy { it.tripId }
                         MergePreview(trips, points)
                     }
                 }
@@ -293,9 +293,10 @@ class HistoryViewModel(
         uri: Uri,
     ): String {
         val trip = tripDao.getTrip(tripId) ?: return getString(R.string.history_export_missing_trip)
-        // Presented, like everything else read back from storage: an exported <ele> is then a height
-        // above mean sea level, which is what every other tool reading the file expects.
-        val points = presenter.present(tripDao.getPoints(tripId), settings.smoothedTracksEnabled.first()).points
+        // The recorded geometry, never the smoothed one (an export carries what was measured, whatever
+        // the display toggle says), with <ele> as a height above mean sea level, which is what every
+        // other tool reading the file expects.
+        val points = presenter.mslCorrected(tripDao.getPoints(tripId))
         val waypoints = waypointDao.getForTrip(tripId)
         return try {
             val opened =

@@ -12,8 +12,12 @@ import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 class GlobalMapHudSummaryTest {
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: GlobalMapViewModel
+    private lateinit var collectorScope: CoroutineScope
 
     // See GlobalMapViewModelTest's own identical field for why this is separate from runBlocking's
     // scheduler.
@@ -53,10 +58,15 @@ class GlobalMapHudSummaryTest {
                 .build()
         val recordingController = RecordingControllerImpl(application, db.tripDao())
         viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
+        // The live trip is only pulled while uiState is observed (see GlobalMapViewModel.liveState),
+        // exactly as GlobalMapScreen always observes it.
+        collectorScope = CoroutineScope(UnconfinedTestDispatcher(mainScheduler) + SupervisorJob())
+        collectorScope.launch { viewModel.uiState.collect {} }
     }
 
     @After
     fun tearDown() {
+        collectorScope.cancel()
         db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
         Dispatchers.resetMain()
@@ -156,6 +166,36 @@ class GlobalMapHudSummaryTest {
             )
 
             awaitCondition { viewModel.mapHudSummary.value == null }
+        }
+
+    /**
+     * This ViewModel outlives its screen (bottom-nav back stack, display off): once nothing observes
+     * [GlobalMapViewModel.uiState] for the grace period, the live trip must stop being pulled, and
+     * come back as soon as the screen observes it again.
+     */
+    @Test
+    fun `the live trip is only pulled while the screen observes uiState`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            collectorScope.cancel()
+            mainScheduler.advanceTimeBy(6_000)
+            mainScheduler.runCurrent()
+
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 0L, lat = 46.0, lon = 6.0))
+            RecordingState.snapshot.value = RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = activeTripId)
+            repeat(20) {
+                mainScheduler.advanceTimeBy(1_000)
+                mainScheduler.runCurrent()
+                delay(10)
+            }
+            assertTrue(activeTripId !in viewModel.uiState.value.tracksByTrip.keys)
+            assertNull(viewModel.liveSummary.value)
+
+            collectorScope = CoroutineScope(UnconfinedTestDispatcher(mainScheduler) + SupervisorJob())
+            collectorScope.launch { viewModel.uiState.collect {} }
+            awaitCondition { activeTripId in viewModel.uiState.value.tracksByTrip.keys }
+            awaitCondition { viewModel.liveSummary.value != null }
         }
 
     private suspend fun awaitCondition(

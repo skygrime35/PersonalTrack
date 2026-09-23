@@ -5,22 +5,22 @@ import kotlin.math.cos
 
 /**
  * Equirectangular projection of WGS84 degrees onto a local metric plane (east/north metres) anchored
- * on a fixed origin. Exists because every filtering/smoothing engine in this codebase needs to do
- * *linear* arithmetic on positions (a Kalman filter adds `velocity * dt` to a position, and its
- * covariance is expressed in metres squared) — arithmetic that is meaningless on raw degrees, where
- * one degree of longitude is worth ~111 km at the equator and ~0 m at the pole.
+ * on a fixed origin. Exists because the track smoother ([com.personaltrack.stats.TrackSmoother])
+ * needs to do *linear* arithmetic on positions (its Kalman pass adds `velocity * dt` to a position,
+ * and its covariance is expressed in metres squared) — arithmetic that is meaningless on raw
+ * degrees, where one degree of longitude is worth ~111 km at the equator and ~0 m at the pole.
  *
  * Deliberately not a general-purpose projection:
  *  - **Fixed origin.** The longitude scale is frozen at `cos(originLat)` when the instance is built,
  *    so [eastMeters] / [lonFromEast] are exact inverses of each other. That is the property the
- *    filters rely on: a fix projected in and immediately projected back out is bit-for-bit the input,
- *    so nothing is lost for a point the filter chooses not to alter.
+ *    smoother relies on: a fix projected in and immediately projected back out is bit-for-bit the
+ *    input, so nothing is lost for a point the smoother chooses not to alter.
  *  - **Scale drifts away from the origin.** The east scale is off by `1 - cos(lat)/cos(originLat)`,
  *    i.e. ~0.9 % half a degree of latitude away from a mid-latitude origin. This affects only the
  *    *metric* reading of a displacement (velocities, covariances); it introduces **no** position
  *    error, since the inverse undoes it exactly. Callers keep the distortion irrelevant by
- *    re-anchoring the origin often (per filter reset, per smoothed segment), never by projecting a
- *    whole country through one plane. Real distances still go through [Geo.haversineMeters].
+ *    re-anchoring the origin often (per smoothed run), never by projecting a whole country
+ *    through one plane. Real distances still go through [Geo.haversineMeters].
  *
  * Cheap by construction: two multiplications per projection, no allocation beyond the instance
  * itself — [com.personaltrack.stats.TrackSmoother] builds one per smoothed run over tens of

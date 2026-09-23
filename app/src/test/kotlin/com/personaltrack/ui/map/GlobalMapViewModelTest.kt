@@ -15,8 +15,12 @@ import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -41,6 +45,7 @@ import org.robolectric.RobolectricTestRunner
 class GlobalMapViewModelTest {
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: GlobalMapViewModel
+    private lateinit var collectorScope: CoroutineScope
 
     // GlobalMapViewModel throttles its live-trip merge via Flow.sample(1_000) on Dispatchers.Main
     // (see its own private SAMPLE_INTERVAL_MS): a dedicated, manually-driven scheduler backs Main
@@ -64,10 +69,15 @@ class GlobalMapViewModelTest {
         // real AppContainer.recordingController.
         val recordingController = RecordingControllerImpl(application, db.tripDao())
         viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
+        // The live trip is only pulled while uiState is observed (see GlobalMapViewModel.liveState),
+        // exactly as GlobalMapScreen always observes it.
+        collectorScope = CoroutineScope(UnconfinedTestDispatcher(mainScheduler) + SupervisorJob())
+        collectorScope.launch { viewModel.uiState.collect {} }
     }
 
     @After
     fun tearDown() {
+        collectorScope.cancel()
         db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
         Dispatchers.resetMain()
@@ -401,8 +411,8 @@ class GlobalMapViewModelTest {
                     movingTimeMillis = 25_000L,
                 )
 
-            // activeTrip is itself sample()d at a fixed 1s cadence independent of when the trip
-            // started (see GlobalMapViewModel.activeTrip's own doc): liveSummary can turn non-null
+            // The live trip is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see LiveTrackFeed's own doc): liveSummary can turn non-null
             // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
             // pointCount to actually catch up rather than just for non-null.
             awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }
