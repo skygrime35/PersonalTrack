@@ -25,15 +25,9 @@
     <string name="settings_gps_interval_seconds">%1$d s</string>
     <string name="settings_auto_pause_label">Auto-Pause</string>
     <string name="settings_ultra_precision_label">Ultra-Präzision</string>
-    <string name="settings_ultra_precision_desc">Hoher Akkuverbrauch. Erfasst außerdem mit 1 Hz und zeichnet das Barometer auf, sofern das Telefon eines besitzt.</string>
+    <string name="settings_ultra_precision_desc">Hoher Akkuverbrauch.</string>
     <string name="settings_hint_ultra_precision_on">Ultra-Präzision aktiviert</string>
     <string name="settings_hint_ultra_precision_off">Ultra-Präzision deaktiviert</string>
-    <string name="settings_location_source_label">Ortungsquelle</string>
-    <string name="settings_location_source_desc">Fusion ergänzt WLAN-/Mobilfunk- und geräteseitige Stadtkorrekturen; reines GPS ist die unveränderte Chip-Position. Probieren Sie beide aus und vergleichen Sie Ihre Aufzeichnungen.</string>
-    <string name="settings_location_source_fused">Fusion (Google, Standard)</string>
-    <string name="settings_location_source_raw_gps">Reines GPS (nur Chip)</string>
-    <string name="settings_hint_location_source_fused">Ortungsquelle: Fusion</string>
-    <string name="settings_hint_location_source_raw_gps">Ortungsquelle: reines GPS</string>
     <string name="settings_battery_optimization_label">Akkuoptimierung</string>
     <string name="settings_battery_optimization_exempted">Ausgenommen ✓</string>
     <string name="settings_battery_optimization_not_exempted">Nicht ausgenommen — das System kann die Aufzeichnung im Hintergrund beenden.</string>
@@ -45,7 +39,7 @@
     <string name="settings_tracks_over_roads_label">Spuren oben</string>
     <string name="settings_hillshade_label">Reliefschattierung</string>
     <string name="settings_smoothed_tracks_label">Geglättete Aufzeichnungen</string>
-    <string name="settings_smoothed_tracks_desc">Zeigt Aufzeichnungen über den Kalman-Glätter und die korrigierte Höhe an. Deaktiviert zeigt die rohen GPS-Punkte. Die Rohdaten bleiben immer erhalten; jederzeit umschaltbar.</string>
+    <string name="settings_smoothed_tracks_desc">Zeigt Aufzeichnungen über den Kalman-Glätter an. Deaktiviert zeigt die rohen GPS-Punkte. Die Rohdaten bleiben immer erhalten; jederzeit umschaltbar.</string>
     <string name="settings_direction_display_label">Fahrtrichtung</string>
     <string name="settings_direction_display_off">Aus</string>
     <string name="settings_direction_display_chevrons">Pfeile</string>

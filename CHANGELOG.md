@@ -8,6 +8,27 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-09-23
+### Changed
+- Recording is back to production 0.18.0's behaviour (field verdict on 0.19.x: more battery, less
+  precise, small jumps). Removed: the location-source choice (raw GPS), the GNSS quality and
+  bearing gates, the live Kalman filter and its innovation gate, Doppler distance, accelerometer
+  stillness, the barometer, the notification diagnostics and 0.19.1's segment semantics; the
+  ultra-precision accuracy caps are back and its description is 0.18.0's again. The live position
+  dot is the raw fix again. Track points still store vertical accuracy, speed accuracy, bearing and
+  provider (database stays at v7); pressure is no longer recorded.
+- Elevation: the sea-level (geoid) correction stays, in both smoothing modes; the DEM correction,
+  elevation smoothing and source-dependent thresholds are gone, ascent/descent is back to a 3 m
+  hysteresis.
+- Display: the trip being recorded is smoothed once for every live screen and incrementally —
+  trace older than 60 s never moves again, only the recent tail is re-smoothed, at most every 5 s —
+  and nothing is computed while no live screen is visible. Completed trips keep the "Smoothed
+  tracks" switch as before.
+- GPX export writes the recorded geometry (never the smoothed one) with sea-level elevations.
+### Added
+- Second research round and the 0.19.2 vs 0.18.0 regression audit under
+  `DOCS/research/tracking-precision-2/`.
+
 ## [0.19.2] - 2026-09-12
 ### Fixed
 - Recording: jumps at walking pace. Accelerometer stillness no longer vetoes the Doppler-based

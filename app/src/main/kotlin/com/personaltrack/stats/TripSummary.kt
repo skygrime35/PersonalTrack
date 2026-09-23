@@ -2,8 +2,6 @@ package com.personaltrack.stats
 
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.db.TrackPointEntity
-import com.personaltrack.data.db.TripEntity
-import com.personaltrack.stats.elevation.AscentDescent
 import java.text.NumberFormat
 
 /**
@@ -30,49 +28,21 @@ data class TripSummary(
  */
 object TripSummaryCalculator {
     /**
-     * For a caller with no presentation to hand: every altitude in [points] is taken for a bare GNSS
-     * fix, so [AscentDescent] applies its GPS noise floor throughout. Anything that displays a stored
-     * track goes through the overload below instead.
+     * Points below this altitude change from the last accepted "anchor" don't count as ascent or
+     * descent — GPS/barometer altitude jitter is routinely ±1-2 m between consecutive fixes.
+     * Standard hysteresis approach: a fix only updates the anchor (and adds to D+/D-) once the
+     * cumulative drift from the anchor exceeds this threshold.
      */
+    private const val ALTITUDE_NOISE_THRESHOLD_METERS = 3.0
+
     fun compute(
         points: List<TrackPointEntity>,
         distanceMeters: Double,
         elapsedMillis: Long,
         movingMillis: Long,
-    ): TripSummary = compute(points, PresentedTrack.raw(points), distanceMeters, elapsedMillis, movingMillis)
-
-    /**
-     * The summary of a track that is being displayed: the numbers split by where they legitimately
-     * come from.
-     *
-     * - **Distance, elapsed and moving time** are the caller's ([TripEntity]'s stored fields, a live
-     *   [com.personaltrack.recording.RecordingSnapshot], or a [com.personaltrack.data.trips.TripMetrics]
-     *   recompute over [rawPoints]). Never re-derived here, and never from presented geometry: what
-     *   the recording measured is not a display preference.
-     * - **Top speed and point count** come from [rawPoints] for the same reason — [SpeedEngine] falls
-     *   back to distance over time between fixes when a fix carries no Doppler speed, so smoothed
-     *   geometry would quietly move the record.
-     * - **Altitude min/max and ascent/descent** come from [presented], sources included: that is the
-     *   whole point of correcting altitudes, and [AscentDescent] needs the sources to pick a 2 m
-     *   hysteresis on DEM/barometric data instead of the 8 m one GNSS noise requires.
-     *
-     * [rawPoints] and [presented] must be the same track in the same order — presentation preserves
-     * both size and index.
-     */
-    fun compute(
-        rawPoints: List<TrackPointEntity>,
-        presented: PresentedTrack,
-        distanceMeters: Double,
-        elapsedMillis: Long,
-        movingMillis: Long,
     ): TripSummary {
-        require(rawPoints.size == presented.points.size) {
-            "raw (${rawPoints.size}) and presented (${presented.points.size}) point counts must match"
-        }
-        // Nulls kept so the list stays parallel to the sources; AscentDescent skips them itself.
-        val altitudes = presented.points.map { it.altitude }
-        val (ascentMeters, descentMeters) = AscentDescent.compute(altitudes, presented.sources)
-        val known = altitudes.filterNotNull()
+        val altitudes = points.mapNotNull { it.altitude }
+        val (ascentMeters, descentMeters) = ascentDescent(altitudes)
         val avgSpeedMps = if (movingMillis <= 0) 0.0 else distanceMeters / (movingMillis / 1000.0)
 
         return TripSummary(
@@ -80,13 +50,39 @@ object TripSummaryCalculator {
             elapsedMillis = elapsedMillis,
             movingMillis = movingMillis,
             avgSpeedMps = avgSpeedMps,
-            topSpeedMps = SpeedEngine.topSpeedMps(rawPoints),
-            altMinMeters = known.minOrNull(),
-            altMaxMeters = known.maxOrNull(),
+            topSpeedMps = SpeedEngine.topSpeedMps(points),
+            altMinMeters = altitudes.minOrNull(),
+            altMaxMeters = altitudes.maxOrNull(),
             ascentMeters = ascentMeters,
             descentMeters = descentMeters,
-            pointCount = rawPoints.size,
+            pointCount = points.size,
         )
+    }
+
+    /**
+     * Cumulative gain/loss across [altitudes] (in point order), anchored at the first sample and
+     * re-anchored only once a fix drifts past [ALTITUDE_NOISE_THRESHOLD_METERS] from the current
+     * anchor — noise below the threshold is ignored rather than accumulated.
+     */
+    private fun ascentDescent(altitudes: List<Double>): Pair<Double, Double> {
+        if (altitudes.isEmpty()) return 0.0 to 0.0
+        var ascent = 0.0
+        var descent = 0.0
+        var anchor = altitudes.first()
+        for (i in 1 until altitudes.size) {
+            val diff = altitudes[i] - anchor
+            when {
+                diff > ALTITUDE_NOISE_THRESHOLD_METERS -> {
+                    ascent += diff
+                    anchor = altitudes[i]
+                }
+                diff < -ALTITUDE_NOISE_THRESHOLD_METERS -> {
+                    descent += -diff
+                    anchor = altitudes[i]
+                }
+            }
+        }
+        return ascent to descent
     }
 }
 

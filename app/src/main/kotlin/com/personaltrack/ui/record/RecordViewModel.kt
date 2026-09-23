@@ -16,7 +16,6 @@ import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
-import com.personaltrack.stats.PresentedTrack
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.PinStyle
@@ -24,7 +23,6 @@ import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,7 +30,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,40 +52,15 @@ class RecordViewModel(
 ) : ViewModel() {
     val snapshot: StateFlow<RecordingSnapshot> = container.recordingController.state
 
-    // Rate-limited via `sample`, same pattern (and interval) as GlobalMapViewModel's `activeTrip` —
-    // see that class's doc: a live GPS fix only needs to grow the on-map track, never a full re-map
-    // of the entire trip's points on every single fix. `sample` is safe here because `observePoints`
-    // is a hot, never-completing Room flow for as long as something collects it (this StateFlow's own
-    // WhileSubscribed keeps it alive across the screen's lifetime): the sampling ticker always gets a
-    // chance to fire and flush the latest value, it never gets cancelled mid-window and drops it.
-    //
-    // Presented (see [com.personaltrack.stats.TrackPresenter]) after the sampling, on
-    // Dispatchers.Default: the trip being recorded is drawn on this screen, on the global map and,
-    // the moment it is stopped, in the trip detail — presenting it here too is what keeps the trace
-    // and the HUD's altitude figures from jumping when the recording ends. The extra pass is one
-    // O(n) walk per sampling tick over a list this flow already re-emits whole. Both sides are kept:
-    // [liveSummary] takes its speed and count from the raw fixes and its altitudes from the presented
-    // ones, so a display preference never moves what the recording measured.
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-    private val liveTrack: StateFlow<LiveTrack> =
-        combine(
-            snapshot
-                .map { it.tripId }
-                .distinctUntilChanged()
-                .flatMapLatest { tripId ->
-                    if (tripId != null) container.tripDao.observePoints(tripId) else flowOf(emptyList())
-                },
-            container.settings.smoothedTracksEnabled,
-        ) { points, smoothed -> points to smoothed }
-            .sample(TRIP_POINTS_SAMPLE_INTERVAL_MS)
-            .map { (points, smoothed) ->
-                LiveTrack(points, withContext(Dispatchers.Default) { container.trackPresenter.present(points, smoothed) })
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LiveTrack())
-
-    /** The live track as [RecordScreen] draws it: presented points, see [liveTrack]. */
+    /**
+     * The trip being recorded as [RecordScreen] draws it: [AppContainer.liveTrack]'s drawn points,
+     * the one presentation this screen, the global map and the Stats session card all share (sampled,
+     * incrementally smoothed, stopped when no screen collects it — see
+     * [com.personaltrack.data.trips.LiveTrackFeed]).
+     */
     val tripPoints: StateFlow<List<TrackPointEntity>> =
-        liveTrack
-            .map { it.presented.points }
+        container.liveTrack
+            .map { it.drawn }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     /** Every completed trip, newest first: backs [ResumeTripPicker], opened from the resume-last-trip
@@ -144,23 +116,18 @@ class RecordViewModel(
      * Live [TripSummary] backing [com.personaltrack.ui.common.StatsHud] on [RecordScreen] — null
      * whenever nothing is RECORDING (including the brief window right after Stop, before the next
      * [snapshot] emission lands). Recomputed from [snapshot] (distance/elapsed/moving time — not
-     * persisted on [TripEntity] until the trip completes) and [tripPoints] (already sampled at
-     * [TRIP_POINTS_SAMPLE_INTERVAL_MS], see that flow's own doc) in this one combined [StateFlow]
-     * rather than in the composable: [liveTrack] can hold thousands of fixes on a long trip, and
-     * [TripSummaryCalculator.compute]'s D+/D- walk would otherwise re-run on every recomposition.
+     * persisted on [TripEntity] until the trip completes) and [AppContainer.liveTrack]'s recorded
+     * points (already sampled, recorded geometry with sea-level altitudes: a display preference never
+     * moves a figure) in this one combined [StateFlow] rather than in the composable: the trip can hold
+     * thousands of fixes, and [TripSummaryCalculator.compute]'s D+/D- walk would otherwise re-run on
+     * every recomposition.
      */
     val liveSummary: StateFlow<TripSummary?> =
-        combine(snapshot, liveTrack) { snap, track ->
+        combine(snapshot, container.liveTrack) { snap, track ->
             if (snap.status != RecordingStatus.RECORDING) {
                 null
             } else {
-                TripSummaryCalculator.compute(
-                    track.raw,
-                    track.presented,
-                    snap.distanceMeters,
-                    snap.elapsedMillis,
-                    snap.movingTimeMillis,
-                )
+                TripSummaryCalculator.compute(track.recorded, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
@@ -168,8 +135,8 @@ class RecordViewModel(
      * Waypoints of the trip currently being recorded/resumed — not every waypoint ever saved (that
      * global view belongs to [com.personaltrack.ui.map.GlobalMapViewModel] and the trip detail
      * screen). Re-subscribes to [com.personaltrack.data.db.WaypointDao.observeForTrip] whenever the
-     * active trip id changes, mirroring [tripPoints]'s own `snapshot.map { it.tripId }` pattern; no
-     * active trip (IDLE) means no waypoints to show.
+     * active trip id changes (`snapshot.map { it.tripId }`); no active trip (IDLE) means no
+     * waypoints to show.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val waypoints: StateFlow<List<WaypointEntity>> =
@@ -187,7 +154,7 @@ class RecordViewModel(
      * time — same "name or default" resolution [com.personaltrack.ui.map.GlobalMapScreen]'s
      * trip-picker dialog uses for a completed trip's label. Re-subscribes to
      * [com.personaltrack.data.db.TripDao.observeTrip] whenever the active trip id changes, same
-     * `snapshot.map { it.tripId }` pattern as [tripPoints]/[waypoints] above. Null whenever there is
+     * `snapshot.map { it.tripId }` pattern as [waypoints] above. Null whenever there is
      * no active trip (IDLE) or the trip row hasn't loaded yet.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -292,15 +259,8 @@ class RecordViewModel(
 
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
-        private const val TRIP_POINTS_SAMPLE_INTERVAL_MS = 1_000L
     }
 }
-
-/** One sampling tick of the trip being recorded, raw and presented side by side — see [RecordViewModel.liveTrack]. */
-private data class LiveTrack(
-    val raw: List<TrackPointEntity> = emptyList(),
-    val presented: PresentedTrack = PresentedTrack.raw(raw),
-)
 
 class RecordViewModelFactory(
     private val container: AppContainer,

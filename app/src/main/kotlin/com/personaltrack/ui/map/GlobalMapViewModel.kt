@@ -15,20 +15,22 @@ import com.personaltrack.data.db.WaypointEntity
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.trips.LiveTrackFeed
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.HudAggregationCalculator
-import com.personaltrack.stats.PresentedTrack
+import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.TrackPresenter
+import com.personaltrack.stats.TrackSmoother
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
+import com.personaltrack.ui.common.whileObserved
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,18 +38,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Beyond this many points, the DB read + downsample + groupBy pipeline is heavy: see [GlobalMapViewModel.historical]. */
-private const val SAMPLE_INTERVAL_MS = 1_000L
+/** Grace period before the live trip stops being pulled once the screen stops observing [GlobalMapViewModel.uiState]. */
+private const val LIVE_STOP_TIMEOUT_MS = 5_000L
 
 /**
  * HALO/camera-bounds point cap (perf note, audit #1): additive GPU blending cost is proportional to
@@ -87,29 +86,25 @@ data class GlobalMapUiState(
 private data class HistoricalKey(val filter: TripDisplayFilter, val activeId: Long?, val smoothed: Boolean)
 
 /**
- * The trip currently being recorded, if any, paired with its points — always "now", never
- * period-filtered. Carries both sides: [raw] backs the numbers the recording owns (distance, moving
- * time, top speed), [presented] the drawn track and its altitude figures. Until the presentation
- * pass runs, [presented] simply mirrors [raw].
+ * The trip currently being recorded ([LiveTrack.NONE] when none) and its live [TripSummary] (null
+ * outside RECORDING), computed together so the shared feed is collected exactly once.
  */
-private data class ActiveTrip(
-    val tripId: Long?,
-    val raw: List<TrackPointEntity> = emptyList(),
-    val presented: PresentedTrack = PresentedTrack.raw(raw),
+private data class LiveState(
+    val track: LiveTrack = LiveTrack.NONE,
+    val summary: TripSummary? = null,
 )
 
 /** Everything one uiState update needs, delivered atomically by the single combine in the init block. */
 private data class Snapshot(
     val hist: HistoricalSnapshot,
-    val active: ActiveTrip,
+    val live: LiveState,
     val waypoints: List<WaypointEntity>,
     val hasAnyTripEver: Boolean,
-    val liveSummary: TripSummary?,
 )
 
 /**
  * Result of the heavy path: DB read + downsample + groupBy over completed (period-filtered) trips.
- * Never includes the active trip's own rows — those are merged back in-memory from [ActiveTrip] in
+ * Never includes the active trip's own rows — those are merged back in-memory from [LiveTrack] in
  * [GlobalMapViewModel.applySnapshot], which is what keeps a live GPS fix from re-triggering this.
  */
 private data class HistoricalSnapshot(
@@ -140,10 +135,13 @@ class GlobalMapViewModel(
     private val waypointDao: WaypointDao,
     private val settings: SettingsRepository,
     private val recordingController: RecordingController,
-    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with
-     *  neither geoid nor DEM so a unit test can build this ViewModel without the Android-backed
-     *  elevation sources; production wiring comes from [AppContainer.trackPresenter] via [factory]. */
+    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with no
+     *  geoid so a unit test can build this ViewModel without the Android-backed grid; production
+     *  wiring comes from [AppContainer.trackPresenter] via [factory]. */
     private val presenter: TrackPresenter = TrackPresenter(),
+    /** The trip being recorded, presented. Production shares [AppContainer.liveTrack] with the other
+     *  live screens; the default builds a private feed so a unit test needs no container. */
+    liveTrack: Flow<LiveTrack> = LiveTrackFeed(tripDao, settings.smoothedTracksEnabled, presenter).observe(),
 ) : ViewModel() {
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
     private val _uiState = MutableStateFlow(GlobalMapUiState())
@@ -162,40 +160,30 @@ class GlobalMapViewModel(
     val completedTrips: StateFlow<List<TripEntity>> =
         tripDao.observeCompletedTrips().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Which trip, if any, is recording. Changes only on trip start/stop — unlike [activeTrip] below,
+    /** Which trip, if any, is recording. Changes only on trip start/stop — unlike [liveState] below,
      * never re-emits on a point insert — so it's safe to use as a trigger for the heavy [historical] path. */
     private val activeTripId: Flow<Long?> = tripDao.observeActiveTrip().map { it?.id }.distinctUntilChanged()
 
     /**
-     * The trip currently being recorded (if any) and its points, growing live via [TripDao.observePoints].
-     * Rate-limited via [sample]: a live GPS fix only needs to update this in-memory merge (see
-     * [applySnapshot]), never the heavy DB read below, but re-merging on every single fix (every 1-7s,
-     * or 1s in ultra mode) is still unnecessary churn. The very first emission (recording starting/
-     * stopping, or the initial value) can lag by up to [SAMPLE_INTERVAL_MS] — acceptable for a live
-     * overlay that isn't the primary loading signal (see the default-isLoading note on [uiState]).
+     * The trip being recorded and its live summary, from the shared [liveTrack] feed (already sampled
+     * and incrementally presented, see [LiveTrackFeed]) — pulled only while the screen observes
+     * [uiState] ([whileObserved]): this ViewModel outlives its screen in the bottom-nav back stack, and
+     * an `init` collector would otherwise keep the live trip presented, and its summary recomputed on
+     * every fix, with the display off for the whole recording. Hot (`stateIn`), so the init combine
+     * and [liveSummary] share one collection. The summary reads [LiveTrack.recorded] — the recorded
+     * geometry with sea-level altitudes, so the smoothing toggle never moves a figure.
      */
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-    private val activeTrip: Flow<ActiveTrip> =
-        combine(
-            activeTripId.flatMapLatest { id ->
-                if (id == null) {
-                    flowOf(ActiveTrip(null))
+    private val liveState: StateFlow<LiveState> =
+        combine(recordingController.state, liveTrack) { snap, track ->
+            val summary =
+                if (snap.status != RecordingStatus.RECORDING) {
+                    null
                 } else {
-                    tripDao.observePoints(id).map { points -> ActiveTrip(id, points) }
+                    TripSummaryCalculator.compute(track.recorded, snap.distanceMeters, snap.elapsedMillis, snap.movingTimeMillis)
                 }
-            },
-            settings.smoothedTracksEnabled,
-        ) { active, smoothed -> active to smoothed }
-            .sample(SAMPLE_INTERVAL_MS)
-            // Presented after the sampling, so a burst of fixes costs one pass and not one per fix,
-            // and inside a withContext rather than behind a flowOn: flowOn would move sample()'s own
-            // ticker off Dispatchers.Main, which this class's throttling contract (and the test that
-            // drives it on a virtual clock) is written against. The active trip is presented like any
-            // other so RecordScreen, this screen and the trip detail never disagree about the track
-            // that is being recorded right now.
-            .map { (active, smoothed) ->
-                active.copy(presented = withContext(Dispatchers.Default) { presenter.present(active.raw, smoothed) })
-            }
+            LiveState(track, summary)
+        }.whileObserved(_uiState, LIVE_STOP_TIMEOUT_MS)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, LiveState())
 
     /**
      * Heavy: full DB read (all points matching the current display filter) + downsample + groupBy.
@@ -254,24 +242,11 @@ class GlobalMapViewModel(
     /**
      * Live [TripSummary] backing [com.personaltrack.ui.common.StatsHud] on this screen while a trip
      * is recording — null otherwise. Built from [recordingController]'s live snapshot
-     * (distance/elapsed/moving time aren't persisted on [TripEntity] until the trip completes) and
-     * [activeTrip]'s own already-sampled points — the same source [tracksByTrip]'s live entry comes
-     * from, so this costs nothing beyond what the map overlay already computes.
+     * (distance/elapsed/moving time aren't persisted on [TripEntity] until the trip completes) and the
+     * shared live trip's recorded points — see [liveState], which computes both in one pass.
      */
     val liveSummary: StateFlow<TripSummary?> =
-        combine(recordingController.state, activeTrip) { snap, active ->
-            if (snap.status != RecordingStatus.RECORDING) {
-                null
-            } else {
-                TripSummaryCalculator.compute(
-                    active.raw,
-                    active.presented,
-                    snap.distanceMeters,
-                    snap.elapsedMillis,
-                    snap.movingTimeMillis,
-                )
-            }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        liveState.map { it.summary }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _mapHudSummary = MutableStateFlow<TripSummary?>(null)
 
@@ -291,8 +266,8 @@ class GlobalMapViewModel(
         // in ONE uiState update: two independent collectors racing left a window where allPoints was
         // already populated while hasAnyTripEver still read false.
         viewModelScope.launch {
-            combine(historical, activeTrip, waypoints, hasAnyTripEver, liveSummary) { hist, active, wps, hasAny, live ->
-                Snapshot(hist, active, wps, hasAny, live)
+            combine(historical, liveState, waypoints, hasAnyTripEver) { hist, live, wps, hasAny ->
+                Snapshot(hist, live, wps, hasAny)
             }.collect { applySnapshot(it) }
         }
         viewModelScope.launch {
@@ -365,7 +340,7 @@ class GlobalMapViewModel(
                     val raw = if (range == null) tripDao.getAllPoints() else tripDao.getPointsBetween(range.first, range.last)
                     snapshotFrom(raw, activeId, smoothed)
                 }
-                // The recording itself still shows (via the always-on activeTrip pipeline merged in
+                // The recording itself still shows (via the always-on liveState pipeline merged in
                 // by applySnapshot) — this only empties the *historical* side, i.e. everything else.
                 TripDisplayFilter.ActiveOnly -> HistoricalSnapshot(emptyMap(), emptyMap(), hudSummary = null)
                 is TripDisplayFilter.Selection -> snapshotFrom(tripDao.getPointsForTrips(filter.tripIds), activeId, smoothed)
@@ -375,7 +350,7 @@ class GlobalMapViewModel(
     /**
      * Shared downsample + groupBy tail for both [TripDisplayFilter.Period] and
      * [TripDisplayFilter.Selection]: the active trip's own rows are excluded here (they're merged
-     * back in from the live activeTrip flow instead, see [applySnapshot]), so growth during
+     * back in from the live [liveState] flow instead, see [applySnapshot]), so growth during
      * recording is immediate rather than waiting for the next display-filter/completed-trips/
      * active-id change.
      */
@@ -385,12 +360,14 @@ class GlobalMapViewModel(
         smoothed: Boolean,
     ): HistoricalSnapshot {
         // Presented before both downsamples, so the lines drawn and the altitude colour scale describe
-        // the same track. Per trip ([TrackPresenter.presentByTrip]): this list is every trip in the
-        // filter, concatenated. The raw fixes are kept alongside — the HUD's distance and moving time
-        // are the recording's own numbers and must not move with the smoothing toggle.
+        // the same track: sea-level altitudes first, then smoothing per trip when the toggle is on
+        // (this list is every trip in the filter, concatenated). The HUD aggregates the recorded
+        // geometry — its distance and moving time are the recording's own numbers and must not move
+        // with the smoothing toggle.
         val relevant = raw.filter { it.tripId != activeId }
-        val presented = presenter.presentByTrip(relevant, smoothed)
-        val tracksByTrip = TrackDownsampler.downsample(presented.points).groupBy({ it.tripId }, { it.toTrackPoint() })
+        val recorded = presenter.mslCorrected(relevant)
+        val drawn = if (smoothed) TrackSmoother.smoothByTrip(recorded) else recorded
+        val tracksByTrip = TrackDownsampler.downsample(drawn).groupBy({ it.tripId }, { it.toTrackPoint() })
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
         // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
         // last fix, so the camera-bounds fit is unaffected by this thinning in practice.
@@ -406,36 +383,37 @@ class GlobalMapViewModel(
         // `tracksByTrip`'s pass is itself a no-op) — not worth a special-cased fast path for.
         val heatmapByTrip =
             TrackDownsampler
-                .downsample(presented.points, threshold = HEATMAP_POINT_THRESHOLD)
+                .downsample(drawn, threshold = HEATMAP_POINT_THRESHOLD)
                 .groupBy({ it.tripId }, { it.toTrackPoint() })
-        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(relevant, presented))
+        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(recorded))
     }
 
     /**
-     * Merges the heavy [HistoricalSnapshot] with the light, live [ActiveTrip] — no DB access, safe to
+     * Merges the heavy [HistoricalSnapshot] with the light, live [LiveTrack] — no DB access, safe to
      * run often.
      *
-     * [historical] and [activeTrip] update independently ([historical] reacts to [activeTripId]
-     * immediately via `mapLatest`; [activeTrip] lags it by up to [SAMPLE_INTERVAL_MS] via `sample`),
+     * [historical] and [liveState] update independently ([historical] reacts to [activeTripId]
+     * immediately via `mapLatest`; the live trip lags it by up to the feed's sampling interval),
      * so right around a trip's RECORDING -> COMPLETED transition they can transiently disagree on
      * which trip is "the" active one: [historical] may have already stopped excluding a just-completed
      * trip's points (it's COMPLETED now) while [active] is still delivering a buffered pre-transition
      * value for that same trip. For the Map-keyed [tracksByTrip], that's harmless — `+ (id to points)`
      * *overwrites* the entry, it can't double it. A flat point list has no such protection, which is
-     * exactly why [HistoricalSnapshot.heatmapByTrip] stays keyed too: excluding [ActiveTrip.tripId] by
+     * exactly why [HistoricalSnapshot.heatmapByTrip] stays keyed too: excluding [LiveTrack.tripId] by
      * key here, unconditionally, is what actually guarantees [allPoints] never double-counts a trip —
      * regardless of whether [loadHistorical]'s own (load-time) exclusion agrees with this [active].
      */
     private fun applySnapshot(snapshot: Snapshot) {
-        val (hist, active, waypoints, hasAnyTripEver, liveSummary) = snapshot
+        val (hist, live, waypoints, hasAnyTripEver) = snapshot
+        val active = live.track
         if (hist !== lastHistoricalSnapshot) {
             lastHistoricalSnapshot = hist
             historicalDataVersion++
         }
         // Cheap (at most two TripSummary's worth of arithmetic): the heavy per-point aggregate itself
         // lives in hist.hudSummary, recomputed only on a genuine historical reload — see its own doc.
-        _mapHudSummary.value = HudAggregationCalculator.merge(listOfNotNull(hist.hudSummary, liveSummary))
-        val activePoints = active.presented.points.map { it.toTrackPoint() }
+        _mapHudSummary.value = HudAggregationCalculator.merge(listOfNotNull(hist.hudSummary, live.summary))
+        val activePoints = active.drawn.map { it.toTrackPoint() }
         val historicalTracks = if (active.tripId != null) hist.tracksByTrip - active.tripId else hist.tracksByTrip
         val historicalHeatmap = if (active.tripId != null) hist.heatmapByTrip - active.tripId else hist.heatmapByTrip
         // The active trip is never period-filtered — it's "now" by definition — and is merged in
@@ -471,6 +449,7 @@ class GlobalMapViewModel(
                         container.settings,
                         container.recordingController,
                         container.trackPresenter,
+                        container.liveTrack,
                     )
                 }
             }

@@ -242,29 +242,6 @@ class SettingsRepositoryTest {
         }
 
     @Test
-    fun `locationSource defaults to FUSED, round-trips RAW_GPS and falls back to FUSED for an unknown stored value`() =
-        runTest(testDispatcher) {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val locationSourceKey = stringPreferencesKey("location_source")
-            val store =
-                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
-                    File(tmpFolder.root, "settings.preferences_pb")
-                }
-            val settings = SettingsRepository(context, store)
-
-            assertEquals(LocationSource.FUSED, settings.locationSource.first())
-
-            settings.setLocationSource(LocationSource.RAW_GPS)
-            testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(LocationSource.RAW_GPS, settings.locationSource.first())
-
-            // A value the current enum doesn't recognize degrades to the default rather than crash.
-            store.edit { it[locationSourceKey] = "NOT_A_REAL_SOURCE" }
-            testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(LocationSource.FUSED, settings.locationSource.first())
-        }
-
-    @Test
     fun `smoothedTracksEnabled defaults to true and round-trips false`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()

@@ -12,6 +12,7 @@ import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
+import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
@@ -69,6 +70,9 @@ class RecordViewModelTest {
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         container = AppContainer(application)
+        // The live track follows the trip that is RECORDING in Room (AppContainer.liveTrack): the
+        // container's own orphan recovery must be done before a test inserts one, or it may finalize it.
+        runBlocking { (container.recordingController as RecordingControllerImpl).orphanRecoveryJob.join() }
         viewModel = RecordViewModel(container, application)
         // mapMode/map3dEnabled/heatmapMode/waypoints are all stateIn(WhileSubscribed(...)): the
         // upstream flow only starts once something subscribes — exactly what RecordScreen's
@@ -217,8 +221,8 @@ class RecordViewModelTest {
                     movingTimeMillis = 50_000L,
                 )
 
-            // tripPoints is itself sample()d at a fixed 1s cadence independent of when the trip
-            // started (see RecordViewModel.tripPoints's own doc): liveSummary can turn non-null
+            // The live trip is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see LiveTrackFeed's own doc): liveSummary can turn non-null
             // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
             // pointCount to actually catch up rather than just for non-null.
             awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }

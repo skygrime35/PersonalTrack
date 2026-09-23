@@ -7,21 +7,19 @@ import com.personaltrack.data.db.TrackPointEntity
  * Offline forward-backward (Rauch-Tung-Striebel) smoother over a stored track: same points, same
  * order, same everything except `lat`/`lon`, which are replaced by the smoothed estimate.
  *
- * **Why a second filter, when recording already has one.** The live
- * [com.personaltrack.recording.TrackKalmanFilter] only ever sees the past, so its estimate lags every
- * turn by construction. Once a trip is stored the whole trace is available, and an RTS pass — the
- * forward Kalman filter, then a backward recursion that folds each step's *future* back into it —
- * is strictly better than any forward-only filter on the same model: it removes the lag instead of
- * trading it against smoothing strength. That is what makes it safe to smooth hard enough to matter
- * without cutting corners off real turns.
+ * **Why RTS rather than a forward filter.** A forward-only Kalman filter only ever sees the past, so
+ * its estimate lags every turn by construction. Once points are stored the whole trace is
+ * available, and an RTS pass — the forward Kalman filter, then a backward recursion that folds each
+ * step's *future* back into it — is strictly better than any forward-only filter on the same model:
+ * it removes the lag instead of trading it against smoothing strength. That is what makes it safe to
+ * smooth hard enough to matter without cutting corners off real turns.
  *
- * Same constant-velocity model as the live filter, per axis of a [LocalPlane] re-anchored on each
- * run: state `[position, velocity]`, `R = accuracy^2` per point (so a poor fix is pulled harder
- * toward its neighbours than a good one — the reason to prefer Kalman/RTS over a Savitzky-Golay or
- * Gaussian window here), `Q` driven by [ACCELERATION_SIGMA_MPS2]. The equations are re-derived over
- * flat arrays rather than reusing the recording filter's object: this runs over tens of thousands of
- * points for the global map, and the backward pass needs every step's pre- and post-update state kept
- * side by side, which the streaming object cannot provide. Keep the two in step if either is retuned.
+ * Constant-velocity model per axis of a [LocalPlane] re-anchored on each run: state
+ * `[position, velocity]`, `R = accuracy^2` per point (so a poor fix is pulled harder toward its
+ * neighbours than a good one — the reason to prefer Kalman/RTS over a Savitzky-Golay or Gaussian
+ * window here), `Q` driven by [ACCELERATION_SIGMA_MPS2]. The equations run over flat arrays: this
+ * handles tens of thousands of points for the global map, and the backward pass needs every step's
+ * pre- and post-update state kept side by side.
  *
  * **Runs.** The model only holds while fixes keep arriving: a segment change or a gap over
  * [MAX_GAP_MILLIS] means the velocity carried across it is meaningless, so the track is cut into runs
@@ -30,10 +28,12 @@ import com.personaltrack.data.db.TrackPointEntity
  * that short — those points come back as the very same instances, not copies.
  *
  * O(n) in time and allocation: two linear passes per axis, work arrays sized to the longest run and
- * reused across runs and axes.
+ * reused across runs and axes. Every point's estimate depends on its whole run, so re-running this on
+ * a growing trip moves points already drawn; [LiveTrackPresenter] is what bounds that for the trip
+ * being recorded.
  *
- * Derived layer only. Raw fixes stay authoritative in storage — this is what a map, a distance or an
- * export may *display*, never what replaces the recorded data.
+ * Derived layer only. Raw fixes stay authoritative in storage — this is what a map may *display*,
+ * never what replaces the recorded data, and never what a distance or an export is computed from.
  */
 object TrackSmoother {
     /**
@@ -62,6 +62,24 @@ object TrackSmoother {
                 point.copy(lat = smoothedLat[index], lon = smoothedLon[index])
             }
         }
+    }
+
+    /**
+     * [smooth] over a list mixing several trips (the global map's whole-history reads, the merge
+     * preview): each trip smoothed on its own, input order preserved. Smoothing them as one list
+     * would let one trip's last fix pull the next trip's first whenever the two sit less than
+     * [MAX_GAP_MILLIS] apart or interleave in time.
+     */
+    fun smoothByTrip(points: List<TrackPointEntity>): List<TrackPointEntity> {
+        val indicesByTrip = LinkedHashMap<Long, MutableList<Int>>()
+        points.forEachIndexed { index, point -> indicesByTrip.getOrPut(point.tripId) { ArrayList() }.add(index) }
+        if (indicesByTrip.size <= 1) return smooth(points)
+        val result = ArrayList(points)
+        for (indices in indicesByTrip.values) {
+            val smoothed = smooth(indices.map { points[it] })
+            indices.forEachIndexed { position, index -> result[index] = smoothed[position] }
+        }
+        return result
     }
 
     /** Fills [smoothedLat]/[smoothedLon] for one run — with the raw values when it is too short. */
@@ -242,16 +260,15 @@ object TrackSmoother {
 
     /**
      * Unmodelled acceleration, one sigma — the single knob deciding how hard the track is smoothed.
-     * Same value and same rationale as the live filter's own default (walk/hike ~0.5-1, bike ~1-2,
-     * car ~2-4 m/s^2, one number for all four): measured over synthetic tracks, 1.5 cuts the RMS
-     * position error to roughly a third on a noisy straight line while keeping a right-angle turn
-     * within the noise sigma of its true vertex. Lowering it smooths harder and starts rounding real
-     * corners; raising it converges on the raw trace.
+     * One number for every activity (walk/hike ~0.5-1, bike ~1-2, car ~2-4 m/s^2): measured over
+     * synthetic tracks, 1.5 cuts the RMS position error to roughly a third on a noisy straight line
+     * while keeping a right-angle turn within the noise sigma of its true vertex. Lowering it smooths
+     * harder and starts rounding real corners; raising it converges on the raw trace.
      */
     const val ACCELERATION_SIGMA_MPS2 = 1.5
 
     /** Velocity prior at the start of a run: no first estimate is available, so it must span every
-     *  speed a run can start at. Same value and reasoning as the live filter's. */
+     *  speed a run can start at. */
     const val INITIAL_SPEED_SIGMA_MPS = 25.0
 
     /** `R` for a point that stored no accuracy. */
@@ -259,8 +276,7 @@ object TrackSmoother {
 
     const val MIN_ACCURACY_METERS = 1.0
 
-    /** Past this, the constant-velocity link between two points is fiction: the run is cut. Same
-     *  horizon the live filter re-seeds itself on. */
+    /** Past this, the constant-velocity link between two points is fiction: the run is cut. */
     const val MAX_GAP_MILLIS = 15_000L
 
     /** Below three points a run has no interior to smooth: the endpoints carry the whole estimate. */

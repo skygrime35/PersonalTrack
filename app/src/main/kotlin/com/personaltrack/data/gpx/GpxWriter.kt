@@ -15,11 +15,11 @@ import java.util.TimeZone
  * Writes GPX 1.1 files. Pure Kotlin/JVM — no Android SDK dependency, plain-JUnit testable.
  * One <trk> per trip, one <trkseg> per value of [TrackPointEntity.segment] so GPS gaps stay gaps.
  *
- * Serializes what it is handed and decides nothing: callers pass points already run through
- * [com.personaltrack.stats.TrackPresenter] (see [com.personaltrack.ui.history.HistoryViewModel]'s
- * export), which is what makes an exported `<ele>` a height above mean sea level rather than the raw
- * ellipsoid height stored in Room. Handing this writer raw points exports altitudes tens of metres
- * too high.
+ * Serializes what it is handed and decides nothing: callers pass the recorded points run through
+ * [com.personaltrack.stats.TrackPresenter.mslCorrected] (see
+ * [com.personaltrack.ui.history.HistoryViewModel]'s export) — the recorded geometry, never the
+ * smoothed one, with `<ele>` as a height above mean sea level rather than the raw ellipsoid height
+ * stored in Room. Handing this writer raw points exports altitudes tens of metres too high.
  */
 object GpxWriter {
     private val ISO_FORMAT =

@@ -46,10 +46,9 @@ movement. `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRE
 
 **Accuracy gates** — `recording/TrackPointProcessor.kt` decides what is stored at all:
 `MAX_ACCURACY_METERS = 50f` overall, tightened while moving (35 m) and while stationary (20 m),
-and during the first `WARMUP_WINDOW_MILLIS = 30_000L` (25 m). Mode-independent: ultra-precision
-samples faster, it does not filter harder (the 30/25/15 m ultra set was removed in 0.18.1 — it
-made the mode meant to produce the finest trace produce the most holes). A point is also dropped
-when it would not move the track by `MIN_STORE_DISPLACEMENT_METERS = 6.0`.
+tightened again in ultra-precision mode (30/25/15 m) and during the first
+`WARMUP_WINDOW_MILLIS = 30_000L` (25 m). A point is also dropped when it would not move the
+track by `MIN_STORE_DISPLACEMENT_METERS = 6.0`.
 
 **Plausibility gate (teleport guard)** — `core/Geo.kt`:
 `plausibleDistanceMeters()` returns 0 for a pair implying more than
@@ -69,25 +68,8 @@ to `NOTIFICATION_MIN_INTERVAL_MILLIS = 10_000L`; ultra mode polls at `ULTRA_INTE
 
 **Recording snapshot / `RecordingState`** — `recording/RecordingContract.kt` and
 `recording/RecordingState.kt`: a process-wide `MutableStateFlow<RecordingSnapshot>` (status,
-tripId, distance, moving time, elapsed, top speed, last position, autoPaused, diagnostics). Plain
-singleton, not a bound service, so the tile and the UI survive a service kill.
-
-**Recording diagnostics** — `recording/RecordingDiagnostics.kt` (`RecordingDiagnostics` snapshot +
-`RejectionCounters`, its mutable side held by `TrackPointProcessor`; `RejectionReason` names the
-gates) and `recording/DiagnosticsFormatter.kt`. Per-trip tally of fixes seen, points stored and
-rejections by cause, plus the longest span between two stored points; reset by
-`TrackPointProcessor.seed()`. `RecordingService` folds in the fixes it skips before the pipeline
-(pre-filter ceiling, auto-pause, stationary escape hatch) and renders the result as the ongoing
-notification's second line (`1199/1800 · GNSS 348 · cap 360 · jump 12 · max 6 s`). Attribution
-only — nothing reads it back as a decision.
-
-**Segment break** — a discontinuity in a recorded trace (`TrackPointProcessor` increments
-`ProcessedPoint.segment`; renderers never join across one, and neither distance nor moving time is
-credited for the transition). Three triggers: fixes stopped *arriving* for more than
-`SEGMENT_GAP_MULTIPLIER = 3` times the user's interval, measured on `lastConsidered` (every fix
-past the absolute accuracy ceiling, whatever any later gate decides about it); nothing was *stored*
-for `SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L`; or the one-shot `forceSegmentBreakOnNextFix` a
-resumed trip arms. A run of rejected fixes is deliberately not a trigger.
+tripId, distance, moving time, elapsed, top speed, last position, autoPaused). Plain singleton,
+not a bound service, so the tile and the UI survive a service kill.
 
 **Quick Settings tile** — `recording/TrackingTileService.kt`, a `TileService` bound through
 `android.permission.BIND_QUICK_SETTINGS_TILE`. Tap toggles recording; its subtitle is
@@ -257,30 +239,19 @@ anchor with `ALTITUDE_NOISE_THRESHOLD_METERS = 3.0`, exposed as `ascentMeters` /
 
 ## Tracking precision
 
-See ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` and `AGENTS/ARCHITECTURE.md`'s own
-"Tracking precision" section for the full picture; these entries are the vocabulary only.
+See ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (including what 0.20.0 superseded) and
+`AGENTS/ARCHITECTURE.md`'s own "Tracking precision" section for the full picture; these entries are
+the vocabulary only.
 
-**Innovation gate** — the Kalman outlier test in `recording/TrackKalmanFilter.innovationChiSquare()`:
-the 2-DOF Mahalanobis distance between a candidate fix and the filter's current prediction,
-rejected past `TrackPointProcessor.INNOVATION_CHI_SQUARE_GATE = 9.21` (the 99 % chi-square
-quantile). Sharper than a flat speed cap because it scales with how certain the filter currently
-is — tight right after a clean run of fixes, loose right after a gap.
-
-**Doppler distance** — the distance credited per stored point when `recording/DopplerDistanceAccumulator`
-has a usable trapezoidal integral of chip-reported (Doppler) speed since the last stored point,
-preferred over the anchor-to-fix haversine distance because it carries none of the random-walk
-noise that summing noisy positions does. Only used when every hop since the anchor had a usable
-speed accuracy and the integral lands inside a sanity band around the haversine distance
-(`FixGates.DOPPLER_SANITY_MIN_RATIO`/`MAX_RATIO`).
-
-**Presented track vs raw track** — `stats/TrackPresenter.present()`/`presentByTrip()` is the only
-place stored points are transformed for display/export; `data/db/track_points` itself is never
-rewritten. "Raw" means the stored fix; "presented" means the same point run through
-`TrackPresenter` (geometry via `stats/TrackSmoother`, altitude via `stats/elevation/ElevationPipeline`,
-both gated by `SettingsRepository.smoothedTracksEnabled`). Distance/moving-time consumers
-(`TripMetrics`, `TripFinalizer`, `TrackPointProcessor`, the Stats period/records/exploration
-engines) deliberately stay on raw points — see `StatsViewModel`'s own KDoc for why presentation
-must never redefine a stored measurement.
+**Presented track vs raw track** — `stats/TrackPresenter` is the only place stored points are
+transformed for display/export; `data/db/track_points` itself is never rewritten. "Raw" means the
+stored fix. "Recorded" (`TrackPresenter.mslCorrected()`, `LiveTrack.recorded`) is the raw geometry
+with sea-level altitudes: what every figure (summaries, HUD aggregate) and the GPX export read.
+"Drawn" (`TrackPresenter.present()`/`presentByTrip()`, `LiveTrack.drawn`) is that, smoothed by
+`stats/TrackSmoother` when `SettingsRepository.smoothedTracksEnabled` is on: what a map shows.
+Distance/moving-time consumers (`TripMetrics`, `TripFinalizer`, `TrackPointProcessor`, the Stats
+period/records/exploration engines) deliberately stay on raw points — a display preference must
+never redefine a stored measurement.
 
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level
@@ -288,36 +259,15 @@ must never redefine a stored measurement.
 undulation `N` (about +45 to +51 m over France), has no closed form: `stats/elevation/Geoid`
 bilinearly interpolates a bundled EGM96 15-arc-minute grid (`res/raw/egm96_15min.bin`, built by
 `scripts/gen_egm96_grid.py`) to convert one to the other (`Geoid.mslFromEllipsoid()`). Applied
-unconditionally by `TrackPresenter`, in both states of the smoothing toggle, because it corrects a
-systematic bias rather than smoothing anything.
+unconditionally by `TrackPresenter.mslCorrected()`, in both states of the smoothing toggle, because
+it corrects a systematic bias rather than smoothing anything.
 
-**Terrarium** — the elevation raster tile encoding already used for the 3D hillshade
-(`map/HillshadeRenderer`, see the Map section's DEM entry) and, since this ADR, also read by
-`map/dem/TerrariumSampler` (implementing `stats/elevation/DemSampler`) to feed
-`ElevationPipeline` with terrain elevation at a point — both consumers share the same downloaded
-offline tiles (`DemTileStore`), sampled bilinearly, `TerrariumSampler` never fetching anything
-itself (no coverage outside a downloaded offline area returns `null`, never a guess).
-
-**ZUPT / stillness** — Zero velocity Update: `recording/sensors/StillnessSensor` feeds
-accelerometer-magnitude samples into `recording/sensors/StillnessDetector`, which flags the device
-motionless once a trailing window's variance and mean both sit near rest for
-`StillnessDetector.ASSERT_AFTER_MILLIS`. Exposed as `RecordingSensors.imuStill` and consumed
-asymmetrically by `AutoPauseDetector.onFix()` — see that class's own KDoc for exactly which resume
-paths it can and cannot veto.
-
-**Location source** — `data/settings/LocationSource { FUSED, RAW_GPS }` (`SettingsRepository.locationSource`,
-default `FUSED`), the user's choice of GPS provider: `FUSED` is the platform's fused location
-provider (existing behaviour); `RAW_GPS` forces bare `LocationManager.GPS_PROVIDER`, unmixed with
-Wi-Fi/cell blending. Both live behind `recording/sensors/LocationSource` (the interface, not the
-enum — see `recording/sensors/FusedLocationSource`/`RawGpsLocationSource`), selected per fix
-request by `recording/RecordingSensors`.
-
-**Segment interval vs request interval** — two different meanings of "interval" that the
-tracking-precision work deliberately kept apart on `RecordingService`: `requestIntervalMillis` is
-what is actually asked of the location source (the user's setting, or `ULTRA_INTERVAL_MILLIS` =
-1 Hz in ultra-precision mode); `segmentIntervalMillis` is what `TrackPointProcessor` sizes a
-segment break against, and stays the user's setting even in ultra mode — conflating the two would
-turn any ordinary 3 s gap at 1 Hz polling into a phantom segment break.
+**Live track / frozen prefix** — `stats/LiveTrack`, one presentation of the trip being recorded,
+produced once for every live screen by `data/trips/LiveTrackFeed` (shared as
+`AppContainer.liveTrack`) through `stats/LiveTrackPresenter`. The *frozen prefix* is the part of
+its drawn line older than `LiveTrackPresenter.FREEZE_AGE_MILLIS` (60 s) relative to the newest point:
+smoothed once, then never recomputed, so a line already on screen stops moving; only the *tail*
+after it is re-smoothed, at most every `RESMOOTH_INTERVAL_MILLIS` (5 s).
 
 ## Cross-cutting
 

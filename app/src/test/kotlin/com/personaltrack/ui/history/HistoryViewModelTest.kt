@@ -1,6 +1,7 @@
 package com.personaltrack.ui.history
 
 import android.app.Application
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
@@ -26,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -379,6 +381,29 @@ class HistoryViewModelTest {
                 assertEquals(raw, emissions.last())
             } finally {
                 job.cancel()
+            }
+        }
+    }
+
+    /** An export carries what was recorded: the smoothing toggle is a display preference only. */
+    @Test
+    fun `exportGpx writes the recorded geometry even with smoothing on`() {
+        val messages = CopyOnWriteArrayList<String>()
+        val file = File.createTempFile("export", ".gpx")
+        runBlocking {
+            val tripId = seedZigzagTrip()
+            val raw = db.tripDao().getPoints(tripId)
+            settings.setSmoothedTracksEnabled(true)
+
+            val job = GlobalScope.launch { viewModel.events.collect { messages.add(it) } }
+            try {
+                viewModel.exportGpx(tripId, Uri.fromFile(file))
+                awaitCondition { messages.isNotEmpty() }
+                val gpx = file.readText()
+                raw.forEach { point -> assertTrue(gpx.contains("<trkpt lat=\"${point.lat}\" lon=\"${point.lon}\"")) }
+            } finally {
+                job.cancel()
+                file.delete()
             }
         }
     }

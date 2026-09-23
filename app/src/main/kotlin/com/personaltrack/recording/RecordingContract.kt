@@ -46,11 +46,6 @@ data class RecordingSnapshot(
      *  `forceSegmentBreakOnNextFix`) instead of relying on the ordinary time-gap check, which a
      *  provider-replayed near-duplicate fix right after resume can silently mask. */
     val resumed: Boolean = false,
-    /** Live tally of what the pipeline did with the fixes of the trip in progress: how many were
-     *  stored, and which gate refused each of the others (see [RecordingDiagnostics]). Rendered as the
-     *  ongoing notification's second line; carries no decision, and stays at its empty default outside
-     *  a recording session. */
-    val diagnostics: RecordingDiagnostics = RecordingDiagnostics(),
 )
 
 enum class RecordingStatus { IDLE, RECORDING }

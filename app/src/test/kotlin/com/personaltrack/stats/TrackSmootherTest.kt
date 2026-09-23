@@ -141,6 +141,24 @@ class TrackSmootherTest {
     }
 
     @Test
+    fun `smoothByTrip keeps two interleaved trips apart and preserves input order`() {
+        val random = Random(13)
+        // Two trips 1 km apart whose fixes interleave in time, the way TripDao.getAllPoints returns them.
+        val tripOne = (0..9).map { point(it * 5.0 + random.nextGaussian() * 4.0, random.nextGaussian() * 4.0, it * 1_000L) }
+        val tripTwo =
+            (0..9).map {
+                point(it * 5.0 + random.nextGaussian() * 4.0, 1_000.0 + random.nextGaussian() * 4.0, it * 1_000L + 500L).copy(tripId = 2L)
+            }
+        val mixed = tripOne.zip(tripTwo).flatMap { (a, b) -> listOf(a, b) }
+
+        val smoothed = TrackSmoother.smoothByTrip(mixed)
+
+        val expected = TrackSmoother.smooth(tripOne).zip(TrackSmoother.smooth(tripTwo)).flatMap { (a, b) -> listOf(a, b) }
+        assertEquals(expected, smoothed)
+        assertEquals(TrackSmoother.smooth(tripOne), TrackSmoother.smoothByTrip(tripOne))
+    }
+
+    @Test
     fun `a segment change splits the track even with no time gap at all`() {
         val random = Random(12)
         val before = (0..9).map { point(random.nextGaussian() * 4.0, random.nextGaussian() * 4.0, it * 1_000L, segment = 0) }

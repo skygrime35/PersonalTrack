@@ -1,6 +1,6 @@
 # ADR 0005 — Tracking precision: raw-authoritative storage, read-time presentation, offline-only signal fusion
 
-Date: 2026-09-09 · Status: accepted
+Date: 2026-09-09 · Status: accepted, superseded in part (0.20.0, see the last section)
 
 ## Context
 
@@ -132,3 +132,66 @@ criterion), the GNSS gate treats missing satellite data as unknown and uses a 15
 the ultra-specific accuracy caps were removed (ultra means 1 Hz plus barometer only), and the
 bearing gate references the last considered fix. Rejection counters are shown in the recording
 notification.
+
+## Superseded in part (0.20.0)
+
+Date: 2026-09-23. **Why.** The owner's field verdict on 0.19.x against production 0.18.0: more
+battery, less precise, small jumps in several places, on foot and in a car — everything worse
+except the display smoothing of traces, which he keeps. A replay audit then ran 0.18.0's and
+0.19.2's real classes over the same simulated streams (seeded; walk, slow walk, urban walk, urban
+canyon, car, car with 25-45 m accuracy episodes, stop-and-go):
+`DOCS/research/tracking-precision-2/regression-audit.md`. Its numbers:
+
+- **Jumps were mostly display, not recording.** Every live screen re-smoothed the whole growing trip
+  every second (three consumers, the global map's twice), and RTS revises the recent past on each
+  new point: already-drawn points moved by p95 1.0-6.1 m and up to 21 m per tick, while points older
+  than 60 s moved by at most 0.3 m.
+- **The Kalman live dot inherited every gate's freeze.** A fix rejected by the GNSS gate froze the
+  dot, which then leapt: 36 jumps and 29.8 m of error in a car (3 and 13.4 m without the gate); the
+  innovation gate's re-seed made 6 leaps over 8 m in an urban canyon (0 without it).
+- **Chords replaced holes.** The 0.19.1 segment semantics (user interval in ultra, `lastConsidered`
+  advanced on every rejection, a 60 s no-accept criterion, `noteSkipped`) drew every rejection run
+  shorter than 21-60 s as one straight line: 99 m in the poor-accuracy car scenario, where 0.18.0
+  left 45 separate segments and no chord. The owner prefers the holes.
+- **Less precise in poor accuracy.** Without the ultra caps, 43 stored points lay more than 10 m off
+  the path vs 16 for 0.18.0 (line deviation p95 11.0 vs 8.5 m). Restoring the caps alone, with 0.19's
+  segment semantics, produced 421 m chords: the caps and the 1 s ultra segment interval only work
+  together.
+- **Distance disagreed with itself.** The live total preferred the Doppler integral, the finalized
+  one recomputed haversine: walk +9.2 % live vs +15.4 % final, urban walk +109 % vs +126 %.
+- **Battery.** The cost was mostly the UI layer: full-trip presentation (smoother, geoid, DEM tile
+  decodes, elevation smoothing) once per second per consumer, about 6 ms per call at 10.8k points on
+  a server JVM before the phone's 5-15x, and the global map's copy kept running from the back stack
+  with the display off. The escape-hatch Doppler bypass doubled stored points in a car (868 vs 450
+  in 15 min). The sensors themselves were minor: a GNSS status wakeup about once per second in every
+  mode, the accelerometer for the whole session, the barometer every 5 s in ultra.
+- **Correction to "Consequences" above:** the ultra-precision partial wake lock is not new in this
+  ADR — `RecordingService` already held it at `v0.18.0`.
+
+**Reverted — the recording path is `v0.18.0`'s again:** the location-source choice (`RAW_GPS`,
+`RecordingSensors`, the settings radio group), the GNSS quality and bearing gates, the Kalman filter
+(innovation gate and live `filteredPosition`), the Doppler distance, the rejection diagnostics, the
+accelerometer stillness veto and the escape-hatch Doppler bypass, the barometer, the 0.19.1 segment
+semantics, and the removal of the ultra caps (30/25/15 m are back). The live dot is the raw fix
+through `DisplayPositionGate`. On the elevation side, the DEM correction (`TerrariumSampler`),
+`ElevationSmoothing` and the source-aware `AscentDescent` (2 m / 8 m) are gone: ascent/descent is
+0.18.0's flat 3 m hysteresis again.
+
+**Kept:** Room v7 and `MIGRATION_6_7` (preprod databases are already at v7; a schema never
+downgrades) — `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg` and `provider` are still
+written, `pressureHpa` stays null; `distinctUntilChanged` on every settings flow (a real 0.18.0 bug:
+any preference write re-requested location updates mid-recording); `TrackSmoother` and the
+"Smoothed tracks" toggle; the geoid correction, applied in both toggle states; `map/TrackGeometry`
+drawing a single-point segment as a dot.
+
+**Reworked:** `TrackPresenter` is now two transformations, `mslCorrected` (geoid only: what every
+figure and the GPX export read, so the toggle never moves a number and an export carries the
+recorded geometry) and `TrackSmoother` on top for what a map draws. The trip being recorded is
+presented once for every live screen (`AppContainer.liveTrack`, `data/trips/LiveTrackFeed`, stopped
+when no screen observes it) and incrementally (`stats/LiveTrackPresenter`): points older than 60 s
+are frozen and never recomputed, only the tail is re-smoothed, with a 30-point overlap and at most
+once per 5 s.
+
+**Brought back with 0.18.0** (audit finding 12, open in `TODO.md` §8): a slow walk in
+ultra-precision shredded into single-point segments, distance lost at segment breaks in
+poor-accuracy driving, and a live dot that freezes past the accuracy ceiling.

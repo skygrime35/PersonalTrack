@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.db.PersonalTrackDatabase
-import com.personaltrack.data.settings.LocationSource
 import com.personaltrack.data.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -154,23 +153,6 @@ class SettingsViewModelTest {
             viewModel.setMapMenuLabels(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.mapMenuLabels.first { !it })
-
-            database.close()
-        }
-
-    @Test
-    fun `setLocationSource writes through to SettingsRepository's locationSource flow`() =
-        runTest(testDispatcher) {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
-            val settings = newSettingsRepository(context)
-            val viewModel = newViewModel(database, settings)
-
-            assertEquals(LocationSource.FUSED, settings.locationSource.first())
-
-            viewModel.setLocationSource(LocationSource.RAW_GPS)
-            testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(LocationSource.RAW_GPS, settings.locationSource.first { it == LocationSource.RAW_GPS })
 
             database.close()
         }
