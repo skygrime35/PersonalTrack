@@ -61,7 +61,6 @@ class StationaryJitterPurgeScenarioTest {
         ) {
             val lat = 45.0
             val lon = 5.0 + lonOffsetMeters(offsetMeters)
-            val rawFix = TrackPointProcessor.RawFix(lat, lon, ts, accuracy, speedMps = speedMps)
             val paused = autoPause.onFix(lat, lon, ts, accuracy, speedMps)
             val justPaused = paused && !wasAutoPaused
             wasAutoPaused = paused
@@ -72,19 +71,15 @@ class StationaryJitterPurgeScenarioTest {
                 db.removeAll { it.ts > safeAfterTs }
                 processor.seed(db)
             }
-            // Both skip branches report the fix as examined-but-not-stored, exactly as handleFix does,
-            // so a skip run cannot fabricate a segment break out of its own duration (noteSkipped).
-            if (paused) {
-                processor.noteSkipped(rawFix)
-                return
-            }
-            if (autoPause.isWithinStationaryEscapeHatch(lat, lon, accuracy, speedMps)) {
-                processor.noteSkipped(rawFix)
-                return
-            }
+            if (paused) return
+            if (autoPause.isWithinStationaryEscapeHatch(lat, lon, accuracy)) return
 
             val activeSegmentBeforeFix = processor.activeSegment
-            val processed = processor.process(rawFix, intervalMillis) ?: return
+            val processed =
+                processor.process(
+                    TrackPointProcessor.RawFix(lat, lon, ts, accuracy, speedMps = speedMps),
+                    intervalMillis,
+                ) ?: return
             if (useFix) {
                 if (processed.segment != activeSegmentBeforeFix) segmentNeedingAnchorSync = processed.segment
                 if (processed.segment == segmentNeedingAnchorSync) autoPause.forceAnchor(lat, lon, ts)

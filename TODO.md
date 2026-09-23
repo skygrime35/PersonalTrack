@@ -79,8 +79,30 @@ _(empty)_
 > 2026-09-09). Every item here is a principled starting estimate, not a value measured against real
 > devices in the field — none of it blocks the feature, all of it needs real-world confirmation
 > before being trusted further.
+>
+> **0.20.0**: the recording path went back to 0.18.0 and the elevation pipeline down to the geoid
+> correction (ADR 0005, "Superseded in part (0.20.0)"; audit in
+> `DOCS/research/tracking-precision-2/regression-audit.md`). Items about removed code are closed as
+> obsolete below; fixes of 0.19.1/0.19.2 recorded here were reverted with the code they fixed.
 
-- [ ] **`StillnessDetector` thresholds measured on synthetic signals, not on real devices** (retuned
+- [ ] **0.18.0 recording defects brought back by the 0.20.0 revert — decide with the owner**
+  (audit finding 12, replay numbers from `DOCS/research/tracking-precision-2/regression-audit.md`).
+  The owner preferred 0.18.0 anyway; these are follow-ups to choose one by one, each as its own
+  measured change, never by re-importing a 0.19 mechanism wholesale:
+  - a slow walk under about 1 m/s is shredded into single-point segments (replay in
+    ultra-precision: 77 segments for 80 points, distance -98 %): the stationary escape hatch skips
+    fixes while drift stays small, and each skip run outlasts the 3 s break threshold of the 1 s
+    ultra interval; `map/TrackGeometry` draws a lone point as a dot since 0.19, so
+    those points at least stay visible;
+  - poor-accuracy driving loses distance at every segment break (replay with 25-45 m accuracy
+    episodes: -53 %): the ultra caps (30/25/15 m) reject the episode and the 1 s segment interval
+    turns each rejection run into a hole — the owner prefers those holes to 0.19's straight chords,
+    but not the distance they cost;
+  - the live position dot freezes whenever accuracy exceeds the ceiling (`RecordingService.handleFix`
+    returns before `DisplayPositionGate`): replay dot error up to 301 m in the same scenario.
+
+- [x] **`StillnessDetector` thresholds measured on synthetic signals, not on real devices** (obsolete
+  in 0.20.0: the accelerometer stillness feed was removed with the rest of `recording/sensors/`) (retuned
   2026-09-12 after the walking-jumps report): `DEFAULT_VARIANCE_THRESHOLD = 0.02` (was 0.05) plus
   `MAX_PEAK_TO_PEAK_MPS2 = 0.65`, `ASSERT_AFTER_MILLIS = 5_000` (was 3_000), clearing on a single
   non-quiet window. Chosen from 2 s windows at 16 Hz (`StillnessDetectorTest`, seeded): slow walk
@@ -94,20 +116,23 @@ _(empty)_
   separate the gait from a 0.1 m/s^2 noise floor at all. Record:
   `AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`.
 
-- [x] **The accelerometer veto over Doppler resume evidence** (found and fixed 2026-09-12): a
+- [x] **The accelerometer veto over Doppler resume evidence** (found and fixed 2026-09-12; the whole
+  mechanism, `noteSkipped` and the escape-hatch Doppler bypass included, was removed in 0.20.0): a
   stillness reading vetoed both of `AutoPauseDetector`'s gradual resume paths, so a slow walk stayed
   in the candidate-stationary state — nothing stored — until drift crossed the 30-60 m band, then
   escaped with a fabricated segment break. Now: `imuStill` vetoes only the ambiguous drift band, the
   escape hatch stands down for a fix above `DOPPLER_RESUME_MPS`, and `TrackPointProcessor.noteSkipped`
   keeps caller-side skips from fabricating breaks. Same record as above.
 
-- [x] **`StillnessDetector`'s window-full test was device-dependent** (found and fixed 2026-09-12):
+- [x] **`StillnessDetector`'s window-full test was device-dependent** (found and fixed 2026-09-12;
+  the detector was removed in 0.20.0):
   it required a retained sample exactly `windowMillis` old, which only happens when the sample period
   divides 2 s — satisfied on 97 % of samples at 20.000 ms but 0.2 % at 19.99 ms and never at 66.5 ms,
   so on some devices `isStill` could never assert at all. Measured from the feed's own start now,
   with a minimum sample count and a history restart after a window-long gap. Same record as above.
 
-- [x] **GNSS quality gate was rejecting ordinary driving fixes** (found and fixed 2026-09-11):
+- [x] **GNSS quality gate was rejecting ordinary driving fixes** (found and fixed 2026-09-11; the
+  gate itself was removed in 0.20.0 — replay: it froze then jumped the live dot in a car):
   `GnssQualityScorer` fabricated `meanCn0DbHz = 0f` on an empty used-set, so one out-of-phase
   `GnssStatus` snapshot failed both halves of `FixGates`' gate at once, and the 20 dB-Hz floor sat
   mid-distribution behind an athermic windscreen. Now: nullable mean C/N0, `satellitesUsed == 0`
@@ -115,7 +140,8 @@ _(empty)_
   `passesSatelliteCount()`/`passesCn0()` so each rejection is counted separately. Record:
   `AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`.
 
-- [ ] **GNSS quality gate on `FUSED` default to watch**: `recording/FixGates.passesSatelliteCount()`
+- [x] **GNSS quality gate on `FUSED` default to watch** (obsolete in 0.20.0: the gate and the
+  `RAW_GPS` source were removed): `recording/FixGates.passesSatelliteCount()`
   / `passesCn0()` (>= `MIN_SATELLITES_USED = 4` when the count is non-zero, mean C/N0 >=
   `MIN_MEAN_CN0_DB_HZ = 15f`) read satellite status regardless of `LocationSource`. The fused
   provider can blend in a network/Wi-Fi-derived fix that reports no satellite status at all — the
@@ -124,12 +150,18 @@ _(empty)_
   of silently passing through. The notification's diagnostics line now measures this directly.
 
 - [x] **Ultra-precision accuracy caps made ultra the hole-ridden mode** (found and fixed
-  2026-09-11): the 30/25/15 m `ULTRA_*` set rejected roughly four times more 3 s-plus runs than the
+  2026-09-11; **reverted in 0.20.0**: the caps are back with the rest of 0.18.0's processor — the
+  replay showed they only work together with the 1 s ultra segment interval, and that removing
+  them stored more poor fixes: 43 points over 10 m off the path vs 16. Their cost is tracked by the
+  open item at the top of this section): the 30/25/15 m `ULTRA_*` set rejected roughly four times more 3 s-plus runs than the
   standard set on an identical stream, because raw GPS accuracy in a moving vehicle is routinely
   25-35 m. The set and `PrecisionMode` are gone — ultra-precision is 1 Hz plus the barometer and
   nothing else. Same record as above.
 
-- [x] **A run of rejections fabricated segment breaks** (found and fixed 2026-09-11): only the
+- [x] **A run of rejections fabricated segment breaks** (found and fixed 2026-09-11; **reverted in
+  0.20.0**: the "fix" drew every rejection run shorter than 21-60 s as one straight chord, up to 99 m
+  in the replay, and the owner prefers 0.18.0's holes; see the open item at the top of this
+  section): only the
   minimum-displacement gate advanced `lastConsidered`, so three consecutive rejections at the user's
   own cadence produced a phantom tunnel — losing the transition's distance and moving time with it.
   `lastConsidered` now advances for every fix past the absolute ceiling, with
@@ -137,42 +169,49 @@ _(empty)_
   bearing gate's self-amplification against a frozen anchor, and the outlier-recovery path skipping
   the accuracy cap, were fixed in the same batch. Same record as above.
 
-- [ ] **Barometer 1 hPa/s spike guard vs cable cars**: `recording/BarometricAltimeter.MAX_PRESSURE_RATE_HPA_PER_SECOND = 0.2`
+- [x] **Barometer 1 hPa/s spike guard vs cable cars** (obsolete in 0.20.0: the barometer path was
+  removed): `recording/BarometricAltimeter.MAX_PRESSURE_RATE_HPA_PER_SECOND = 0.2`
   (about 1 hPa over the nominal 5 s sample period) rejects a pressure jump that fast as an
   enclosure artifact (pocket, car door, air conditioning). A genuine climb faster than ~1.7 m/s —
   a cable car, a fast lift — is indistinguishable from that and gets absorbed the same way, walked
   back only slowly by `recalibrate()`. No field data yet on how often PersonalTrack's actual usage
   (foot, bike, vehicle) hits that ceiling for real.
 
-- [ ] **`AscentDescent` 2 m threshold on steep terrain**: `stats/elevation/AscentDescent.BAROMETRIC_THRESHOLD_METERS = 2.0`
+- [x] **`AscentDescent` 2 m threshold on steep terrain** (obsolete in 0.20.0: the DEM correction and
+  the source-aware thresholds were removed, ascent/descent is back to a flat 3 m hysteresis):
+  `stats/elevation/AscentDescent.BAROMETRIC_THRESHOLD_METERS = 2.0`
   is applied to DEM-sourced altitude as well as barometer, but `TerrariumSampler`'s own RMSE
   (~3-6 m against the source data) can exceed that hysteresis band on steep terrain, where
   consecutive DEM samples can legitimately differ by more than a flat 2 m even at a fixed
   sampling rate — untested against a real steep-terrain trip.
 
-- [ ] **Chi-square innovation gate drops ~1 % of clean fixes**: `TrackPointProcessor.INNOVATION_CHI_SQUARE_GATE = 9.21`
+- [x] **Chi-square innovation gate drops ~1 % of clean fixes** (obsolete in 0.20.0: the live Kalman
+  filter and its gate were removed — replay: its re-seed made the dot leap in multipath):
+  `TrackPointProcessor.INNOVATION_CHI_SQUARE_GATE = 9.21`
   is the 99 % chi-square quantile by design (see `TrackKalmanFilter`'s own KDoc) — on clean
   Gaussian noise alone, about one fix in a hundred is expected to fail it and be silently dropped.
   Accepted as the intended cost (a skipped point on an over-sampled trace vs. a visible spike), but
   never measured against a real trace to confirm the actual rejection rate matches the theoretical
   one. The notification's `jump` counter now makes that measurable in the field.
 
-- [ ] **Stage-1 diagnostics are notification-only**: `RecordingDiagnostics` is published live in
+- [x] **Stage-1 diagnostics are notification-only** (obsolete in 0.20.0: the diagnostics were
+  removed with the gates they counted): `RecordingDiagnostics` is published live in
   `RecordingSnapshot` and rendered as the ongoing notification's second line, but never persisted —
   closing a trip discards the tally, so a hole noticed on the map afterwards can no longer be
   attributed. Deliberate for stage 1 (no Room migration, no UI surface). A stage 2 would persist a
   per-trip summary row and surface it on the trip detail screen.
 
-- [ ] **`SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L` assumes short polling intervals**: the second
+- [x] **`SEGMENT_BREAK_NO_ACCEPT_MILLIS = 60_000L` assumes short polling intervals** (obsolete in
+  0.20.0: the criterion went with 0.19's segment semantics): the second
   segment-break criterion is interval-independent, which is safe only while
   `SettingsRepository.INTERVAL_CHOICES` tops out at 12 s (so the interval-scaled criterion stays
   under 36 s). Adding a 30 s or 60 s choice without revisiting this constant would break a segment
   on almost every stored point.
 
 - [ ] **GPX export omits the new per-point columns**: `data/gpx/GpxWriter` still writes only
-  `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`,
-  `pressureHpa` and `provider` (Room v7) have no GPX 1.1 `<extensions>` mapping, so they do not
-  round-trip through export/import.
+  `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`
+  and `provider` (Room v7, still written by `RecordingService`; `pressureHpa` stays null since
+  0.20.0) have no GPX 1.1 `<extensions>` mapping, so they do not round-trip through export/import.
 
 - [ ] **R8 keep check for the bundled geoid resource**: `res/raw/egm96_15min.bin`, read via
   `R.raw.egm96_15min` by `stats/elevation/GeoidFactory`, has not yet been exercised by an actual

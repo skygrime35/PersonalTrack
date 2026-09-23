@@ -194,143 +194,18 @@ class AutoPauseDetectorTest {
         assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 120_001L, accuracyMeters = accuracy))
     }
 
-    // --- Accelerometer stillness (imuStill) ---------------------------------------------------------------
-
-    @Test
-    fun `imuStill true stops two consecutive ambiguous-band fixes from re-anchoring`() {
-        // Exactly the fixture of `a single fix in the ambiguous band does not re-anchor, a second
-        // consecutive one does` (part 2), with the accelerometer saying motionless throughout: the
-        // drift streak that re-anchored there must never build here.
-        val accuracy = 20f // radius = max(15, 30) = 30m, ambiguous band upper bound = 60m
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, imuStill = true)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 7_000L, accuracyMeters = accuracy, imuStill = true)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 14_000L, accuracyMeters = accuracy, imuStill = true)
-        // The GPS-only run re-anchored at t=14_000 and would still be waiting here; the anchor never
-        // moved off t=0, so the pause threshold is reached on schedule instead.
-        assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0), 120_001L, accuracyMeters = accuracy, imuStill = true))
-    }
-
-    @Test
-    fun `imuStill true never blocks a resume on unambiguous movement`() {
-        // The guard against a stuck pause: while paused nothing is stored at all, so a false stillness
-        // reading (a smoothly cruising vehicle is where StillnessDetector's unvalidated variance
-        // threshold is most likely to misfire) must never hold the pause through real travel.
-        val accuracy = 20f // band upper bound = 60m
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, imuStill = true)
-        assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = accuracy, imuStill = true))
-        // 200m from the anchor: far past the band, movement no accelerometer verdict may override.
-        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(200.0), 127_000L, accuracyMeters = accuracy, imuStill = true))
-    }
-
-    @Test
-    fun `imuStill true never vetoes the doppler resume streak`() {
-        // Same fixture as `two consecutive fixes above the doppler resume speed resume via the streak
-        // alone`, with the accelerometer claiming motionless throughout. It vetoed this streak until
-        // 0.19.2, and that veto is what cost a slow walk its trace: a carrier-frequency shift
-        // sustained over two fixes is *positive* evidence of motion from a different physical
-        // mechanism than position noise, and it outranks a sensor that can only ever report an
-        // absence of motion.
-        detector.onFix(45.0, 5.0, 0L, speedMps = 0.1f, imuStill = true)
-        detector.onFix(45.0, 5.0, 30_000L, speedMps = 0.1f, imuStill = true)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.0), 61_000L, speedMps = 1.5f, imuStill = true) // streak = 1
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 62_000L, speedMps = 1.5f, imuStill = true) // streak = 2
-        // Re-anchored at t=62_000: 100 s later is still short of the pause threshold from there,
-        // where the original anchor (t=0) would be long past it.
-        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 162_000L, speedMps = 0.1f, imuStill = true))
-    }
-
-    @Test
-    fun `a slow walk at 1_2 mps leaves the candidate-stationary state within two fixes despite imuStill`() {
-        // The reported field case, exactly: ultra precision (1 Hz fixes), 20 m accuracy (drift radius
-        // 30 m, ambiguous band upper bound 60 m), phone held steady so the accelerometer reads
-        // motionless. Crossing the band on drift alone would take 50 s at this pace, and the caller
-        // stores nothing for the whole candidate-stationary window — so the Doppler streak is what
-        // has to end it, within two fixes.
-        val accuracy = 20f
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, speedMps = 0.05f)
-        repeat(20) { second ->
-            detector.onFix(45.0, 5.0, (second + 1) * 1_000L, accuracyMeters = accuracy, speedMps = 0.05f, imuStill = true)
-        }
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0, accuracyMeters = accuracy, speedMps = 0.05f))
-
-        // Walking away at 1.2 m/s: 1.2 m per fix, nowhere near the radius, and the Doppler median is
-        // still full of the stop's near-zero samples, so both drift paths stay vetoed.
-        val walkedLon = 5.0 + lonOffsetMeters(2.4)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.2), 21_000L, accuracyMeters = accuracy, speedMps = 1.2f, imuStill = true)
-        detector.onFix(45.0, walkedLon, 22_000L, accuracyMeters = accuracy, speedMps = 1.2f, imuStill = true)
-        // The resume is confirmed, so this fix is no longer droppable jitter even with no speed to show.
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, walkedLon, accuracyMeters = accuracy, speedMps = null))
-        // And the anchor really moved to t=22_000: 119 s later is short of the pause threshold, which
-        // it would not be from either the original anchor (t=0) or the first walking fix (t=21_000).
-        assertFalse(detector.onFix(45.0, walkedLon, 141_000L, accuracyMeters = accuracy, speedMps = 0.05f, imuStill = true))
-    }
-
-    @Test
-    fun `a false auto-pause resumes on doppler evidence while imuStill still reads motionless`() {
-        // Worse than the candidate-stationary case: while paused the caller stores nothing at all, so
-        // a stillness reading with a veto over the Doppler streak would leave the trip unrecorded for
-        // as long as the accelerometer keeps getting it wrong. Two moving fixes end it.
-        val accuracy = 20f
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, speedMps = 0.05f, imuStill = true)
-        assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = accuracy, speedMps = 0.05f, imuStill = true))
-        val walkedLon = 5.0 + lonOffsetMeters(2.4)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.2), 121_000L, accuracyMeters = accuracy, speedMps = 1.2f, imuStill = true)
-        assertFalse(detector.onFix(45.0, walkedLon, 122_000L, accuracyMeters = accuracy, speedMps = 1.2f, imuStill = true))
-    }
-
-    @Test
-    fun `imuStill true lets a jittery stop reach the pause that gps noise alone keeps resetting`() {
-        // No speedMps anywhere: the Doppler safety net is unavailable (chipset not reporting), so GPS
-        // position is the only signal and its noise repeatedly lands in the ambiguous band. This is the
-        // case the accelerometer is there for.
-        val accuracy = 25f // radius = max(15, 37.5) = 37.5m, band upper bound = 75m
-        val jitter = listOf(0.0 to 0L, 45.0 to 20_000L, 50.0 to 40_000L, 45.0 to 60_000L, 50.0 to 80_000L, 45.0 to 100_000L)
-
-        val gpsOnly = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
-        for ((offset, ts) in jitter) gpsOnly.onFix(45.0, 5.0 + lonOffsetMeters(offset), ts, accuracyMeters = accuracy)
-        // Two consecutive in-band fixes (t=20_000, t=40_000) re-anchored: the timer restarted there.
-        assertFalse(gpsOnly.onFix(45.0, 5.0 + lonOffsetMeters(50.0), 120_001L, accuracyMeters = accuracy))
-
-        val withImu = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
-        for ((offset, ts) in jitter) {
-            withImu.onFix(45.0, 5.0 + lonOffsetMeters(offset), ts, accuracyMeters = accuracy, imuStill = true)
-        }
-        assertTrue(withImu.onFix(45.0, 5.0 + lonOffsetMeters(50.0), 120_001L, accuracyMeters = accuracy, imuStill = true))
-    }
-
-    @Test
-    fun `imuStill false is inert - the gps-only resume paths behave exactly as without the signal`() {
-        // A phone vibrating on a dashboard at a red light reports "moving": that must change nothing,
-        // in either direction. Here the GPS evidence alone is enough, and it still resumes.
-        detector.onFix(45.0, 5.0, 0L, speedMps = 0.1f, imuStill = false)
-        detector.onFix(45.0, 5.0, 30_000L, speedMps = 0.1f, imuStill = false)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.0), 61_000L, speedMps = 1.5f, imuStill = false)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 62_000L, speedMps = 1.5f, imuStill = false)
-        // Re-anchored at t=62_000 by the Doppler streak, exactly as the imuStill-less test asserts.
-        assertFalse(detector.onFix(45.0, 5.0 + lonOffsetMeters(2.0), 162_000L, speedMps = 0.1f, imuStill = false))
-    }
-
-    @Test
-    fun `an imuStill false reading never resumes a pause by itself`() {
-        // Doppler-quiet, drift under the radius: nothing but the accelerometer claims movement, and it
-        // has no vote. The pause must still trigger on schedule.
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(3.0), 60_000L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false)
-        assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = 15f, speedMps = 0.1f, imuStill = false))
-    }
-
     // --- Escape hatch (advisory, non-mutating) -----------------------------------------------------------
 
     @Test
     fun `escape hatch is false before any fix`() {
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.0, accuracyMeters = null, speedMps = null))
+        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.0, accuracyMeters = null))
     }
 
     @Test
     fun `escape hatch is true for a small jump while candidate-stationary`() {
         detector.onFix(45.0, 5.0, 0L)
         detector.onFix(45.0, 5.0 + lonOffsetMeters(4.0), 5_000L)
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(4.0), accuracyMeters = null, speedMps = null))
+        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(4.0), accuracyMeters = null))
     }
 
     @Test
@@ -338,35 +213,18 @@ class AutoPauseDetectorTest {
         val accuracy = 20f // radius = max(15, 30) = 30m, escape hatch = 2 * 30 = 60m
         detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
         detector.onFix(45.0, 5.0 + lonOffsetMeters(15.7), 5_000L, accuracyMeters = accuracy) // stays candidate
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(15.7), accuracyMeters = accuracy, speedMps = null))
+        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(15.7), accuracyMeters = accuracy))
         // 39m is inside the ambiguous band (30m < 39m < 60m): a single fix there does not confirm a
         // resume (see the class doc), so the escape hatch must still cover it — this is the hysteresis
         // that C introduces, not a leftover from the old flat-radius behaviour.
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(39.0), accuracyMeters = accuracy, speedMps = null))
-    }
-
-    @Test
-    fun `escape hatch does not apply at all to a fix reporting real doppler speed`() {
-        val accuracy = 20f // radius = max(15, 30) = 30m, escape hatch = 2 * 30 = 60m
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy, speedMps = 0.05f)
-        // 1.2 m of drift at a walking pace: still candidate-stationary (one high-speed fix is not yet
-        // a streak) and deep inside the hatch radius, so it was dropped from storage before 0.19.2.
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(1.2), 1_000L, accuracyMeters = accuracy, speedMps = 1.2f, imuStill = true)
-        val walkedLon = 5.0 + lonOffsetMeters(1.2)
-        // A fix whose own Doppler reading exceeds the resume speed is a moving fix, and no moving fix
-        // is "obvious stationary jitter": the hatch stands down rather than being resized.
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, walkedLon, accuracyMeters = accuracy, speedMps = 1.2f))
-        // The same position with no speed reading to go on: unchanged, the hatch still covers it.
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, walkedLon, accuracyMeters = accuracy, speedMps = null))
-        // And a speed under the resume threshold is no evidence of movement either.
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, walkedLon, accuracyMeters = accuracy, speedMps = 0.4f))
+        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(39.0), accuracyMeters = accuracy))
     }
 
     @Test
     fun `escape hatch is false once the fix actually resumed movement`() {
         detector.onFix(45.0, 5.0, 0L)
         detector.onFix(45.0, 5.01, 7_000L) // big jump, no accuracy/speed to hold it back: resumes
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.01, accuracyMeters = null, speedMps = null))
+        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.01, accuracyMeters = null))
     }
 
     // --- Mission scenarios ---------------------------------------------------------------------------------
@@ -404,12 +262,12 @@ class AutoPauseDetectorTest {
         detector.onFix(45.0, 5.01, 121_000L, accuracyMeters = 8f, speedMps = 3.0f)
         val resumed = detector.onFix(45.0, 5.011, 122_000L, accuracyMeters = 8f, speedMps = 3.0f)
         assertFalse(resumed)
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.011, accuracyMeters = 8f, speedMps = null))
+        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.011, accuracyMeters = 8f))
 
         // Second stop at the NEW location: candidate-stationary state builds up fresh from its own
         // anchor (t=122_000), unaffected by the first stop's now-irrelevant anchor at t=0.
         detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 123_000L, accuracyMeters = 8f, speedMps = 0.1f)
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.011 + lonOffsetMeters(4.0), accuracyMeters = 8f, speedMps = 0.1f))
+        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.011 + lonOffsetMeters(4.0), accuracyMeters = 8f))
         assertTrue(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 242_001L, accuracyMeters = 8f, speedMps = 0.1f))
     }
 }

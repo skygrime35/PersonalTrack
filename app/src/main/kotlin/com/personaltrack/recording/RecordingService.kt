@@ -1,5 +1,6 @@
 package com.personaltrack.recording
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,12 +9,17 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.os.PowerManager
-import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.getSystemService
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import com.personaltrack.MainActivity
 import com.personaltrack.PersonalTrackApp
 import com.personaltrack.R
@@ -21,13 +27,10 @@ import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.SettingsRepository
-import com.personaltrack.recording.sensors.providerTag
 import com.personaltrack.stats.MeasureFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.personaltrack.data.settings.LocationSource as LocationSourceSetting
 
 /**
  * Foreground `location`-type service: the actual GPS work. Owns no source of truth for the trip
@@ -36,14 +39,10 @@ import com.personaltrack.data.settings.LocationSource as LocationSourceSetting
  * low-memory kill mid-session resumes automatically; if it comes back up and finds no RECORDING
  * trip (already finalized, e.g. by [RecordingControllerImpl]'s orphan recovery on app cold start)
  * it simply stops itself rather than guessing.
- *
- * Every hardware feed — the location source (fused or raw GNSS, the user's choice), the GNSS status
- * monitor, the accelerometer and the barometer — lives in [RecordingSensors]; this class only decides
- * *when* each one should be running and what to do with what it reports.
  */
 class RecordingService : LifecycleService() {
     private lateinit var app: PersonalTrackApp
-    private lateinit var sensors: RecordingSensors
+    private lateinit var fusedClient: FusedLocationProviderClient
     private lateinit var notificationManager: NotificationManager
     private lateinit var powerManager: PowerManager
 
@@ -53,10 +52,6 @@ class RecordingService : LifecycleService() {
     private var autoPauseEnabled = true
     private var userIntervalMillis = SettingsRepository.DEFAULT_INTERVAL_SECONDS * 1_000L
     private var ultraPrecisionEnabled = false
-
-    /** Mirrors `settings.locationSource`; FUSED until the first emission arrives, so the default path
-     *  requests exactly what it did before this setting existed. */
-    private var locationSourceSetting = LocationSourceSetting.FUSED
     private var wakeLock: PowerManager.WakeLock? = null
 
     /** Updated live from [com.personaltrack.data.settings.SettingsRepository.unitSystem] in [onCreate];
@@ -76,34 +71,14 @@ class RecordingService : LifecycleService() {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
-    /** The interval actually requested from the location source: forced to [ULTRA_INTERVAL_MILLIS]
+    /** The interval actually requested from the fused provider: forced to [ULTRA_INTERVAL_MILLIS]
      *  while ultra-precision is on, ignoring the user's interval setting until it turns back off. */
-    private val requestIntervalMillis: Long
+    private val effectiveIntervalMillis: Long
         get() = if (ultraPrecisionEnabled) ULTRA_INTERVAL_MILLIS else userIntervalMillis
-
-    /**
-     * The interval [TrackPointProcessor] sizes a segment break against — always the user's setting,
-     * deliberately NOT [requestIntervalMillis]. The two were one value until ultra-precision started
-     * requesting 1 Hz: at that rate the processor's `3 * intervalMillis` rule would break a segment on
-     * any 3-second dropout, shredding an ultra trace into dozens of phantom segments (and, with them,
-     * dropping the distance and moving time of every one of those transitions, which a break excludes
-     * by design). What a segment break means — "fixes stopped arriving for meaningfully longer than
-     * expected" — belongs to the user's chosen cadence, not to how fast the chip is being polled.
-     */
-    private val segmentIntervalMillis: Long
-        get() = userIntervalMillis
 
     private var tripId: Long = -1L
     private var startedAtTs: Long = 0L
-
-    /** True from the moment [beginRecording] first requests fixes until the service stops wanting
-     *  them (permission revoked, destroyed). Replaces the old "is a fused callback registered" test:
-     *  a settings change must re-request even while [locationRetryJob] is waiting out a disabled
-     *  provider, where nothing is registered yet. */
-    private var locationWanted = false
-
-    /** Non-null only while a refused location request is being retried; see [scheduleLocationRetry]. */
-    private var locationRetryJob: Job? = null
+    private var locationCallback: LocationCallback? = null
     private var lastNotificationUpdateTs = 0L
     private var stopping = false
 
@@ -129,21 +104,10 @@ class RecordingService : LifecycleService() {
      *  for why fire-and-forget inserts race the cleanup without this. */
     private var pendingInsertJob: Job? = null
 
-    /** The three skip counts this class owns, for the fixes that never reach [TrackPointProcessor]:
-     *  its own pre-filter on the absolute accuracy ceiling, auto-pause, and the stationary escape
-     *  hatch. Folded into the processor's own tally on publication ([currentDiagnostics]) so the
-     *  published `stored / seen` ratio covers the whole chain; reset per trip in [beginRecording]. The
-     *  last two are also the notification's `still` group (shown only when non-zero, see
-     *  [DiagnosticsFormatter]): no gate ever sees those fixes, so nothing else on that line can reveal
-     *  a stationary state that latched onto real travel. */
-    private var preFilterCeilingDrops = 0
-    private var pausedSkips = 0
-    private var escapeHatchSkips = 0
-
     override fun onCreate() {
         super.onCreate()
         app = application as PersonalTrackApp
-        sensors = RecordingSensors(this)
+        fusedClient = LocationServices.getFusedLocationProviderClient(this)
         notificationManager = getSystemService()!!
         powerManager = getSystemService()!!
         createNotificationChannel()
@@ -191,18 +155,8 @@ class RecordingService : LifecycleService() {
         // from TrackPointProcessor's own time-based segment-break check. Force it explicitly for this
         // one case instead (see TrackPointProcessor.seed's forceSegmentBreakOnNextFix).
         processor.seed(app.container.tripDao.getPoints(trip.id), forceSegmentBreakOnNextFix = preSeededForThisTrip && preSeeded.resumed)
-        // Same scope as processor.seed()'s own counter reset: these describe the run being started.
-        preFilterCeilingDrops = 0
-        pausedSkips = 0
-        escapeHatchSkips = 0
 
-        val notification =
-            buildOngoingNotification(
-                elapsedMillis = 0L,
-                distanceMeters = trip.distanceMeters,
-                paused = false,
-                diagnostics = currentDiagnostics(),
-            )
+        val notification = buildOngoingNotification(elapsedMillis = 0L, distanceMeters = trip.distanceMeters, paused = false)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -230,11 +184,6 @@ class RecordingService : LifecycleService() {
             )
 
         observeSettings()
-        // GNSS status and stillness run for the whole session in every mode (see RecordingSensors):
-        // both feed gates that matter as much at 7 s as at 1 Hz. The barometer is ultra-only and is
-        // driven by applyUltraPrecision instead.
-        sensors.startAmbient()
-        locationWanted = true
         // Only the true cold-start request waits for an accurate fix: worth the latency once, but not
         // on every restart triggered by an interval-setting change mid-recording.
         startLocationUpdates(waitForAccurateLocation = true)
@@ -245,10 +194,8 @@ class RecordingService : LifecycleService() {
             app.container.settings.intervalSeconds.collect { seconds ->
                 userIntervalMillis = seconds * 1000L
                 // No-op while ultra-precision overrides the interval: applyUltraPrecision() will pick
-                // up userIntervalMillis itself once ultra turns back off. segmentIntervalMillis
-                // follows this setting immediately either way, ultra or not — that is the point of
-                // keeping the two intervals apart (see its own doc).
-                if (locationWanted && !ultraPrecisionEnabled) startLocationUpdates()
+                // up userIntervalMillis itself once ultra turns back off.
+                if (locationCallback != null && !ultraPrecisionEnabled) startLocationUpdates()
             }
         }
         lifecycleScope.launch {
@@ -257,31 +204,17 @@ class RecordingService : LifecycleService() {
         lifecycleScope.launch {
             app.container.settings.ultraPrecisionEnabled.collect { enabled -> applyUltraPrecision(enabled) }
         }
-        lifecycleScope.launch {
-            app.container.settings.locationSource.collect { source -> applyLocationSource(source) }
-        }
     }
 
-    /** Ultra-precision transition: hold/release the wake lock that keeps the CPU from sleeping between
-     *  fixes, start/stop the barometer (ultra-only, its samples exist purely to stamp stored points for
-     *  the read-time elevation pipeline), and re-request location updates at the new interval. It is a
-     *  sampling mode and nothing else: [processor] applies the same gates and the same thresholds
-     *  either way, so a mid-session toggle cannot touch its last-point/segment state. */
+    /** Ultra-precision transition: swap the processor's threshold set, hold/release the wake lock that
+     *  keeps the CPU from sleeping between fixes, and re-request location updates at the new interval.
+     *  None of this touches [processor]'s [lastPoint]/segment state — only which thresholds it applies. */
     private fun applyUltraPrecision(enabled: Boolean) {
         if (enabled == ultraPrecisionEnabled) return
         ultraPrecisionEnabled = enabled
+        processor.precisionMode = if (enabled) TrackPointProcessor.PrecisionMode.ULTRA else TrackPointProcessor.PrecisionMode.STANDARD
         updateWakeLock()
-        sensors.setBarometerEnabled(enabled && locationWanted)
-        if (locationWanted) startLocationUpdates()
-    }
-
-    /** Same restart-on-change pattern as [applyUltraPrecision]: the chosen provider only decides where
-     *  fixes come from, so switching it mid-recording re-requests updates and leaves every piece of
-     *  trip state ([processor], [autoPause], the segment counter) exactly where it was. */
-    private fun applyLocationSource(source: LocationSourceSetting) {
-        if (source == locationSourceSetting) return
-        locationSourceSetting = source
-        if (locationWanted) startLocationUpdates()
+        if (locationCallback != null) startLocationUpdates()
     }
 
     private fun updateWakeLock() {
@@ -301,59 +234,35 @@ class RecordingService : LifecycleService() {
         wakeLock = null
     }
 
-    /** Requests fixes from whichever source the user chose, retrying in the background if the provider
-     *  is momentarily unavailable (see [scheduleLocationRetry]). */
+    @SuppressLint("MissingPermission")
     private fun startLocationUpdates(waitForAccurateLocation: Boolean = false) {
-        locationRetryJob?.cancel()
-        locationRetryJob = null
-        if (requestLocationUpdates(waitForAccurateLocation)) return
-        // A revoked permission already stopped the service inside requestLocationUpdates; only a
-        // temporarily unavailable provider is worth waiting for.
-        if (!stopping) scheduleLocationRetry(waitForAccurateLocation)
-    }
-
-    /** Returns whether updates are actually pending. Permission is the one refusal handled here, since
-     *  losing it mid-session means the trip cannot continue at all. */
-    private fun requestLocationUpdates(waitForAccurateLocation: Boolean): Boolean {
-        sensors.stopLocation()
+        locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         if (!PermissionsState.from(this).fineLocationGranted) {
             handlePermissionRevoked()
-            return false
+            return
         }
-        return sensors.startLocation(
-            kind = locationSourceSetting,
-            intervalMillis = requestIntervalMillis,
-            // Ultra-precision also drops the floor on how fast updates may arrive (0 = uncapped);
-            // normal mode keeps updates evenly spaced at the requested interval.
-            minUpdateIntervalMillis = if (ultraPrecisionEnabled) 0L else requestIntervalMillis,
-            waitForAccurateLocation = waitForAccurateLocation,
-            onFix = ::handleFix,
-        )
-    }
-
-    /**
-     * A location source refuses to start while its provider is disabled — the system location toggle
-     * off, or, in RAW_GPS mode, a battery-saver location mode that keeps the fused provider alive but
-     * not `GPS_PROVIDER`. The old inline fused request swallowed that case: it never threw, the request
-     * simply stayed pending and started delivering by itself once the provider came back. Nothing is
-     * pending after a refusal now, so without this poll a trip would sit silently fixless until the
-     * next settings change — a regression the abstraction would otherwise introduce. Cancelled the
-     * moment a request succeeds, and by any later [startLocationUpdates].
-     */
-    private fun scheduleLocationRetry(waitForAccurateLocation: Boolean) {
-        locationRetryJob =
-            lifecycleScope.launch {
-                while (!stopping) {
-                    delay(LOCATION_RETRY_INTERVAL_MILLIS)
-                    if (stopping || requestLocationUpdates(waitForAccurateLocation)) return@launch
+        val request =
+            LocationRequest.Builder(effectiveIntervalMillis)
+                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                // Ultra-precision also drops the floor on how fast updates may arrive (0 = uncapped);
+                // normal mode keeps updates evenly spaced at the requested interval.
+                .setMinUpdateIntervalMillis(if (ultraPrecisionEnabled) 0L else effectiveIntervalMillis)
+                // No batching: a grouped delivery would blur fix timestamps against wall-clock arrival,
+                // which the warm-up/segment/speed logic below all depend on being accurate.
+                .setMaxUpdateDelayMillis(0)
+                .setWaitForAccurateLocation(waitForAccurateLocation)
+                .build()
+        val callback =
+            object : LocationCallback() {
+                override fun onLocationResult(result: LocationResult) {
+                    result.lastLocation?.let { handleFix(it) }
                 }
             }
+        locationCallback = callback
+        runCatching { fusedClient.requestLocationUpdates(request, callback, mainLooper) }
+            .onFailure { handlePermissionRevoked() }
     }
 
-    /**
-     * One fix, start to finish. Every branch below is terminal and publishes exactly once, which is
-     * what keeps [displayPositionGate] (stateful) fed exactly one position per fix.
-     */
     private fun handleFix(location: Location) {
         if (stopping || tripId < 0) return
         if (!PermissionsState.from(this).fineLocationGranted) {
@@ -362,17 +271,12 @@ class RecordingService : LifecycleService() {
         }
 
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
-        if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) {
-            preFilterCeilingDrops++
-            return
-        }
-        val fix = buildRawFix(location, accuracy)
+        if (accuracy != null && accuracy > processor.currentMaxAccuracyMeters) return
+        val speedMps = if (location.hasSpeed()) location.speed else null
 
-        // The raw fix, never the filtered one, drives auto-pause: it decides what gets stored and how
-        // the trip is segmented, and both must stay anchored on measurements.
         val paused =
             if (autoPauseEnabled) {
-                autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, sensors.imuStill)
+                autoPause.onFix(location.latitude, location.longitude, location.time, accuracy, speedMps)
             } else {
                 false
             }
@@ -382,17 +286,34 @@ class RecordingService : LifecycleService() {
         val justPaused = paused && !wasAutoPaused
         wasAutoPaused = paused
 
+        // Cosmetic only: the displayed dot anchors while jittering in place, but everything stored
+        // (below) keeps working off the raw fix, untouched by this gate.
+        val displayPosition =
+            displayPositionGate.update(
+                lat = location.latitude,
+                lon = location.longitude,
+                accuracyMeters = accuracy,
+                speedMps = speedMps,
+            )
         val elapsedMillis = System.currentTimeMillis() - startedAtTs
         val snapshotBeforeFix = RecordingState.snapshot.value
         updateNotificationThrottled(paused, elapsedMillis, snapshotBeforeFix.distanceMeters)
 
+        // Position/auto-pause fields common to every branch below. On the nominal (fix stored) path
+        // they are folded into that single .copy() together with the refreshed metrics instead of a
+        // second, separate write — one emission per fix, not two.
+        fun publishPositionOnly() {
+            RecordingState.snapshot.value =
+                snapshotBeforeFix.copy(
+                    lastLat = displayPosition.lat,
+                    lastLon = displayPosition.lon,
+                    autoPaused = paused,
+                    elapsedMillis = elapsedMillis,
+                )
+        }
+
         if (paused) {
-            pausedSkips++
-            // The fix did arrive; storage is suspended on purpose. Tell the processor so a skip run
-            // cannot fabricate a segment break out of its own duration — see noteSkipped's own doc,
-            // including why a real pause still breaks the segment (on the no-accept criterion).
-            processor.noteSkipped(fix)
-            publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
+            publishPositionOnly()
             if (justPaused) cleanUpStationaryJitter(autoPause.anchorTimestampMillis)
             return
         }
@@ -401,17 +322,24 @@ class RecordingService : LifecycleService() {
         // anchor: skip storing it. It would get deleted retroactively once the pause actually
         // triggers anyway (see cleanUpStationaryJitter) — this just avoids the extra writes/segment
         // churn while waiting out pauseAfterMillis.
-        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)) {
-            escapeHatchSkips++
-            processor.noteSkipped(fix)
-            publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
+        if (autoPauseEnabled && autoPause.isWithinStationaryEscapeHatch(location.latitude, location.longitude, accuracy)) {
+            publishPositionOnly()
             return
         }
 
+        val rawFix =
+            TrackPointProcessor.RawFix(
+                lat = location.latitude,
+                lon = location.longitude,
+                ts = location.time,
+                accuracyMeters = accuracy,
+                altitude = if (location.hasAltitude()) location.altitude else null,
+                speedMps = speedMps,
+            )
         val activeSegmentBeforeFix = processor.activeSegment
-        val processed = processor.process(fix, segmentIntervalMillis)
+        val processed = processor.process(rawFix, effectiveIntervalMillis)
         if (processed == null) {
-            publishPositionOnly(snapshotBeforeFix, fix, paused, elapsedMillis)
+            publishPositionOnly()
             return
         }
         if (autoPauseEnabled) {
@@ -419,150 +347,9 @@ class RecordingService : LifecycleService() {
             // autoPause's per-fix confirmation for the rest of this segment — see
             // segmentNeedingAnchorSync's own doc for why a single one-shot force is not enough.
             if (processed.segment != activeSegmentBeforeFix) segmentNeedingAnchorSync = processed.segment
-            if (processed.segment == segmentNeedingAnchorSync) autoPause.forceAnchor(fix.lat, fix.lon, fix.ts)
+            if (processed.segment == segmentNeedingAnchorSync) autoPause.forceAnchor(rawFix.lat, rawFix.lon, rawFix.ts)
         }
-        enqueueInsert(processed, location, fix)
-        publishStoredFix(snapshotBeforeFix, fix, processed)
-    }
 
-    /**
-     * Assembles the fix as the pure pipeline sees it. Beyond the position itself it carries the
-     * monotonic stamp (see [TrackPointProcessor.RawFix.elapsedRealtimeMillis] — a wall clock that
-     * jumps mid-trip would otherwise fabricate an implausible speed or a phantom segment break), the
-     * three optional `Location` extras the fidelity gates read, and the GNSS quality snapshot, which
-     * is only attached when it is fresh: a stale one describes a sky view minutes old, and reporting
-     * nothing lets [FixGates] pass the fix on the evidence it actually has.
-     *
-     * `elapsedRealtimeNanos` is taken only when non-zero. It is always set on platform-provided
-     * locations, but a replayed or mock one can leave it at 0, and mixing a real monotonic stamp with a
-     * zero would read as an enormous backwards jump rather than as the "no monotonic stamp" case
-     * [TrackPointProcessor] already handles by falling back to the wall clock.
-     */
-    private fun buildRawFix(
-        location: Location,
-        accuracyMeters: Float?,
-    ): TrackPointProcessor.RawFix {
-        val gnss = sensors.freshGnssQuality(SystemClock.elapsedRealtime())
-        return TrackPointProcessor.RawFix(
-            lat = location.latitude,
-            lon = location.longitude,
-            ts = location.time,
-            accuracyMeters = accuracyMeters,
-            altitude = if (location.hasAltitude()) location.altitude else null,
-            speedMps = if (location.hasSpeed()) location.speed else null,
-            elapsedRealtimeMillis = location.elapsedRealtimeNanos.takeIf { it > 0L }?.div(NANOS_PER_MILLI),
-            speedAccuracyMps = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null,
-            bearingDeg = if (location.hasBearing()) location.bearing else null,
-            satellitesUsed = gnss?.satellitesUsed,
-            meanCn0DbHz = gnss?.meanCn0DbHz,
-        )
-    }
-
-    /**
-     * The position to *show* for this fix. [TrackPointProcessor.filteredPosition] is the Kalman
-     * estimate after everything the pipeline knows about this fix, which is strictly better than the
-     * raw measurement for a live cursor; it is null before the filter holds a usable prior and once it
-     * has coasted past its horizon, where the raw fix is the honest fallback. Never stored — the
-     * persisted trace stays raw measurements only.
-     *
-     * [displayPositionGate] then freezes that position while the device is only jittering in place.
-     * The gate keeps reading the *raw* fix's accuracy and Doppler speed rather than the filter's own
-     * confidence: whether the device is moving is a question about the measurement, and feeding it the
-     * filter's smoothed speed would make the gate partly judge its own input.
-     *
-     * On the branches that never reach `processor.process()` (auto-paused, or swallowed by the
-     * stationary escape hatch) the filter is not advanced either, so the estimate read here stays the
-     * one from the last accepted fix for as long as that state lasts — the displayed position holds
-     * still while the trip is held still, which is the same thing [displayPositionGate] does on its
-     * own. It unfreezes on the very fix that ends the state: that fix does reach `process()`, whose
-     * prediction step immediately declares the filter stale over the accumulated gap, and either
-     * re-seeds it on the new fix or leaves it null so the raw fix shows through.
-     */
-    private fun resolveDisplayPosition(fix: TrackPointProcessor.RawFix): DisplayPositionGate.DisplayPosition {
-        val filtered = processor.filteredPosition
-        return displayPositionGate.update(
-            lat = filtered?.lat ?: fix.lat,
-            lon = filtered?.lon ?: fix.lon,
-            accuracyMeters = fix.accuracyMeters,
-            speedMps = fix.speedMps,
-        )
-    }
-
-    /** Position/auto-pause fields, for every branch that stores nothing. The nominal path folds the
-     *  same fields into [publishStoredFix]'s single `.copy()` instead — one emission per fix, not two. */
-    private fun publishPositionOnly(
-        snapshotBeforeFix: RecordingSnapshot,
-        fix: TrackPointProcessor.RawFix,
-        paused: Boolean,
-        elapsedMillis: Long,
-    ) {
-        val displayPosition = resolveDisplayPosition(fix)
-        RecordingState.snapshot.value =
-            snapshotBeforeFix.copy(
-                lastLat = displayPosition.lat,
-                lastLon = displayPosition.lon,
-                autoPaused = paused,
-                elapsedMillis = elapsedMillis,
-                diagnostics = currentDiagnostics(),
-            )
-    }
-
-    private fun publishStoredFix(
-        snapshotBeforeFix: RecordingSnapshot,
-        fix: TrackPointProcessor.RawFix,
-        processed: TrackPointProcessor.ProcessedPoint,
-    ) {
-        val displayPosition = resolveDisplayPosition(fix)
-        RecordingState.snapshot.value =
-            snapshotBeforeFix.copy(
-                lastLat = displayPosition.lat,
-                lastLon = displayPosition.lon,
-                autoPaused = false,
-                distanceMeters = processed.cumulativeDistanceMeters,
-                movingTimeMillis = processed.cumulativeMovingTimeMillis,
-                topSpeedMps = processor.currentTopSpeedMps,
-                elapsedMillis = System.currentTimeMillis() - startedAtTs,
-                diagnostics = currentDiagnostics(),
-            )
-    }
-
-    /** The published tally: [processor]'s own counters plus the fixes this class skipped before the
-     *  pipeline ever saw them (see [preFilterCeilingDrops]). */
-    private fun currentDiagnostics(): RecordingDiagnostics =
-        processor.diagnostics.withServiceSkips(
-            ceilingPreFilter = preFilterCeilingDrops,
-            paused = pausedSkips,
-            escapeHatch = escapeHatchSkips,
-        )
-
-    /**
-     * Queues the row for an accepted fix. The stored position stays the raw measurement (never the
-     * filtered one); the columns beyond it are raw context the read-time pipelines need and cannot
-     * reconstruct later — the vertical/speed accuracies and course straight off the `Location`, the
-     * barometer sample (null outside ultra-precision, see [RecordingSensors.pressureHpa]) that the
-     * elevation pipeline reconstructs altitude from, and which provider produced the fix.
-     */
-    private fun enqueueInsert(
-        processed: TrackPointProcessor.ProcessedPoint,
-        location: Location,
-        fix: TrackPointProcessor.RawFix,
-    ) {
-        val entity =
-            TrackPointEntity(
-                tripId = tripId,
-                ts = processed.ts,
-                lat = processed.lat,
-                lon = processed.lon,
-                altitude = processed.altitude,
-                accuracyMeters = processed.accuracyMeters,
-                speedMps = processed.speedMps,
-                segment = processed.segment,
-                verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
-                speedAccuracyMps = fix.speedAccuracyMps,
-                bearingDeg = fix.bearingDeg,
-                pressureHpa = sensors.pressureHpa,
-                provider = location.providerTag(),
-            )
         val previousInsert = pendingInsertJob
         pendingInsertJob =
             lifecycleScope.launch(Dispatchers.IO) {
@@ -570,12 +357,41 @@ class RecordingService : LifecycleService() {
                 // cleanUpStationaryJitter's join() below transitively waits for every insert emitted
                 // before it, not just the last one.
                 previousInsert?.join()
-                app.container.tripDao.insertPoint(entity)
+                app.container.tripDao.insertPoint(
+                    TrackPointEntity(
+                        tripId = tripId,
+                        ts = processed.ts,
+                        lat = processed.lat,
+                        lon = processed.lon,
+                        altitude = processed.altitude,
+                        accuracyMeters = processed.accuracyMeters,
+                        speedMps = processed.speedMps,
+                        segment = processed.segment,
+                        // Raw extras (schema v7), stored for later analysis only: nothing reads them
+                        // back. pressureHpa stays null, no barometer is sampled.
+                        verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
+                        speedAccuracyMps = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null,
+                        bearingDeg = if (location.hasBearing()) location.bearing else null,
+                        provider = location.provider,
+                    ),
+                )
             }
         // Published for RecordingControllerImpl.stopInternal (outside this service's own lifecycle) to
         // join before it reads points back for finalizeTrip — see PendingWrites' own doc for the race
         // this closes.
         PendingWrites.lastInsert = pendingInsertJob
+        // Nominal path: one emission carrying both the display-position update and the refreshed
+        // metrics, instead of publishPositionOnly() followed by a second, metrics-only write.
+        RecordingState.snapshot.value =
+            snapshotBeforeFix.copy(
+                lastLat = displayPosition.lat,
+                lastLon = displayPosition.lon,
+                autoPaused = paused,
+                distanceMeters = processed.cumulativeDistanceMeters,
+                movingTimeMillis = processed.cumulativeMovingTimeMillis,
+                topSpeedMps = processor.currentTopSpeedMps,
+                elapsedMillis = System.currentTimeMillis() - startedAtTs,
+            )
     }
 
     /**
@@ -620,12 +436,6 @@ class RecordingService : LifecycleService() {
             app.container.tripDao.deletePointsAfter(tripId, safeAfterTs)
             val remaining = app.container.tripDao.getPoints(tripId)
             processor.seed(remaining)
-            // seed() just cleared the processor's half of the tally (the point list it described was
-            // rewritten): this class's half has to restart with it, or the published stored/seen ratio
-            // would count skips against a pipeline count that no longer covers them.
-            preFilterCeilingDrops = 0
-            pausedSkips = 0
-            escapeHatchSkips = 0
             RecordingState.snapshot.value =
                 RecordingState.snapshot.value.copy(
                     distanceMeters = processor.currentDistanceMeters,
@@ -643,7 +453,7 @@ class RecordingService : LifecycleService() {
         val now = System.currentTimeMillis()
         if (now - lastNotificationUpdateTs < NOTIFICATION_MIN_INTERVAL_MILLIS) return
         lastNotificationUpdateTs = now
-        val notification = buildOngoingNotification(elapsedMillis, distanceMeters, paused, currentDiagnostics())
+        val notification = buildOngoingNotification(elapsedMillis, distanceMeters, paused)
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
@@ -651,10 +461,7 @@ class RecordingService : LifecycleService() {
     private fun handlePermissionRevoked() {
         if (stopping) return
         stopping = true
-        locationWanted = false
-        locationRetryJob?.cancel()
-        locationRetryJob = null
-        sensors.stopAll()
+        locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         notificationManager.notify(NOTIFICATION_ID, buildPermissionRevokedNotification())
         lifecycleScope.launch(Dispatchers.IO) {
@@ -664,10 +471,7 @@ class RecordingService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        locationWanted = false
-        locationRetryJob?.cancel()
-        locationRetryJob = null
-        sensors.stopAll()
+        locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         releaseWakeLock()
         super.onDestroy()
     }
@@ -689,22 +493,14 @@ class RecordingService : LifecycleService() {
         return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    /**
-     * The ongoing notification. Its second line is the live rejection tally ([DiagnosticsFormatter]),
-     * carried by [NotificationCompat.BigTextStyle] so the collapsed notification keeps showing only
-     * time and distance and the expanded one answers "why does the trace have holes" without logcat,
-     * an instrumented build or a cable.
-     */
     private fun buildOngoingNotification(
         elapsedMillis: Long,
         distanceMeters: Double,
         paused: Boolean,
-        diagnostics: RecordingDiagnostics,
     ): Notification {
         val strings = localizedContext
         val formatter = measureFormatter
         val text = formatter.elapsed(elapsedMillis) + " · " + formatter.distancePrecise(distanceMeters)
-        val diagnosticsLine = DiagnosticsFormatter.format(diagnostics, diagnosticsLabels(strings))
         val baseTitle =
             if (paused) {
                 strings.getString(R.string.notification_recording_title_paused)
@@ -721,22 +517,12 @@ class RecordingService : LifecycleService() {
             .setSmallIcon(R.drawable.ic_tile_track)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + diagnosticsLine))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent())
             .build()
     }
-
-    private fun diagnosticsLabels(strings: Context): DiagnosticsFormatter.Labels =
-        DiagnosticsFormatter.Labels(
-            gnss = strings.getString(R.string.notification_diagnostics_gnss),
-            cap = strings.getString(R.string.notification_diagnostics_cap),
-            jump = strings.getString(R.string.notification_diagnostics_jump),
-            still = strings.getString(R.string.notification_diagnostics_still),
-            longestGap = strings.getString(R.string.notification_diagnostics_longest_gap),
-        )
 
     private fun buildPermissionRevokedNotification(): Notification {
         val strings = localizedContext
@@ -757,11 +543,5 @@ class RecordingService : LifecycleService() {
         private const val NOTIFICATION_MIN_INTERVAL_MILLIS = 10_000L
         private const val ULTRA_INTERVAL_MILLIS = 1_000L
         private const val WAKE_LOCK_TAG = "PersonalTrack:ultra"
-        private const val NANOS_PER_MILLI = 1_000_000L
-
-        /** Poll cadence while a location request is refused (see [scheduleLocationRetry]): long enough
-         *  to cost nothing next to the GPS itself, short enough that re-enabling location mid-trip
-         *  resumes recording without the user noticing the gap. */
-        private const val LOCATION_RETRY_INTERVAL_MILLIS = 15_000L
     }
 }

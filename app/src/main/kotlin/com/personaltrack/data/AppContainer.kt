@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.trips.LiveTrackFeed
 import com.personaltrack.data.trips.MetricsHealer
 import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.map.OfflineContentManager
@@ -11,22 +12,28 @@ import com.personaltrack.map.dem.DemDownloader
 import com.personaltrack.map.dem.DemTileStore
 import com.personaltrack.map.dem.DemTileStoreApi
 import com.personaltrack.map.dem.OkHttpDemTileFetcher
-import com.personaltrack.map.dem.TerrariumSampler
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
+import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.TrackPresenter
-import com.personaltrack.stats.elevation.DemSampler
 import com.personaltrack.stats.elevation.Geoid
 import com.personaltrack.stats.elevation.GeoidFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-/** Logcat tag for the read-side presentation sources; see [AppContainer.trackPresenter]. */
+/** Logcat tag for the read-side presentation source; see [AppContainer.trackPresenter]. */
 private const val TRACK_PRESENTER_TAG = "TrackPresenter"
+
+/** Grace period before [AppContainer.liveTrack] stops once its last collector leaves: survives a
+ *  configuration change or a quick tab switch without rebuilding the presentation. */
+private const val LIVE_TRACK_STOP_TIMEOUT_MILLIS = 5_000L
 
 /**
  * Manual dependency container. Single source for the database, repositories
@@ -61,19 +68,13 @@ class AppContainer(context: Context) {
     /**
      * The read side's single presentation choke point (see [TrackPresenter]): every screen and the
      * GPX export run stored points through this one instance so they cannot disagree about the same
-     * trip.
+     * trip. Cheap to build: the bundled 2 MB EGM96 grid is only parsed ([GeoidFactory] caches it for
+     * the process) on the first correction, which callers run off the main thread.
      *
-     * Lazy, and deliberately so: building it parses the bundled 2 MB EGM96 grid, which must happen
-     * on whichever background thread first presents a track rather than at app boot. Both
-     * dependencies are process-wide singletons already ([GeoidFactory] caches the parsed grid,
-     * [demTileStore] the SQLite handle), so [TerrariumSampler]'s own tile cache is shared too — a
-     * track walks its tiles in spatial order, which is exactly what that cache is sized for.
-     *
-     * Each source degrades on its own instead of taking a screen down with it: a corrupt grid or an
-     * unopenable tile store is a packaging or storage failure, and the right answer is a track drawn
-     * with less-corrected altitudes plus a log line, not a History screen that cannot open.
+     * A corrupt grid is a packaging failure, and the right answer is a track drawn with ellipsoid
+     * altitudes plus a log line, not a History screen that cannot open.
      */
-    val trackPresenter: TrackPresenter by lazy { TrackPresenter(geoidOrNull(), demSamplerOrNull()) }
+    val trackPresenter: TrackPresenter = TrackPresenter { geoidOrNull() }
 
     /** Null (and logged) when the bundled EGM96 grid cannot be read: altitudes stay ellipsoid heights. */
     private fun geoidOrNull(): Geoid? =
@@ -81,11 +82,22 @@ class AppContainer(context: Context) {
             .onFailure { Log.e(TRACK_PRESENTER_TAG, "EGM96 grid unavailable; altitudes stay raw ellipsoid heights", it) }
             .getOrNull()
 
-    /** Null (and logged) when the DEM tile store cannot be opened: elevation falls back to GNSS. */
-    private fun demSamplerOrNull(): DemSampler? =
-        runCatching { TerrariumSampler(demTileStore) }
-            .onFailure { Log.e(TRACK_PRESENTER_TAG, "DEM tile store unavailable; elevation falls back to GNSS", it) }
-            .getOrNull()
+    /**
+     * The trip being recorded, presented once for the Record screen, the global map and the Stats
+     * session card (see [LiveTrackFeed]). `WhileSubscribed`: with no screen collecting it, the Room
+     * subscriptions and the presentation stop entirely, and the next subscriber rebuilds it from the
+     * stored points. The scope only carries the flow plumbing on the main thread; the presentation
+     * itself hops to `Dispatchers.Default`.
+     */
+    val liveTrack: StateFlow<LiveTrack> by lazy {
+        LiveTrackFeed(tripDao, settings.smoothedTracksEnabled, trackPresenter)
+            .observe()
+            .stateIn(
+                CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                SharingStarted.WhileSubscribed(LIVE_TRACK_STOP_TIMEOUT_MILLIS),
+                LiveTrack.NONE,
+            )
+    }
 
     /** Native MapLibre base-map region downloads. Lazy: touches `OfflineManager.getInstance`, which needs MapLibre
      * bootstrapped first — done in `PersonalTrackApp.onCreate` before this container is constructed, so laziness

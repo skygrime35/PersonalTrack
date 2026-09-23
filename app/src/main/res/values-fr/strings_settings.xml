@@ -25,15 +25,9 @@
     <string name="settings_gps_interval_seconds">%1$d s</string>
     <string name="settings_auto_pause_label">Pause automatique</string>
     <string name="settings_ultra_precision_label">Précision ultra</string>
-    <string name="settings_ultra_precision_desc">Consommation de batterie élevée. Échantillonne aussi à 1 Hz et enregistre le baromètre, quand le téléphone en possède un.</string>
+    <string name="settings_ultra_precision_desc">Consommation de batterie élevée.</string>
     <string name="settings_hint_ultra_precision_on">Précision ultra activée</string>
     <string name="settings_hint_ultra_precision_off">Précision ultra désactivée</string>
-    <string name="settings_location_source_label">Source de localisation</string>
-    <string name="settings_location_source_desc">La source fusionnée ajoute les corrections Wi-Fi/mobile et urbaines embarquées ; le GPS brut est la position telle que fournie par la puce, sans altération. Essayez les deux et comparez vos traces.</string>
-    <string name="settings_location_source_fused">Fusionnée (Google, par défaut)</string>
-    <string name="settings_location_source_raw_gps">GPS brut (puce uniquement)</string>
-    <string name="settings_hint_location_source_fused">Source de localisation : fusionnée</string>
-    <string name="settings_hint_location_source_raw_gps">Source de localisation : GPS brut</string>
     <string name="settings_battery_optimization_label">Optimisation de la batterie</string>
     <string name="settings_battery_optimization_exempted">Exemptée ✓</string>
     <string name="settings_battery_optimization_not_exempted">Non exemptée — le système peut interrompre l\'enregistrement en arrière-plan.</string>
@@ -45,7 +39,7 @@
     <string name="settings_tracks_over_roads_label">Traces au premier plan</string>
     <string name="settings_hillshade_label">Ombrage du relief</string>
     <string name="settings_smoothed_tracks_label">Traces lissées</string>
-    <string name="settings_smoothed_tracks_desc">Affiche les traces via le lisseur de Kalman et l\'altitude corrigée. Désactivé, affiche les points GPS bruts. Les données brutes sont toujours conservées ; changez d\'avis à tout moment.</string>
+    <string name="settings_smoothed_tracks_desc">Affiche les traces via le lisseur de Kalman. Désactivé, affiche les points GPS bruts. Les données brutes sont toujours conservées ; changez d\'avis à tout moment.</string>
     <string name="settings_direction_display_label">Sens de parcours</string>
     <string name="settings_direction_display_off">Désactivé</string>
     <string name="settings_direction_display_chevrons">Chevrons</string>

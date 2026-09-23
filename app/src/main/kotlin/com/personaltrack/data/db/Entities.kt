@@ -43,9 +43,11 @@ data class TrackPointEntity(
     val verticalAccuracyMeters: Float? = null,
     val speedAccuracyMps: Float? = null,
     val bearingDeg: Float? = null,
-    /** Nearest barometer sample, ultra mode only; null otherwise. */
+    /** Nearest barometer sample (0.19.x ultra mode only). No barometer is sampled since 0.20.0: always
+     *  null for new rows, the column kept because a schema never downgrades. */
     val pressureHpa: Float? = null,
-    /** Location provider that produced this fix: "fused" or "gps". */
+    /** `Location.getProvider()` of the fix: "fused", the only source since 0.20.0 (0.19.x rows may
+     *  also read "gps"). */
     val provider: String? = null,
 )
 

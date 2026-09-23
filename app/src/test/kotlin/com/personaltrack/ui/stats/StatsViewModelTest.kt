@@ -11,8 +11,11 @@ import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.Granularity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -397,13 +400,18 @@ class StatsViewModelTest {
 
             val sessionViewModel =
                 StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
-            awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
+            val observer = observe(sessionViewModel)
+            try {
+                awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
 
-            val summary = sessionViewModel.sessionSummary.value!!
-            assertEquals(true, summary.live)
-            assertEquals(500.0, summary.summary.distanceMeters, 0.0)
-            assertEquals(6_000L, summary.summary.elapsedMillis)
-            assertEquals(5_000L, summary.summary.movingMillis)
+                val summary = sessionViewModel.sessionSummary.value!!
+                assertEquals(true, summary.live)
+                assertEquals(500.0, summary.summary.distanceMeters, 0.0)
+                assertEquals(6_000L, summary.summary.elapsedMillis)
+                assertEquals(5_000L, summary.summary.movingMillis)
+            } finally {
+                observer.cancel()
+            }
         }
 
     @Test
@@ -421,6 +429,7 @@ class StatsViewModelTest {
                 )
             val sessionViewModel =
                 StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
+            val observer = observe(sessionViewModel)
             awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
 
             // Stop finalizes the trip in the DB (COMPLETED, final distance) and clears the snapshot —
@@ -436,11 +445,17 @@ class StatsViewModelTest {
             RecordingState.snapshot.value = RecordingSnapshot()
 
             awaitCondition { sessionViewModel.sessionSummary.value?.live == false }
+            observer.cancel()
 
             val summary = sessionViewModel.sessionSummary.value!!
             assertEquals(false, summary.live)
             assertEquals(900.0, summary.summary.distanceMeters, 0.0)
         }
+
+    /** The live session card only pulls the shared live trip while observed — StatsScreen always
+     *  observes it; a bare `.value` read does not count. */
+    private fun observe(viewModel: StatsViewModel): Job =
+        CoroutineScope(Dispatchers.Unconfined).launch { viewModel.sessionSummary.collect {} }
 
     private suspend fun awaitCondition(
         timeoutMs: Long = 5_000,

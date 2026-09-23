@@ -1,9 +1,9 @@
 ---
 symptom: "frequent multi-second holes in recorded traces, straight lines across real movement, phantom segment breaks, small jumps in the trace while walking slowly"
 domain: recording
-status: fixed
+status: open
 first_seen: 2026-09-11
-last_seen: 2026-09-12
+last_seen: 2026-09-23
 ---
 # Trace-fidelity gates shredded the trace they were added to protect
 
@@ -33,7 +33,10 @@ more, longest 6 s.
   drives them) — the 2026-09-12 recurrence
 
 Introduced by the tracking-precision programme (commit `3bec478`, ADR
-`AGENTS/adr/0005-tracking-precision-pipeline.md`), fixed in the 0.18.1 batch.
+`AGENTS/adr/0005-tracking-precision-pipeline.md`), fixed in the 0.18.1 batch, **reverted in
+0.20.0** together with the code it fixed: `FixGates.kt`, `recording/sensors/`, the Kalman filter and
+the diagnostics no longer exist, and `TrackPointProcessor`, `AutoPauseDetector` and
+`RecordingService` are 0.18.0's again (see "Attempts", 2026-09-23).
 
 ## Why it matters
 
@@ -122,6 +125,23 @@ Five independent causes, each individually defensible, compounding:
   number is chosen. The hatch now *stands down entirely* for a fix whose own Doppler speed exceeds
   the resume threshold, and skipped fixes are reported to the processor so they can no longer
   fabricate a break.
+- **2026-09-23 — the fixes did not converge; reverted instead (0.20.0).** The owner's field verdict
+  on 0.19.2: more battery, less precise, small jumps — everything worse than production 0.18.0
+  except the display smoothing. A second replay audit
+  (`DOCS/research/tracking-precision-2/regression-audit.md`, 0.18.0 and 0.19.2 run on the same
+  simulated streams) found that the 0.19.1/0.19.2 fixes had traded holes for other defects: every
+  rejection run shorter than 21-60 s was drawn as one straight chord (up to 99 m in a car with
+  poor-accuracy episodes, 21 m on a slow walk); the GNSS gate and the innovation-gate re-seed froze
+  then leapt the Kalman-filtered live dot (36 jumps and 29.8 m of error in a car, 6 leaps over 8 m
+  in an urban canyon); removing the ultra caps stored more poor fixes (43 points over 10 m off the
+  path vs 16); and the escape-hatch bypass doubled the stored points in a car. The "small jumps"
+  were mostly not recording at all: the live screens re-smoothed the whole growing trip every
+  second, moving already-drawn points by up to 21 m per tick. Rejected: a third round of threshold
+  fixes, since every gate added so far had moved the failure elsewhere. Done instead: the recording
+  path went back to `v0.18.0` byte for byte (only the Room v7 extra columns are still written), the
+  live trip is presented incrementally with a frozen prefix, and the 0.18.0 behaviours this brings
+  back — holes rather than chords in poor accuracy, a slow walk shredded into single-point segments
+  in ultra-precision — are open in `TODO.md` §8 for the owner to decide one by one.
 
 ## Fix
 
@@ -163,6 +183,11 @@ Batch 0.19.2, branch `fix/walk-jumps` (the 2026-09-12 recurrence, cause 6):
 - `DiagnosticsFormatter`: a `still` group, shown only when non-zero, carrying
   `pausedSkips + escapeHatchSkips` — the fixes no gate ever saw.
 
+**Both batches were reverted in 0.20.0** (branch `fix/revert-recording-0-18`), along with the 0.19
+pipeline they patched: the recorder is 0.18.0's again, so the causes above no longer exist in the
+code, and the record stays `open` on the 0.18.0 defects that came back with it (`TODO.md` §8, first
+item).
+
 ## Recurrences
 
 - **2026-09-12** — same symptom class (jumps, phantom segment breaks), new regime (slow walking, on
@@ -171,24 +196,24 @@ Batch 0.19.2, branch `fix/walk-jumps` (the 2026-09-12 recurrence, cause 6):
   "Attempts", and the 0.19.2 batch in "Fix". Recorded here rather than as a new record because it is
   cause 1 reappearing through an uncovered path: "a run of non-stores must not read as a loss of
   signal" was fixed inside `process()`, and the fixes at issue never got there.
+- **2026-09-23** — after 0.19.2, still "small jumps in several places", on foot and in a car, plus
+  less precision and more battery than 0.18.0. See the 2026-09-23 attempt: resolved by reverting
+  the recording path to 0.18.0 rather than by a further fix.
 
 ## How to recognise it next time
 
-Expand the recording notification: its second line is the live tally,
-`stored/seen · GNSS n · cap n · jump n · [still n ·] max n s`. On a healthy drive the ratio sits near
-1 and `max` near the polling interval. A `max` of several seconds names the hole; whichever of GNSS /
-cap / jump is climbing names the gate that made it. The per-reason counters behind those groups are
-in `RecordingSnapshot.diagnostics`.
-
-`still` is the group added for this recurrence, and it is the only one that can name the 2026-09-12
-cause: it counts the fixes auto-pause or its escape hatch swallowed *before* any gate, so no other
-group can see them. It is absent while zero, which is the normal case. **Non-zero while moving means
-the stationary state has latched onto real travel** — the defect above, or a new variant of it. Zero
-while the trace still jumps means the accelerometer signal is not involved at all (it may simply
-never be asserting on that device, see the window-full attempt above), and the honest next suspect is
-raw GNSS noise itself: `RAW_GPS` stores unsmoothed measurements, where 0.18.0 recorded fused ones.
+The rejection counters and the notification's diagnostics line went with the 0.19 pipeline in
+0.20.0. With 0.18.0's recorder, a hole is one of three known things: accuracy past the ceiling
+(30/25/15 m in ultra-precision, 50/35/20 m otherwise), a gap longer than three times the effective
+interval, or the stationary escape hatch skipping fixes while drift stays small — the last one is
+the slow-walk shredding tracked in `TODO.md` §8. A line that moves after it was drawn is display
+smoothing, not recording: past 60 s it must not move at all (`stats/LiveTrackPresenter`'s frozen
+prefix); if it does, that contract broke. Before re-adding any gate, replay it against 0.18.0 on the
+audit's scenarios first — this record is what happens otherwise.
 
 ## Links
 
-- ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (the pipeline this regressed)
-- `TODO.md` §8 (tracking precision, field validation)
+- ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (the pipeline this regressed; its
+  "Superseded in part (0.20.0)" section records the revert)
+- `TODO.md` §8, first item (the 0.18.0 defects the revert brought back — why this record is `open`)
+- `DOCS/research/tracking-precision-2/regression-audit.md` (the 0.19.2 vs 0.18.0 replay audit)
