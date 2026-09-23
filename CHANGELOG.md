@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.21.0] - 2026-09-23
 ### Changed
 - Recording keeps every fix the fused location provider delivers (same request, intervals and
   sensors as 0.18.0, so no extra battery for the GPS). Only a fix worse than 100 m, a duplicate, or
