@@ -2,9 +2,10 @@ package com.personaltrack.stats
 
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.stats.LiveTrackPresenter.Companion.FREEZE_AGE_MILLIS
-import com.personaltrack.stats.LiveTrackPresenter.Companion.OVERLAP_POINTS
 import com.personaltrack.stats.LiveTrackPresenter.Companion.RESMOOTH_INTERVAL_MILLIS
 import com.personaltrack.stats.elevation.GeoidTestGrid
+import com.personaltrack.stats.smoothing.RobustTrackSmoother
+import com.personaltrack.stats.smoothing.SmoothingModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -26,7 +27,7 @@ class LiveTrackPresenterTest {
     private val metersPerLatDegree = 6_371_000.0 * PI / 180.0
     private val metersPerLonDegree = metersPerLatDegree * cos(BASE_LAT * PI / 180.0)
 
-    /** Every smoother input size and every altitude-correction input size, in call order. */
+    /** Every smoother window size (overlap included) and every altitude-correction input size, in call order. */
     private val smoothedSizes = mutableListOf<Int>()
     private val correctedSizes = mutableListOf<Int>()
 
@@ -36,9 +37,9 @@ class LiveTrackPresenterTest {
                 correctedSizes += points.size
                 presenter.mslCorrected(points)
             },
-            smooth = { points ->
-                smoothedSizes += points.size
-                TrackSmoother.smooth(points)
+            smoothTail = { points, from ->
+                smoothedSizes += points.size - RobustTrackSmoother.tailWindowStart(points, from)
+                RobustTrackSmoother.smoothTail(points, from).applyTo(points)
             },
         )
 
@@ -113,7 +114,8 @@ class LiveTrackPresenterTest {
                 if (smoothedSizes.size == calls) return@forEach
                 lastResmooth = index
                 // What a one-shot smoothing of everything recorded so far would draw.
-                val reference = TrackSmoother.smooth(presenter.mslCorrected(points.subList(0, index + 1)))
+                val corrected = presenter.mslCorrected(points.subList(0, index + 1))
+                val reference = RobustTrackSmoother.smooth(corrected).applyTo(corrected)
                 var worstStepError = 0.0
                 for (k in 1..index) {
                     val drawnStep = distanceMeters(emission.drawn[k - 1], emission.drawn[k])
@@ -137,8 +139,8 @@ class LiveTrackPresenterTest {
 
         // Each update corrects the one new point only.
         assertTrue(correctedSizes.all { it <= 1 })
-        // Each re-smoothing covers the overlap plus the points of the last freeze age and interval.
-        val bound = OVERLAP_POINTS + ((FREEZE_AGE_MILLIS + RESMOOTH_INTERVAL_MILLIS) / 1_000L).toInt() + 1
+        // Each re-smoothing covers the smoother's overlap plus the points of the last freeze age and interval.
+        val bound = ((SmoothingModel.TAIL_OVERLAP_MILLIS + FREEZE_AGE_MILLIS + RESMOOTH_INTERVAL_MILLIS) / 1_000L).toInt() + 2
         assertTrue("largest smoother input ${smoothedSizes.max()} exceeds $bound", smoothedSizes.max() <= bound)
         // At most one re-smoothing per interval.
         assertTrue(smoothedSizes.size <= points.size / (RESMOOTH_INTERVAL_MILLIS / 1_000L).toInt() + 1)
@@ -233,7 +235,11 @@ class LiveTrackPresenterTest {
         private const val BASE_LAT = 45.0
         private const val BASE_LON = 5.0
 
-        /** Largest distance between the incremental line and a one-shot smoothing of the same points. */
-        private const val JOIN_TOLERANCE_METERS = 0.1
+        /**
+         * Largest distance between the incremental line and a one-shot smoothing of the same points: a
+         * frozen point may still have moved by up to 0.25 m in a one-shot smoothing that saw later fixes,
+         * and the robust reweighting of a truncated window differs slightly from the full one's.
+         */
+        private const val JOIN_TOLERANCE_METERS = 1.0
     }
 }

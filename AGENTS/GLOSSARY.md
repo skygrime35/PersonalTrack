@@ -15,40 +15,51 @@ distanceMeters, movingTimeMillis, state`. Timestamps are epoch millis UTC, dista
 **Trip state** — `TripState { RECORDING, COMPLETED }`. At most one `RECORDING` trip exists
 (`TripDao.getActiveTrip()`). An imported GPX trip is created `COMPLETED`.
 
-**Track point** — one accepted GPS fix. `TrackPointEntity` (`data/db/Entities.kt`), table
-`track_points`: `id, tripId, ts, lat, lon, altitude, accuracyMeters, speedMps, segment`.
+**Track point** — one stored GPS fix. `TrackPointEntity` (`data/db/Entities.kt`), table
+`track_points`: `id, tripId, ts, lat, lon, altitude, accuracyMeters, speedMps, segment`, plus the v7
+raw extras `verticalAccuracyMeters, speedAccuracyMps, bearingDeg, pressureHpa, provider`. Since 0.21
+every fix the fused provider delivers is stored while not auto-paused (see **Sanity ceiling**).
 
 **Track** — not a persisted type: the render-time view of a trip's points
 (`TrackRenderer.TrackPoint`, `map/TrackRenderer.kt`).
 
 **Segment** — an `Int` column on the point, not a table. It increments after every auto-pause or
-GPS gap, so renderers draw one polyline per segment and never a straight line across a hole.
-Grouping helper: `groupConsecutiveBySegment()` (`core/TrackSegments.kt`). A segment break is
-declared when the gap exceeds `SEGMENT_GAP_MULTIPLIER = 3` times the configured interval
-(`recording/TrackPointProcessor.kt`).
+GPS gap, so renderers draw one polyline per segment and never a straight line across a hole. A
+segment break is declared when the gap between two stored points exceeds
+`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval (1 s in ultra-precision), and on
+the resume of a completed trip (`recording/TrackPointProcessor.kt`). A hole in the drawing, not
+always in the distance: see **Smoothed totals**.
 
-**Moving time** — elapsed time that counts as movement. Canonical gate in
+**Moving time** — elapsed time that counts as movement. Canonical gap gate in
 `core/TrackSegments.kt`: `MAX_MOVING_GAP_MILLIS = 60_000L`, and
-`movingTimeContributionMillis(delta)` returns the delta only when `0 <= delta <= 60 s`. It
-accumulates **within a segment only**. The same gate is used by the three summation sites:
-`data/trips/TripMetrics.kt` (`recompute`), `recording/TripFinalizer.kt` and
-`stats/StatsEngine.kt` — never reimplement it locally.
+`movingTimeContributionMillis(delta)` returns the delta only when `0 <= delta <= 60 s`. Since 0.21 a
+pair within that gate counts only while the smoothed geometry moved over it at
+`SmoothedTotals.MOVING_SPEED_MPS = 0.3` or more (a point without Doppler speed falls back to the gap
+gate alone), so a stop shorter than the auto-pause delay is not moving time. Defined once in
+`stats/smoothing/SmoothedTotals.kt` (see **Smoothed totals**) — never reimplement it locally.
 
 **Max-gap rule** — the 60-second cap above. A pause longer than that contributes zero to moving
 time while still counting toward elapsed time.
 
 **Auto-pause** — stop detection that suspends point storage while stationary and resumes on
-movement. `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
+movement. On the pause edge the jitter stored while waiting out the delay is purged
+(`recording/StationaryPurgeAnchor.kt`: never inside a segment the detector's anchor predates, never
+before the last point the smoothed geometry shows moving). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
 15.0, ADAPTIVE_ACCURACY_MULTIPLIER = 1.5 * accuracy)`, sustained
 `DEFAULT_PAUSE_AFTER_MILLIS = 120_000L`; Doppler path `DOPPLER_STATIONARY_MPS = 0.5` /
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds, resume needing
 `DOPPLER_RESUME_STREAK = 2` (or `DRIFT_RESUME_STREAK = 2`).
 
-**Accuracy gates** — `recording/TrackPointProcessor.kt` decides what is stored at all:
-`MAX_ACCURACY_METERS = 50f` overall, tightened while moving (35 m) and while stationary (20 m),
-tightened again in ultra-precision mode (30/25/15 m) and during the first
-`WARMUP_WINDOW_MILLIS = 30_000L` (25 m). A point is also dropped when it would not move the
-track by `MIN_STORE_DISPLACEMENT_METERS = 6.0`.
+**Sanity ceiling** — `recording/TrackPointProcessor.kt`'s only accuracy test since 0.21:
+`MAX_ACCURACY_METERS = 100f`, past which a fix is a cell-grade fallback and is not stored. Also not
+stored: a duplicate or out-of-order timestamp, and a teleport (`isTeleport`: farther than 300 m and
+faster than 70 m/s from the last stored point) that the next fix does not confirm
+(`OUTLIER_RECOVERY_STREAK = 2`). 0.18.0's accuracy caps, warm-up cap, minimum-displacement gate and
+stationary escape hatch are gone (ADR 0006).
+
+**Fix pipeline** — `recording/FixPipeline.kt`, every per-fix decision of `RecordingService.handleFix`
+as a pure class: live dot (`DisplayPositionGate`, for every delivered fix), sanity ceiling,
+auto-pause, store (`TrackPointProcessor`), plus the purge boundary and the re-seed after it.
 
 **Plausibility gate (teleport guard)** — `core/Geo.kt`:
 `plausibleDistanceMeters()` returns 0 for a pair implying more than
@@ -87,11 +98,12 @@ death leaves behind. Consumed by the recovery above.
 **`PendingWrites`** — `recording/PendingWrites.kt`, the handle onto the tail of the service's
 insert queue, so `stop()` never finalizes ahead of an in-flight point insert.
 
-**Trip finalization** — `recording/TripFinalizer.kt`: recomputes distance and moving time and
-flips the trip to `COMPLETED`.
+**Trip finalization** — `recording/TripFinalizer.kt`: recomputes distance and moving time
+(**Smoothed totals** of the stored points) and flips the trip to `COMPLETED`.
 
 **Metrics healer** — `data/trips/MetricsHealer.kt`, a one-shot repair pass over historical trips
-(`CURRENT_HEAL_VERSION = 1`, gated by the DataStore key `metrics_heal_version`).
+(`CURRENT_HEAL_VERSION = 1`, gated by the DataStore key `metrics_heal_version`). Deliberately not
+bumped in 0.21: existing trips keep their stored figures until an operation recomputes them.
 
 **Trip operations** — `data/trips/TripOperations.kt`: rename, delete, **split** (cut a trip in
 two at a point), **crop** (trim a stretch off the start or end), merge. Preview math lives in
@@ -218,8 +230,9 @@ own migration chain against the restored database on the next launch.
 The Stats screen offers WEEK, MONTH, YEAR only (`STATS_GRANULARITIES`, DAY judged too noisy).
 
 **Period bucket** — one row of the period series (`PeriodBucket`): distance and moving time are
-attributed per point-pair, trip count stays trip-level; empty buckets are emitted so the chart
-has no holes (`StatsEngine.periodSeries`).
+attributed per point-pair — each trip's stored totals spread over its fixes in proportion to their
+raw pair distances and gaps, so the buckets add up to the trip list — trip count stays trip-level;
+empty buckets are emitted so the chart has no holes (`StatsEngine.periodSeries`).
 
 **Records** — bests over the whole history (`Records`, `Records.EMPTY`), including the longest
 active-day streak. Speed records come from `stats/SpeedEngine.kt`
@@ -239,19 +252,46 @@ anchor with `ALTITUDE_NOISE_THRESHOLD_METERS = 3.0`, exposed as `ascentMeters` /
 
 ## Tracking precision
 
-See ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (including what 0.20.0 superseded) and
+See ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (including what 0.20.0 superseded), ADR
+`AGENTS/adr/0006-record-everything-robust-smoothing.md` (the 0.21 pipeline) and
 `AGENTS/ARCHITECTURE.md`'s own "Tracking precision" section for the full picture; these entries are
 the vocabulary only.
 
 **Presented track vs raw track** — `stats/TrackPresenter` is the only place stored points are
 transformed for display/export; `data/db/track_points` itself is never rewritten. "Raw" means the
 stored fix. "Recorded" (`TrackPresenter.mslCorrected()`, `LiveTrack.recorded`) is the raw geometry
-with sea-level altitudes: what every figure (summaries, HUD aggregate) and the GPX export read.
-"Drawn" (`TrackPresenter.present()`/`presentByTrip()`, `LiveTrack.drawn`) is that, smoothed by
-`stats/TrackSmoother` when `SettingsRepository.smoothedTracksEnabled` is on: what a map shows.
-Distance/moving-time consumers (`TripMetrics`, `TripFinalizer`, `TrackPointProcessor`, the Stats
-period/records/exploration engines) deliberately stay on raw points — a display preference must
-never redefine a stored measurement.
+with sea-level altitudes: what every summary and the GPX export read. "Drawn"
+(`TrackPresenter.present()`/`presentByTrip()`, `LiveTrack.drawn`) is that, smoothed by
+`stats/smoothing/RobustTrackSmoother` when `SettingsRepository.smoothedTracksEnabled` is on: what a
+map shows. Distance and moving time are neither: they are the **Smoothed totals**, whatever the
+toggle says — a display preference never redefines a stored measurement.
+
+**Robust smoother** — `stats/smoothing/RobustTrackSmoother.kt`: forward-backward
+(Rauch-Tung-Striebel) smoothing of a 2D constant-velocity model per run (a run ends at a segment
+change or a gap over 15 s), positions weighted by their reported accuracy, the Doppler speed and
+bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
+`smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
+history; tuning in `SmoothingModel.kt`. Replaced 0.20's `TrackSmoother` (now only a test baseline,
+`LegacyTrackSmoother`).
+
+**IRLS (iteratively reweighted least squares)** — how the robust smoother tolerates outliers
+without deleting any fix (`stats/smoothing/RobustReweighting.kt`): three passes, plain, then Huber
+weights, then Cauchy weights, each from the previous pass's normalised residuals. A 30-80 m multipath
+excursion ends with a weight near 0.1 instead of being rejected; a corrupted fix hundreds of metres
+off whose neighbours agree starts at the minimum weight (`RunInputs`).
+
+**Zero-velocity update (ZUPT)** — a Doppler speed near zero applied as a measurement that the
+velocity is near zero (the speed-only constraint of `ConstantVelocityRts`), plus a stiffer model where
+the previous pass found the receiver still: it pins a stop to the average of its fixes instead of
+letting it wander with their noise, which is what keeps a stored stop from adding distance.
+
+**Smoothed totals** — `stats/smoothing/SmoothedTotals.kt`, the one definition of a trip's distance
+and moving time since 0.21 (`TripTotals`): every consecutive pair's plausible distance between
+smoothed positions — across a segment change only when the hole lasted at most 60 s — and the moving
+time above. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, and live by
+`LiveSmoothedTotals` (pairs older than 60 s frozen into a running total, the tail re-smoothed on
+every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a list mixing several
+trips once per trip, for the lines and the totals together.
 
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level
@@ -267,7 +307,9 @@ produced once for every live screen by `data/trips/LiveTrackFeed` (shared as
 `AppContainer.liveTrack`) through `stats/LiveTrackPresenter`. The *frozen prefix* is the part of
 its drawn line older than `LiveTrackPresenter.FREEZE_AGE_MILLIS` (60 s) relative to the newest point:
 smoothed once, then never recomputed, so a line already on screen stops moving; only the *tail*
-after it is re-smoothed, at most every `RESMOOTH_INTERVAL_MILLIS` (5 s).
+after it is re-smoothed (`RobustTrackSmoother.smoothTail`), at most every
+`RESMOOTH_INTERVAL_MILLIS` (5 s). The recorder's live distance and moving time use the same 60 s
+horizon (`LiveSmoothedTotals.FREEZE_AGE_MILLIS`) but do not depend on this feed.
 
 ## Cross-cutting
 

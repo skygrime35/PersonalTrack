@@ -1,41 +1,16 @@
-package com.personaltrack.stats
+package com.personaltrack.stats.smoothing
 
 import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
 
 /**
- * Offline forward-backward (Rauch-Tung-Striebel) smoother over a stored track: same points, same
- * order, same everything except `lat`/`lon`, which are replaced by the smoothed estimate.
- *
- * **Why RTS rather than a forward filter.** A forward-only Kalman filter only ever sees the past, so
- * its estimate lags every turn by construction. Once points are stored the whole trace is
- * available, and an RTS pass — the forward Kalman filter, then a backward recursion that folds each
- * step's *future* back into it — is strictly better than any forward-only filter on the same model:
- * it removes the lag instead of trading it against smoothing strength. That is what makes it safe to
- * smooth hard enough to matter without cutting corners off real turns.
- *
- * Constant-velocity model per axis of a [LocalPlane] re-anchored on each run: state
- * `[position, velocity]`, `R = accuracy^2` per point (so a poor fix is pulled harder toward its
- * neighbours than a good one — the reason to prefer Kalman/RTS over a Savitzky-Golay or Gaussian
- * window here), `Q` driven by [ACCELERATION_SIGMA_MPS2]. The equations run over flat arrays: this
- * handles tens of thousands of points for the global map, and the backward pass needs every step's
- * pre- and post-update state kept side by side.
- *
- * **Runs.** The model only holds while fixes keep arriving: a segment change or a gap over
- * [MAX_GAP_MILLIS] means the velocity carried across it is meaningless, so the track is cut into runs
- * and each is smoothed independently, plane origin included. A run of fewer than [MIN_RUN_POINTS]
- * points has nothing to smooth against and is returned untouched, as is the entire input when it is
- * that short — those points come back as the very same instances, not copies.
- *
- * O(n) in time and allocation: two linear passes per axis, work arrays sized to the longest run and
- * reused across runs and axes. Every point's estimate depends on its whole run, so re-running this on
- * a growing trip moves points already drawn; [LiveTrackPresenter] is what bounds that for the trip
- * being recorded.
- *
- * Derived layer only. Raw fixes stay authoritative in storage — this is what a map may *display*,
- * never what replaces the recorded data, and never what a distance or an export is computed from.
+ * Test fixture: the display smoother of 0.19-0.20.0 (`stats/TrackSmoother`, deleted from the app in
+ * 0.21), kept verbatim in its arithmetic as the baseline `SmootherEvaluationTest` and
+ * `PipelineEvaluationTest` compare [RobustTrackSmoother] with. Constant-velocity RTS per axis,
+ * `R = accuracy^2`, one acceleration sigma for every activity, runs cut at segment changes and
+ * 15 s gaps, runs under three points left raw.
  */
-object TrackSmoother {
+internal object LegacyTrackSmoother {
     /**
      * Smoothed copy of [points]: same size, same order, same field values except `lat`/`lon`.
      * Points the smoother leaves alone (short runs, or a too-short input) are returned as-is.
@@ -62,24 +37,6 @@ object TrackSmoother {
                 point.copy(lat = smoothedLat[index], lon = smoothedLon[index])
             }
         }
-    }
-
-    /**
-     * [smooth] over a list mixing several trips (the global map's whole-history reads, the merge
-     * preview): each trip smoothed on its own, input order preserved. Smoothing them as one list
-     * would let one trip's last fix pull the next trip's first whenever the two sit less than
-     * [MAX_GAP_MILLIS] apart or interleave in time.
-     */
-    fun smoothByTrip(points: List<TrackPointEntity>): List<TrackPointEntity> {
-        val indicesByTrip = LinkedHashMap<Long, MutableList<Int>>()
-        points.forEachIndexed { index, point -> indicesByTrip.getOrPut(point.tripId) { ArrayList() }.add(index) }
-        if (indicesByTrip.size <= 1) return smooth(points)
-        val result = ArrayList(points)
-        for (indices in indicesByTrip.values) {
-            val smoothed = smooth(indices.map { points[it] })
-            indices.forEachIndexed { position, index -> result[index] = smoothed[position] }
-        }
-        return result
     }
 
     /** Fills [smoothedLat]/[smoothedLon] for one run — with the raw values when it is too short. */

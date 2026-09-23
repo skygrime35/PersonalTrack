@@ -23,9 +23,9 @@ import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.HudAggregationCalculator
 import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.TrackPresenter
-import com.personaltrack.stats.TrackSmoother
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
+import com.personaltrack.stats.smoothing.TripwiseSmoothing
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.whileObserved
@@ -361,12 +361,13 @@ class GlobalMapViewModel(
     ): HistoricalSnapshot {
         // Presented before both downsamples, so the lines drawn and the altitude colour scale describe
         // the same track: sea-level altitudes first, then smoothing per trip when the toggle is on
-        // (this list is every trip in the filter, concatenated). The HUD aggregates the recorded
-        // geometry — its distance and moving time are the recording's own numbers and must not move
-        // with the smoothing toggle.
+        // (this list is every trip in the filter, concatenated). The HUD's distance and moving time are
+        // the smoothed totals whatever the toggle says (the recording's own definition), read off the
+        // same per-trip smoothing the lines use: one pass per trip, not two.
         val relevant = raw.filter { it.tripId != activeId }
         val recorded = presenter.mslCorrected(relevant)
-        val drawn = if (smoothed) TrackSmoother.smoothByTrip(recorded) else recorded
+        val smoothing = TripwiseSmoothing(recorded)
+        val drawn = if (smoothed) smoothing.smoothedPoints() else recorded
         val tracksByTrip = TrackDownsampler.downsample(drawn).groupBy({ it.tripId }, { it.toTrackPoint() })
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
         // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
@@ -385,7 +386,14 @@ class GlobalMapViewModel(
             TrackDownsampler
                 .downsample(drawn, threshold = HEATMAP_POINT_THRESHOLD)
                 .groupBy({ it.tripId }, { it.toTrackPoint() })
-        return HistoricalSnapshot(tracksByTrip, heatmapByTrip, hudSummary = HudAggregationCalculator.aggregate(recorded))
+        return HistoricalSnapshot(
+            tracksByTrip,
+            heatmapByTrip,
+            hudSummary =
+                HudAggregationCalculator.aggregate(recorded) {
+                    smoothing.totals(it.first().tripId)
+                },
+        )
     }
 
     /**

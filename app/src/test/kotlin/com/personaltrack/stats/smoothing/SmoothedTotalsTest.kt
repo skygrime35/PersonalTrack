@@ -1,0 +1,88 @@
+package com.personaltrack.stats.smoothing
+
+import com.personaltrack.data.db.TrackPointEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.hypot
+
+class SmoothedTotalsTest {
+    private fun point(
+        east: Double,
+        second: Int,
+        north: Double = 0.0,
+        segment: Int = 0,
+        speed: Float? = null,
+        tripId: Long = 1L,
+    ) = TrackPointEntity(
+        tripId = tripId,
+        ts = BASE_TS + second * 1_000L,
+        lat = TEST_PLANE.latFromNorth(north),
+        lon = TEST_PLANE.lonFromEast(east),
+        accuracyMeters = 5f,
+        speedMps = speed,
+        speedAccuracyMps = speed?.let { 0.3f },
+        segment = segment,
+    )
+
+    @Test
+    fun `a segment change within a minute counts its straight line, beyond a minute nothing`() {
+        val short = listOf(point(0.0, 0), point(10.0, 7), point(50.0, 67, segment = 1), point(60.0, 74, segment = 1))
+        val long = listOf(point(0.0, 0), point(10.0, 7), point(50.0, 68, segment = 1), point(60.0, 75, segment = 1))
+        assertEquals(60.0, SmoothedTotals.of(short).distanceMeters, 0.1)
+        assertEquals(20.0, SmoothedTotals.of(long).distanceMeters, 0.1)
+        assertEquals(74_000L, SmoothedTotals.of(short).movingTimeMillis)
+        assertEquals(14_000L, SmoothedTotals.of(long).movingTimeMillis)
+    }
+
+    @Test
+    fun `moving time needs the smoothed geometry to move at walking pace, when Doppler is stored`() {
+        val random = Random(8L)
+        val walk = (0 until 100).map { point(1.2 * it + 3.0 * random.nextGaussian(), it, 3.0 * random.nextGaussian(), speed = 1.2f) }
+        val stop = (100 until 200).map { point(1.2 * 99 + 3.0 * random.nextGaussian(), it, 3.0 * random.nextGaussian(), speed = 0.05f) }
+        val moving = SmoothedTotals.of(walk + stop).movingTimeMillis
+        assertTrue("moving $moving", abs(moving - 99_000L) <= 4_000L)
+    }
+
+    @Test
+    fun `without Doppler, every gap up to a minute is moving time`() {
+        val points = (0 until 50).map { point(0.0, it * 2) }
+        assertEquals(98_000L, SmoothedTotals.of(points).movingTimeMillis)
+    }
+
+    @Test
+    fun `a precomputed smoothing gives the same totals`() {
+        val random = Random(9L)
+        val points = (0 until 300).map { point(1.3 * it + 4.0 * random.nextGaussian(), it, 4.0 * random.nextGaussian(), speed = 1.3f) }
+        assertEquals(SmoothedTotals.of(points), SmoothedTotals.of(points, RobustTrackSmoother.smooth(points)))
+    }
+
+    @Test
+    fun `tripwise smoothing keeps trips apart and input order, and each trip's totals are its own`() {
+        val random = Random(10L)
+        val one = (0 until 60).map { point(1.3 * it + 3.0 * random.nextGaussian(), it, speed = 1.3f, tripId = 1L) }
+        val two = (0 until 60).map { point(500.0 + 1.3 * it + 3.0 * random.nextGaussian(), it, speed = 1.3f, tripId = 2L) }
+        val mixed = one.zip(two).flatMap { (a, b) -> listOf(a, b) }
+        val smoothing = TripwiseSmoothing(mixed)
+
+        val drawn = smoothing.smoothedPoints()
+        assertEquals(mixed.map { it.ts to it.tripId }, drawn.map { it.ts to it.tripId })
+        assertEquals(RobustTrackSmoother.smooth(one).applyTo(one), drawn.filter { it.tripId == 1L })
+        assertEquals(SmoothedTotals.of(two), smoothing.totals(2L))
+        assertEquals(TripTotals.ZERO, smoothing.totals(3L))
+    }
+
+    @Test
+    fun `an isolated corrupted fix does not drag the smoothed track`() {
+        val random = Random(11L)
+        val raw = (0 until 200).map { point(1.3 * it + 3.0 * random.nextGaussian(), it, 3.0 * random.nextGaussian(), speed = 1.3f) }
+        val glitched = raw.toMutableList().also { it[100] = it[100].copy(lat = TEST_PLANE.latFromNorth(2_000.0)) }
+        val track = RobustTrackSmoother.smooth(glitched)
+        val worst = (95..105).maxOf { hypot(TEST_PLANE.eastMeters(track.lon[it]) - 1.3 * it, TEST_PLANE.northMeters(track.lat[it])) }
+        assertTrue("worst error near the glitch $worst m", worst < 8.0)
+        val distance = SmoothedTotals.of(glitched).distanceMeters
+        assertTrue("distance $distance", abs(distance - 1.3 * 199) / (1.3 * 199) < 0.05)
+    }
+}

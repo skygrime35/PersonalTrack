@@ -7,6 +7,29 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Recording keeps every fix the fused location provider delivers (same request, intervals and
+  sensors as 0.18.0, so no extra battery for the GPS). Only a fix worse than 100 m, a duplicate, or
+  a lone jump of several hundred metres the next fix does not confirm is left out. The accuracy caps,
+  the warm-up cap, the minimum-displacement gate and the stationary skip near an auto-pause are
+  gone; auto-pause itself stays, and its clean-up never deletes stretches the smoothed trace shows
+  moving.
+- Traces are smoothed by a new robust smoother (Doppler speed and heading, a zero-velocity update at
+  stops, outliers down-weighted instead of dropped), on every map and for the trip being recorded.
+  With "Smoothed tracks" off, the map now shows every recorded fix, noise included.
+- Distance and moving time come from the smoothed trace, live and at stop alike (the live figure ends
+  within a fraction of a percent of the stored one): a stop shorter than the auto-pause delay is no
+  longer moving time, and a short signal gap (up to a minute) keeps its straight-line distance while
+  still drawn as a gap. Existing trips keep their figures unless split, cropped or merged.
+- Stats charts spread each trip's own distance and moving time over the hours and days it covered,
+  so they add up to the trip list.
+### Fixed
+- A slow walk in ultra precision is no longer cut into dozens of pieces.
+- Driving with poor GPS accuracy no longer loses distance at every gap in the trace.
+- The live position dot no longer freezes while GPS accuracy is poor.
+### Added
+- End-to-end replay of the new pipeline against 0.20.0:
+  `DOCS/research/tracking-precision-2/pipeline-0.21-evaluation.md`; decision in ADR 0006.
 
 ## [0.20.0] - 2026-09-23
 ### Changed

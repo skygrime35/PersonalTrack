@@ -13,6 +13,7 @@ import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /**
  * Pure stats engine: no DB, no Android — [com.personaltrack.data.db.TripEntity] and
@@ -214,14 +215,19 @@ object StatsEngine {
      * **Attribution convention**: a pair's distance/time is attributed to the timestamp of the
      * SECOND point of the pair ([TrackPointEntity.ts] of `curr`, not `prev`).
      *
-     * **Distance**: [Geo.plausibleDistanceMeters], same GPS-plausibility gate
-     * [com.personaltrack.data.trips.TripMetrics.recomputeTripMetrics] already uses.
+     * **Distance**: the pair's [Geo.plausibleDistanceMeters] between the raw fixes, then scaled so
+     * that the trip's pairs sum to its own [TripEntity.distanceMeters]. The raw pairs only say *when*
+     * the distance was covered; *how much* is the trip's stored figure, the smoothed-geometry total
+     * ([com.personaltrack.stats.smoothing.SmoothedTotals]). Summing the raw pairs instead would count
+     * the fixes' noise as distance — several times the path at 1 Hz, since every fix is stored — and
+     * the charts would disagree with the trip list. A trip whose stored total equals its raw sum (every
+     * trip recorded before 0.21) gets a scale of exactly 1, so its attribution is unchanged.
      *
      * **Moving time**: the pair's raw Δt, counted only when within
-     * [TripMetrics.MAX_MOVING_GAP_MILLIS] — same bound/reasoning as
-     * [com.personaltrack.data.trips.TripMetrics]'s own moving-time recompute: a gap that size is an
-     * auto-pause/GPS hole, not time spent moving. A gap beyond the bound still contributes its
-     * (plausible) distance — same asymmetry [TripMetrics] applies — just no moving time.
+     * [TripMetrics.MAX_MOVING_GAP_MILLIS] (a gap that size is an auto-pause/GPS hole, not time spent
+     * moving), then scaled the same way onto [TripEntity.movingTimeMillis]. A gap beyond the bound
+     * still contributes its distance, just no moving time. When a trip's raw sum is zero there is
+     * nothing to scale and the pairs contribute zero, as before.
      *
      * Trip *count* is deliberately not produced here: a trip is one event, always attributed whole to
      * the bucket of its own [TripEntity.startTs] — see [periodSeries]'s direct use of `trips` for that.
@@ -245,17 +251,37 @@ object StatsEngine {
                 result += PointAttribution(trip.startTs, trip.distanceMeters, trip.movingTimeMillis)
                 continue
             }
-            val sorted = tripPoints.sortedBy { it.ts }
-            for (i in 1 until sorted.size) {
-                val prev = sorted[i - 1]
-                val curr = sorted[i]
-                if (prev.segment != curr.segment) continue
-                val distance = Geo.plausibleDistanceMeters(prev.lat, prev.lon, prev.ts, curr.lat, curr.lon, curr.ts)
-                val deltaMillis = curr.ts - prev.ts
-                val movingTime = if (deltaMillis in 0..TripMetrics.MAX_MOVING_GAP_MILLIS) deltaMillis else 0L
-                result += PointAttribution(curr.ts, distance, movingTime)
-            }
+            result += scaledToTrip(trip, rawPairAttributions(tripPoints.sortedBy { it.ts }))
         }
         return result
+    }
+
+    /** One attribution per consecutive same-segment pair of [sorted], from the raw fixes. */
+    private fun rawPairAttributions(sorted: List<TrackPointEntity>): List<PointAttribution> {
+        val pairs = ArrayList<PointAttribution>(sorted.size)
+        for (i in 1 until sorted.size) {
+            val prev = sorted[i - 1]
+            val curr = sorted[i]
+            if (prev.segment != curr.segment) continue
+            val distance = Geo.plausibleDistanceMeters(prev.lat, prev.lon, prev.ts, curr.lat, curr.lon, curr.ts)
+            val deltaMillis = curr.ts - prev.ts
+            val movingTime = if (deltaMillis in 0..TripMetrics.MAX_MOVING_GAP_MILLIS) deltaMillis else 0L
+            pairs += PointAttribution(curr.ts, distance, movingTime)
+        }
+        return pairs
+    }
+
+    /** [pairs] rescaled so they sum to [trip]'s own stored distance and moving time (see [pointAttributions]). */
+    private fun scaledToTrip(
+        trip: TripEntity,
+        pairs: List<PointAttribution>,
+    ): List<PointAttribution> {
+        val rawDistance = pairs.sumOf { it.distanceMeters }
+        val rawMoving = pairs.sumOf { it.movingTimeMillis }
+        val distanceScale = if (rawDistance > 0.0) trip.distanceMeters / rawDistance else 0.0
+        val movingScale = if (rawMoving > 0L) trip.movingTimeMillis.toDouble() / rawMoving else 0.0
+        return pairs.map {
+            PointAttribution(it.attributionTs, it.distanceMeters * distanceScale, (it.movingTimeMillis * movingScale).roundToLong())
+        }
     }
 }

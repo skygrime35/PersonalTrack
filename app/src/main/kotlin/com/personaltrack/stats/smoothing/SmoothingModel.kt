@@ -9,8 +9,8 @@ internal object SmoothingModel {
     // --- Runs ---------------------------------------------------------------------------------
 
     /** Past this, the constant-velocity link between two fixes is fiction and the track is cut into
-     *  independent runs. Same horizon as the legacy [com.personaltrack.stats.TrackSmoother], so a
-     *  7 s cadence missing one fix (14 s) is still bridged. */
+     *  independent runs. Same horizon as the 0.20 display smoother this one replaced, so a 7 s
+     *  cadence missing one fix (14 s) is still bridged. */
     const val MAX_GAP_MILLIS = 15_000L
 
     /** Below three points a run has no interior: the endpoints would carry the whole estimate and

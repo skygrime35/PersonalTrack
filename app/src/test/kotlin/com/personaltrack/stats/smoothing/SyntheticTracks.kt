@@ -73,6 +73,8 @@ internal class SyntheticTrack(
     val truthLength: Double,
     val denseEast: DoubleArray,
     val denseNorth: DoubleArray,
+    /** Time the truth spent moving between the first and last fix times. */
+    val truthMovingMillis: Long,
 ) {
     companion object {
         const val TURN_WINDOW_SECONDS = 5.0
@@ -80,6 +82,57 @@ internal class SyntheticTrack(
 }
 
 internal val TEST_PLANE = LocalPlane(45.0, 5.0)
+
+/** The routes the evaluations replay: a walk with sharp corners, a bike loop, a car with a 30 m
+ *  roundabout (270 degrees) and a tight corner. */
+internal object SyntheticRoutes {
+    val walk =
+        listOf(
+            Straight(250.0, 1.3),
+            Arc(4.0, 90.0, 1.1),
+            Straight(180.0, 1.3),
+            Arc(4.0, -90.0, 1.1),
+            Straight(220.0, 1.3),
+            Arc(25.0, 180.0, 1.3),
+            Straight(200.0, 1.3),
+            Arc(4.0, 90.0, 1.1),
+            Straight(600.0, 1.3),
+        )
+
+    fun slow(route: List<Piece>) =
+        route.map {
+            when (it) {
+                is Straight -> Straight(it.length, 0.8)
+                is Arc -> Arc(it.radius, it.angleDeg, 0.7)
+            }
+        }
+
+    val bike =
+        listOf(
+            Straight(400.0, 5.0),
+            Arc(8.0, 90.0, 4.0),
+            Straight(300.0, 5.0),
+            Arc(8.0, -90.0, 4.0),
+            Straight(350.0, 5.0),
+            Arc(8.0, 90.0, 4.0),
+            Straight(250.0, 5.0),
+            Arc(40.0, -120.0, 5.0),
+            Straight(1_500.0, 5.0),
+        )
+
+    val car =
+        listOf(
+            Straight(1_200.0, 15.0),
+            Arc(30.0, -270.0, 10.0),
+            Straight(1_500.0, 15.0),
+            Arc(15.0, 90.0, 8.0),
+            Straight(1_500.0, 15.0),
+            Arc(200.0, -60.0, 15.0),
+            Straight(3_000.0, 15.0),
+        )
+
+    val minuteStops = listOf(150.0..210.0, 390.0..450.0, 630.0..690.0, 870.0..930.0)
+}
 
 private const val STEPS_PER_SECOND = 10
 private const val ACCELERATION = 1.5
@@ -205,6 +258,7 @@ private fun drawFixes(
     }
     var truthLength = 0.0
     for (k in first + 1..last) truthLength += hypot(denseEast[k] - denseEast[k - 1], denseNorth[k] - denseNorth[k - 1])
+    val movingSteps = (first until last).count { denseSpeed[it] > 0.0 }
     return SyntheticTrack(
         scenario,
         fixes,
@@ -216,6 +270,7 @@ private fun drawFixes(
         truthLength,
         denseEast,
         denseNorth,
+        movingSteps * 1_000L / STEPS_PER_SECOND,
     )
 }
 

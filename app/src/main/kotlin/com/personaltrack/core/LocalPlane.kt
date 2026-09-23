@@ -5,10 +5,11 @@ import kotlin.math.cos
 
 /**
  * Equirectangular projection of WGS84 degrees onto a local metric plane (east/north metres) anchored
- * on a fixed origin. Exists because the track smoother ([com.personaltrack.stats.TrackSmoother])
- * needs to do *linear* arithmetic on positions (its Kalman pass adds `velocity * dt` to a position,
- * and its covariance is expressed in metres squared) — arithmetic that is meaningless on raw
- * degrees, where one degree of longitude is worth ~111 km at the equator and ~0 m at the pole.
+ * on a fixed origin. Exists because the track smoother
+ * ([com.personaltrack.stats.smoothing.RobustTrackSmoother]) needs to do *linear* arithmetic on
+ * positions (its Kalman pass adds `velocity * dt` to a position, and its covariance is expressed in
+ * metres squared) — arithmetic that is meaningless on raw degrees, where one degree of longitude is
+ * worth ~111 km at the equator and ~0 m at the pole.
  *
  * Deliberately not a general-purpose projection:
  *  - **Fixed origin.** The longitude scale is frozen at `cos(originLat)` when the instance is built,
@@ -23,8 +24,8 @@ import kotlin.math.cos
  *    through one plane. Real distances still go through [Geo.haversineMeters].
  *
  * Cheap by construction: two multiplications per projection, no allocation beyond the instance
- * itself — [com.personaltrack.stats.TrackSmoother] builds one per smoothed run over tens of
- * thousands of points.
+ * itself — [com.personaltrack.stats.smoothing.RobustTrackSmoother] builds one per smoothed run over
+ * tens of thousands of points.
  */
 class LocalPlane(
     val originLat: Double,

@@ -10,6 +10,7 @@ import com.personaltrack.data.db.TripEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +54,7 @@ class TripMetricsTest {
         }
 
     @Test
-    fun `sums plausible pairs and sets startTs and endTs from the points`() =
+    fun `measures the smoothed geometry and sets startTs and endTs from the points`() =
         runTest {
             val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L))
             db.tripDao().insertPoints(
@@ -69,22 +70,24 @@ class TripMetricsTest {
             val trip = db.tripDao().getTrip(tripId)!!
             val expected =
                 Geo.haversineMeters(45.0, 5.0, 45.0001, 5.0001) + Geo.haversineMeters(45.0001, 5.0001, 45.0002, 5.0002)
-            assertEquals(expected, trip.distanceMeters, 0.001)
+            // The smoothed length of three collinear points: within a percent of their raw sum (three sparse
+            // fixes without Doppler leave the smoother's loose zero-speed prior a visible say).
+            assertEquals(expected, trip.distanceMeters, expected * 0.01)
             assertEquals(1_000L, trip.startTs)
             assertEquals(15_000L, trip.endTs)
         }
 
     @Test
-    fun `a teleported intra-segment pair is excluded, healthy pairs around it still count`() =
+    fun `a teleported point injects no absurd distance`() =
         runTest {
             val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L))
             db.tripDao().insertPoints(
                 listOf(
                     TrackPointEntity(tripId = tripId, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
                     // ~1000 km away in 10 s: implied speed is absurdly above the plausibility cap —
-                    // e.g. a corrupted GPX import point. Must contribute zero distance.
+                    // e.g. a corrupted GPX import point. The smoothed geometry around it is distorted,
+                    // but no pair of it may count the jump.
                     TrackPointEntity(tripId = tripId, ts = 10_000L, lat = 45.0, lon = 16.0, segment = 0),
-                    // Healthy pair right after the corrupted one: still counts normally.
                     TrackPointEntity(tripId = tripId, ts = 20_000L, lat = 45.0001, lon = 16.0001, segment = 0),
                 ),
             )
@@ -92,12 +95,11 @@ class TripMetricsTest {
             TripMetrics.recomputeTripMetrics(db.tripDao(), tripId)
 
             val trip = db.tripDao().getTrip(tripId)!!
-            val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
-            assertEquals(expected, trip.distanceMeters, 0.001)
+            assertTrue(trip.distanceMeters < 2 * Geo.TELEPORT_DISTANCE_METERS_WITHOUT_DT)
         }
 
     @Test
-    fun `distance across a segment boundary is never counted, plausible or not`() =
+    fun `distance across a segment boundary over 60 s is never counted, plausible or not`() =
         runTest {
             val tripId = db.tripDao().insertTrip(TripEntity(startTs = 0L))
             db.tripDao().insertPoints(

@@ -273,11 +273,12 @@ class RobustTrackSmootherTest {
         val raw = noisyWalk(600, 4L)
         val truth = 1.3 * 599
 
-        val smoothed = RobustTrackSmoother.smoothedDistanceMeters(raw)
-        val split = raw.mapIndexed { i, p -> if (i >= 300) p.copy(segment = 1) else p }
+        val smoothed = SmoothedTotals.of(raw).distanceMeters
+        // A new segment after a hole longer than a minute: the jump across it is not travelled distance.
+        val split = raw.mapIndexed { i, p -> if (i >= 300) p.copy(segment = 1, ts = p.ts + 120_000L) else p }
 
         assertTrue("smoothed $smoothed vs truth $truth", abs(smoothed - truth) / truth < 0.03)
-        val withoutJoin = RobustTrackSmoother.smoothedDistanceMeters(split)
+        val withoutJoin = SmoothedTotals.of(split).distanceMeters
         assertTrue("segment join counted: $withoutJoin vs $smoothed", withoutJoin < smoothed)
     }
 

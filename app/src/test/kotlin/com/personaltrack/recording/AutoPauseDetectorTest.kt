@@ -1,5 +1,6 @@
 package com.personaltrack.recording
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -194,39 +195,6 @@ class AutoPauseDetectorTest {
         assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(10.0), 120_001L, accuracyMeters = accuracy))
     }
 
-    // --- Escape hatch (advisory, non-mutating) -----------------------------------------------------------
-
-    @Test
-    fun `escape hatch is false before any fix`() {
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.0, accuracyMeters = null))
-    }
-
-    @Test
-    fun `escape hatch is true for a small jump while candidate-stationary`() {
-        detector.onFix(45.0, 5.0, 0L)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(4.0), 5_000L)
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(4.0), accuracyMeters = null))
-    }
-
-    @Test
-    fun `escape hatch scales with accuracy like the drift radius`() {
-        val accuracy = 20f // radius = max(15, 30) = 30m, escape hatch = 2 * 30 = 60m
-        detector.onFix(45.0, 5.0, 0L, accuracyMeters = accuracy)
-        detector.onFix(45.0, 5.0 + lonOffsetMeters(15.7), 5_000L, accuracyMeters = accuracy) // stays candidate
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(15.7), accuracyMeters = accuracy))
-        // 39m is inside the ambiguous band (30m < 39m < 60m): a single fix there does not confirm a
-        // resume (see the class doc), so the escape hatch must still cover it — this is the hysteresis
-        // that C introduces, not a leftover from the old flat-radius behaviour.
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.0 + lonOffsetMeters(39.0), accuracyMeters = accuracy))
-    }
-
-    @Test
-    fun `escape hatch is false once the fix actually resumed movement`() {
-        detector.onFix(45.0, 5.0, 0L)
-        detector.onFix(45.0, 5.01, 7_000L) // big jump, no accuracy/speed to hold it back: resumes
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.01, accuracyMeters = null))
-    }
-
     // --- Mission scenarios ---------------------------------------------------------------------------------
 
     @Test
@@ -262,12 +230,12 @@ class AutoPauseDetectorTest {
         detector.onFix(45.0, 5.01, 121_000L, accuracyMeters = 8f, speedMps = 3.0f)
         val resumed = detector.onFix(45.0, 5.011, 122_000L, accuracyMeters = 8f, speedMps = 3.0f)
         assertFalse(resumed)
-        assertFalse(detector.isWithinStationaryEscapeHatch(45.0, 5.011, accuracyMeters = 8f))
+        assertEquals(122_000L, detector.anchorTimestampMillis)
 
         // Second stop at the NEW location: candidate-stationary state builds up fresh from its own
         // anchor (t=122_000), unaffected by the first stop's now-irrelevant anchor at t=0.
-        detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 123_000L, accuracyMeters = 8f, speedMps = 0.1f)
-        assertTrue(detector.isWithinStationaryEscapeHatch(45.0, 5.011 + lonOffsetMeters(4.0), accuracyMeters = 8f))
+        assertFalse(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 123_000L, accuracyMeters = 8f, speedMps = 0.1f))
+        assertEquals(122_000L, detector.anchorTimestampMillis)
         assertTrue(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 242_001L, accuracyMeters = 8f, speedMps = 0.1f))
     }
 }

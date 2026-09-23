@@ -1,6 +1,7 @@
 package com.personaltrack.stats
 
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.smoothing.RobustTrackSmoother
 
 /**
  * One presentation of the trip being recorded, shared by every live screen.
@@ -35,12 +36,9 @@ data class LiveTrack(
  * **How.**
  * - A smoothed point whose `ts` is at least [FREEZE_AGE_MILLIS] older than the newest point is
  *   *frozen*: kept as it is and never recomputed.
- * - Only the tail after the frozen prefix is re-smoothed, and the smoother is run from
- *   [OVERLAP_POINTS] points before the junction: those already-frozen points warm the filter up on
- *   the same data the frozen values were computed from, so the first tail point lands where the
- *   frozen line leads (the per-step memory of the filter decays geometrically, well below a
- *   centimetre after 30 steps at every accuracy the recorder accepts). Their re-smoothed values are
- *   discarded.
+ * - Only the tail after the frozen prefix is re-smoothed, by [RobustTrackSmoother.smoothTail]: it
+ *   re-runs the smoother over 60 s (at least 10 points) of already-frozen history first, so the
+ *   first tail point lands where the frozen line leads, and discards those re-smoothed values.
  * - Re-smoothing runs at most once per [RESMOOTH_INTERVAL_MILLIS]. In between, new points are
  *   appended to the drawn tail unsmoothed (altitude-corrected only), so the line keeps reaching the
  *   live position dot every second; the next re-smoothing replaces them.
@@ -48,8 +46,8 @@ data class LiveTrack(
  *   suffix. A change anywhere in points already seen truncates both the frozen prefix and the
  *   corrected list to what is still valid, then re-smooths immediately, throttle or not.
  *
- * Per update: the altitude correction runs on new points only, the smoother on at most
- * `OVERLAP_POINTS` + the points of the last `FREEZE_AGE_MILLIS + RESMOOTH_INTERVAL_MILLIS`. The
+ * Per update: the altitude correction runs on new points only, the smoother on at most the points of
+ * the last `FREEZE_AGE_MILLIS + RESMOOTH_INTERVAL_MILLIS` plus its own overlap. The
  * emitted lists are fresh copies (n references, no per-point work): consumers keep them while this
  * instance mutates its own buffers.
  *
@@ -58,7 +56,11 @@ data class LiveTrack(
 class LiveTrackPresenter(
     /** [TrackPresenter.mslCorrected] in production; injectable so tests can count the work done. */
     private val mslCorrected: (List<TrackPointEntity>) -> List<TrackPointEntity>,
-    private val smooth: (List<TrackPointEntity>) -> List<TrackPointEntity> = TrackSmoother::smooth,
+    /** The points from the given index on, smoothed ([RobustTrackSmoother.smoothTail]); injectable
+     *  so tests can count the work done. */
+    private val smoothTail: (List<TrackPointEntity>, Int) -> List<TrackPointEntity> = { points, from ->
+        RobustTrackSmoother.smoothTail(points, from).applyTo(points)
+    },
 ) {
     private var tripId: Long? = null
     private var smoothed = false
@@ -113,17 +115,13 @@ class LiveTrackPresenter(
         return LiveTrack(tripId, recordedSnapshot, drawn)
     }
 
-    /** Re-smooths everything after the frozen prefix (plus the overlap), then freezes what aged out. */
+    /** Re-smooths everything after the frozen prefix, then freezes what aged out. */
     private fun resmoothTail(nowMillis: Long) {
         tail.clear()
         lastResmoothMillis = nowMillis
         if (recorded.isEmpty()) return
-        val junction = frozen.size
-        val windowStart = maxOf(0, junction - OVERLAP_POINTS)
-        val window = smooth(recorded.subList(windowStart, recorded.size))
         val cutoffTs = recorded.last().ts - FREEZE_AGE_MILLIS
-        for (index in junction - windowStart until window.size) {
-            val point = window[index]
+        for (point in smoothTail(recorded, frozen.size)) {
             if (tail.isEmpty() && point.ts <= cutoffTs) frozen.add(point) else tail.add(point)
         }
     }
@@ -167,14 +165,12 @@ class LiveTrackPresenter(
     }
 
     companion object {
-        /** A smoothed point this much older than the newest point is frozen: past 60 s the replay
-         *  measured at most 0.3 m of later revision, in every scenario. */
+        /** A smoothed point this much older than the newest point is frozen: past 60 s it moves by at
+         *  most 0.25 m when later fixes arrive (robust smoother evaluation). Same horizon as the live
+         *  totals ([com.personaltrack.stats.smoothing.LiveSmoothedTotals.FREEZE_AGE_MILLIS]). */
         const val FREEZE_AGE_MILLIS = 60_000L
 
         /** Floor between two re-smoothings of the tail; new points are appended raw in between. */
         const val RESMOOTH_INTERVAL_MILLIS = 5_000L
-
-        /** Already-frozen points the smoother is re-run over, so the tail joins the frozen line. */
-        const val OVERLAP_POINTS = 30
     }
 }

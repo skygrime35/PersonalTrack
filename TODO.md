@@ -57,6 +57,8 @@ _(empty)_
   `ui/settings/SettingsScreen.kt` 648 · `ui/common/WaypointRelocate.kt` 617 /
   `RelocateContent()` 460 · `ui/common/WaypointDetailSheet.kt` 558 / `WaypointDetailSheet()` 386
   · `ui/history/TripDetailScreen.kt` 520 / `TripDetailScreen()` 369. Target: zero active entry.
+  Drained in 0.21.0: `recording/RecordingService.kt` (per-fix logic moved to `FixPipeline`) and
+  `recording/StationaryJitterPurgeScenarioTest.kt` (rewritten), both back under the limits.
 
 - [x] **Host cron wipes Gradle mid-build** (found and fixed 2026-09-02): `/home/ubuntu/clean_disk.sh`
   now skips its Gradle purge while a Gradle/Kotlin daemon is alive and keeps `wrapper/dists`.
@@ -84,22 +86,56 @@ _(empty)_
 > correction (ADR 0005, "Superseded in part (0.20.0)"; audit in
 > `DOCS/research/tracking-precision-2/regression-audit.md`). Items about removed code are closed as
 > obsolete below; fixes of 0.19.1/0.19.2 recorded here were reverted with the code they fixed.
+>
+> **0.21.0**: every fused fix is stored, the robust smoother draws the trace, distance and moving
+> time are read off it (ADR 0006; evaluation in
+> `DOCS/research/tracking-precision-2/pipeline-0.21-evaluation.md`).
 
-- [ ] **0.18.0 recording defects brought back by the 0.20.0 revert — decide with the owner**
-  (audit finding 12, replay numbers from `DOCS/research/tracking-precision-2/regression-audit.md`).
-  The owner preferred 0.18.0 anyway; these are follow-ups to choose one by one, each as its own
-  measured change, never by re-importing a 0.19 mechanism wholesale:
-  - a slow walk under about 1 m/s is shredded into single-point segments (replay in
-    ultra-precision: 77 segments for 80 points, distance -98 %): the stationary escape hatch skips
-    fixes while drift stays small, and each skip run outlasts the 3 s break threshold of the 1 s
-    ultra interval; `map/TrackGeometry` draws a lone point as a dot since 0.19, so
-    those points at least stay visible;
-  - poor-accuracy driving loses distance at every segment break (replay with 25-45 m accuracy
-    episodes: -53 %): the ultra caps (30/25/15 m) reject the episode and the 1 s segment interval
-    turns each rejection run into a hole — the owner prefers those holes to 0.19's straight chords,
-    but not the distance they cost;
-  - the live position dot freezes whenever accuracy exceeds the ceiling (`RecordingService.handleFix`
-    returns before `DisplayPositionGate`): replay dot error up to 301 m in the same scenario.
+- [ ] **0.21 constants chosen on synthetic data only**: `SmoothedTotals.MOVING_SPEED_MPS = 0.3`
+  (moving time), `TrackPointProcessor.MAX_ACCURACY_METERS = 100f` (sanity ceiling), the 60 s limit
+  under which a hole's straight line counts as distance (`SmoothedTotals.pairDistanceMeters`), and
+  the smoother's own `SmoothingModel`. The synthetic noise is 60 % white; fused-provider output is
+  more time-correlated. Owed: a few real trips with a known path (a mapped road, a track) compared
+  against the owner's feel for distance and moving time, at 7 s and in ultra-precision.
+
+- [ ] **Slow-walk moving time reads a few percent low** (`PipelineEvaluationTest`: -3.6 % at 0.8 m/s
+  and 1 s): below `SmoothingModel.LOW_SPEED_LINEARIZATION_MPS` the speed-only Doppler constraint
+  becomes a zero-centred ring (`ConstantVelocityRts.speedOnlyUpdate`), which pulls a 0.8 m/s estimate
+  that has dipped under 0.5 m/s further toward zero, so the smoothed geometry briefly stalls. Choosing
+  the constraint from the *measured* speed instead would fix it but weakens the zero-velocity update
+  at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation.
+
+- [ ] **Ascent/descent over every stored fix, not measured**: `TripSummaryCalculator`'s 3 m hysteresis
+  reads raw altitudes, and 0.21 stores every fix (up to 5x more in ultra-precision on foot, plus stops
+  shorter than the auto-pause delay). Altitude noise crossing the band more often may inflate D+/D-.
+  Measure on a real hilly trip before trusting ultra-precision elevation gain.
+
+- [ ] **Global map smoothing is O(history) per reload**: `GlobalMapViewModel.snapshotFrom` smooths
+  every trip in the filter (`TripwiseSmoothing`, once for the lines and the HUD) before
+  `TrackDownsampler` bounds rendering. The robust smoother costs about 2.7x the 0.20 one per point and
+  0.21 stores up to 5x more points in ultra-precision: 100 000 points is about 0.2 s on the build
+  host, 1-2 s on a phone. Options: cache the smoothing per completed trip, or thin before smoothing
+  above a threshold (the HUD would then differ slightly from the stored figures).
+
+- [ ] **Top speed still reads the raw Doppler of every stored fix**: `SpeedEngine.topSpeedMps` and
+  `TrackPointProcessor.currentTopSpeedMps` take the maximum device speed; with every fix stored there
+  are more chances for one glitched reading to become the record. The smoothed speed
+  (`SmoothedTrack.speedMps`) is the robust candidate.
+
+- [x] **0.18.0 recording defects brought back by the 0.20.0 revert** (closed 2026-09-23 by 0.21.0,
+  ADR 0006; each replayed against 0.20.0 in `recording/Recording018DefectsTest`):
+  - slow walk shredded into segments: the stationary escape hatch is gone and every fix is stored;
+    replay at 0.8 m/s in ultra-precision: 1 segment instead of 74, moving time -3.6 % instead of -97 %;
+  - distance lost at segment breaks in poor-accuracy driving: no accuracy cap under the 100 m sanity
+    ceiling, and a hole of at most 60 s keeps its straight-line distance; replay with 12-42 m
+    accuracy: 1 segment instead of 15, distance -0.1 % instead of -58 %;
+  - live dot frozen past the ceiling: `FixPipeline` updates the dot before any other decision;
+    replay: 104 m worst dot error (a multipath fix) instead of 801 m.
+  Original entry (audit finding 12, replay numbers from
+  `DOCS/research/tracking-precision-2/regression-audit.md`): a slow walk under about 1 m/s shredded
+  into single-point segments (77 segments for 80 points, distance -98 %); poor-accuracy driving lost
+  distance at every segment break (-53 %); the live position dot froze whenever accuracy exceeded the
+  ceiling (dot error up to 301 m).
 
 - [x] **`StillnessDetector` thresholds measured on synthetic signals, not on real devices** (obsolete
   in 0.20.0: the accelerometer stillness feed was removed with the rest of `recording/sensors/`) (retuned
@@ -152,16 +188,17 @@ _(empty)_
 - [x] **Ultra-precision accuracy caps made ultra the hole-ridden mode** (found and fixed
   2026-09-11; **reverted in 0.20.0**: the caps are back with the rest of 0.18.0's processor — the
   replay showed they only work together with the 1 s ultra segment interval, and that removing
-  them stored more poor fixes: 43 points over 10 m off the path vs 16. Their cost is tracked by the
-  open item at the top of this section): the 30/25/15 m `ULTRA_*` set rejected roughly four times more 3 s-plus runs than the
+  them stored more poor fixes: 43 points over 10 m off the path vs 16. **Removed again in 0.21.0**
+  with every other cap, now that the smoother down-weights a poor fix instead: see the closed
+  0.18.0-defects item above): the 30/25/15 m `ULTRA_*` set rejected roughly four times more 3 s-plus runs than the
   standard set on an identical stream, because raw GPS accuracy in a moving vehicle is routinely
   25-35 m. The set and `PrecisionMode` are gone — ultra-precision is 1 Hz plus the barometer and
   nothing else. Same record as above.
 
 - [x] **A run of rejections fabricated segment breaks** (found and fixed 2026-09-11; **reverted in
   0.20.0**: the "fix" drew every rejection run shorter than 21-60 s as one straight chord, up to 99 m
-  in the replay, and the owner prefers 0.18.0's holes; see the open item at the top of this
-  section): only the
+  in the replay, and the owner prefers 0.18.0's holes; 0.21.0 stores every fix, so a rejection run
+  no longer exists to break or bridge: see the closed 0.18.0-defects item above): only the
   minimum-displacement gate advanced `lastConsidered`, so three consecutive rejections at the user's
   own cadence produced a phantom tunnel — losing the transition's distance and moving time with it.
   `lastConsidered` now advances for every fix past the absolute ceiling, with

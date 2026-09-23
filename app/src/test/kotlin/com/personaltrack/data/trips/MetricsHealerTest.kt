@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -88,8 +89,9 @@ class MetricsHealerTest {
             MetricsHealer.healIfNeeded(db.tripDao(), settings)
 
             val healed = db.tripDao().getTrip(tripId)!!
-            val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
-            assertEquals(expected, healed.distanceMeters, 0.001)
+            // Recomputed from the points (smoothed geometry, plausibility-gated): the corrupted stored
+            // value is gone and the 1000 km jump is not counted.
+            assertTrue("healed ${healed.distanceMeters}", healed.distanceMeters < Geo.TELEPORT_DISTANCE_METERS_WITHOUT_DT)
             assertEquals(MetricsHealer.CURRENT_HEAL_VERSION, settings.metricsHealVersion.first())
         }
 

@@ -128,8 +128,8 @@ class StatsEngineTest {
     }
 
     @Test
-    fun `hourlyProfile splits distance across the real hours points were recorded`() {
-        val t = trip(2026, 1, 1, hour = 23, minute = 50, distanceMeters = 999_999.0)
+    fun `hourlyProfile splits the trip's own distance across the real hours points were recorded`() {
+        val t = trip(2026, 1, 1, hour = 23, minute = 50, distanceMeters = 2_000.0)
         // second point is still hour 23, third point (00:05 next day) is hour 0
         val points =
             listOf(
@@ -139,11 +139,10 @@ class StatsEngineTest {
             )
         val profile = StatsEngine.hourlyProfile(listOf(t), points, UTC)
 
-        assertTrue("distance should land in hour 23 (segment starting there)", profile[23] > 0.0)
-        assertTrue("distance should land in hour 0 (segment starting there)", profile[0] > 0.0)
-        // Real point-to-point distance is ~2.2 km (2 x 0.01 deg of latitude);
-        // trip.distanceMeters (999_999) must not be used when points are given.
-        assertTrue(profile.sum() < 10_000.0)
+        // The points say when (two equal legs, one per hour); the trip's stored distance says how much.
+        assertEquals(1_000.0, profile[23], 0.01)
+        assertEquals(1_000.0, profile[0], 0.01)
+        assertEquals(t.distanceMeters, profile.sum(), 0.01)
     }
 
     @Test

@@ -4,156 +4,88 @@ import com.personaltrack.data.db.TrackPointEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Random
 
 /**
- * Reproduces the real E2E data-loss bug (movement A -> long stationary candidate window that never
- * quite pauses -> movement B, landing in a NEW segment because the stationary window froze
- * [TrackPointProcessor.lastConsideredTs] -> a second long stationary window that DOES trigger
- * auto-pause) by orchestrating the same three pure engines [RecordingService.handleFix] and
- * [RecordingService.cleanUpStationaryJitter] wire together, using a plain in-memory list standing in
- * for the trip's DB rows (Room itself is not under test here).
- *
- * The scenario deliberately starves [AutoPauseDetector]'s Doppler-median window of any fresh non-null
- * sample throughout movement B (a plausible real-world case: a chip that under-reports Doppler on some
- * fixes) while the window still carries near-zero samples from the immediately preceding stationary
- * dwell. That freezes [AutoPauseDetector.anchorTimestampMillis] at movement A's last point for the
- * ENTIRE duration of movement B, even though [TrackPointProcessor] independently accepts and stores
- * every one of movement B's fixes as real, physically-plausible, forward movement in a brand new
- * segment. When the second stationary window finally confirms a pause, a purge keyed only off the
- * detector's own (stale) anchor deletes everything after it — the entirety of movement B, real data
- * along with it.
+ * The auto-pause purge, run through the production [FixPipeline] the way `RecordingService` runs it
+ * (a plain list standing in for Room, the purge applied on the pause edge). Since 0.21 every fix is
+ * stored, so the purge is what removes a long stop's jitter — and the only thing that could delete
+ * real movement. Two scenarios: an ordinary stop, whose jitter must go, and the stale-anchor case
+ * that once deleted a whole movement burst, which must survive.
  */
 class StationaryJitterPurgeScenarioTest {
     private val intervalMillis = 7_000L
     private val metersPerLonDegree = 78_710.0 // matches AutoPauseDetectorTest's own approximation at lat 45
 
-    private fun lonOffsetMeters(meters: Double) = meters / metersPerLonDegree
+    private class Run(val db: List<TrackPointEntity>, val paused: Boolean)
 
-    private fun point(
+    private fun run(fixes: List<TrackPointProcessor.RawFix>): Run {
+        val pipeline = FixPipeline()
+        val db = ArrayList<TrackPointEntity>()
+        var paused = false
+        for (fix in fixes) {
+            val outcome = pipeline.onFix(fix, intervalMillis)
+            outcome.pauseAnchorTs?.let { anchorTs ->
+                paused = true
+                val safeAfterTs = pipeline.safePurgeAfterTs(db.toList(), anchorTs)
+                db.removeAll { it.ts > safeAfterTs }
+                pipeline.onPurged(db.toList())
+            }
+            outcome.stored?.let { db += it.point }
+        }
+        return Run(db, paused)
+    }
+
+    private fun fix(
         offsetMeters: Double,
         ts: Long,
-        segment: Int,
-    ) = TrackPointEntity(tripId = 1L, ts = ts, lat = 45.0, lon = 5.0 + lonOffsetMeters(offsetMeters), segment = segment)
+        speed: Float?,
+        jitter: Random? = null,
+    ) = TrackPointProcessor.RawFix(
+        lat = 45.0 + (jitter?.nextGaussian() ?: 0.0) * 4.0 / 111_195.0,
+        lon = 5.0 + (offsetMeters + (jitter?.nextGaussian() ?: 0.0) * 4.0) / metersPerLonDegree,
+        ts = ts,
+        accuracyMeters = 10f,
+        speedMps = speed,
+        speedAccuracyMps = speed?.let { 0.3f },
+        bearingDeg = speed?.takeIf { it > 1f }?.let { 90f },
+    )
 
-    /**
-     * Mirrors RecordingService.handleFix + cleanUpStationaryJitter's call sequence exactly, against a
-     * plain mutable list instead of Room. [useFix] toggles between today's (pre-fix) orchestration and
-     * the fixed one, so the very same fixture proves both the failure and the repair.
-     */
-    private fun runScenario(useFix: Boolean): List<TrackPointEntity> {
-        val processor = TrackPointProcessor()
-        val autoPause = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
-        val db = mutableListOf<TrackPointEntity>()
-        var wasAutoPaused = false
-        // Segment currently "in trust mode": once a segment starts via a genuine break, every real
-        // store within it keeps resyncing the detector's anchor, not just the first one -- otherwise a
-        // detector heuristic that fails to reconfirm resume fix-by-fix (this fixture's Doppler-veto
-        // case) leaves later same-segment points just as exposed as if the anchor were never forced at
-        // all. Segment 0 (never "entered via a break") is deliberately excluded, so ordinary
-        // same-segment indoor-jitter cleanup is untouched by this.
-        var segmentNeedingAnchorSync = -1
+    @Test
+    fun `a long stop's jitter is purged and the walk before it is kept whole`() {
+        val random = Random(1L)
+        val walk = (0 until 40).map { fix(1.3 * 7 * it, it * intervalMillis, 1.3f, random) }
+        val stopStart = 40 * intervalMillis
+        val stopOffset = 1.3 * 7 * 39
+        val stop = (0 until 30).map { fix(stopOffset, stopStart + it * intervalMillis, 0.1f, random) }
 
-        fun handleFix(
-            offsetMeters: Double,
-            ts: Long,
-            accuracy: Float?,
-            speedMps: Float?,
-        ) {
-            val lat = 45.0
-            val lon = 5.0 + lonOffsetMeters(offsetMeters)
-            val paused = autoPause.onFix(lat, lon, ts, accuracy, speedMps)
-            val justPaused = paused && !wasAutoPaused
-            wasAutoPaused = paused
+        val result = run(walk + stop)
 
-            if (justPaused) {
-                val anchorTs = autoPause.anchorTimestampMillis
-                val safeAfterTs = if (useFix) StationaryPurgeAnchor.computeSafeAfterTs(db, anchorTs) else anchorTs
-                db.removeAll { it.ts > safeAfterTs }
-                processor.seed(db)
-            }
-            if (paused) return
-            if (autoPause.isWithinStationaryEscapeHatch(lat, lon, accuracy)) return
-
-            val activeSegmentBeforeFix = processor.activeSegment
-            val processed =
-                processor.process(
-                    TrackPointProcessor.RawFix(lat, lon, ts, accuracy, speedMps = speedMps),
-                    intervalMillis,
-                ) ?: return
-            if (useFix) {
-                if (processed.segment != activeSegmentBeforeFix) segmentNeedingAnchorSync = processed.segment
-                if (processed.segment == segmentNeedingAnchorSync) autoPause.forceAnchor(lat, lon, ts)
-            }
-            db.add(point(offsetMeters, ts, processed.segment))
-        }
-
-        // --- Movement A: 6 fixes, ~817m, real sustained movement (segment 0). ---
-        var offset = 0.0
-        var ts = 0L
-        handleFix(offset, ts, accuracy = 10f, speedMps = 20f)
-        repeat(5) {
-            offset += 163.4
-            ts += intervalMillis
-            handleFix(offset, ts, accuracy = 10f, speedMps = 20f)
-        }
-        val movementAEndTs = ts // 35_000
-        val movementAEndOffset = offset // ~817.0
-
-        // --- Stationary candidate window #1: ~1 minute of replayed fixes, under pauseAfterMillis, so it
-        // never actually confirms a pause -- but it does starve the Doppler window down to near-zero,
-        // and it freezes TrackPointProcessor.lastConsideredTs (every replay is swallowed by the escape
-        // hatch before ever reaching processor.process()). ---
-        repeat(8) {
-            ts += intervalMillis
-            handleFix(movementAEndOffset, ts, accuracy = 10f, speedMps = 0.05f)
-        }
-        check(ts - movementAEndTs < 120_000) { "fixture bug: period 1 must not itself cross pauseAfterMillis" }
-
-        // --- Movement B: 4 fixes, ~330m, real sustained movement -- but landing in a NEW segment (the
-        // frozen lastConsideredTs above makes the first fix's gap look like a real GPS/pause gap), and
-        // reporting no speed at all, so the Doppler window never gets a fresh sample to flush the
-        // near-zero readings still sitting in it from period 1. ---
-        offset = movementAEndOffset + 1_200.0 // big jump away from the stale anchor
-        ts += intervalMillis
-        handleFix(offset, ts, accuracy = 10f, speedMps = null)
-        repeat(3) {
-            offset += 110.0
-            ts += intervalMillis
-            handleFix(offset, ts, accuracy = 10f, speedMps = null)
-        }
-        val movementBEndTs = ts
-
-        // --- Stationary window #2: replay movement B's last position until auto-pause actually
-        // confirms (bounded loop so a fixture regression fails loudly instead of looping forever). ---
-        var iterations = 0
-        while (!wasAutoPaused && iterations < 50) {
-            ts += intervalMillis
-            handleFix(offset, ts, accuracy = 10f, speedMps = null)
-            iterations++
-        }
-        check(wasAutoPaused) { "fixture bug: auto-pause never confirmed within the iteration budget" }
-        check(movementBEndTs > movementAEndTs)
-
-        return db.sortedBy { it.ts }
+        assertTrue("auto-pause never engaged", result.paused)
+        assertTrue("walk points lost: ${result.db.count { it.ts < stopStart }}", result.db.count { it.ts < stopStart } == walk.size)
+        val keptJitter = result.db.count { it.ts >= stopStart }
+        assertTrue("$keptJitter stop points survived the purge", keptJitter <= 2)
     }
 
     @Test
-    fun `without the fix, the stale auto-pause anchor lets the purge delete all of movement B`() {
-        val points = runScenario(useFix = false)
-        // Reproduces the real bug: only movement A's segment survives.
-        assertTrue("expected movement B (segment 1) to have been wiped by the stale-anchor purge", points.none { it.segment == 1 })
-    }
+    fun `a movement burst hidden from auto-pause by a stale Doppler median survives the purge`() {
+        // A: a car, anchor of the detector at its last fix (t = 35 s).
+        val a = (0..5).map { fix(163.4 * it, it * intervalMillis, 20f) }
+        // A near-still minute: fills the detector's Doppler median with near-zero readings.
+        val still = (6..13).map { fix(163.4 * 5, it * intervalMillis, 0.05f) }
+        // B: a walk away with no Doppler at all (a chip that stopped reporting speed): the stale median
+        // vetoes every resume, so the detector's anchor stays at A's last fix throughout.
+        val b = (14..21).map { fix(163.4 * 5 + 9.1 * (it - 13), it * intervalMillis, null) }
+        // Then B's end replayed until auto-pause engages, 120 s after that stale anchor.
+        val bEnd = 163.4 * 5 + 9.1 * 8
+        val tail = (22..30).map { fix(bEnd, it * intervalMillis, null) }
 
-    @Test
-    fun `with the fix, movement B survives the same stale-anchor scenario`() {
-        val points = runScenario(useFix = true)
-        val segment1Points = points.filter { it.segment == 1 }
-        assertTrue("expected movement B's real points to survive the purge", segment1Points.isNotEmpty())
-        // All 4 of movement B's fixes were real, physically-plausible, forward movement: none of them
-        // must be sacrificed to the purge, not just "at least one".
-        assertEquals(4, segment1Points.size)
-        // Segment 0 (movement A) must still be intact too -- the fix must not overcorrect into never
-        // purging anything.
-        assertTrue(points.any { it.segment == 0 })
+        val result = run(a + still + b + tail)
+
+        assertTrue("auto-pause never engaged", result.paused)
+        val bTs = b.map { it.ts }.toSet()
+        assertEquals("movement B lost to the purge", b.size, result.db.count { it.ts in bTs })
+        assertTrue("A lost", result.db.count { it.ts <= 35_000L } == a.size)
+        assertTrue("no break: every fix was stored", result.db.all { it.segment == 0 })
     }
 }

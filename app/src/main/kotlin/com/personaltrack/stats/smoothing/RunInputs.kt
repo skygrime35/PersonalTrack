@@ -1,5 +1,6 @@
 package com.personaltrack.stats.smoothing
 
+import com.personaltrack.core.Geo
 import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
 import kotlin.math.cos
@@ -82,7 +83,37 @@ internal class RunInputs(capacity: Int) {
             positionWeight[k] = 1.0
             velocityWeight[k] = 1.0
         }
+        for (k in 0 until length) {
+            if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
+        }
         ProcessNoise.load(this)
+    }
+
+    /**
+     * A corrupted fix hundreds of metres off, whose neighbours agree with each other: it starts the
+     * first (otherwise plain) pass with the smallest weight instead of pulling it kilometres away, so
+     * the reweighting starts from the right basin. The neighbours are the confirmation a record-time
+     * check could only wait for; two leaps that confirm each other are left to the reweighting.
+     */
+    private fun isIsolatedLeap(k: Int): Boolean {
+        if (length < 3) return false
+        return when (k) {
+            0 -> isLeap(0, 1) && !isLeap(1, 2)
+            length - 1 -> isLeap(k - 1, k) && !isLeap(k - 2, k - 1)
+            else -> isLeap(k - 1, k) && isLeap(k, k + 1) && !isLeap(k - 1, k + 1)
+        }
+    }
+
+    /** From [a] to [b] (b > a) is a teleport by [com.personaltrack.core.Geo.plausibleDistanceMeters]'s definition. */
+    private fun isLeap(
+        a: Int,
+        b: Int,
+    ): Boolean {
+        val distance = hypot(east[b] - east[a], north[b] - north[a])
+        if (distance <= Geo.TELEPORT_DISTANCE_METERS_WITHOUT_DT) return false
+        var seconds = 0.0
+        for (j in a + 1..b) seconds += stepSeconds[j]
+        return distance / seconds > Geo.MAX_PLAUSIBLE_SPEED_MPS
     }
 
     private fun loadVelocity(

@@ -1,6 +1,5 @@
 package com.personaltrack.stats.smoothing
 
-import com.personaltrack.core.Geo
 import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
 import kotlin.math.hypot
@@ -28,7 +27,9 @@ import kotlin.math.hypot
  * **Robustness instead of gates** ([RobustReweighting]). [SmoothingModel.PASSES] forward-backward
  * passes: plain, then Huber-weighted, then Cauchy-weighted from the previous pass's residuals. A
  * multipath excursion keeps a vanishing weight instead of being deleted, so no decision is ever
- * irreversible and no chord is ever drawn across a rejected fix.
+ * irreversible and no chord is ever drawn across a rejected fix. A corrupted fix hundreds of metres
+ * off whose neighbours agree with each other starts at that vanishing weight ([RunInputs]), so the
+ * plain first pass is not dragged kilometres away by it.
  *
  * **Cost.** O(n) time per pass, flat arrays sized to the longest run and reused across runs, no
  * per-point object except the output entities of [SmoothedTrack.applyTo].
@@ -62,22 +63,6 @@ object RobustTrackSmoother {
         return smoothWindow(points, tailWindowStart(points, fromIndex), fromIndex)
     }
 
-    /**
-     * Length of the smoothed geometry, summed within segments only (a segment change is a gap the
-     * user never travelled on the track), through the same plausibility gate as every stored
-     * distance ([Geo.plausibleDistanceMeters]).
-     */
-    fun smoothedDistanceMeters(points: List<TrackPointEntity>): Double {
-        val track = smooth(points)
-        var total = 0.0
-        for (i in 1 until points.size) {
-            if (points[i].segment != points[i - 1].segment) continue
-            total +=
-                Geo.plausibleDistanceMeters(track.lat[i - 1], track.lon[i - 1], points[i - 1].ts, track.lat[i], track.lon[i], points[i].ts)
-        }
-        return total
-    }
-
     private fun smoothWindow(
         points: List<TrackPointEntity>,
         windowStart: Int,
@@ -97,8 +82,11 @@ object RobustTrackSmoother {
         return track
     }
 
-    /** Earliest index whose history the tail at [fromIndex] still depends on (see [smoothTail]). */
-    private fun tailWindowStart(
+    /**
+     * Earliest index whose history the tail at [fromIndex] still depends on (see [smoothTail]).
+     * Non-decreasing in [fromIndex], which is what lets [LiveSmoothedTotals] drop everything before it.
+     */
+    internal fun tailWindowStart(
         points: List<TrackPointEntity>,
         fromIndex: Int,
     ): Int {
