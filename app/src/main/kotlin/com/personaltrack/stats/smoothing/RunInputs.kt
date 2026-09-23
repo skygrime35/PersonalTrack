@@ -1,0 +1,161 @@
+package com.personaltrack.stats.smoothing
+
+import com.personaltrack.core.Geo
+import com.personaltrack.core.LocalPlane
+import com.personaltrack.data.db.TrackPointEntity
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * One run's measurements, extracted once from the entities into flat arrays in the run's local
+ * metric plane, so that every smoothing pass works on primitives only. Sized to the longest run
+ * and reused across runs.
+ */
+internal class RunInputs(capacity: Int) {
+    /** Seconds since the previous point of the run (0 for the first). */
+    val stepSeconds = DoubleArray(capacity)
+    val east = DoubleArray(capacity)
+    val north = DoubleArray(capacity)
+
+    /** Nominal per-axis position variance, before robust reweighting. */
+    val positionVariance = DoubleArray(capacity)
+
+    /** One of [VELOCITY_NONE], [VELOCITY_DOPPLER], [VELOCITY_SPEED_ONLY]. */
+    val velocityKind = ByteArray(capacity)
+
+    /** Doppler speed (m/s) and its nominal variance. */
+    val speed = DoubleArray(capacity)
+    val speedVariance = DoubleArray(capacity)
+
+    /** Unit vector of the bearing (east, north) for [VELOCITY_DOPPLER]. */
+    val alongEast = DoubleArray(capacity)
+    val alongNorth = DoubleArray(capacity)
+
+    /** Cross-track velocity variance for [VELOCITY_DOPPLER] (see [SmoothingModel.BEARING_FLOOR_RADIANS]). */
+    val crossVariance = DoubleArray(capacity)
+
+    /** Acceleration power spectral density for the step *into* each point, (m/s^2)^2 * s, written by
+     *  [ProcessNoise] from the two arrays below. */
+    val processNoise = DoubleArray(capacity)
+
+    /** Acceleration sigma of the apparent regime at each point. */
+    val regimeSigma = DoubleArray(capacity)
+
+    /** Minimum `q` the Doppler-measured velocity change of the step into each point requires. */
+    val maneuverNoise = DoubleArray(capacity)
+
+    /** Robust weights, 1 = nominal trust; rewritten by [RobustReweighting] between passes. */
+    val positionWeight = DoubleArray(capacity)
+    val velocityWeight = DoubleArray(capacity)
+
+    /**
+     * Plane east metres per true east metre at each point (1 at the run origin). The plane's east
+     * scale is frozen at the origin while Doppler is in true metres per second, so Doppler goes in
+     * and speed comes out through this factor; otherwise a long north-south run would see its
+     * Doppler and its positions disagree by ~1 % per 50 km of latitude.
+     */
+    val eastScale = DoubleArray(capacity)
+
+    var length = 0
+        private set
+
+    fun load(
+        points: List<TrackPointEntity>,
+        from: Int,
+        length: Int,
+        plane: LocalPlane,
+    ) {
+        this.length = length
+        val planeMetersPerLonDegree = plane.eastMeters(plane.originLon + 1.0)
+        for (k in 0 until length) {
+            val point = points[from + k]
+            val cosLat = max(cos(Math.toRadians(point.lat)), LocalPlane.MIN_COS_LATITUDE)
+            eastScale[k] = planeMetersPerLonDegree / (LocalPlane.METERS_PER_LAT_DEGREE * cosLat)
+            stepSeconds[k] = if (k == 0) 0.0 else max((point.ts - points[from + k - 1].ts) / 1000.0, SmoothingModel.MIN_STEP_SECONDS)
+            east[k] = plane.eastMeters(point.lon)
+            north[k] = plane.northMeters(point.lat)
+            val accuracy = point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
+            val sigma = max(accuracy, SmoothingModel.MIN_ACCURACY_METERS)
+            positionVariance[k] = sigma * sigma
+            loadVelocity(k, point)
+            positionWeight[k] = 1.0
+            velocityWeight[k] = 1.0
+        }
+        for (k in 0 until length) {
+            if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
+        }
+        ProcessNoise.load(this)
+    }
+
+    /**
+     * A corrupted fix hundreds of metres off, whose neighbours agree with each other: it starts the
+     * first (otherwise plain) pass with the smallest weight instead of pulling it kilometres away, so
+     * the reweighting starts from the right basin. The neighbours are the confirmation a record-time
+     * check could only wait for; two leaps that confirm each other are left to the reweighting.
+     */
+    private fun isIsolatedLeap(k: Int): Boolean {
+        if (length < 3) return false
+        return when (k) {
+            0 -> isLeap(0, 1) && !isLeap(1, 2)
+            length - 1 -> isLeap(k - 1, k) && !isLeap(k - 2, k - 1)
+            else -> isLeap(k - 1, k) && isLeap(k, k + 1) && !isLeap(k - 1, k + 1)
+        }
+    }
+
+    /** From [a] to [b] (b > a) is a teleport by [com.personaltrack.core.Geo.plausibleDistanceMeters]'s definition. */
+    private fun isLeap(
+        a: Int,
+        b: Int,
+    ): Boolean {
+        val distance = hypot(east[b] - east[a], north[b] - north[a])
+        if (distance <= Geo.TELEPORT_DISTANCE_METERS_WITHOUT_DT) return false
+        var seconds = 0.0
+        for (j in a + 1..b) seconds += stepSeconds[j]
+        return distance / seconds > Geo.MAX_PLAUSIBLE_SPEED_MPS
+    }
+
+    private fun loadVelocity(
+        k: Int,
+        point: TrackPointEntity,
+    ) {
+        val measuredSpeed = point.speedMps?.toDouble()?.takeIf { it.isFinite() && it >= 0.0 }
+        if (measuredSpeed == null) {
+            velocityKind[k] = VELOCITY_NONE
+            return
+        }
+        val speedSigma =
+            max(
+                point.speedAccuracyMps?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_SPEED_ACCURACY_MPS,
+                SmoothingModel.MIN_SPEED_ACCURACY_MPS,
+            )
+        speed[k] = measuredSpeed
+        speedVariance[k] = speedSigma * speedSigma
+        val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() }
+        if (bearing == null || measuredSpeed < SmoothingModel.BEARING_MIN_SPEED_MPS) {
+            velocityKind[k] = VELOCITY_SPEED_ONLY
+            return
+        }
+        val radians = Math.toRadians(bearing)
+        val eastVelocity = measuredSpeed * sin(radians) * eastScale[k]
+        val northVelocity = measuredSpeed * cos(radians)
+        val planeSpeed = hypot(eastVelocity, northVelocity)
+        velocityKind[k] = VELOCITY_DOPPLER
+        speed[k] = planeSpeed
+        alongEast[k] = eastVelocity / planeSpeed
+        alongNorth[k] = northVelocity / planeSpeed
+        val headingFloor = planeSpeed * SmoothingModel.BEARING_FLOOR_RADIANS
+        crossVariance[k] = speedVariance[k] + headingFloor * headingFloor
+    }
+
+    companion object {
+        const val VELOCITY_NONE: Byte = 0
+
+        /** Speed and bearing: a full velocity vector (along-track speed, cross-track zero). */
+        const val VELOCITY_DOPPLER: Byte = 1
+
+        /** Speed without a usable bearing: magnitude or low-velocity constraint. */
+        const val VELOCITY_SPEED_ONLY: Byte = 2
+    }
+}

@@ -2,11 +2,35 @@ package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.smoothing.SmoothedTotals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Random
+import kotlin.math.abs
 
 class TripFinalizerTest {
+    private val metersPerLonDegree = 78_710.0
+    private val metersPerLatDegree = 111_195.0
+
+    private fun point(
+        eastMeters: Double,
+        ts: Long,
+        northMeters: Double = 0.0,
+        segment: Int = 0,
+        speed: Float? = null,
+    ) = TrackPointEntity(
+        tripId = 1L,
+        ts = ts,
+        lat = 45.0 + northMeters / metersPerLatDegree,
+        lon = 5.0 + eastMeters / metersPerLonDegree,
+        accuracyMeters = 6f,
+        speedMps = speed,
+        speedAccuracyMps = speed?.let { 0.3f },
+        bearingDeg = speed?.takeIf { it >= 1f }?.let { 90f },
+        segment = segment,
+    )
+
     @Test
     fun `no points falls back to startTs and zero distance`() {
         val result = TripFinalizer.finalize(startTs = 1_000L, points = emptyList())
@@ -17,134 +41,103 @@ class TripFinalizerTest {
 
     @Test
     fun `endTs is the timestamp of the last stored point`() {
-        val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 1_000L, lat = 45.0, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 8_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-            )
-        val result = TripFinalizer.finalize(startTs = 1_000L, points = points)
+        val result = TripFinalizer.finalize(startTs = 1_000L, points = listOf(point(0.0, 1_000L), point(10.0, 8_000L)))
         assertEquals(8_000L, result.endTs)
     }
 
     @Test
-    fun `distance sums every consecutive pair within the same segment`() {
+    fun `the totals are the smoothed ones`() {
+        val random = Random(1L)
         val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 14_000L, lat = 45.0002, lon = 5.0002, segment = 0),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        val expected = Geo.pathLengthMeters(points.map { it.lat to it.lon })
-        assertEquals(expected, result.distanceMeters, 0.001)
+            (0 until 400).map {
+                point(
+                    1.3 * it + 4.0 * random.nextGaussian(),
+                    it * 1_000L,
+                    4.0 * random.nextGaussian(),
+                    speed = 1.3f,
+                )
+            }
+        val result = TripFinalizer.finalize(0L, points)
+        val totals = SmoothedTotals.of(points)
+        assertEquals(totals.distanceMeters, result.distanceMeters, 0.0)
+        assertEquals(totals.movingTimeMillis, result.movingTimeMillis)
     }
 
     @Test
-    fun `two segments do not count the gap distance`() {
-        val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-                // Large jump into a new segment — e.g. a resumed trip's old-session-to-new-session gap:
-                // this jump itself must never be counted as travelled distance.
-                TrackPointEntity(tripId = 1L, ts = 400_000L, lat = 46.0, lon = 6.0, segment = 1),
-                TrackPointEntity(tripId = 1L, ts = 407_000L, lat = 46.0001, lon = 6.0001, segment = 1),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        val expected =
-            Geo.haversineMeters(45.0, 5.0, 45.0001, 5.0001) + Geo.haversineMeters(46.0, 6.0, 46.0001, 6.0001)
-        assertEquals(expected, result.distanceMeters, 0.001)
+    fun `a straight steady run measures its own length`() {
+        val points = (0..10).map { point(9.1 * it, it * 7_000L) }
+        val expected = Geo.haversineMeters(points.first().lat, points.first().lon, points.last().lat, points.last().lon)
+        // Not exact: the smoother's (very loose) zero-speed prior on the first velocity shrinks it a hair.
+        assertEquals(expected, TripFinalizer.finalize(0L, points).distanceMeters, 0.05)
     }
 
     @Test
-    fun `a teleported intra-segment pair is excluded, healthy pairs around it still count`() {
+    fun `dense noisy fixes measure the path, not their noise`() {
+        val random = Random(2L)
         val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                // ~1000 km away in 10 s: implied speed is absurdly above the plausibility cap — e.g. a
-                // corrupted fix. Must contribute zero distance, not the raw haversine.
-                TrackPointEntity(tripId = 1L, ts = 10_000L, lat = 45.0, lon = 16.0, segment = 0),
-                // Healthy pair right after the corrupted one: still counts normally.
-                TrackPointEntity(tripId = 1L, ts = 20_000L, lat = 45.0001, lon = 16.0001, segment = 0),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        val expected = Geo.haversineMeters(45.0, 16.0, 45.0001, 16.0001)
-        assertEquals(expected, result.distanceMeters, 0.001)
+            (0 until 900).map {
+                point(
+                    1.3 * it + 4.0 * random.nextGaussian(),
+                    it * 1_000L,
+                    4.0 * random.nextGaussian(),
+                    speed = 1.3f,
+                )
+            }
+        val rawSum = points.zipWithNext().sumOf { (a, b) -> Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon) }
+        val truth = 1.3 * 899
+        val distance = TripFinalizer.finalize(0L, points).distanceMeters
+        assertTrue("raw $rawSum is the noise, not the path", rawSum > 2.0 * truth)
+        assertTrue("distance $distance vs truth $truth", abs(distance - truth) / truth < 0.03)
     }
 
     @Test
-    fun `a decimated same-segment pair a few hundred metres apart is not zeroed by the speed cap`() {
-        // Reproduces the real E2E data-loss bug: zone A (segment 0, 3 stored points out of 6 raw fixes,
-        // decimated by the anchored minimum-displacement gate / provider throttling but each pair still
-        // well under the speed cap) followed by zone B (segment 1) where exactly the same kind of
-        // decimation left only 2 stored points ~220.9m apart but only 3s apart in ts (an intermediate
-        // fix was dropped between them, stretching distance without stretching Δt) -- ~73.6 m/s, just
-        // over the 70 m/s cap. Before the Geo.plausibleDistanceMeters fix, this pair contributed zero,
-        // so the finalized total matched zone A alone; the fix must recover the missing zone-B distance.
-        val zoneA =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.100, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 6_000L, lat = 45.102, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 12_000L, lat = 45.105, lon = 5.0, segment = 0),
-            )
-        val zoneB =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 93_000L, lat = 45.112, lon = 5.0, segment = 1),
-                TrackPointEntity(tripId = 1L, ts = 96_000L, lat = 45.1139846, lon = 5.0, segment = 1),
-            )
-        val points = zoneA + zoneB
-        val zoneAIntra = Geo.pathLengthMeters(zoneA.map { it.lat to it.lon })
-        val zoneBIntra = Geo.haversineMeters(zoneB[0].lat, zoneB[0].lon, zoneB[1].lat, zoneB[1].lon)
-        // Sanity: this pair really is over the raw speed cap, so the fixture actually exercises the
-        // fix -- a regression that makes it pass the cap outright would prove nothing.
-        assertTrue(
-            "fixture speed should exceed the cap",
-            zoneBIntra / ((zoneB[1].ts - zoneB[0].ts) / 1000.0) > Geo.MAX_PLAUSIBLE_SPEED_MPS,
-        )
-
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-
-        assertEquals(zoneAIntra + zoneBIntra, result.distanceMeters, 0.001)
+    fun `a hole of at most 60 s counts its straight line, a longer one counts nothing`() {
+        val before = (0..4).map { point(10.0 * it, it * 7_000L) }
+        val shortHole = (0..4).map { point(100.0 + 10.0 * it, 60_000L + 28_000L + it * 7_000L, segment = 1) }
+        val longHole = (0..4).map { point(10_000.0 + 10.0 * it, 400_000L + it * 7_000L, segment = 2) }
+        val result = TripFinalizer.finalize(0L, before + shortHole + longHole)
+        // 3 x 40 m inside the segments + the 60 m straight line of the 60 s hole; the 400 s hole counts nothing.
+        assertEquals(180.0, result.distanceMeters, 0.5)
     }
 
     @Test
-    fun `moving time excludes the delta across a segment boundary`() {
+    fun `a corrupted far-away point injects no absurd distance`() {
         val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-                // Large gap -> new segment: the 393s gap must not be counted as moving time.
-                TrackPointEntity(tripId = 1L, ts = 400_000L, lat = 45.0002, lon = 5.0002, segment = 1),
-                TrackPointEntity(tripId = 1L, ts = 407_000L, lat = 45.0003, lon = 5.0003, segment = 1),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        assertEquals(14_000L, result.movingTimeMillis)
+            listOf(point(0.0, 0L), point(10.0, 7_000L)) +
+                TrackPointEntity(tripId = 1L, ts = 14_000L, lat = 45.0, lon = 16.0, accuracyMeters = 6f) +
+                listOf(point(30.0, 21_000L), point(40.0, 28_000L))
+        assertTrue(TripFinalizer.finalize(0L, points).distanceMeters < Geo.TELEPORT_DISTANCE_METERS_WITHOUT_DT)
     }
 
     @Test
-    fun `an intra-segment gap over 60s is excluded from moving time, same as TripMetrics`() {
-        val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                // Same segment (no split), but a 70s gap: must not count as moving time — matches the
-                // MAX_MOVING_GAP_MILLIS gate TripMetrics.recompute already applies, so a resumed trip's
-                // finalize() and a later recompute() agree.
-                TrackPointEntity(tripId = 1L, ts = 70_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        assertEquals(0L, result.movingTimeMillis)
-        // Distance itself is still counted — only moving time is gap-gated (same asymmetry as TripMetrics).
-        assertEquals(Geo.haversineMeters(45.0, 5.0, 45.0001, 5.0001), result.distanceMeters, 0.001)
+    fun `moving time leaves out a stop the Doppler reports still`() {
+        val random = Random(3L)
+        val walk =
+            (0 until 120).map {
+                point(
+                    1.3 * it + 4.0 * random.nextGaussian(),
+                    it * 1_000L,
+                    4.0 * random.nextGaussian(),
+                    speed = 1.3f,
+                )
+            }
+        val stop =
+            (120 until 210).map {
+                point(
+                    1.3 * 119 + 4.0 * random.nextGaussian(),
+                    it * 1_000L,
+                    4.0 * random.nextGaussian(),
+                    speed = (0.1 * random.nextDouble()).toFloat(),
+                )
+            }
+        val moving = TripFinalizer.finalize(0L, walk + stop).movingTimeMillis
+        assertTrue("moving $moving ms", moving in 115_000L..125_000L)
     }
 
     @Test
-    fun `an intra-segment gap of exactly 60s still counts as moving time`() {
-        val points =
-            listOf(
-                TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, segment = 0),
-                TrackPointEntity(tripId = 1L, ts = 60_000L, lat = 45.0001, lon = 5.0001, segment = 0),
-            )
-        val result = TripFinalizer.finalize(startTs = 0L, points = points)
-        assertEquals(60_000L, result.movingTimeMillis)
+    fun `without Doppler speed, moving time is the gap rule`() {
+        val points = listOf(point(0.0, 0L), point(0.0, 60_000L), point(1.0, 130_000L))
+        // 60 s counts (inclusive bound), 70 s does not, stationary or not.
+        assertEquals(60_000L, TripFinalizer.finalize(0L, points).movingTimeMillis)
     }
 }

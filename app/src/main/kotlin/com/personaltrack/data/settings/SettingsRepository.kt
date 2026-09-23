@@ -196,8 +196,11 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.edit { it[Keys.mapMenuLabels] = enabled }
     }
 
-    /** True (default): recorded tracks are drawn smoothed ([com.personaltrack.stats.TrackSmoother]). False: raw
-     *  fixes. Display only: GPX export and every stored metric always use the recorded geometry. */
+    /** True (default): recorded tracks are drawn smoothed
+     *  ([com.personaltrack.stats.smoothing.RobustTrackSmoother]). False: the stored fixes as they are.
+     *  Display only: the GPX export always writes the recorded geometry, and every distance and moving
+     *  time is the smoothed-geometry total ([com.personaltrack.stats.smoothing.SmoothedTotals]) whatever
+     *  this says. */
     val smoothedTracksEnabled: Flow<Boolean> =
         dataStore.data.map { it[Keys.smoothedTracksEnabled] ?: true }.distinctUntilChanged()
 

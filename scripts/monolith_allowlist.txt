@@ -11,9 +11,7 @@
 # non-comment) and its single biggest function's LOC at the time it was
 # added, for triage priority when the backlog item is picked up.
 
-app/src/test/kotlin/com/personaltrack/recording/StationaryJitterPurgeScenarioTest.kt  # 99 LOC file, runScenario() 96 LOC
 app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell() 112 LOC
-app/src/main/kotlin/com/personaltrack/recording/RecordingService.kt  # 383 LOC file, handleFix() 130 LOC
 app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
 app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap() 84 LOC
 app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  # 1067 LOC file, RecordingContent() 584 LOC

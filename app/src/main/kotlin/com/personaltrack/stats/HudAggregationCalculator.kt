@@ -3,15 +3,17 @@ package com.personaltrack.stats
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.trips.TripMetrics
+import com.personaltrack.stats.smoothing.SmoothedTotals
+import com.personaltrack.stats.smoothing.TripTotals
 
 /**
  * Aggregates [TripSummary]-shaped totals across every trip currently shown by
  * [com.personaltrack.ui.map.GlobalMapViewModel]'s display filter, so `GlobalMapScreen`'s
  * [com.personaltrack.ui.common.StatsHud] can show the owner's chosen [HudMetric]s summed/combined
  * over the filter instead of one single trip. Reuses the exact per-trip computation the rest of the
- * app already trusts — [TripMetrics.recompute] for the plausibility-gated distance/moving-time sum,
- * [TripSummaryCalculator.compute] for ascent/descent/altitude/top-speed — rather than re-deriving
- * GPS-noise handling a third time.
+ * app already trusts — [SmoothedTotals] for the distance/moving time (the definition
+ * [TripMetrics.recompute] and the recorder store), [TripSummaryCalculator.compute] for
+ * ascent/descent/altitude/top-speed — rather than re-deriving GPS-noise handling a third time.
  *
  * [aggregate] groups [points] **by trip** before summing (see [summaryFor]): a
  * [com.personaltrack.ui.map.PeriodFilter] only ever selects the fixes actually inside its time
@@ -28,7 +30,12 @@ object HudAggregationCalculator {
      * Null when [points] is empty (nothing to show — caller hides the HUD, same convention
      * [com.personaltrack.ui.common.StatsHud] already applies to an empty metric selection).
      */
-    fun aggregate(points: List<TrackPointEntity>): TripSummary? = merge(points.groupBy { it.tripId }.values.map(::summaryFor))
+    fun aggregate(
+        points: List<TrackPointEntity>,
+        /** One trip's points to its totals. A caller that already smoothed each trip (the global map,
+         *  which draws them smoothed) passes its own results instead of paying a second smoothing. */
+        totalsOf: (List<TrackPointEntity>) -> TripTotals = SmoothedTotals::of,
+    ): TripSummary? = merge(points.groupBy { it.tripId }.values.map { summaryFor(it, totalsOf(it)) })
 
     /**
      * Reduces [summaries] (one per completed trip, plus optionally the live active trip's own
@@ -59,15 +66,18 @@ object HudAggregationCalculator {
     /**
      * One trip's [TripSummary] from its own [points] alone (already ts-ordered — every `TripDao`
      * point query is `ORDER BY ts ASC`, and [Map.groupBy] preserves encounter order within each
-     * group). [TripMetrics.recompute] supplies the plausibility-gated distance/moving-time sum and
-     * the fixes' own ts span (elapsed = last − first, not [TripEntity.startTs]/`endTs`, so a
-     * period-filtered *partial* trip is timed by the window actually shown, consistent with its
-     * partial distance/moving-time); the placeholder [TripEntity] it takes is scaffolding only, every
-     * field but [TripEntity.startTs] is overwritten by the recompute.
+     * group) and their [totals]. Elapsed is the fixes' own ts span (last − first, not
+     * [TripEntity.startTs]/`endTs`), so a period-filtered *partial* trip is timed by the window
+     * actually shown, consistent with its partial distance/moving time.
      */
-    private fun summaryFor(points: List<TrackPointEntity>): TripSummary {
-        val recomputed = TripMetrics.recompute(TripEntity(startTs = points.first().ts), points)
-        val elapsedMillis = (recomputed.endTs ?: recomputed.startTs) - recomputed.startTs
-        return TripSummaryCalculator.compute(points, recomputed.distanceMeters, elapsedMillis, recomputed.movingTimeMillis)
-    }
+    private fun summaryFor(
+        points: List<TrackPointEntity>,
+        totals: TripTotals,
+    ): TripSummary =
+        TripSummaryCalculator.compute(
+            points,
+            totals.distanceMeters,
+            points.last().ts - points.first().ts,
+            totals.movingTimeMillis,
+        )
 }

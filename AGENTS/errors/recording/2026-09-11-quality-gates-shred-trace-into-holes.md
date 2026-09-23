@@ -1,7 +1,7 @@
 ---
 symptom: "frequent multi-second holes in recorded traces, straight lines across real movement, phantom segment breaks, small jumps in the trace while walking slowly"
 domain: recording
-status: open
+status: fixed
 first_seen: 2026-09-11
 last_seen: 2026-09-23
 ---
@@ -35,8 +35,10 @@ more, longest 6 s.
 Introduced by the tracking-precision programme (commit `3bec478`, ADR
 `AGENTS/adr/0005-tracking-precision-pipeline.md`), fixed in the 0.18.1 batch, **reverted in
 0.20.0** together with the code it fixed: `FixGates.kt`, `recording/sensors/`, the Kalman filter and
-the diagnostics no longer exist, and `TrackPointProcessor`, `AutoPauseDetector` and
-`RecordingService` are 0.18.0's again (see "Attempts", 2026-09-23).
+the diagnostics no longer exist (see "Attempts", 2026-09-23). **0.21.0** removed the gates
+themselves (ADR `AGENTS/adr/0006-record-everything-robust-smoothing.md`): `recording/FixPipeline.kt`
+and `TrackPointProcessor` store every fix the fused provider delivers, `StationaryPurgeAnchor`
+bounds the auto-pause purge, and `stats/smoothing/` does the rest at read time.
 
 ## Why it matters
 
@@ -142,6 +144,22 @@ Five independent causes, each individually defensible, compounding:
   live trip is presented incrementally with a frozen prefix, and the 0.18.0 behaviours this brings
   back — holes rather than chords in poor accuracy, a slow walk shredded into single-point segments
   in ultra-precision — are open in `TODO.md` §8 for the owner to decide one by one.
+- **2026-09-23 — the root cause, not another gate (0.21.0).** Every cause above is the same thing: a
+  one-shot, irreversible decision taken from the past alone, which turns into a hole (the decision
+  deletes), a chord (something bridges the deletion) or a frozen dot (the decision returns early).
+  The research round (`DOCS/research/tracking-precision-2/state-of-the-art.md`,
+  `apps-in-practice.md`) found no well-regarded recorder that filters destructively at record time.
+  Done: store every fused fix (a 100 m sanity ceiling, duplicates and an unconfirmed teleport aside),
+  no escape hatch, the live dot updated before any decision; a robust read-time smoother (Doppler-
+  aided RTS, IRLS with Huber then Cauchy weights, zero-velocity update) draws the trace and defines
+  distance and moving time, live and stored alike. Replayed against 0.20.0 on 7 scenarios at 1 s and
+  7 s (`DOCS/research/tracking-precision-2/pipeline-0.21-evaluation.md`): the drawn trace closer to
+  the truth in all 14, distance within 2.2 % (0.20.0: -58 % to +99 %), one segment per real hole
+  (0.20.0: up to 74 on a slow walk), the poor-accuracy car's dot error 104 m instead of 801 m.
+  Rejected on the way: keeping the 0.18.0 per-fix anchor resync of the auto-pause detector (with every
+  fix stored it would have disabled auto-pause after the first hole; the purge now protects real
+  movement from the smoothed geometry instead), and moving time from gaps only (every short stop is
+  now stored).
 
 ## Fix
 
@@ -184,9 +202,25 @@ Batch 0.19.2, branch `fix/walk-jumps` (the 2026-09-12 recurrence, cause 6):
   `pausedSkips + escapeHatchSkips` — the fixes no gate ever saw.
 
 **Both batches were reverted in 0.20.0** (branch `fix/revert-recording-0-18`), along with the 0.19
-pipeline they patched: the recorder is 0.18.0's again, so the causes above no longer exist in the
-code, and the record stays `open` on the 0.18.0 defects that came back with it (`TODO.md` §8, first
-item).
+pipeline they patched: the recorder was 0.18.0's again, and the record stayed `open` on the 0.18.0
+defects that came back with it.
+
+Batch 0.21.0, branch `feat/robust-smoother` (ADR 0006) — the fix:
+
+- `recording/TrackPointProcessor`: every fix stored except accuracy past
+  `MAX_ACCURACY_METERS = 100f`, a duplicate or out-of-order timestamp, and a teleport (over 300 m and
+  70 m/s from the last stored point) the next fix does not confirm. No dynamic or ultra caps, no
+  warm-up cap, no minimum-displacement gate. Segment break on a stored-to-stored gap over 3x the
+  effective interval, or the resume of a completed trip.
+- `recording/FixPipeline` (new, pure): live dot first, then the ceiling, auto-pause, store. The
+  stationary escape hatch and the per-fix anchor resync are gone.
+- `recording/StationaryPurgeAnchor`: the purge never deletes past the last point the smoothed
+  geometry shows moving.
+- `stats/smoothing/SmoothedTotals` and `LiveSmoothedTotals`: distance and moving time from the
+  smoothed geometry, live in the processor and stored by `TripFinalizer`/`TripMetrics`; a hole of at
+  most 60 s keeps its straight-line distance.
+- Regression tests: `recording/Recording018DefectsTest` (each 0.18.0 defect replayed against
+  0.20.0 and 0.21), `recording/PipelineEvaluationTest` (the end-to-end table).
 
 ## Recurrences
 
@@ -198,22 +232,27 @@ item).
   signal" was fixed inside `process()`, and the fixes at issue never got there.
 - **2026-09-23** — after 0.19.2, still "small jumps in several places", on foot and in a car, plus
   less precision and more battery than 0.18.0. See the 2026-09-23 attempt: resolved by reverting
-  the recording path to 0.18.0 rather than by a further fix.
+  the recording path to 0.18.0 rather than by a further fix; then fixed at the root in 0.21.0 (the
+  second 2026-09-23 attempt).
 
 ## How to recognise it next time
 
-The rejection counters and the notification's diagnostics line went with the 0.19 pipeline in
-0.20.0. With 0.18.0's recorder, a hole is one of three known things: accuracy past the ceiling
-(30/25/15 m in ultra-precision, 50/35/20 m otherwise), a gap longer than three times the effective
-interval, or the stationary escape hatch skipping fixes while drift stays small — the last one is
-the slow-walk shredding tracked in `TODO.md` §8. A line that moves after it was drawn is display
+Since 0.21 the recorder rejects almost nothing, so a hole is one of three things: accuracy past
+100 m (a cell-grade fallback), fixes that stopped arriving for more than 3x the effective interval
+(1 s in ultra-precision), or an auto-pause (and its purge). None of them is a gate's decision on an
+ordinary fix. If a trace shows holes or chords again, first check whether a record-time rejection
+crept back in (`TrackPointProcessor.process`, `FixPipeline.onFix`); anything that deletes or skips a
+fix belongs on the read side, as a weight. A line that moves after it was drawn is display
 smoothing, not recording: past 60 s it must not move at all (`stats/LiveTrackPresenter`'s frozen
-prefix); if it does, that contract broke. Before re-adding any gate, replay it against 0.18.0 on the
-audit's scenarios first — this record is what happens otherwise.
+prefix); if it does, that contract broke. Before adding any gate, replay it with
+`PipelineEvaluationTest` first — this record is what happens otherwise.
 
 ## Links
 
 - ADR `AGENTS/adr/0005-tracking-precision-pipeline.md` (the pipeline this regressed; its
   "Superseded in part (0.20.0)" section records the revert)
-- `TODO.md` §8, first item (the 0.18.0 defects the revert brought back — why this record is `open`)
+- ADR `AGENTS/adr/0006-record-everything-robust-smoothing.md` (the 0.21.0 fix)
+- `TODO.md` §8, the closed "0.18.0 recording defects brought back by the 0.20.0 revert" item, and the
+  open items on the 0.21 constants still to validate in the field
+- `DOCS/research/tracking-precision-2/pipeline-0.21-evaluation.md` (the 0.21 vs 0.20.0 replay)
 - `DOCS/research/tracking-precision-2/regression-audit.md` (the 0.19.2 vs 0.18.0 replay audit)

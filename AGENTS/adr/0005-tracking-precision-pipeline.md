@@ -1,6 +1,6 @@
 # ADR 0005 — Tracking precision: raw-authoritative storage, read-time presentation, offline-only signal fusion
 
-Date: 2026-09-09 · Status: accepted, superseded in part (0.20.0, see the last section)
+Date: 2026-09-09 · Status: accepted, superseded in part (0.20.0, see the last sections; 0.21.0 by ADR 0006)
 
 ## Context
 
@@ -195,3 +195,14 @@ once per 5 s.
 **Brought back with 0.18.0** (audit finding 12, open in `TODO.md` §8): a slow walk in
 ultra-precision shredded into single-point segments, distance lost at segment breaks in
 poor-accuracy driving, and a live dot that freezes past the accuracy ceiling.
+
+## Superseded in part by ADR 0006 (0.21.0)
+
+Date: 2026-09-23. The recorder no longer gates what it stores: every fix the fused provider
+delivers is kept (100 m sanity ceiling, duplicates and unconfirmed teleports aside), the escape
+hatch is gone, and the ultra caps with it. `TrackSmoother` is replaced by the robust
+`stats/smoothing/RobustTrackSmoother`, and distance and moving time are no longer raw fix-to-fix
+sums but those of the smoothed geometry, live and stored alike. What stays from this ADR: raw fixes
+authoritative in Room, every correction read-time, the geoid correction, the Room v7 columns (now
+read: `speedAccuracyMps` and `bearingDeg` feed the smoother's Doppler measurement). See
+`0006-record-everything-robust-smoothing.md`.

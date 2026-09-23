@@ -27,8 +27,9 @@ data class RecordingSnapshot(
     val tripId: Long? = null,
     val startedAtTs: Long? = null,
     val distanceMeters: Double = 0.0,
-    /** Live cumulative moving time, mirroring [TrackPointProcessor]'s own segment-scoped running
-     *  total (see its class doc) — kept in step with [distanceMeters] at every propagation point. */
+    /** Live cumulative moving time, mirroring [TrackPointProcessor]'s smoothed-geometry running total
+     *  (the definition [TripFinalizer] stores at stop) — kept in step with [distanceMeters] at every
+     *  propagation point. */
     val movingTimeMillis: Long = 0,
     val elapsedMillis: Long = 0,
     /** Live mirror of [TrackPointProcessor.currentTopSpeedMps] — max device-reported speed across
@@ -42,9 +43,9 @@ data class RecordingSnapshot(
     val autoPaused: Boolean = false,
     /** Set by [RecordingControllerImpl.resumeInternal], consumed by [RecordingService.beginRecording]
      *  (which republishes the snapshot with this back at false): a one-shot signal telling the service
-     *  to force a segment break on the next accepted fix ([TrackPointProcessor.seed]'s
-     *  `forceSegmentBreakOnNextFix`) instead of relying on the ordinary time-gap check, which a
-     *  provider-replayed near-duplicate fix right after resume can silently mask. */
+     *  to force a segment break on the next stored fix ([TrackPointProcessor.seed]'s
+     *  `forceSegmentBreakOnNextFix`), since a resume within the time-gap threshold would otherwise
+     *  continue the old session's segment. */
     val resumed: Boolean = false,
 )
 

@@ -109,9 +109,9 @@ class GlobalMapHudSummaryTest {
                     ),
             )
 
-            awaitCondition { viewModel.mapHudSummary.value != null }
+            // Both trips' reload, not an intermediate one that only saw the first trip completed.
+            awaitCondition { viewModel.mapHudSummary.value?.pointCount == 4 }
             val summary = viewModel.mapHudSummary.value!!
-            assertEquals(4, summary.pointCount)
             assertTrue(summary.distanceMeters > 0.0)
             // Trip 1 climbs 100 -> 110 (+10 ascent); trip 2 descends 200 -> 190 (+10 descent) — grouped
             // per trip, so no fake jump is invented between the two trips' altitudes.

@@ -102,9 +102,8 @@ class RecordingControllerImpl(
                 // adopts the trip and re-seeds TrackPointProcessor from its persisted points.
                 topSpeedMps = 0.0,
                 // Consumed by RecordingService.beginRecording: forces a segment break on the next
-                // accepted fix, since the provider often replays one near-identical to the old
-                // session's last point, which would otherwise mask the resume gap (see
-                // TrackPointProcessor.pendingSegmentBreak's doc).
+                // stored fix, since a resume within the time-gap threshold would otherwise continue
+                // the old session's segment (see TrackPointProcessor.seed's forceSegmentBreakOnNextFix).
                 resumed = true,
             )
         context.startForegroundService(Intent(context, RecordingService::class.java))

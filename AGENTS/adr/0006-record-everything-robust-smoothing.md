@@ -1,0 +1,91 @@
+# ADR 0006 — Record every fused fix, smooth robustly at read time, measure the smoothed geometry
+
+Date: 2026-09-23 · Status: accepted
+
+## Context
+
+0.20.0 restored production 0.18.0's recorder (ADR 0005, "Superseded in part") and kept a read-time
+display smoother the owner likes. 0.18.0's recorder decides at record time, fix by fix, what to
+throw away: an accuracy ceiling and dynamic caps (tighter in ultra-precision), a warm-up cap, an
+implied-speed rejection, an anchored minimum-displacement gate, and a stationary escape hatch that
+skips fixes near the auto-pause anchor. Each is a one-shot decision taken from the past alone, and
+the replay audit (`DOCS/research/tracking-precision-2/regression-audit.md`, finding 12) measured
+what they cost: a slow walk shredded into single-point segments, distance lost at every break in
+poor-accuracy driving, a live dot frozen past the ceiling. 0.19 tried to fix gates with more gates
+and a live Kalman filter, and made everything worse
+(`AGENTS/errors/recording/2026-09-11-quality-gates-shred-trace-into-holes.md`).
+
+The second research round (`DOCS/research/tracking-precision-2/state-of-the-art.md`,
+`apps-in-practice.md`) is unanimous: well-regarded recorders take the fused provider's fixes and
+filter nothing destructively at record time; hard gates create chords and lost corners; the gain
+comes after the fact, from forward-backward smoothing with Doppler velocity and robust (Huber,
+Cauchy) weights instead of rejection. The owner's constraints: 0.18.0 is the reference he trusts,
+and battery use must not grow.
+
+## Decision
+
+1. **Record every fix the fused provider delivers.** Same `FusedLocationProviderClient` request as
+   0.18.0 (priority, intervals, ultra-precision's 1 s and wake lock, no new sensor). `recording/
+   TrackPointProcessor` stores every fix except: accuracy past a 100 m sanity ceiling (a cell-grade
+   fallback that carries no trace shape), a duplicate or out-of-order timestamp, and a corrupt
+   teleport (farther than 300 m *and* faster than 70 m/s from the last stored point, the definition
+   `Geo.plausibleDistanceMeters` already used) that the next fix does not confirm. Fixes during an
+   auto-pause are not stored; auto-pause and its purge stay, but the escape hatch is gone and the
+   purge never deletes a point the smoothed geometry shows moving (`StationaryPurgeAnchor`). A
+   segment breaks only on a real hole: a stored-to-stored gap past 3x the effective interval (every
+   auto-pause is one), or the resume of a completed trip. `recording/FixPipeline` holds every
+   per-fix decision, the live dot first, so it never freezes.
+2. **Smooth robustly at read time.** `stats/smoothing/RobustTrackSmoother`: a 2D constant-velocity
+   Rauch-Tung-Striebel smoother per run, position weighted by the reported accuracy, Doppler speed
+   and bearing as velocity measurements, a zero-velocity update at standstill, process noise from the
+   apparent regime, and iteratively reweighted passes (plain, Huber, Cauchy) so an outlier keeps a
+   vanishing weight instead of being deleted. `TrackPresenter` (trip detail, merge preview, global
+   map) and `LiveTrackPresenter` (the live trip, frozen prefix unchanged) draw it when "Smoothed
+   tracks" is on; off, the map draws the stored fixes, now dense and noisy: the honest raw view. The
+   live dot stays the raw fix; the GPX export stays the recorded geometry.
+3. **Distance and moving time are the smoothed geometry's.** `SmoothedTotals`: every consecutive
+   pair's plausible distance, a hole in a segment counting its straight line only up to 60 s; moving
+   time is a pair's dt up to 60 s while the smoothed geometry moves at 0.3 m/s or more. The recorder
+   keeps the same totals live (`LiveSmoothedTotals`: pairs frozen past 60 s, the tail re-smoothed per
+   stored fix), `TripFinalizer` stores them at stop, `TripMetrics` recomputes them after a split,
+   crop, merge or GPX import, and the Stats engines attribute each trip's stored totals over time in
+   proportion to its fixes.
+
+## Rationale
+
+`PipelineEvaluationTest` replays synthetic ground truth through the production 0.21 pipeline and
+through 0.20.0's recorder (test copies), 7 scenarios at 1 s and 7 s
+(`DOCS/research/tracking-precision-2/pipeline-0.21-evaluation.md`): the drawn trace is closer to the
+truth in every one (RMS 2.6-5.1 m against 4.2-19.2 m in ordinary conditions), the stored distance is
+within 2.2 % everywhere (0.20.0: -58 % to +99 %), the trace is cut only at real holes (0.20.0: up to 74
+segments on a slow walk), and the live distance ends within 0.11 % of the stored one. Summing raw
+fixes was only tolerable while the gates thinned them; with every fix stored it is a random walk
+(+81 % on a 1 Hz walk), hence distance from the smoothed geometry.
+
+## Consequences
+
+- Battery: same request and sensors as 0.18.0. New costs are CPU, about 179 us per stored fix at
+  1 Hz on the build host's JVM (1-2 ms on a phone), and more Room inserts in ultra-precision.
+- Storage: about 150 bytes per point, every delivered fix: 77 KB per hour at the default 7 s,
+  540 KB per hour at 1 s (up to 5x 0.18.0 on foot in ultra-precision).
+- The global map smooths its whole history on each reload (O(points), about 2.7x the 0.20 smoother
+  per point); rendering stays bounded by `TrackDownsampler`.
+- Existing trips keep the distance and moving time they were stored with until an operation
+  recomputes them; `MetricsHealer` stays at version 1, which every existing install already ran, so
+  there is no mass rewrite. A crop, split or merge of an old trip now measures its smoothed geometry.
+- More altitude samples feed the 3 m ascent/descent hysteresis; not measured yet (`TODO.md` §8).
+
+## Alternatives considered
+
+- **Keep 0.18.0's gates and only fix the three defects** (a longer ultra segment interval, no escape
+  hatch at walking pace, the dot before the ceiling): each fix moves the failure to the next gate,
+  exactly the 0.19 lesson; the gates still delete information the smoother would have weighted.
+- **Live Kalman filtering at record time (0.19)**: the dot froze and leapt with every gate it
+  inherited, and the stored trace barely improved. Rejected again; filtering is read-time only.
+- **Distance from the Doppler integral**: no shape, and live and final disagreed in 0.19 (+9 % vs +15 %
+  on a walk). The smoothed geometry uses the Doppler already, through its velocity measurements.
+- **Moving time from gaps only**: counts every stop shorter than the auto-pause delay as moving, now
+  that those stops are stored. The smoothed speed is the physical criterion.
+- **Distance from the UI's live feed**: it only runs while a screen observes it; the notification and
+  the stored figures must not depend on that.
+- **Raw GNSS measurements, map matching**: out of reach or harmful (ADR 0005, research round two).

@@ -19,17 +19,19 @@ import com.personaltrack.core.Geo
  *
  * Resuming movement stays reactive, but a lone fix just past the adaptive radius no longer re-anchors
  * by itself: the accuracy radius is a ~68% confidence circle, not a hard bound, so an isolated noise
- * spike just above it is common and would otherwise reset the pause timer AND lose the escape hatch
- * (see [isWithinStationaryEscapeHatch]) for that one fix. Instead there is an **ambiguous band**,
- * `]adaptiveDriftThreshold, [AMBIGUOUS_BAND_MULTIPLIER] * adaptiveDriftThreshold[`: a single fix landing
- * there does not re-anchor — it only starts a streak — while a fix at or beyond the band's upper bound
- * is unambiguous movement and re-anchors immediately, same as before. Re-anchoring from inside the band
- * requires [DRIFT_RESUME_STREAK] *consecutive* fixes there, symmetric with the existing Doppler-resume
- * streak ([highSpeedStreak]/[DOPPLER_RESUME_STREAK]) below. [isWithinStationaryEscapeHatch] widens by
- * the same multiplier so the two mechanisms agree: a fix that is not yet a confirmed resume must not be
- * dropped from storage as "obviously stationary" either. A Doppler median that reads stationary still
- * vetoes both the immediate and the streak path, same as before — a lone drift spike never overrides a
- * quiet Doppler reading.
+ * spike just above it is common and would otherwise reset the pause timer. Instead there is an
+ * **ambiguous band**, `]adaptiveDriftThreshold, [AMBIGUOUS_BAND_MULTIPLIER] * adaptiveDriftThreshold[`:
+ * a single fix landing there does not re-anchor — it only starts a streak — while a fix at or beyond
+ * the band's upper bound is unambiguous movement and re-anchors immediately. Re-anchoring from inside
+ * the band requires [DRIFT_RESUME_STREAK] *consecutive* fixes there, symmetric with the Doppler-resume
+ * streak ([highSpeedStreak]/[DOPPLER_RESUME_STREAK]) below. A Doppler median that reads stationary
+ * still vetoes both the immediate and the streak path — a lone drift spike never overrides a quiet
+ * Doppler reading.
+ *
+ * This detector only decides *pausing* (and the purge of the jitter stored while waiting for it,
+ * see [anchorTimestampMillis]). Since 0.21 it no longer decides what is stored before the pause:
+ * 0.18.0's stationary escape hatch (skip storing a fix near the anchor) is gone, because it
+ * shredded a slow walk into single-point segments (ADR 0006).
  *
  * The Doppler median contradiction also still blocks resuming outright, and — independently — two
  * consecutive fixes reporting real Doppler speed (> [DOPPLER_RESUME_MPS]) resume on their own even if
@@ -46,7 +48,6 @@ class AutoPauseDetector(
     private var anchorLat: Double? = null
     private var anchorLon: Double? = null
     private var anchorTs: Long = 0L
-    private var isCandidateStationary: Boolean = false
     private var highSpeedStreak: Int = 0
     private var driftStreak: Int = 0
     private val recentSpeedsMps = ArrayDeque<Double>()
@@ -84,7 +85,7 @@ class AutoPauseDetector(
         val stationaryByDoppler = dopplerMedian != null && dopplerMedian < DOPPLER_STATIONARY_MPS
 
         // At or beyond the band's upper bound, drift is unambiguous movement and re-anchors alone (">="
-        // so the boundary itself counts as obvious, matching the escape hatch's widened radius below).
+        // so the boundary itself counts as obvious).
         // Inside the band, a lone fix is not enough — see the class doc — it only feeds driftStreak.
         val obviousMovement = drift >= ambiguousBandUpperBound && !stationaryByDoppler
         val ambiguousMovement = drift > adaptiveDriftThreshold && drift < ambiguousBandUpperBound && !stationaryByDoppler
@@ -96,69 +97,10 @@ class AutoPauseDetector(
 
         if (resumesByDrift || resumesByDoppler) {
             confirmResume(lat, lon, ts)
-        } else {
-            isCandidateStationary = true
-            if (ts - anchorTs >= pauseAfterMillis) isPaused = true
+        } else if (ts - anchorTs >= pauseAfterMillis) {
+            isPaused = true
         }
         return isPaused
-    }
-
-    /**
-     * True when [lat]/[lon] is an obvious micro-jitter relative to the current anchor — still within
-     * `[AMBIGUOUS_BAND_MULTIPLIER] * max(driftThresholdMeters, [ADAPTIVE_ACCURACY_MULTIPLIER] *
-     * accuracy)` of it — AND this fix was itself just classified candidate-stationary by [onFix] (call
-     * this only after [onFix] for the same fix). The widened radius matches [onFix]'s own ambiguous-band
-     * upper bound: a fix that has not yet confirmed a resume (a lone jump into the band only starts a
-     * streak, see the class doc) must not be treated as obviously-stationary-and-droppable either — both
-     * mechanisms need to agree on what still counts as "maybe jitter, don't commit yet". Meant for a
-     * caller to skip *storing* such fixes while waiting out [pauseAfterMillis]: they get deleted
-     * retroactively once the pause actually triggers anyway, this only avoids the extra writes/segment
-     * churn in the meantime. Purely advisory — never mutates state.
-     */
-    fun isWithinStationaryEscapeHatch(
-        lat: Double,
-        lon: Double,
-        accuracyMeters: Float?,
-    ): Boolean {
-        if (!isCandidateStationary) return false
-        val la = anchorLat ?: return false
-        val lo = anchorLon ?: return false
-        val distance = Geo.haversineMeters(la, lo, lat, lon)
-        val threshold =
-            AMBIGUOUS_BAND_MULTIPLIER * maxOf(driftThresholdMeters, ADAPTIVE_ACCURACY_MULTIPLIER * (accuracyMeters?.toDouble() ?: 0.0))
-        return distance <= threshold
-    }
-
-    /**
-     * Snaps the stationary anchor straight to [lat]/[lon]/[ts], as if a resume had just been confirmed
-     * there, for a caller with independent, more authoritative evidence that real movement occurred at
-     * this exact fix — [RecordingService.handleFix] calls this for every fix [TrackPointProcessor]
-     * accepts within a segment that started via a genuine break (see its own `segmentNeedingAnchorSync`
-     * doc for why a single one-shot call on just the break's first fix is not enough), regardless of
-     * what this detector's own drift/Doppler heuristics concluded about that very same fix.
-     *
-     * Necessary because this detector's own anchor is driven by a DIFFERENT, coarser threshold than
-     * [TrackPointProcessor]'s storage gate (a `max(driftThresholdMeters, accuracy-scaled)` radius, up to
-     * [AMBIGUOUS_BAND_MULTIPLIER] wide and gated behind [DRIFT_RESUME_STREAK] consecutive fixes, versus
-     * [TrackPointProcessor.MIN_STORE_DISPLACEMENT_METERS]'s few metres) and can legitimately lag behind
-     * real, already-stored movement — most visibly right after a resumed trip's session gap or this same
-     * detector's own long stationary window, where a Doppler-median window still full of near-zero
-     * samples from JUST BEFORE the gap can veto this detector's own resume confirmation ([onFix]'s
-     * `stationaryByDoppler`) well past the point [TrackPointProcessor] already committed a whole new
-     * segment to disk — and can keep vetoing it fix after fix for as long as no fix in the burst reports
-     * a fresh, non-null speed to flush that stale window. Left uncorrected, a later purge keyed off
-     * [anchorTimestampMillis] (see `RecordingService.cleanUpStationaryJitter`) would delete that entire
-     * new segment's real points as if they were stale jitter accumulated before a pause.
-     * [StationaryPurgeAnchor] is the purge's own, independent backstop for whatever this call does not
-     * already cover (in particular, a segment that gains more real points via a timing race while the
-     * purge coroutine is itself in flight — see that class's own doc).
-     */
-    fun forceAnchor(
-        lat: Double,
-        lon: Double,
-        ts: Long,
-    ) {
-        confirmResume(lat, lon, ts)
     }
 
     fun reset() {
@@ -166,7 +108,6 @@ class AutoPauseDetector(
         anchorLon = null
         anchorTs = 0L
         isPaused = false
-        isCandidateStationary = false
         highSpeedStreak = 0
         driftStreak = 0
         recentSpeedsMps.clear()
@@ -183,10 +124,9 @@ class AutoPauseDetector(
     }
 
     /**
-     * Re-anchors at [lat]/[lon]/[ts] and resets the flags that go with a confirmed (or assumed)
-     * resume of movement — the block shared by [onFix]'s two resume branches (including its
-     * very-first-fix, no-prior-anchor one) and [forceAnchor]. Always clears [driftStreak] along with
-     * the rest: uniform across every call site, no special case left for the first fix.
+     * Re-anchors at [lat]/[lon]/[ts] and resets the flags that go with a confirmed resume of movement
+     * — the block shared by [onFix]'s two resume branches (including its very-first-fix, no-prior-anchor
+     * one). Always clears [driftStreak] along with the rest: no special case left for the first fix.
      */
     private fun confirmResume(
         lat: Double,
@@ -194,7 +134,6 @@ class AutoPauseDetector(
         ts: Long,
     ) {
         anchor(lat, lon, ts)
-        isCandidateStationary = false
         highSpeedStreak = 0
         driftStreak = 0
         isPaused = false
@@ -227,9 +166,7 @@ class AutoPauseDetector(
 
         /** Radius multiplier defining the "ambiguous" band above the adaptive drift radius: a single
          *  fix in this band no longer re-anchors alone (needs DRIFT_RESUME_STREAK consecutive fixes);
-         *  a fix at or beyond it is unambiguous movement and re-anchors immediately, matching the
-         *  escape hatch's own widened radius so both mechanisms agree on what still counts as "maybe
-         *  jitter, don't commit yet". */
+         *  a fix at or beyond it is unambiguous movement and re-anchors immediately. */
         const val AMBIGUOUS_BAND_MULTIPLIER = 2.0
         const val DRIFT_RESUME_STREAK = 2
     }
