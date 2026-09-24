@@ -30,7 +30,7 @@ agents:
   types:
     - {name: sonnet-quick,    model: sonnet, effort: low,    color: green,  verified: true}
     - {name: sonnet-standard, model: sonnet, effort: medium, color: blue,   verified: true}
-    - {name: sonnet-deep,     model: sonnet, effort: high,   color: yellow, verified: true}
+    - {name: opus-standard,   model: opus,   effort: medium, color: yellow, verified: true}
     - {name: opus-deep,       model: opus,   effort: xhigh,  color: red,    verified: true}
 
 doctrine:
@@ -58,5 +58,5 @@ quirks: []                          # HUMAN-AUTHORED. Never rewritten by detecti
 local:                              # machine-specific, gitignore candidate
   models_available: [sonnet, opus]
   statusline: true
-  global_types_present: [sonnet-quick, sonnet-standard, sonnet-deep, opus-deep]
+  global_types_present: [sonnet-quick, sonnet-standard, opus-standard, opus-deep]
   delegation_capable: true

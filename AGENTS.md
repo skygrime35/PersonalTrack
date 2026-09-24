@@ -70,9 +70,9 @@ is its precondition, not an optional precaution.
 Within Sonnet and Opus, a second axis complements model choice: reasoning depth (effort),
 calibrated via dedicated subagent types defined in `~/.claude/agents/` (machine-local
 configuration, absent if this repo is cloned elsewhere): `sonnet-quick` (low effort, mechanical
-bounded edits), `sonnet-standard` (medium effort, default delegation), `sonnet-deep` (high
-effort, heavy context or non-trivial debugging), `opus-deep` (xhigh effort, complex and critical
-work beyond Sonnet's capacity). If these types are not available on the executing machine, fall
+bounded edits), `sonnet-standard` (medium effort, default delegation), `opus-standard` (Opus at
+medium effort, heavy context or non-trivial debugging), `opus-deep` (xhigh effort, complex and
+critical work at once). If these types are not available on the executing machine, fall
 back to model selection alone (the `model` parameter of the Agent tool) and the default session
 effort.
 
