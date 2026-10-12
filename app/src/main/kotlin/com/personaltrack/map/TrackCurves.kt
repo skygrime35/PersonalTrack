@@ -62,6 +62,14 @@ internal object TrackCurves {
         return out ?: points
     }
 
+    /** The vertices a curve inserts strictly between [a] and [b], consecutive points of one trip:
+     *  empty for a plain chord. What the per-pair colourings (SPEED, ALTITUDE) draw a pair with, so a
+     *  coloured line bends where the plain one does. */
+    fun between(
+        a: TrackRenderer.TrackPoint,
+        b: TrackRenderer.TrackPoint,
+    ): List<TrackRenderer.TrackPoint> = arc(a, b) ?: emptyList()
+
     /** The vertices strictly between [a] and [b], or null for a plain chord. */
     private fun arc(
         a: TrackRenderer.TrackPoint,

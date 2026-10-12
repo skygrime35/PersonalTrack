@@ -256,3 +256,8 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    heading curves the line, which is also the only one a broken bearing stream cannot reach
    (`BearingConsistency`). The global map's raw view reads `presenter.mslCorrected` directly in
    `GlobalMapViewModel.snapshotFrom` and goes through `TrackPresenter.straight` there.
+2. **The SPEED and ALTITUDE colourings curve like the plain line.** Each coloured pair carries the
+   vertices `TrackCurves.between` inserts for it (`via` on the pair, one multi-vertex `LineString` per
+   pair in `GradientTrackRenderer`, same colour along it), so a coloured trip no longer cuts the bends
+   the plain line rounds. Feature count unchanged (still one per pair, under `PAIR_THRESHOLD`); dashed
+   joins stay straight. Display only, not measured by the bench (it reads the plain line).

@@ -145,10 +145,10 @@ _(empty)_
   a curve following it slightly wide scored positive, which blocked curves at walking pace and through
   hairpins (improvement loop, iterations 2 and 4).
 
-- [ ] **SPEED/ALTITUDE colourings still draw chords** (`map/SpeedTrackCalculator`,
-  `AltitudeTrackCalculator`): the per-pair coloured features do not go through `map/TrackCurves`, so a
-  coloured trip at 7 s still cuts its bends. Splitting each pair's curve into sub-pairs of the same
-  colour would fix it; not JVM-measured by the bench.
+- [x] **SPEED/ALTITUDE colourings still draw chords** (closed 2026-10-12: each coloured pair carries
+  its `TrackCurves.between` vertices, drawn as one multi-vertex feature of the same colour; feature
+  count unchanged). Original entry: the per-pair coloured features did not go through `map/TrackCurves`,
+  so a coloured trip at 7 s still cut its bends.
 
 - [ ] **Dense Doppler-still stops still wander** (`stats/smoothing/ProcessNoise`, `RunInputs`): on the
   owner's backup 39.7 km of drawn path remain over pairs whose Doppler reads under 0.5 m/s and whose

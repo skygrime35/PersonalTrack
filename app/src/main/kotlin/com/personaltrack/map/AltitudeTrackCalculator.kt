@@ -16,6 +16,9 @@ object AltitudeTrackCalculator {
         val altitudeM: Double,
         /** The pair is a long `segment` break, drawn dashed ([DashedJoins]). */
         val dashedJoin: Boolean = false,
+        /** The curve's vertices between the two ends ([TrackCurves.between]), drawn in the same colour:
+         *  empty for a straight pair. */
+        val via: List<TrackRenderer.TrackPoint> = emptyList(),
     )
 
     /**
@@ -39,7 +42,9 @@ object AltitudeTrackCalculator {
             val prev = points[i - 1]
             val curr = points[i]
             val altitude = pairAltitude(prev.altitude, curr.altitude) ?: continue
-            result += AltitudeSegment(prev.lat, prev.lon, curr.lat, curr.lon, altitude, DashedJoins.isDashed(prev, curr))
+            val dashed = DashedJoins.isDashed(prev, curr)
+            val via = if (dashed) emptyList() else TrackCurves.between(prev, curr)
+            result += AltitudeSegment(prev.lat, prev.lon, curr.lat, curr.lon, altitude, dashed, via)
         }
         return result
     }

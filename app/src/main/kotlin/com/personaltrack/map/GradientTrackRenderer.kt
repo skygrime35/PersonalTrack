@@ -23,7 +23,8 @@ import kotlin.math.roundToLong
 import android.graphics.Color as AndroidColor
 
 /**
- * Generic "per-segment gradient" renderer: draws one mini-LineString per consecutive point pair,
+ * Generic "per-segment gradient" renderer: draws one mini-LineString per consecutive point pair (its
+ * curve vertices included when the pair bends, see [TrackCurves.between]),
  * colored by a single numeric property via a cooked-in `interpolate(linear, get(propertyKey), ...)`
  * ramp. Extracted from the original SPEED-only renderer so the hard-won tuning below (tolerance,
  * buffer, maxzoom, coordinate rounding) lives at exactly one place, shared by every gradient mode
@@ -92,6 +93,8 @@ object GradientTrackRenderer {
         val value: Double,
         /** Drawn by the dashed-join twin layer instead ([DashedJoinLayers]). */
         val dashedJoin: Boolean = false,
+        /** Vertices between the two ends when the pair is drawn as a curve ([TrackCurves.between]). */
+        val via: List<TrackRenderer.TrackPoint> = emptyList(),
     )
 
     /**
@@ -161,7 +164,8 @@ object GradientTrackRenderer {
                     if (segment.dashedJoin) {
                         DashedJoins.dashesOf(fromLon, fromLat, toLon, toLat)
                     } else {
-                        LineString.fromLngLats(listOf(Point.fromLngLat(fromLon, fromLat), Point.fromLngLat(toLon, toLat)))
+                        val inner = segment.via.map { Point.fromLngLat(round6(it.lon), round6(it.lat)) }
+                        LineString.fromLngLats(listOf(Point.fromLngLat(fromLon, fromLat)) + inner + Point.fromLngLat(toLon, toLat))
                     }
                 Feature.fromGeometry(line).also {
                     it.addNumberProperty(spec.propertyKey, segment.value)

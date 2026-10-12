@@ -1,5 +1,6 @@
 package com.personaltrack.map
 
+import com.personaltrack.core.LocalPlane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -128,5 +129,25 @@ class AltitudeTrackCalculatorTest {
     @Test
     fun `thinning below the default cap matches SPEED's own threshold`() {
         assertEquals(SpeedTrackCalculator.PAIR_THRESHOLD, 15_000)
+    }
+
+    @Test
+    fun `a pair that bends carries the curve the plain line draws, a straight pair none`() {
+        val plane = LocalPlane(45.0, 5.0)
+        // A quarter of a 100 m circle, then straight on: headings follow the path.
+        val curved =
+            listOf(
+                TrackRenderer.TrackPoint(plane.latFromNorth(100.0), plane.lonFromEast(0.0), 0, 0L, 15f, 100.0, 90f),
+                TrackRenderer.TrackPoint(plane.latFromNorth(0.0), plane.lonFromEast(100.0), 0, 10_000L, 15f, 100.0, 180f),
+                TrackRenderer.TrackPoint(plane.latFromNorth(-150.0), plane.lonFromEast(100.0), 0, 20_000L, 15f, 100.0, 180f),
+            )
+        val tracks = mapOf(1L to curved)
+
+        val segments = AltitudeTrackCalculator.altitudeSegments(tracks)
+
+        assertEquals(2, segments.size)
+        assertEquals(TrackCurves.densify(curved.subList(0, 2)).drop(1).dropLast(1), segments[0].via)
+        assertTrue(segments[0].via.isNotEmpty())
+        assertTrue(segments[1].via.isEmpty())
     }
 }

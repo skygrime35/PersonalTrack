@@ -10,6 +10,8 @@ bumped together by `scripts/bump.sh`.
 ### Changed
 - With "Smoothed tracks" off, every map draws strictly straight lines between the recorded fixes; only
   the smoothed track draws curves.
+- The speed and altitude colourings draw the same curves as the plain smoothed line instead of cutting
+  its bends with straight segments.
 
 ## [0.23.0] - 2026-10-12
 ### Changed
