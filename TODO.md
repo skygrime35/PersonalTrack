@@ -330,13 +330,16 @@ _(empty)_
   under 36 s). Adding a 30 s or 60 s choice without revisiting this constant would break a segment
   on almost every stored point.
 
-- [ ] **GPX export omits the new per-point columns**: `data/gpx/GpxWriter` still writes only
-  `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`
-  and `provider` (Room v7, still written by `RecordingService`; `pressureHpa` stays null since
-  0.20.0) have no GPX 1.1 `<extensions>` mapping, so they do not round-trip through export/import.
+- [ ] **GPX export omits the new per-point columns**: speed, course and accuracy now export as
+  `gpxtpx:speed`, `gpxtpx:course` and `pt:accuracy` (see the GLOSSARY GPX entry).
+  Still unmapped: `verticalAccuracyMeters`, `speedAccuracyMps` and `provider` (Room v7, written by
+  `RecordingService`; `pressureHpa` stays null since 0.20.0). Owner decision needed on a PersonalTrack
+  element for each (`pt:` namespace) before they round-trip.
 
-- [ ] **R8 keep check for the bundled geoid resource**: `res/raw/egm96_15min.bin`, read via
-  `R.raw.egm96_15min` by `stats/elevation/GeoidFactory`, has not yet been exercised by an actual
-  `assembleRelease`/`assemblePreprod` (R8-minified) build since this branch landed. `res/raw` assets
-  reached only through a generated `R` reference are not normally stripped, but this has not been
-  verified end-to-end on a minified build.
+- [x] **R8 keep check for the bundled geoid resource**: `res/raw/egm96_15min.bin`, read via
+  `R.raw.egm96_15min` by `stats/elevation/GeoidFactory`. Verified on a minified `assemblePreprod`
+  build (`isShrinkResources = true`, 2026-10-12): the APK keeps the entry as `res/lP.bin`
+  (2,077,974 bytes, magic `EGMG`), `resources.arsc` maps `raw/egm96_15min` (0x7f0c0000) to it, the
+  dex holds the matching `const/high16` reference, and `mapping.txt` keeps
+  `AppContainer.geoidOrNull()` calling `GeoidFactory`. No keep rule was needed. Build-level evidence
+  only: the on-device load of the grid is covered by the owner's visual pass, not by this check.

@@ -49,6 +49,9 @@ class GpxImporter(private val tripDao: TripDao) {
                     lon = point.lon,
                     altitude = point.ele,
                     segment = point.segment,
+                    speedMps = point.speedMps,
+                    bearingDeg = point.course,
+                    accuracyMeters = point.accuracyMeters,
                 )
             }
         tripDao.insertPoints(points)
