@@ -19,7 +19,6 @@ app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell(
 app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
 app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap() 84 LOC
 app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1030  # 1030 LOC file, RecordingContent() 588 LOC (2026-10-12)
-app/src/main/kotlin/com/personaltrack/ui/record/MarkPointSheet.kt  # 360 LOC file, MarkPointSheet() 226 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/OfflineMapsScreen.kt  # 414 LOC file, OfflineAreaCard() 101 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/AddOfflineAreaScreens.kt  # 244 LOC file, AddPacksScreen() 102 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/AddCustomAreaScreen.kt  # 276 LOC file, CustomAreaControls() 123 LOC
