@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.22.0] - 2026-10-12
 ### Changed
 - Smoothed tracks draw bends as curves instead of straight lines between two fixes: at the default
   7 s interval a car's corners and ramps are no longer cut (bench: corner depth mean 6.2 -> 3.9 m,
