@@ -30,6 +30,5 @@ app/src/main/kotlin/com/personaltrack/ui/common/WaypointDetailSheet.kt  # 558 LO
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointStylePicker.kt  # 283 LOC file, WaypointStylePicker() 82 LOC
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointDateTime.kt  # 212 LOC file, WaypointAdvancedSection() 126 LOC
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointRelocate.kt  max=617  # 617 LOC file, RelocateContent() 460 LOC (2026-10-12)
-app/src/main/kotlin/com/personaltrack/ui/map/GlobalMapScreen.kt  max=959  # 959 LOC file, GlobalMapScreen() 629 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/stats/charts/PeriodBarChart.kt  # 154 LOC file, PeriodBarChart() 119 LOC
 app/src/main/kotlin/com/personaltrack/map/dem/DemTileStore.kt  # 161 LOC file, deleteArea() 182 LOC
