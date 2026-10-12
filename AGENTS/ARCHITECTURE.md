@@ -161,11 +161,11 @@ receiver stood still across it, never at a shorter segment break, and a 1-2 fix 
 neighbours' line is drawn on it, `IsolatedFixes`) for what a map
 draws when `SettingsRepository.smoothedTracksEnabled` (default `true`) is on. Off, the map draws the
 stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculator`,
-`HudAggregationCalculator`, 3 m ascent/descent hysteresis) and the GPX export read `mslCorrected`
+`HudAggregationCalculator`, 3 m ascent/descent hysteresis over +-45 s averaged altitudes, top speed as a 3-sample median peak) and the GPX export read `mslCorrected`
 output — recorded geometry, sea-level altitudes — plus the stored smoothed totals, so the toggle never
 moves a number. Consumers: `HistoryViewModel` (trip detail and merge preview drawn; export recorded),
-`GlobalMapViewModel` (historical lines and the HUD totals from one `TripwiseSmoothing` per reload,
-then `TrackDownsampler`), `StatsViewModel` (session card only).
+`GlobalMapViewModel` (historical lines and the HUD totals from one per-trip smoothing per reload,
+memoized by `TripSmoothingCache` so only changed trips are re-smoothed, then `TrackDownsampler`), `StatsViewModel` (session card only).
 
 **The live trip: one shared, incremental producer.** `AppContainer.liveTrack` is
 `LiveTrackFeed.observe()` (`data/trips/`) shared with `stateIn(WhileSubscribed(5 s))`: it follows

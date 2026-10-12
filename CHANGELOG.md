@@ -7,6 +7,18 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Top speed (trip summary, HUD, Stats records) is the peak of a 3-sample median instead of the maximum
+  raw Doppler reading, so one glitched fix no longer sets the record; a peak lasting two fixes or more
+  is kept. The live value while recording is unchanged.
+- Ascent and descent no longer inflate on dense recordings: altitudes are averaged over +-45 s before
+  the 3 m hysteresis (synthetic 1 Hz hour with 5 m correlated noise: flat walk +1940 m -> 37 m, 175 m
+  hilly walk +1960 m -> 176 m).
+
+### Changed
+- The global map re-smooths only the trips that changed on a reload (per-trip cache, bounded memory)
+  instead of its whole history.
+
 
 ## [0.23.0] - 2026-10-12
 ### Changed
