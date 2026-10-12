@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Internal: Settings, waypoint sheets, mark-point, history, offline maps, stats, navigation shell, TrackMap, OfflineAreaManager and DemTileStore split into focused files under the size limits; no behaviour change.
 
 ## [0.23.0] - 2026-10-12
 ### Changed
