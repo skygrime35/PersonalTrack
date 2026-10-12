@@ -182,10 +182,10 @@ _(empty)_
   Hervanta, 1 s), under the 2 % the pipeline tests allow; sound phones unaffected. A verdict carried
   over from the frozen prefix would remove it.
 
-- [ ] **Tight urban drives at 7 s measure short** (`BadBearingScenarios`, sound bearing: -5.1 %
-  distance): distance sums the chords between smoothed points, and a 4-fix roundabout or an 8 m corner
-  between two fixes 70 m apart is shorter as chords; the curves are display only. Not seen on the real
-  freeway drives (0.13 %); needs urban real data before any change.
+- [x] **Tight urban drives at 7 s measure short** (closed 2026-10-12: distance follows the drawn
+  curve, `HeadingCurves.lengthRatio`; sound urban drive at 7 s -5.1 -> -2.0 %, real drives at 7 s mean
+  error 0.134 -> 0.085 %, decision 0.9867, HOLDOUT 0.9937). The remaining -2 % is the 4-fix
+  roundabout, whose 90-degree steps exceed what one arc per pair can follow; no urban real data yet.
 
 - [ ] **Ascent/descent over every stored fix, not measured**: `TripSummaryCalculator`'s 3 m hysteresis
   reads raw altitudes, and 0.21 stores every fix (up to 5x more in ultra-precision on foot, plus stops

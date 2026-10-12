@@ -85,4 +85,17 @@ class SmoothedTotalsTest {
         val distance = SmoothedTotals.of(glitched).distanceMeters
         assertTrue("distance $distance", abs(distance - 1.3 * 199) / (1.3 * 199) < 0.05)
     }
+
+    @Test
+    fun `a pair the map curves is measured along its curve, without headings along its chord`() {
+        // A quarter of a 100 m circle centred on the origin, driven clockwise from north to east of it.
+        val a = point(0.0, 0, north = 100.0, speed = 15f)
+        val b = point(100.0, 10, north = 0.0, speed = 15f)
+        val chord = SmoothedTotals.pairDistanceMeters(a, a.lat, a.lon, b, b.lat, b.lon)
+        val curve = SmoothedTotals.pairDistanceMeters(a, a.lat, a.lon, 90f, b, b.lat, b.lon, 180f)
+
+        assertEquals(100.0 * Math.sqrt(2.0), chord, 0.2)
+        assertEquals(100.0 * Math.PI / 2.0, curve, 1.0)
+        assertEquals(chord, SmoothedTotals.pairDistanceMeters(a, a.lat, a.lon, null, b, b.lat, b.lon, 180f), 1e-9)
+    }
 }

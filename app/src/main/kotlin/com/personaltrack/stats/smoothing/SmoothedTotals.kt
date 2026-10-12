@@ -29,7 +29,9 @@ data class TripTotals(
  * in `PipelineEvaluationTest`), and its zero-velocity update pins a stop in place.
  *
  * **Distance**: every consecutive pair, through the plausibility gate of every stored distance
- * ([Geo.plausibleDistanceMeters]). Across a `segment` change (drawn as a straight join, see
+ * ([Geo.plausibleDistanceMeters]), along the curve the map draws between the two points when it draws
+ * one ([HeadingCurves], from the smoothed headings): chords alone measured a 7 s urban drive 5 % short
+ * through its corners and roundabout. Across a `segment` change (drawn as a straight join, see
  * `continuousLineOf` in `map/TrackGeometry.kt`) of at most [MAX_MOVING_GAP_MILLIS] (a tunnel, a
  * delivery hiccup) the straight line between its two ends is counted, since the user did travel at
  * least that far. A longer hole (an auto-pause, which lasts at least two minutes, or the resume of a
@@ -65,14 +67,47 @@ object SmoothedTotals {
         var distance = 0.0
         var moving = 0L
         for (i in 1 until points.size) {
-            val pair = pairDistanceMeters(points[i - 1], track.lat[i - 1], track.lon[i - 1], points[i], track.lat[i], track.lon[i])
+            val pair =
+                pairDistanceMeters(
+                    points[i - 1],
+                    track.lat[i - 1],
+                    track.lon[i - 1],
+                    track.headingDeg(i - 1),
+                    points[i],
+                    track.lat[i],
+                    track.lon[i],
+                    track.headingDeg(i),
+                )
             distance += pair
             moving += pairMovingMillis(points[i - 1], points[i], pair)
         }
         return TripTotals(distance, moving)
     }
 
-    /** Distance credited to the consecutive pair ([a], [b]) drawn at the smoothed positions given. */
+    /**
+     * Distance credited to the consecutive pair ([a], [b]) drawn at the smoothed positions and headings
+     * given (`SmoothedTrack.headingDeg`): the chord ([pairDistanceMeters] without headings) stretched to
+     * the length of the curve the map draws between them ([HeadingCurves.lengthRatio]).
+     */
+    internal fun pairDistanceMeters(
+        a: TrackPointEntity,
+        aLat: Double,
+        aLon: Double,
+        aHeading: Float?,
+        b: TrackPointEntity,
+        bLat: Double,
+        bLon: Double,
+        bHeading: Float?,
+    ): Double {
+        val chord = pairDistanceMeters(a, aLat, aLon, b, bLat, bLon)
+        if (chord == 0.0 || aHeading == null || bHeading == null) return chord
+        val from = HeadingCurves.End(aLat, aLon, aHeading, a.speedMps, a.segment, a.ts)
+        val to = HeadingCurves.End(bLat, bLon, bHeading, b.speedMps, b.segment, b.ts)
+        return chord * HeadingCurves.lengthRatio(from, to)
+    }
+
+    /** Distance credited to the consecutive pair ([a], [b]) drawn as a chord between the smoothed
+     *  positions given. */
     internal fun pairDistanceMeters(
         a: TrackPointEntity,
         aLat: Double,

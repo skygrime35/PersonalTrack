@@ -14,6 +14,8 @@ bumped together by `scripts/bump.sh`.
   its bends with straight segments.
 - A bend is drawn as a curve across a signal break of up to 15 s too (a 1 s recording whose fixes
   paused a few seconds), instead of a straight cut (bench: corner 22 -> 10 m).
+- Distance is measured along the curves the smoothed track draws, not the straight lines between its
+  points: a tight urban drive at the default 7 s no longer measures about 5 % short (now 2 %).
 
 ## [0.23.0] - 2026-10-12
 ### Changed

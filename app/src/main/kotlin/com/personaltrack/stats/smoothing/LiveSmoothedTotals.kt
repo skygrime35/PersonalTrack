@@ -36,6 +36,7 @@ class LiveSmoothedTotals {
     /** Smoothed position of `buffer[firstUnfrozen - 1]`, the last frozen point, as frozen. */
     private var frozenLat = 0.0
     private var frozenLon = 0.0
+    private var frozenHeading: Float? = null
 
     var distanceMeters: Double = 0.0
         private set
@@ -52,6 +53,7 @@ class LiveSmoothedTotals {
         buffer.clear()
         firstUnfrozen = 0
         frozenDistance = 0.0
+        frozenHeading = null
         frozenMoving = 0L
         distanceMeters = 0.0
         movingTimeMillis = 0L
@@ -67,9 +69,11 @@ class LiveSmoothedTotals {
                     points[i - 1],
                     track.lat[i - 1],
                     track.lon[i - 1],
+                    track.headingDeg(i - 1),
                     points[i],
                     track.lat[i],
                     track.lon[i],
+                    track.headingDeg(i),
                 )
             val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], distance)
             if (i < unfrozen) {
@@ -82,6 +86,7 @@ class LiveSmoothedTotals {
         if (unfrozen > 0) {
             frozenLat = track.lat[unfrozen - 1]
             frozenLon = track.lon[unfrozen - 1]
+            frozenHeading = track.headingDeg(unfrozen - 1)
         }
         val keepFrom = minOf(RobustTrackSmoother.tailWindowStart(points, unfrozen), unfrozen - 1).coerceAtLeast(0)
         buffer.addAll(points.subList(keepFrom, points.size))
@@ -104,7 +109,18 @@ class LiveSmoothedTotals {
             if (i > 0) {
                 val previousLat = if (k == 0) frozenLat else track.lat[k - 1]
                 val previousLon = if (k == 0) frozenLon else track.lon[k - 1]
-                distance = SmoothedTotals.pairDistanceMeters(buffer[i - 1], previousLat, previousLon, buffer[i], track.lat[k], track.lon[k])
+                val previousHeading = if (k == 0) frozenHeading else track.headingDeg(k - 1)
+                distance =
+                    SmoothedTotals.pairDistanceMeters(
+                        buffer[i - 1],
+                        previousLat,
+                        previousLon,
+                        previousHeading,
+                        buffer[i],
+                        track.lat[k],
+                        track.lon[k],
+                        track.headingDeg(k),
+                    )
                 moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], distance)
             }
             freezing = freezing && buffer[i].ts <= cutoff
@@ -113,6 +129,7 @@ class LiveSmoothedTotals {
                 frozenMoving += moving
                 frozenLat = track.lat[k]
                 frozenLon = track.lon[k]
+                frozenHeading = track.headingDeg(k)
                 newlyFrozen++
             } else {
                 tailDistance += distance

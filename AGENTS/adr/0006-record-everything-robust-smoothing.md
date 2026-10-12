@@ -266,3 +266,11 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    run, so both headings of such a pair come from one continuous estimate; a longer break stays a
    straight (or dashed) join. Bench: the 1 s car with 4-10 s dropouts, corner 22.3 -> 9.6 m; decision
    0.9960, HOLDOUT 1.0000.
+4. **Distance follows the drawn curve** (`stats/smoothing/HeadingCurves`, the curve geometry and its
+   guards moved out of `map/TrackCurves`, which now draws from it). `SmoothedTotals.pairDistanceMeters`
+   stretches a pair's plausible chord by the length ratio of the curve the map draws between the two
+   smoothed points (smoothed headings, same guards), live (`LiveSmoothedTotals`, the last frozen
+   heading kept) and stored alike. Bench: the sound urban drive at 7 s -5.1 % -> -2.0 %, real drives at
+   7 s 0.134 -> 0.085 % mean error (held out 0.16 -> 0.09 %), walking unchanged (no curve under
+   2.5 m/s); decision 0.9867, HOLDOUT 0.9937. Moving time unchanged. Stored trips keep their distance
+   until an operation recomputes it.

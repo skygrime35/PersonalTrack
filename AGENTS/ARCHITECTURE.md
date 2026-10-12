@@ -95,11 +95,13 @@ pair calculators keep the cross-segment pair too). A join over 60 s or 300 m is 
 (`DashedJoins`, `tripFeaturesOf`: features flagged `dashedJoin` whose geometry is the dashes themselves,
 `DashedJoins.dashesOf`, drawn by a twin of each line layer, `map/DashedJoinLayers.kt`; no
 `line-dasharray`, which drew nothing on the emulator's `-gpu swiftshader_indirect` GL path (no icon
-or label either there; `swangle_indirect` draws all three); the direction chevrons and flow skip them). Different trips are never joined. Inside a segment, a
-pair whose two points carry a heading (`TrackPoint.bearingDeg`: the smoothed heading on a smoothed
-track) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves.kt`, called by
-`continuousLineOf`; at least one end at 2.5 m/s, so walking keeps chords): display only, the point
-lists stay index-aligned. The SPEED/ALTITUDE pair layers still draw chords.
+or label either there; `swangle_indirect` draws all three); the direction chevrons and flow skip them). Different trips are never joined. Inside a segment (or
+across a break of at most 15 s), a pair whose two points carry a heading (`TrackPoint.bearingDeg`: the
+smoothed heading; the raw view drops every stored bearing, `TrackPresenter.straight`, and draws
+straight lines) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves.kt` over the pure
+`stats/smoothing/HeadingCurves.kt`, called by `continuousLineOf`; at least one end at 2.5 m/s, so
+walking keeps chords): the point lists stay index-aligned. The SPEED/ALTITUDE pair layers draw the same
+curves (`TrackCurves.between`), and the distance measures them (`SmoothedTotals`).
 
 `StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
 `SettingsRepository.hudMetrics` pick, but the two screens feed it different numbers:
@@ -139,7 +141,8 @@ The Room v7 columns `speedAccuracyMps` and `bearingDeg` feed the smoother's Dopp
 `verticalAccuracyMeters` and `provider` are stored for analysis; `pressureHpa` stays null.
 
 **Distance and moving time are the smoothed geometry's.** `stats/smoothing/SmoothedTotals` is the one
-definition: every consecutive pair's plausible distance between smoothed positions (across a segment
+definition: every consecutive pair's plausible distance between smoothed positions, along the drawn
+curve where the map draws one (`HeadingCurves.lengthRatio`) (across a segment
 change only when the hole lasted at most 60 s), and a pair's dt up to 60 s as moving time when the
 smoothed geometry moved at `MOVING_SPEED_MPS` (0.3 m/s) or more (plain gap rule for points without
 Doppler speed). `TrackPointProcessor` keeps it live through `LiveSmoothedTotals` (pairs older than 60 s
