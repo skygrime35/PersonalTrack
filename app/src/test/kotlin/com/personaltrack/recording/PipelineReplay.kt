@@ -31,10 +31,14 @@ internal class ReplayResult(
  * the purge applied at the pause edge (synchronously: the service's is asynchronous, but no fix is
  * stored while paused, so the order is the same), [TripFinalizer] at stop and the production
  * [TrackPresenter] for the drawn trace.
+ *
+ * [releaseDeparture] false emulates 0.21.0, which stored nothing of what was received while
+ * auto-paused: only the resuming fix of an [FixPipeline.Outcome.stored] is kept.
  */
 internal fun replayCurrent(
     fixes: List<TrackPointEntity>,
     intervalMillis: Long,
+    releaseDeparture: Boolean = true,
 ): ReplayResult {
     val pipeline = FixPipeline()
     val db = ArrayList<TrackPointEntity>()
@@ -49,7 +53,8 @@ internal fun replayCurrent(
             db.removeAll { it.ts > safeAfterTs }
             pipeline.onPurged(db.toList())
         }
-        outcome.stored?.let { db += it.point.copy(tripId = 1L) }
+        val stored = if (releaseDeparture) outcome.stored else outcome.stored.takeLast(1)
+        stored.forEach { db += it.point.copy(tripId = 1L) }
     }
     val final = TripFinalizer.finalize(fixes.first().ts, db)
     return ReplayResult(

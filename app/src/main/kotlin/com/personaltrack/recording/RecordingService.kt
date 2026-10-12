@@ -262,6 +262,8 @@ class RecordingService : LifecycleService() {
                 speedMps = if (location.hasSpeed()) location.speed else null,
                 speedAccuracyMps = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null,
                 bearingDeg = if (location.hasBearing()) location.bearing else null,
+                verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
+                provider = location.provider,
             )
         val outcome = pipeline.onFix(rawFix, effectiveIntervalMillis)
         val elapsedMillis = System.currentTimeMillis() - startedAtTs
@@ -269,8 +271,8 @@ class RecordingService : LifecycleService() {
         updateNotificationThrottled(outcome.autoPaused, elapsedMillis, snapshotBeforeFix.distanceMeters)
         outcome.pauseAnchorTs?.let { cleanUpStationaryJitter(it) }
 
-        val stored = outcome.stored
-        if (stored != null) enqueueInsert(stored.point, location)
+        outcome.stored.forEach { enqueueInsert(it.point) }
+        val stored = outcome.stored.lastOrNull()
         // One emission per fix: the live dot and auto-pause state, plus the refreshed metrics when the
         // fix was stored.
         RecordingState.snapshot.value =
@@ -285,12 +287,8 @@ class RecordingService : LifecycleService() {
             )
     }
 
-    /** Appends [point] to the sequential insert queue (see [pendingInsertJob]) with the raw extras only
-     *  the platform [location] carries. */
-    private fun enqueueInsert(
-        point: TrackPointEntity,
-        location: Location,
-    ) {
+    /** Appends [point] to the sequential insert queue (see [pendingInsertJob]). */
+    private fun enqueueInsert(point: TrackPointEntity) {
         val previousInsert = pendingInsertJob
         pendingInsertJob =
             lifecycleScope.launch(Dispatchers.IO) {
@@ -298,15 +296,8 @@ class RecordingService : LifecycleService() {
                 // cleanUpStationaryJitter's join() below transitively waits for every insert emitted
                 // before it, not just the last one.
                 previousInsert?.join()
-                app.container.tripDao.insertPoint(
-                    point.copy(
-                        tripId = tripId,
-                        // Raw extras (schema v7), stored for later analysis only: nothing reads them
-                        // back. pressureHpa stays null, no barometer is sampled.
-                        verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
-                        provider = location.provider,
-                    ),
-                )
+                // pressureHpa stays null: no barometer is sampled.
+                app.container.tripDao.insertPoint(point.copy(tripId = tripId))
             }
         // Published for RecordingControllerImpl.stopInternal (outside this service's own lifecycle) to
         // join before it reads points back for finalizeTrip — see PendingWrites' own doc for the race

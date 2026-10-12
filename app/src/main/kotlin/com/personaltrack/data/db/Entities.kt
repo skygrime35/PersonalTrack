@@ -23,8 +23,9 @@ data class TripEntity(
 enum class TripState { RECORDING, COMPLETED }
 
 /**
- * A recorded GPS fix. `segment` increments after every auto-pause or GPS gap so
- * the UI draws disconnected polylines instead of straight lines across gaps.
+ * A recorded GPS fix. `segment` increments after every auto-pause or GPS gap (and at the resume or
+ * merge of a trip): distance and moving time do not count a long hole, the smoother restarts there,
+ * and the GPX export writes one `trkseg` per segment. The map draws a trip continuous across segments.
  */
 @Entity(
     tableName = "track_points",

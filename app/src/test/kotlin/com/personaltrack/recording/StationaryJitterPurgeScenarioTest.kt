@@ -31,7 +31,7 @@ class StationaryJitterPurgeScenarioTest {
                 db.removeAll { it.ts > safeAfterTs }
                 pipeline.onPurged(db.toList())
             }
-            outcome.stored?.let { db += it.point }
+            outcome.stored.forEach { db += it.point }
         }
         return Run(db, paused)
     }

@@ -38,7 +38,8 @@ object SpeedTrackCalculator {
     )
 
     /**
-     * Builds speed segments for every trip in [tracksByTrip]. Points lacking [TrackRenderer.TrackPoint.ts]
+     * Builds speed segments for every trip in [tracksByTrip], one per consecutive pair, a `segment`
+     * break included so the trip draws continuous (see `continuousLineOf` in TrackGeometry.kt). Points lacking [TrackRenderer.TrackPoint.ts]
      * (callers that never populate it) simply never yield a segment, since a speed can't be derived
      * or attributed without a timestamp. Applies [PAIR_THRESHOLD] thinning across the combined set
      * when the raw pair count would exceed it, via [TrackThinning.buildThinnedSegments].
@@ -54,7 +55,6 @@ object SpeedTrackCalculator {
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val curr = points[i]
-            if (prev.segment != curr.segment) continue
             val prevTs = prev.ts ?: continue
             val currTs = curr.ts ?: continue
             val speed =

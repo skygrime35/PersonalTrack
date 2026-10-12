@@ -13,30 +13,26 @@ class TrackGeometryTest {
 
     @Test
     fun `empty input yields no geometry`() {
-        assertNull(multiLineStringOf(emptyList()))
+        assertNull(continuousLineOf(emptyList()))
     }
 
     @Test
     fun `a run of two or more points becomes a plain line string`() {
         val points = listOf(point(1.0, 1.0), point(2.0, 2.0), point(3.0, 3.0))
 
-        val geometry = multiLineStringOf(points)
-
-        assertEquals(1, geometry?.lineStrings()?.size)
-        assertEquals(3, geometry?.lineStrings()?.first()?.coordinates()?.size)
+        assertEquals(3, continuousLineOf(points)?.coordinates()?.size)
     }
 
     @Test
-    fun `a lone point in a single-point segment still draws, as a degenerate two-point line`() {
-        val geometry = multiLineStringOf(listOf(point(1.0, 1.0)))
+    fun `a lone point still draws, as a degenerate two-point line`() {
+        val coordinates = continuousLineOf(listOf(point(1.0, 1.0)))?.coordinates()
 
-        val coordinates = geometry?.lineStrings()?.single()?.coordinates()
         assertEquals(2, coordinates?.size)
         assertEquals(coordinates?.get(0), coordinates?.get(1))
     }
 
     @Test
-    fun `a single-point segment between two multi-point segments still draws`() {
+    fun `segment breaks are joined into one line through every point, in order`() {
         val points =
             listOf(
                 point(1.0, 1.0, segment = 0),
@@ -46,15 +42,8 @@ class TrackGeometryTest {
                 point(9.0, 10.0, segment = 2),
             )
 
-        val geometry = multiLineStringOf(points)
+        val coordinates = continuousLineOf(points)?.coordinates()
 
-        val runs = geometry?.lineStrings()
-        assertEquals(3, runs?.size)
-        // The isolated fix (segment 1) is the middle run: a degenerate two-point line over itself.
-        val loneRunCoordinates = runs?.get(1)?.coordinates()
-        assertEquals(2, loneRunCoordinates?.size)
-        assertEquals(loneRunCoordinates?.get(0), loneRunCoordinates?.get(1))
-        assertEquals(5.0, loneRunCoordinates?.get(0)?.latitude())
-        assertEquals(5.0, loneRunCoordinates?.get(0)?.longitude())
+        assertEquals(points.map { it.lon to it.lat }, coordinates?.map { it.longitude() to it.latitude() })
     }
 }

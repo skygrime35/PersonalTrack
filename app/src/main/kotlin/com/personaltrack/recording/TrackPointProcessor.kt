@@ -10,7 +10,8 @@ import com.personaltrack.stats.smoothing.LiveSmoothedTotals
  *  - a fix whose accuracy exceeds the sanity ceiling [MAX_ACCURACY_METERS] (see there);
  *  - a duplicate or out-of-order fix (`ts` not after the last stored one: a provider replay);
  *  - a corrupt teleport ([isTeleport]) that the next fix does not confirm.
- * Fixes during an auto-pause never reach this class ([FixPipeline] holds them back).
+ * Fixes during an auto-pause reach this class only on resume, the departure first ([FixPipeline]
+ * holds them back).
  *
  * **No quality gate.** 0.18.0 also applied dynamic accuracy caps, a warm-up cap, an implied-speed
  * rejection at 70 m/s and an anchored minimum-displacement gate. Each was a one-shot, irreversible
@@ -137,8 +138,11 @@ class TrackPointProcessor {
         val speedMps: Float? = null,
         val speedAccuracyMps: Float? = null,
         val bearingDeg: Float? = null,
+        /** Raw extras (schema v7), stored for later analysis only: nothing reads them back. */
+        val verticalAccuracyMeters: Float? = null,
+        val provider: String? = null,
     ) {
-        /** The stored row for this fix, minus what only the service knows (trip id, raw extras). */
+        /** The stored row for this fix, minus the trip id, which only the service knows. */
         fun toPoint(segment: Int): TrackPointEntity =
             TrackPointEntity(
                 tripId = 0L,
@@ -151,6 +155,8 @@ class TrackPointProcessor {
                 segment = segment,
                 speedAccuracyMps = speedAccuracyMps,
                 bearingDeg = bearingDeg,
+                verticalAccuracyMeters = verticalAccuracyMeters,
+                provider = provider,
             )
     }
 

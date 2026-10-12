@@ -86,8 +86,11 @@ which stores every fix and increments the segment on real holes) → points land
 observe DAO Flows; nothing polls. `stop()` finalizes via `TripFinalizer` (smoothed distance and
 moving time, `COMPLETED`).
 
-`segment` on each point increments after every auto-pause or GPS gap: renderers draw a
-MultiLineString per segment and never a straight line across a hole.
+`segment` on each point increments after every auto-pause or GPS gap (and at the resume or merge of
+a trip). It drives distance and moving time across a hole, the smoother's runs and the GPX
+`trkseg`s, not the drawing: after 0.21.0 every renderer draws one trip as one continuous line, a
+straight join across each break (`map/TrackGeometry.kt` `continuousLineOf`; the SPEED/ALTITUDE pair
+calculators keep the cross-segment pair too). Different trips are never joined.
 
 `StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
 `SettingsRepository.hudMetrics` pick, but the two screens feed it different numbers:
@@ -114,7 +117,9 @@ place. Research: `DOCS/research/tracking-precision/` (the 0.19 plan) and
 interval with an uncapped minimum interval and holds a partial wake lock) and hands each one to
 `FixPipeline` (`recording/`, pure): the live dot first (`DisplayPositionGate`, so it never freezes),
 then the sanity ceiling (`TrackPointProcessor.MAX_ACCURACY_METERS`, 100 m), then `AutoPauseDetector`
-(fixes are held back while paused), then `TrackPointProcessor`, which stores every remaining fix
+(fixes are held back while paused, the last `FixPipeline.MAX_HELD_FIXES`; on resume the departure,
+from the last held fix still within the stop's drift radius, is stored before the resuming fix, so the
+new segment starts where the user left), then `TrackPointProcessor`, which stores every remaining fix
 except a duplicate timestamp and an unconfirmed teleport (over 300 m and 70 m/s). No accuracy cap,
 warm-up cap, minimum-displacement gate or stationary escape hatch any more. A stored-to-stored gap
 longer than 3x the effective interval starts a new segment (so every auto-pause does), and so does

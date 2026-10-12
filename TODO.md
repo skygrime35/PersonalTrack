@@ -98,6 +98,14 @@ _(empty)_
   more time-correlated. Owed: a few real trips with a known path (a mapped road, a track) compared
   against the owner's feel for distance and moving time, at 7 s and in ultra-precision.
 
+- [ ] **A hole over 60 s drops its straight-line distance even when the app never stopped**
+  (`SmoothedTotals.pairDistanceMeters`): `TraceContinuityTest` measures -14 % on a walk with a 3 min
+  provider silence and -5 % with 60 s of fixes past the 100 m ceiling; the trace itself is drawn
+  continuous since the fix after 0.21.0. The 60 s limit exists so an auto-pause or the resume of a completed trip
+  adds no distance; with the departure stored on resume (same fix) an auto-pause join is a few metres,
+  so only the resume and merge joins still need it. Counting a long hole would need moving time to
+  stay 0 there (`MAX_MOVING_GAP_MILLIS`), which inflates the average moving speed. Owner decision.
+
 - [ ] **Slow-walk moving time reads a few percent low** (`PipelineEvaluationTest`: -3.6 % at 0.8 m/s
   and 1 s): below `SmoothingModel.LOW_SPEED_LINEARIZATION_MPS` the speed-only Doppler constraint
   becomes a zero-centred ring (`ConstantVelocityRts.speedOnlyUpdate`), which pulls a 0.8 m/s estimate

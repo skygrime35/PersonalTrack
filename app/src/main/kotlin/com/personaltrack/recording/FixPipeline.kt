@@ -15,7 +15,9 @@ import com.personaltrack.data.db.TrackPointEntity
  * 2. **Sanity ceiling** ([TrackPointProcessor.MAX_ACCURACY_METERS]): such a fix goes no further.
  * 3. **Auto-pause** ([AutoPauseDetector]): while paused nothing is stored; on the pause edge
  *    [Outcome.pauseAnchorTs] asks the caller to purge the jitter stored since the anchor
- *    ([safePurgeAfterTs], then [onPurged]).
+ *    ([safePurgeAfterTs], then [onPurged]). The fixes received while paused are held back, the last
+ *    [MAX_HELD_FIXES] of them; on resume, those from the departure on are stored before the resuming
+ *    fix (see [departure]).
  * 4. **Store** ([TrackPointProcessor]): every other fix. There is no stationary escape hatch any
  *    more (0.18.0 skipped storing fixes near the auto-pause anchor, which shredded a slow walk into
  *    single-point segments): a stop shorter than the pause delay is stored, and the smoother's
@@ -41,20 +43,53 @@ class FixPipeline(
     /** Edge detector, so the purge runs once per pause and not on every paused fix. */
     private var wasAutoPaused = false
 
+    /** Fixes received while paused, oldest first, each flagged with whether it was still at the stop. */
+    private val held = ArrayDeque<HeldFix>()
+
     fun onFix(
         fix: TrackPointProcessor.RawFix,
         intervalMillis: Long,
     ): Outcome {
         val display = displayGate.update(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)
-        if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) return Outcome(display, wasAutoPaused, null, null)
+        if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) return Outcome(display, wasAutoPaused, null, emptyList())
 
         val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps)
         val justPaused = paused && !wasAutoPaused
+        val justResumed = !paused && wasAutoPaused
         wasAutoPaused = paused
-        if (paused) return Outcome(display, true, if (justPaused) autoPause.anchorTimestampMillis else null, null)
+        if (paused) {
+            hold(fix)
+            return Outcome(display, true, if (justPaused) autoPause.anchorTimestampMillis else null, emptyList())
+        }
 
-        return Outcome(display, false, null, processor.process(fix, intervalMillis))
+        val released = if (justResumed) departure() else emptyList()
+        held.clear()
+        val stored = (released + fix).mapNotNull { processor.process(it, intervalMillis) }
+        return Outcome(display, false, null, stored)
     }
+
+    private fun hold(fix: TrackPointProcessor.RawFix) {
+        held.addLast(HeldFix(fix, autoPause.isWithinDriftRadius(fix.lat, fix.lon, fix.accuracyMeters)))
+        if (held.size > MAX_HELD_FIXES) held.removeFirst()
+    }
+
+    /**
+     * The held fixes from the departure on: from the last one still within the stop's drift radius
+     * (inclusive, so the new run starts at the stop itself), or all of them when none is. The pause
+     * resumes only once movement is confirmed (two Doppler fixes, or a drift past twice the radius),
+     * and 0.21.0 stored nothing before that confirmation: the walk or drive from the stop to the
+     * resuming fix (about 100 m for a car pulling away at the default 7 s interval, in the
+     * `TraceContinuityTest` replay) was missing from the trace and from the distance. The segment
+     * boundary stays where the pause was (the gap from the last stored fix before the pause is minutes
+     * long), so pause semantics are unchanged; the departure itself now counts as distance and moving
+     * time, as any travel does.
+     */
+    private fun departure(): List<TrackPointProcessor.RawFix> {
+        val start = held.indexOfLast { it.atStop }.coerceAtLeast(0)
+        return held.drop(start).map { it.fix }
+    }
+
+    private class HeldFix(val fix: TrackPointProcessor.RawFix, val atStop: Boolean)
 
     /** Where the purge triggered by [Outcome.pauseAnchorTs] may start, given the trip's stored points
      *  read fresh right before the delete (see [StationaryPurgeAnchor]). */
@@ -83,7 +118,14 @@ class FixPipeline(
         val autoPaused: Boolean,
         /** Non-null exactly on the fix where auto-pause engaged: the detector's anchor timestamp. */
         val pauseAnchorTs: Long?,
-        /** The point to store, or null. */
-        val stored: TrackPointProcessor.ProcessedPoint?,
+        /** The points to store, in order: none, this fix's, or on the resume of an auto-pause the
+         *  departure fixes held back while paused followed by this fix's. */
+        val stored: List<TrackPointProcessor.ProcessedPoint>,
     )
+
+    companion object {
+        /** Held-back fixes kept while paused: 2 min at 1 s, 14 min at 7 s, far more than a departure
+         *  takes to confirm (two fixes by Doppler, about 20-50 s by drift at a slow walk). */
+        const val MAX_HELD_FIXES = 120
+    }
 }
