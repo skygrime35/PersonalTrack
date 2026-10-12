@@ -8,7 +8,7 @@
 | File | Load when |
 |---|---|
 | `AGENTS.md` (root) | Always — behaviour, guardrails, conventions, branches, vital commands |
-| `AGENTS/ARCHITECTURE.md` | This file — packages, build variants, data flow, offline maps, 3D |
+| `AGENTS/ARCHITECTURE.md` | This file — packages, build variants, data flow, offline maps, 3D, accepted UX limitations |
 | `AGENTS/COMMANDS.md` | You need the exact command: Gradle, scripts, pre-commit, containers, git |
 | `AGENTS/DEPLOYMENT.md` | Touching the pipeline, the host, `deploy/**`, or installing preprod on the phone |
 | `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md` | Promoting `develop` to `main` — every time, in full |
@@ -42,7 +42,8 @@ bootstrapped before any map or `OfflineManager` use.
 
 ## Build variants
 
-Three build types, no product flavors. All three are built from the same source set.
+Three build types, no product flavors. All three are built from the same main source set; `preprod`
+adds a small resource overlay (below).
 
 | Build type | `applicationId` | Name on the phone | `versionName` | Signing | Output |
 |---|---|---|---|---|---|
@@ -226,3 +227,17 @@ The True-3D WebView screen and its corridor chunk prefetch (real `setTerrain` ex
 tile-grid downloads ahead of the user's tracks) were removed — parked at git tag
 `terrain3d-v0.4.0`, see `AGENTS/terrain3d-parked.md` for the full design, lessons and a
 reinstatement runbook.
+
+## Known, accepted UX limitations
+
+Owner-accepted; `AGENTS.md` forbids re-flagging them in audits.
+
+- **MapLibre content is invisible to TalkBack** (tracks, waypoint pins, chevrons render as native
+  GL layers with no accessibility nodes). Structural to MapLibre; waypoints stay reachable through
+  the History/TripDetail lists. A map-side fallback would be a feature, not a fix.
+- **Default waypoint pin colors are theme-invariant** (`WaypointPinBitmaps` rasterizes fixed slate
+  tones): dataviz choice so pins read on light, dark and satellite base maps alike.
+- **No tablet/expanded-width adaptation** (no NavigationRail/WindowSizeClass): deliberate for this
+  single-user, phone-first app.
+- **Bottom bar stays visible on stacked screens** (History/Stats/OfflineMaps keep the Settings tab
+  highlighted): owner's quick-access choice over strict M3 top-level-only.

@@ -24,3 +24,6 @@ captures/
 # Claude run artifacts
 .claude/new-project/host-snapshot/
 .keystore-pass.txt
+
+# Kotlin compiler cache (Kotlin 2.x)
+.kotlin/

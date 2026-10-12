@@ -126,14 +126,25 @@ python3 scripts/check_no_emoji.py
 **Go/no-go**: one red check stops the promotion. Fix on `develop`, redeploy preprod, restart at
 step 4.
 
-## Step 7 — Merge and push
+## Step 7 — Merge and push, from a dedicated release worktree
+
+The main checkout `/home/ubuntu/projects/PersonalTrack` stays on `develop` and **never changes
+branch** (other sessions may be using it). The promotion runs in a temporary worktree on `main`;
+`main` must not be checked out anywhere else.
 
 ```bash
-cd /home/ubuntu/projects/PersonalTrack        # main checkout, absolute path (Bash CWD persists)
-git checkout main
+cd /home/ubuntu/projects/PersonalTrack && git fetch origin
+git worktree add ../PersonalTrack-release main
+cd /home/ubuntu/projects/PersonalTrack-release
+git merge --ff-only origin/main               # no-op when local main is current; stop if it fails
+ln -s /home/ubuntu/projects/PersonalTrack/{keystore.properties,release.keystore,local.properties} .
 git merge --no-ff develop -m "merge(main): release X.Y.Z — <one-line summary>"
 git push origin main
 ```
+
+The three symlinks bring the gitignored signing and SDK config into the worktree (gitignored
+names, so the tree stays clean for `deploy.sh`). Without `keystore.properties` the release APK
+would be unsigned: `scripts/deploy.sh prod` refuses before building.
 
 `--no-ff` is required: one merge commit per release is what makes `main`'s history readable and
 what `scripts/deploy.sh prod` checks against (`develop` must be an ancestor of HEAD).
@@ -144,14 +155,19 @@ different commit makes the deploy refuse.
 
 ## Step 8 — Deploy production
 
+From the release worktree (its first Gradle build is cold, so expect a longer run; check
+`free -m` first, `TODO.md` § 5):
+
 ```bash
-bash scripts/deploy.sh prod --dry-run     # read what it will do
+cd /home/ubuntu/projects/PersonalTrack-release
+bash scripts/deploy.sh prod --dry-run     # read what it will do (runs git fetch, nothing else)
 bash scripts/deploy.sh prod
 ```
 
-The script refuses unless `main` is clean, equal to `origin/main`, and contains `develop`, and
-unless the tag `vX.Y.Z` is either absent or already on HEAD. It keeps the previous APK and
-`version.json` as `.rollback`, and pushes the tag at the end.
+The script refuses unless the checkout is on `main`, clean, equal to `origin/main`, contains
+`develop` and holds `keystore.properties`, and unless the tag `vX.Y.Z` is either absent or already
+on HEAD. It keeps the previous APK and `version.json` as `.rollback`, and pushes the tag at the
+end.
 
 ## Step 9 — Post-deployment verification
 
@@ -161,9 +177,9 @@ unless the tag `vX.Y.Z` is either absent or already on HEAD. It keeps the previo
 - [ ] Install it on the phone over the existing production app. It starts, the existing history is
       intact, trip and point counts match what step 3 predicted.
 - [ ] Record one short trip end to end from the tile.
+- [ ] Remove the release worktree (the symlinks are gitignored, so it counts as clean):
+      `cd /home/ubuntu/projects/PersonalTrack && git worktree remove ../PersonalTrack-release`.
 - [ ] Remove the task worktree: `git worktree remove ../PersonalTrack-<task>`.
-- [ ] Put the main checkout back on `develop` (`git checkout develop`): it is the resting branch
-      of `/home/ubuntu/projects/PersonalTrack`, where preprod deploys and new worktrees start.
 
 ## Step 10 — If something breaks
 
