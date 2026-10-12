@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Internal refactor of the Record, Global map and Trip detail screens into smaller files, no visible change.
 
 ## [0.23.0] - 2026-10-12
 ### Changed
