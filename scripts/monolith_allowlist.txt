@@ -19,7 +19,6 @@ app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell(
 app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
 app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap() 84 LOC
 app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1030  # 1030 LOC file, RecordingContent() 588 LOC (2026-10-12)
-app/src/main/kotlin/com/personaltrack/ui/offline/AddCustomAreaScreen.kt  # 276 LOC file, CustomAreaControls() 123 LOC
 app/src/main/kotlin/com/personaltrack/ui/history/HistoryScreen.kt  # 380 LOC file, HistoryListScreen() 132 LOC
 app/src/main/kotlin/com/personaltrack/ui/history/TripDetailScreen.kt  # 520 LOC file, TripDetailScreen() 369 LOC
 app/src/main/kotlin/com/personaltrack/ui/stats/StatsScreen.kt  # 447 LOC file, biggest fn under 75 LOC (file-size only)
