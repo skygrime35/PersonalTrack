@@ -197,6 +197,51 @@ worst spots):
 - `2020-06-05-US-MTV-1_Pixel4XL@7s.png`: corner mean 5.58 -> 1.62 m, heading jitter 1.90 -> 0.89 deg.
 - `nantes-S1-A8_A52@1s.png`: a 1 Hz walk, zigzag index 1.36 -> 0.86 %, corner mean 3.64 -> 3.28 m.
 
+## Bearing robustness (2026-10-12, after 0.22.0)
+
+A defect found on the emulator, not by the loop: the app received bearing 0 with every non-zero
+speed (`geo fix` cannot set a course), and the smoothed trace of a 7 s urban drive folded its
+roundabout into a self-overlapping spike while the raw view drew the loop. Same protocol, on a
+SYNTHETIC set extended with the bad-bearing scenarios (`bench.md`, scenario addition); baseline
+0.22.0 on that set, run `20261012T100336Z-base-0.22.0-badbearing`.
+
+- **Reproduction** (`BadBearingTraceTest`, production pipeline, bench metrics; loop area = signed
+  area of the drawn line over the roundabout, % of the true circle). Bearing sound / zero / frozen /
+  random, 0.22.0:
+
+| interval | cross p95 (m) | corner mean (m) | heading jitter (deg) | distance err (%) | loop area (%) |
+|---|---|---|---|---|---|
+| 1 s | 3.1 / 11.0 / 15.3 / 18.8 | 7.1 / 24.0 / 29.8 / 21.0 | 2.0 / 6.0 / 7.5 / 33.7 | -0.1 / 1.5 / 3.0 / 13.4 | 102 / 76 / 72 / 38 |
+| 7 s | 6.6 / 15.4 / 31.9 / 32.4 | 10.7 / 36.4 / 36.7 / 35.8 | 4.6 / 10.2 / 15.5 / 15.4 | -5.1 / -10.6 / -11.5 / -8.8 | 87 / 21 / 9 / 0 |
+
+- **Candidate a: per-fix demotion.** Each bearing tested against the bracket of two raw-position
+  chord headings around its fix; a rejected bearing with a rejected neighbour becomes speed-only.
+  Fixed the synthetic cases, but TUNING walk 1 s heading jitter +17.6 % (hard constraint): on the
+  Samsung A52 at Hervanta, streaks of bearings disagree with biased, frozen positions and the
+  bearings were the closer to the truth. Rejected.
+- **Candidate b: stream verdict** (accepted). Same test, but the bearings are demoted all together,
+  for the whole smoothed window, only when at least a quarter of at least 5 tested ones are rejected
+  (real cases: at most 8.6 %, 0 in 67 of 82; broken streams 44-77 %); a chord inconsistent with the
+  Doppler distance over its fixes (frozen positions, then a jump) gives no verdict. A first version
+  tested every fix: +46 % bench runtime per fix at 1 s; testing at most one bearing per 5 s and
+  reusing the loaded run brought it back within noise (171 vs 172 us per fix at 1 s, TUNING).
+- **Result** (run `20261012T102901Z-fix-bearing-d`, all sets, images): decision 0.9464 (TUNING
+  1.0000, SYNTHETIC 0.8212), HOLDOUT 1.0000, no hard constraint violated, no moving gap or spurious
+  break added. Every real cell is identical to three decimals; only the SYNTHETIC car cells move:
+
+| cell | cross p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err (%) | cell score |
+|---|---|---|---|---|---|---|
+| SYNTHETIC car 1 s | 10.58 -> 8.44 | 18.90 / 49.67 -> 7.83 / 22.23 | 1.87 -> 0.78 | 9.05 -> 1.76 | 3.00 -> 0.03 | 0.426 |
+| SYNTHETIC car 7 s | 18.57 -> 10.55 | 27.69 / 67.19 -> 10.32 / 14.29 | 1.93 -> 1.15 | 6.53 -> 3.26 | 6.19 -> 3.91 | 0.501 |
+
+  Per scenario, every broken stream now draws what speed-only smoothing draws: cross p95 4.19 m at
+  1 s, 7.51 m at 7 s (sound bearing 3.14 / 6.59 m), corner mean 8.3 / 10.2 m (7.1 / 10.7 m), loop
+  area at 7 s 73 % (87 %). Images: `synthetic-car-urban-bearing-*@7s.png` in both runs.
+- **Side effects.** On the A52 traces the 60 s live tail windows sometimes call the stream broken
+  where the whole trip is not: live vs stored distance 0.07 -> 0.70 % at worst (TUNING 1 s), still
+  under the 2 % the pipeline tests allow. Finding, not changed: the sound urban drive at 7 s
+  measures -5.1 % distance (the smoothed points' chords through a 4-fix roundabout and 8 m corners).
+
 ## Risks
 
 - **Dataset bias.** Every car trace is a 2020 Pixel 4 / Mi 8 on Bay Area freeways and arterials: no

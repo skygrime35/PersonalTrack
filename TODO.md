@@ -133,7 +133,22 @@ _(empty)_
 - [ ] **The raw view curves too** (smoothing off): `toTrackPoint` carries the stored Doppler bearing,
   so `map/TrackCurves` curves raw fixes under the same guards. Vertices stay the raw fixes; whether the
   owner wants strictly straight lines there is an owner call (make `TrackPresenter.present(smoothed =
-  false)` drop the bearing).
+  false)` drop the bearing). With a broken bearing stream (stuck at 0, frozen, random) the raw view
+  keeps curving with it, under those guards only: the smoother's `BearingConsistency` verdict is not
+  applied there (it could strip the bearings of a trip it calls broken, at the cost of one O(n) check
+  per raw read, live view included).
+
+- [ ] **The live tail decides the bearing verdict on its own window** (`RobustTrackSmoother.smoothTail`,
+  `BearingConsistency`): a 60 s window of a real phone with streaks of bearings that disagree with its
+  positions can be called broken while the whole trip is not, so the live trace and the live totals
+  are smoothed speed-only there. Bench: live vs stored distance 0.07 -> 0.70 % at worst (Samsung A52,
+  Hervanta, 1 s), under the 2 % the pipeline tests allow; sound phones unaffected. A verdict carried
+  over from the frozen prefix would remove it.
+
+- [ ] **Tight urban drives at 7 s measure short** (`BadBearingScenarios`, sound bearing: -5.1 %
+  distance): distance sums the chords between smoothed points, and a 4-fix roundabout or an 8 m corner
+  between two fixes 70 m apart is shorter as chords; the curves are display only. Not seen on the real
+  freeway drives (0.13 %); needs urban real data before any change.
 
 - [ ] **Ascent/descent over every stored fix, not measured**: `TripSummaryCalculator`'s 3 m hysteresis
   reads raw altitudes, and 0.21 stores every fix (up to 5x more in ultra-precision on foot, plus stops

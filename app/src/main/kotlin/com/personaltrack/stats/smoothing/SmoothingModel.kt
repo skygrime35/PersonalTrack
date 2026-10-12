@@ -67,6 +67,33 @@ internal object SmoothingModel {
      */
     const val LOW_SPEED_LINEARIZATION_MPS = 0.5
 
+    // --- Bearing consistency ([BearingConsistency], which justifies each value) ---------------
+
+    /** A chord judges a bearing once at least this many times the sum of its ends' accuracies long. */
+    const val CHORD_SIGMAS = 3.0
+
+    /** Longest stretch a chord may span. */
+    const val MAX_BASELINE_MILLIS = 30_000L
+
+    /** A bearing further than this outside the bracket of its two chords' headings is rejected. */
+    const val TOLERANCE_DEG = 45.0
+
+    /** A wider bracket (a U-turn between the chords) gives no verdict. */
+    const val MAX_BRACKET_DEG = 120.0
+
+    /** Chord length over the Doppler distance of its fixes outside this range gives no verdict. */
+    const val MIN_PATH_RATIO = 0.5
+    const val MAX_PATH_RATIO = 2.0
+
+    /** The bearing stream is broken when at least this share of its tested bearings is rejected... */
+    const val BROKEN_SHARE = 0.25
+
+    /** ...out of at least this many. */
+    const val MIN_TESTED = 5
+
+    /** Least time between two tested bearings. */
+    const val TEST_SPACING_SECONDS = 5.0
+
     // --- Process noise (continuous white-noise acceleration, per axis) ------------------------
 
     /** Apparent regime from the highest Doppler speed within this many points either side: a max,

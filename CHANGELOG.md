@@ -7,6 +7,11 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A device that reports a wrong bearing (stuck at 0 like the Android emulator, frozen, or random)
+  no longer wrecks the smoothed track: when the positions contradict the bearing stream, the smoother
+  keeps the speed and takes the direction from the positions. On a 7 s urban drive a roundabout no
+  longer folds into a spike (offset p95 15-32 m -> 7.5 m). Real phones' traces are unchanged.
 
 ## [0.22.0] - 2026-10-12
 ### Changed

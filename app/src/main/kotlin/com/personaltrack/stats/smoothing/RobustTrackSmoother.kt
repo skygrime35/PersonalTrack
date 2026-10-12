@@ -20,7 +20,10 @@ import kotlin.math.sin
  * [SmoothingModel.BEARING_MIN_SPEED_MPS], a full velocity vector (speed along the bearing,
  * zero across it, variances from `speedAccuracyMps` and a bearing variance growing as the speed
  * drops); otherwise the speed alone, as a magnitude constraint while moving and as a zero-velocity
- * update near standstill, which is what keeps a stop from drifting.
+ * update near standstill, which is what keeps a stop from drifting. A bearing stream the positions
+ * contradict ([BearingConsistency], judged over every run of the window before any is smoothed) is
+ * used as speed alone throughout: a device sending 0, a frozen or a random bearing must not steer the
+ * track.
  *
  * **Process noise** ([ProcessNoise]) from the apparent regime (walk, cycle, drive) read off the
  * Doppler speed around each point, raised where the Doppler saw a lasting manoeuvre, lowered where
@@ -83,14 +86,28 @@ object RobustTrackSmoother {
             )
         if (size == 0) return track
         val runner = RunSmoother(longestRunLength(points, windowStart))
+        val bearingCounts = IntArray(2)
+        forEachRun(points, windowStart) { from, to -> runner.countBearings(points, from, to - from, bearingCounts) }
+        val bearingStreamBroken = BearingConsistency.isBroken(bearingCounts)
+        forEachRun(points, windowStart) { from, to ->
+            if (to > outputFrom) runner.smooth(points, from, to - from, track, bearingStreamBroken)
+        }
+        return track
+    }
+
+    /** Calls [action] with the `[from, to)` bounds of every run from [windowStart] on. */
+    private inline fun forEachRun(
+        points: List<TrackPointEntity>,
+        windowStart: Int,
+        action: (Int, Int) -> Unit,
+    ) {
         var from = windowStart
         while (from < points.size) {
             var to = from + 1
             while (to < points.size && !startsNewRun(points[to - 1], points[to])) to++
-            if (to > outputFrom) runner.smooth(points, from, to - from, track)
+            action(from, to)
             from = to
         }
-        return track
     }
 
     /**
@@ -135,18 +152,41 @@ object RobustTrackSmoother {
         private val inputs = RunInputs(capacity)
         private val rts = ConstantVelocityRts(capacity)
 
+        /** First index of the run whose measurements [inputs] still holds from [countBearings], or -1. */
+        private var countedFrom = -1
+
+        /** Adds the run's [BearingConsistency.count] into [counts]. */
+        fun countBearings(
+            points: List<TrackPointEntity>,
+            from: Int,
+            length: Int,
+            counts: IntArray,
+        ) {
+            if (length < SmoothingModel.MIN_RUN_POINTS) return
+            inputs.loadMeasurements(points, from, length, LocalPlane(points[from].lat, points[from].lon))
+            BearingConsistency.count(inputs, counts)
+            countedFrom = from
+        }
+
         fun smooth(
             points: List<TrackPointEntity>,
             from: Int,
             length: Int,
             out: SmoothedTrack,
+            bearingStreamBroken: Boolean,
         ) {
             if (length < SmoothingModel.MIN_RUN_POINTS) {
-                copyRaw(points, from, length, out)
+                copyRaw(points, from, length, out, bearingStreamBroken)
                 return
             }
             val plane = LocalPlane(points[from].lat, points[from].lon)
-            inputs.load(points, from, length, plane)
+            // The last run counted (the only one, usually) is still loaded: no second load.
+            if (countedFrom == from && inputs.length == length) {
+                inputs.completeLoad(bearingStreamBroken)
+            } else {
+                inputs.load(points, from, length, plane, bearingStreamBroken)
+            }
+            countedFrom = -1
             for (pass in 0 until SmoothingModel.PASSES) {
                 if (pass == 1) ProcessNoise.refine(inputs, rts.smoothed)
                 if (pass > 0) {
@@ -174,6 +214,7 @@ object RobustTrackSmoother {
             from: Int,
             length: Int,
             out: SmoothedTrack,
+            bearingStreamBroken: Boolean,
         ) {
             for (k in maxOf(0, out.fromIndex - from) until length) {
                 val point = points[from + k]
@@ -181,7 +222,7 @@ object RobustTrackSmoother {
                 out.lat[i] = point.lat
                 out.lon[i] = point.lon
                 out.speedMps[i] = point.speedMps?.toDouble()?.takeIf { it.isFinite() } ?: 0.0
-                val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() }?.let(Math::toRadians)
+                val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() && !bearingStreamBroken }?.let(Math::toRadians)
                 out.eastVelocityMps[i] = if (bearing == null) 0.0 else out.speedMps[i] * sin(bearing)
                 out.northVelocityMps[i] = if (bearing == null) 0.0 else out.speedMps[i] * cos(bearing)
                 out.positionWeight[i] = 1.0
