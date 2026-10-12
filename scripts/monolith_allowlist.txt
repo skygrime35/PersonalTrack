@@ -21,5 +21,4 @@ app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap()
 app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1030  # 1030 LOC file, RecordingContent() 588 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/history/TripDetailScreen.kt  # 520 LOC file, TripDetailScreen() 369 LOC
 app/src/main/kotlin/com/personaltrack/ui/map/GlobalMapScreen.kt  max=959  # 959 LOC file, GlobalMapScreen() 629 LOC (2026-10-12)
-app/src/main/kotlin/com/personaltrack/ui/stats/charts/PeriodBarChart.kt  # 154 LOC file, PeriodBarChart() 119 LOC
 app/src/main/kotlin/com/personaltrack/map/dem/DemTileStore.kt  # 161 LOC file, deleteArea() 182 LOC
