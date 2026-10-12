@@ -288,7 +288,7 @@ def _classify_after_signature(cleaned: str, sig_end: int) -> tuple[str, int] | N
             return ("body", j)
         if c == "=":
             return ("expr", j)
-        if c == ";":
+        if c == ";" or c == "}":
             return ("abstract", j)
         if cleaned[j : j + 3] == "fun" and (j == 0 or not (cleaned[j - 1].isalnum() or cleaned[j - 1] == "_")):
             return ("abstract", j)

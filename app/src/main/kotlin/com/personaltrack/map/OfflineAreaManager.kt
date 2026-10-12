@@ -149,17 +149,8 @@ class OfflineAreaManager(
         styleUrl: String,
     ): Flow<DownloadProgress> {
         return callbackFlow {
-            val definition =
-                OfflineTilePyramidRegionDefinition(
-                    styleUrl,
-                    LatLngBounds.from(bounds.maxLat, bounds.maxLon, bounds.minLat, bounds.minLon),
-                    minZoom.toDouble(),
-                    maxZoom.toDouble(),
-                    context.resources.displayMetrics.density,
-                )
-
             offlineManager.createOfflineRegion(
-                definition,
+                regionDefinition(bounds, minZoom, maxZoom, styleUrl),
                 encodeAreaMetadata(areaId),
                 object : OfflineManager.CreateOfflineRegionCallback {
                     override fun onCreate(offlineRegion: OfflineRegion) {
@@ -218,6 +209,19 @@ class OfflineAreaManager(
             awaitClose { }
         }
     }
+
+    private fun regionDefinition(
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
+        styleUrl: String,
+    ) = OfflineTilePyramidRegionDefinition(
+        styleUrl,
+        LatLngBounds.from(bounds.maxLat, bounds.maxLon, bounds.minLat, bounds.minLon),
+        minZoom.toDouble(),
+        maxZoom.toDouble(),
+        context.resources.displayMetrics.density,
+    )
 
     private suspend fun markFailed(areaId: Long) {
         offlineAreaDao.updateBaseState(areaId, OfflineAreaState.FAILED)
