@@ -149,6 +149,18 @@ directories (comma-separated).
   into the SYNTHETIC walk and car cells. Baseline for this addition: 0.22.1 replayed with these
   scenarios, runs `20261012T123648Z-base-0.22.1-breaks` (TUNING, SYNTHETIC, images) and
   `20261012T124051Z-base-0.22.1-breaks-holdout`.
+- **Scenario addition (2026-10-12, stop patterns, score formula unchanged).** SYNTHETIC gains
+  `StopPatternScenarios`, the two standstill defects a replay of the owner's backup still showed after
+  the break-pattern fixes (no real coordinate): a dense indoor stop (20 min, a fix every 7 s wandering
+  20-60 m around the true spot, AR(1) with a 120 s correlation time, at an optimistic 3-8 m accuracy
+  and a still Doppler), once prerecorded as an old trip and once through the current recorder; and a
+  prerecorded sparse stop where three fixes, each alone between holes of about a minute, landed 69-94 m
+  off, under the 100 m isolated-fix threshold. They pool into the SYNTHETIC walk 7 s cell. Baseline:
+  the state after the zigzag revision and the first three accepted steps of the TODO §8 pass (commit
+  6ec4353) replayed with these scenarios, run `20261012T231325Z-base-stops` (SYNTHETIC, images); TUNING and HOLDOUT
+  keep the 0.23.0 runs (the scenarios are synthetic only). Before: dense stops drawn 814 m (old trip) /
+  282 m while still, the lone far fixes 3 needles (longest 94 m).
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive
