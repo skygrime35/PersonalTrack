@@ -97,15 +97,15 @@ class GlobalMapHudSummaryTest {
                 points =
                     listOf(
                         TrackPointEntity(tripId = 0, ts = 0L, lat = 45.000, lon = 5.000, altitude = 100.0),
-                        TrackPointEntity(tripId = 0, ts = 10_000L, lat = 45.002, lon = 5.000, altitude = 110.0),
+                        TrackPointEntity(tripId = 0, ts = 120_000L, lat = 45.002, lon = 5.000, altitude = 110.0),
                     ),
             )
             completeTrip(
-                startTs = 20_000L,
+                startTs = 300_000L,
                 points =
                     listOf(
-                        TrackPointEntity(tripId = 0, ts = 20_000L, lat = 46.000, lon = 6.000, altitude = 200.0),
-                        TrackPointEntity(tripId = 0, ts = 30_000L, lat = 46.002, lon = 6.000, altitude = 190.0),
+                        TrackPointEntity(tripId = 0, ts = 300_000L, lat = 46.000, lon = 6.000, altitude = 200.0),
+                        TrackPointEntity(tripId = 0, ts = 420_000L, lat = 46.002, lon = 6.000, altitude = 190.0),
                     ),
             )
 
@@ -113,6 +113,7 @@ class GlobalMapHudSummaryTest {
             awaitCondition { viewModel.mapHudSummary.value?.pointCount == 4 }
             val summary = viewModel.mapHudSummary.value!!
             assertTrue(summary.distanceMeters > 0.0)
+            // Fixes are two minutes apart: altitudes are averaged over +-45 s before the hysteresis.
             // Trip 1 climbs 100 -> 110 (+10 ascent); trip 2 descends 200 -> 190 (+10 descent) — grouped
             // per trip, so no fake jump is invented between the two trips' altitudes.
             assertEquals(10.0, summary.ascentMeters, 0.0001)
