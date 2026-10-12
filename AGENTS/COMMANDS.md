@@ -83,9 +83,10 @@ python3 scripts/eval/score_bench.py <run dir> <baseline run dir>...             
 ```
 
 Replays real smartphone traces (Android Location API fixes with a reference-receiver truth) and
-the synthetic scenarios of `PipelineEvaluationTest` through the production recording pipeline
-(`recording/PipelineReplay.replayCurrent`: `FixPipeline`, auto-pause purge, `TripFinalizer`,
-`TrackPresenter`), at 1 s and 7 s. Entry point `app/src/test/kotlin/com/personaltrack/eval/
+the synthetic scenarios (`PipelineEvaluationTest`, `BadBearingScenarios`, `BreakPatternScenarios`)
+through the production recording pipeline (`recording/PipelineReplay.replayCurrent`: `FixPipeline`,
+auto-pause purge, `TripFinalizer`, `TrackPresenter`), at 1 s and 7 s; a *prerecorded* scenario (a
+trip as the pre-0.21 recorder stored it) is presented as stored (`presentStored`) instead. Entry point `app/src/test/kotlin/com/personaltrack/eval/
 BenchRunnerTest`, which skips itself unless `-Pbench.runDir` is given, so `testDebugUnitTest` stays
 offline. Writes `results.json`, `summary.md`, one CSV per case and, with
 `scripts/eval/render_bench.py`, one PNG per case on an OpenStreetMap background (tiles cached in

@@ -1,5 +1,6 @@
 package com.personaltrack.stats.smoothing
 
+import com.personaltrack.core.Geo
 import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
 import kotlin.math.cos
@@ -11,9 +12,9 @@ import kotlin.math.sin
  * forward-backward (Rauch-Tung-Striebel) smoother over the whole stored track or a tail of it.
  *
  * **Model.** 2D constant velocity in a local metric plane per run, state
- * `[east, eastVelocity, north, northVelocity]` ([ConstantVelocityRts]). A run ends at a `segment`
- * change or a gap over [SmoothingModel.MAX_GAP_MILLIS]; each run is smoothed independently, plane
- * origin included.
+ * `[east, eastVelocity, north, northVelocity]` ([ConstantVelocityRts]). A run ends at a gap over
+ * [SmoothingModel.MAX_GAP_MILLIS], unless the receiver stood still across it within one segment
+ * ([startsNewRun]); each run is smoothed independently, plane origin included.
  *
  * **Measurements** ([RunInputs]). Position with `R = max(accuracy, 1 m)^2` per axis. Doppler
  * velocity when the fix carries a speed: with a bearing at or above
@@ -34,7 +35,8 @@ import kotlin.math.sin
  * multipath excursion keeps a vanishing weight instead of being deleted, so no decision is ever
  * irreversible and no chord is ever drawn across a rejected fix. A corrupted fix hundreds of metres
  * off whose neighbours agree with each other starts at that vanishing weight ([RunInputs]), so the
- * plain first pass is not dragged kilometres away by it.
+ * plain first pass is not dragged kilometres away by it. A run too short to smooth that lies far off
+ * its neighbours' line, out and back, is drawn on that line instead ([IsolatedFixes]).
  *
  * **Cost.** O(n) time per pass, flat arrays sized to the longest run and reused across runs, no
  * per-point object except the output entities of [SmoothedTrack.applyTo].
@@ -89,9 +91,12 @@ object RobustTrackSmoother {
         val bearingCounts = IntArray(2)
         forEachRun(points, windowStart) { from, to -> runner.countBearings(points, from, to - from, bearingCounts) }
         val bearingStreamBroken = BearingConsistency.isBroken(bearingCounts)
+        val shortRuns = ArrayList<IntRange>()
         forEachRun(points, windowStart) { from, to ->
             if (to > outputFrom) runner.smooth(points, from, to - from, track, bearingStreamBroken)
+            if (to - from < SmoothingModel.MIN_RUN_POINTS) shortRuns += from until to
         }
+        IsolatedFixes.reposition(points, shortRuns, track)
         return track
     }
 
@@ -129,10 +134,46 @@ object RobustTrackSmoother {
         return start
     }
 
+    /**
+     * True when [current] starts a new run: a gap over [SmoothingModel.MAX_GAP_MILLIS], except a
+     * stationary bridge inside one segment ([isStationaryBridge]). A `segment` change within that gap
+     * does not cut the run: at 1 s the 3 s break rule cut a recording whose delivery kept pausing
+     * 4-10 s into segments of one or two fixes, each copied raw, unsmoothed and never down-weighted.
+     * Segments keep every other meaning (distance across a hole, the straight join of a break, curves
+     * only inside a segment, GPX `trkseg`).
+     */
     internal fun startsNewRun(
         previous: TrackPointEntity,
         current: TrackPointEntity,
-    ): Boolean = current.segment != previous.segment || current.ts - previous.ts > SmoothingModel.MAX_GAP_MILLIS
+    ): Boolean {
+        val gap = current.ts - previous.ts
+        if (gap <= SmoothingModel.MAX_GAP_MILLIS) return false
+        return current.segment != previous.segment || !isStationaryBridge(previous, current)
+    }
+
+    /**
+     * A gap over [SmoothingModel.MAX_GAP_MILLIS] the receiver spent standing still: the Doppler at both
+     * ends reads under [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS] and the two fixes lie within
+     * [SmoothingModel.STATIONARY_BRIDGE_MIN_METERS] or [SmoothingModel.STATIONARY_BRIDGE_ACCURACY_FACTOR]
+     * times the worse reported accuracy of each other. The pre-0.21 recorder thinned a stop to fixes
+     * 18-200 s apart; cut at every such gap, each fix was a run of its own, copied raw, and the stop drew
+     * as a cloud of jumps. Bridged, the stop is one run whose zero-velocity updates pin it ([RunInputs]
+     * models the gap as a short, still step).
+     */
+    private fun isStationaryBridge(
+        previous: TrackPointEntity,
+        current: TrackPointEntity,
+    ): Boolean {
+        val before = previous.speedMps ?: return false
+        val after = current.speedMps ?: return false
+        if (!(before < SmoothingModel.LOW_SPEED_LINEARIZATION_MPS && after < SmoothingModel.LOW_SPEED_LINEARIZATION_MPS)) return false
+        val accuracy = maxOf(accuracyOf(previous), accuracyOf(current))
+        val limit = maxOf(SmoothingModel.STATIONARY_BRIDGE_MIN_METERS, SmoothingModel.STATIONARY_BRIDGE_ACCURACY_FACTOR * accuracy)
+        return Geo.haversineMeters(previous.lat, previous.lon, current.lat, current.lon) <= limit
+    }
+
+    private fun accuracyOf(point: TrackPointEntity): Double =
+        point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
 
     private fun longestRunLength(
         points: List<TrackPointEntity>,

@@ -86,6 +86,7 @@ heading jitter) read the line. Sampling the inserted vertices too would weigh be
 | `distance_err_pct`, `moving_time_err_pct` | stored totals against the truth's moving arc and moving time over the fixes' span; only when the truth covers 90 % of the fixes (NaN otherwise: Hervanta) | - |
 | `live_vs_final_pct` | live distance just before stop vs stored | - |
 | `segments`, `breaks`, `moving_gaps`, `spurious_breaks`, `max_gap_truth_m` | breaks between drawn segments; a moving gap is a break across which the truth moved over 30 m; spurious when fixes kept arriving (no delivered gap past 3 intervals), i.e. an auto-pause or cut while moving | gaps |
+| `needles`, `needle_max_m`, `still_drawn_m` | reported only, not in the composite (since 2026-10-12, `eval/DrawnArtifacts.kt`): drawn out-and-back excursions of up to 3 points with both legs over max(50 m, 3x accuracy), the longest one's shorter leg, and the drawn length while the truth stood still | gaps (needles), stops |
 | `runtime_ms`, `runtime_us_per_fix` | wall time of replay + presentation on the build host JVM | - |
 
 Aggregates pool the samples of every case in a group (set x interval, then x activity, then x
@@ -136,6 +137,23 @@ directories (comma-separated).
   They pool into the SYNTHETIC car cells. A candidate and its baseline must be scored on the same
   scenario set: the baseline for this addition is 0.22.0 replayed with these scenarios, run
   `20261012T100336Z-base-0.22.0-badbearing` (all three sets, images).
+- **Scenario addition (2026-10-12, break patterns, score formula unchanged).** SYNTHETIC gains
+  `BreakPatternScenarios`, synthetic reproductions of what a replay of the owner's real backup showed
+  around breaks (no real coordinate): a far fix alone between two outages (walk at 1 s, urban car at
+  7 s), a run-end jump at a stop (current recorder at 1 s; and a pre-0.21 burst at 1 s whose 3-fix
+  segment holds two jumped fixes), a sparse 0.18-style stop (walk and car at 7 s, fixes 18-200 s apart
+  during a 20-30 min stop), and 1 s recordings with repeated 4-10 s dropouts (walk, car). The
+  0.18-style traces are *prerecorded* (`Scenario.prerecorded`): presented as stored
+  (`recording/PipelineReplay.presentStored`, totals as a trip operation would recompute them) instead of
+  replayed through the current recorder, without bearing or speed accuracy, as old trips are. They pool
+  into the SYNTHETIC walk and car cells. Baseline for this addition: 0.22.1 replayed with these
+  scenarios, runs `20261012T123648Z-base-0.22.1-breaks` (TUNING, SYNTHETIC, images) and
+  `20261012T124051Z-base-0.22.1-breaks-holdout`.
+- **Reported metrics, not in the composite** (`eval/DrawnArtifacts.kt`, same addition): `needles`,
+  `needle_max_m` (up to 3 consecutive drawn points the line visits out and back: both legs over
+  max(50 m, 3x the excursion's worst accuracy), the neighbours closer than half the shorter leg; value
+  = the shorter leg) and `still_drawn_m` (drawn length over pairs across which the truth did not move).
+  Aggregates sum them (max for `needle_max_m`).
 
 ## Known biases
 

@@ -7,6 +7,16 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Smoothed tracks no longer draw a long needle at a signal break: a fix alone between two gaps and far
+  off its neighbours' line (out and back) is drawn on that line, and still stored and exported as
+  recorded. On the owner's history no needle over 100 m is left (was 7, the longest about 700 m).
+- Stops in trips recorded before 0.21 (a fix every 18-200 s while standing still) are drawn still
+  instead of as a cloud of straight jumps (drawn length at standstill over the history 119 -> 55 km).
+- Ultra-precision (1 s) recordings whose fixes kept pausing for a few seconds are smoothed across those
+  pauses instead of drawing the isolated fixes raw (bench: distance error +17 % -> +1.6 % on such a
+  walk). A stored trip keeps its distance and moving time until it is cropped, split or merged, which
+  now measures its stops still and no longer counts a needle.
 
 ## [0.22.1] - 2026-10-12
 ### Fixed

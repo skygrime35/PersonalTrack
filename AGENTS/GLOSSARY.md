@@ -274,8 +274,8 @@ map shows. Distance and moving time are neither: they are the **Smoothed totals*
 toggle says — a display preference never redefines a stored measurement.
 
 **Robust smoother** — `stats/smoothing/RobustTrackSmoother.kt`: forward-backward
-(Rauch-Tung-Striebel) smoothing of a 2D constant-velocity model per run (a run ends at a segment
-change or a gap over 15 s), positions weighted by their reported accuracy, the Doppler speed and
+(Rauch-Tung-Striebel) smoothing of a 2D constant-velocity model per run (a run ends at a gap over
+15 s, except a **stationary bridge**; a segment change within 15 s does not end it), positions weighted by their reported accuracy, the Doppler speed and
 bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
 `smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
 history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
@@ -288,6 +288,18 @@ points of one segment so a bend is drawn as a cubic Hermite arc leaving each poi
 (`TrackRenderer.TrackPoint.bearingDeg`), not as a chord; tangent `chord / cos^2(turn / 4)`, exact on a
 circular arc. Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of
 the chord, none over 75 deg off it. Display only (`DOCS/research/tracking-precision-2/improvement-loop.md`).
+
+**Stationary bridge** — a gap over 15 s inside one segment that a run spans because the receiver
+stood still across it: Doppler under 0.5 m/s at both ends, fixes within max(30 m, 3x the worse
+accuracy) (`RobustTrackSmoother.startsNewRun`). Modelled as a 5 s still step with a zero-velocity
+update held to 0.2 m/s at both ends (`RunInputs`, `SmoothingModel.STATIONARY_BRIDGE_*`). What lets a
+stop the pre-0.21 recorder thinned to fixes 18-200 s apart collapse instead of drawing a cloud of jumps.
+
+**Isolated far fix** — `stats/smoothing/IsolatedFixes.kt`: a run too short to smooth (1-2 fixes)
+whose joins to the drawn points before and after both exceed max(100 m, 5x its accuracy) and twice the
+straight line between those neighbours. Drawn on that line at its own time, weight minimal; stored,
+exported and shown raw (smoothing off) unchanged. Without it the continuous line
+(`continuousLineOf`) drew it as an out-and-back needle.
 
 **Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
 measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each

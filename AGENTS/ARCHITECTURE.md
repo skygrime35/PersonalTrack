@@ -152,7 +152,9 @@ over France, geometry untouched) always, then `RobustTrackSmoother` (`stats/smoo
 velocity RTS per run, accuracy-weighted positions, Doppler speed and bearing as velocity measurements,
 a zero-velocity update at standstill, IRLS passes with Huber then Cauchy weights, walking fixes
 denser than 3 s weighted as correlated, the smoothed heading written into each drawn point's
-`bearingDeg` for `map/TrackCurves`) for what a map
+`bearingDeg` for `map/TrackCurves`; a run ends at a gap over 15 s unless the Doppler says the
+receiver stood still across it, never at a shorter segment break, and a 1-2 fix run far off its
+neighbours' line is drawn on it, `IsolatedFixes`) for what a map
 draws when `SettingsRepository.smoothedTracksEnabled` (default `true`) is on. Off, the map draws the
 stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculator`,
 `HudAggregationCalculator`, 3 m ascent/descent hysteresis) and the GPX export read `mslCorrected`
