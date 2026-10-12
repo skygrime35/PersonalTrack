@@ -46,8 +46,14 @@ the logs could see it: the data and the filters were right, only the GPU output 
   `lineDasharray` drew the join (magenta) at once. So data, filter and layer were right and only the
   dash pattern drew nothing. The direction "Animated" flow layer, also a constant `lineDasharray`,
   was not visible either on the same screen.
-- Not established: whether this is specific to the emulator's SwiftShader GL path or also hits real
-  GPUs on 13.4.1. The fix does not depend on it.
+- 2026-10-12, later: established as emulator-only. Under `-gpu swiftshader_indirect` MapLibre
+  draws no atlas-textured primitive: no `line-dasharray`, no symbol icon (the direction chevrons) and
+  no text label (the base map has no street or place name at all). The same APK and user data, the
+  emulator restarted with `-gpu swangle_indirect` (`GPU Identifier: ... ANGLE (Google, Vulkan 1.3.0
+  (SwiftShader Device (Subzero)))`), draw the labels, the chevrons and the constant-dasharray
+  direction flow on the trip detail (screens `runs/heatmap-flow/swangle-detail-*.png` of the emulator
+  tooling). The dash-geometry fix stays: it is correct on every GPU and keeps the dashed joins
+  checkable on any emulator.
 
 ## Fix
 
@@ -66,6 +72,10 @@ flag, filter expressions).
 
 - ADR `AGENTS/adr/0006-record-everything-robust-smoothing.md` (addendum on dashed joins)
 - `AGENTS/errors/recording/2026-10-12-empty-space-between-trace-parts.md` (the rule this defect broke)
-- `TODO.md` §2 (the direction flow, also a `line-dasharray`, not seen on the emulator either)
+- `TODO.md` §2 (the direction flow and chevrons, closed as emulator-only)
+- `AGENTS/errors/tooling/2026-10-12-emulator-segfault-swiftshader-heatmap.md` (the same emulator GL
+  path crashing the emulator)
 - Lesson: never ship a MapLibre paint feature (`line-dasharray` here) checked only by
-  `queryRenderedFeatures` or by JVM tests; look at the pixels on the emulator.
+  `queryRenderedFeatures` or by JVM tests; look at the pixels on the emulator, started with
+  `-gpu swangle_indirect`: `swiftshader_indirect` hides every dash, icon and label, so a missing one
+  there proves nothing.

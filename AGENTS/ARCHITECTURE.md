@@ -94,8 +94,8 @@ line, a straight join across each break (`map/TrackGeometry.kt` `continuousLineO
 pair calculators keep the cross-segment pair too). A join over 60 s or 300 m is drawn dashed
 (`DashedJoins`, `tripFeaturesOf`: features flagged `dashedJoin` whose geometry is the dashes themselves,
 `DashedJoins.dashesOf`, drawn by a twin of each line layer, `map/DashedJoinLayers.kt`; no
-`line-dasharray`, which drew nothing on MapLibre Native 13.4.1 on the emulator; the direction chevrons
-and flow skip them). Different trips are never joined. Inside a segment, a
+`line-dasharray`, which drew nothing on the emulator's `-gpu swiftshader_indirect` GL path (no icon
+or label either there; `swangle_indirect` draws all three); the direction chevrons and flow skip them). Different trips are never joined. Inside a segment, a
 pair whose two points carry a heading (`TrackPoint.bearingDeg`: the smoothed heading on a smoothed
 track) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves.kt`, called by
 `continuousLineOf`; at least one end at 2.5 m/s, so walking keeps chords): display only, the point
