@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.23.0] - 2026-10-12
 ### Changed
 - A trip's line is drawn dashed across a gap of more than a minute or more than 300 m (signal loss,
   auto-pause, resumed or merged trip), so an unknown stretch reads as such; shorter gaps stay a solid
