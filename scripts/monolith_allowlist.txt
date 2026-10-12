@@ -23,7 +23,6 @@ app/src/main/kotlin/com/personaltrack/ui/record/MarkPointSheet.kt  # 360 LOC fil
 app/src/main/kotlin/com/personaltrack/ui/offline/OfflineMapsScreen.kt  # 414 LOC file, OfflineAreaCard() 101 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/AddOfflineAreaScreens.kt  # 244 LOC file, AddPacksScreen() 102 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/AddCustomAreaScreen.kt  # 276 LOC file, CustomAreaControls() 123 LOC
-app/src/main/kotlin/com/personaltrack/ui/settings/SettingsScreen.kt  max=663  # 663 LOC file, SettingsScreen() 127 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/history/HistoryScreen.kt  # 380 LOC file, HistoryListScreen() 132 LOC
 app/src/main/kotlin/com/personaltrack/ui/history/TripDetailScreen.kt  # 520 LOC file, TripDetailScreen() 369 LOC
 app/src/main/kotlin/com/personaltrack/ui/stats/StatsScreen.kt  # 447 LOC file, biggest fn under 75 LOC (file-size only)
