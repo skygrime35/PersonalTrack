@@ -354,3 +354,14 @@ needles 17 -> 10 (left: 5 at driving speed, possibly real manoeuvres; 4 next to 
 motion or no speed, which could be a real start; 1 three-fix run holding a fix without speed), drawn
 length over pairs whose Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less)
 39.7 -> 18.8 km, total drawn 4474 -> 4453 km.
+
+**Final state of the pass** (run `20261012T235414Z-final-todo-pass`, all three sets, images; scored
+against `20261012T213947Z-base-0.23.0-zigzag-abs` and, for SYNTHETIC, `20261012T231325Z-base-stops`):
+decision 0.9830 (TUNING 0.9868, SYNTHETIC 0.9742), HOLDOUT 0.9895, no hard constraint violated, no
+moving gap or spurious break added. Done: steps 0 (metric), 1, 2, 3, 6c, 7b, plus the display-only
+items (raw view straight, coloured curves). Left open: slow-walk moving time (step 4). Risks: the stop
+fixes (6c, 7b) were tuned on synthetic stops and checked on one owner's backup; a phone that reports a
+still Doppler while moving would now be held still within 3 fixes of such readings (none in the 41 real
+traces: every real cell's offset and corners unchanged); the curve distance assumes the smoothed
+headings, so a pair the map curves wrongly is also measured wrongly (at most the arc / chord ratio of
+one pair, a few percent of it).
