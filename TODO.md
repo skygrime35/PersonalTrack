@@ -54,8 +54,8 @@ _(empty)_
   Every entry there is debt, not an endorsement. Read the list — it records each file's measured
   LOC and its biggest function — before working in a listed file, and split it in the same commit
   whenever the change already touches its structure. Worst first (file LOC / biggest function,
-  2026-10-12): `ui/record/RecordScreen.kt` 1032 / `RecordingContent()` 588 ·
-  `ui/map/GlobalMapScreen.kt` 961 / `GlobalMapScreen()` 629 · `ui/settings/SettingsScreen.kt` 663
+  2026-10-12): `ui/record/RecordScreen.kt` 1030 / `RecordingContent()` 588 ·
+  `ui/map/GlobalMapScreen.kt` 959 / `GlobalMapScreen()` 629 · `ui/settings/SettingsScreen.kt` 663
   · `ui/common/WaypointRelocate.kt` 617 / `RelocateContent()` 460 ·
   `ui/common/WaypointDetailSheet.kt` 558 / `WaypointDetailSheet()` 386 ·
   `ui/history/TripDetailScreen.kt` 520 / `TripDetailScreen()` 369. Target: zero active entry.

@@ -14,6 +14,8 @@ object AltitudeTrackCalculator {
         val toLat: Double,
         val toLon: Double,
         val altitudeM: Double,
+        /** The pair is a long `segment` break, drawn dashed ([DashedJoins]). */
+        val dashedJoin: Boolean = false,
     )
 
     /**
@@ -37,7 +39,7 @@ object AltitudeTrackCalculator {
             val prev = points[i - 1]
             val curr = points[i]
             val altitude = pairAltitude(prev.altitude, curr.altitude) ?: continue
-            result += AltitudeSegment(prev.lat, prev.lon, curr.lat, curr.lon, altitude)
+            result += AltitudeSegment(prev.lat, prev.lon, curr.lat, curr.lon, altitude, DashedJoins.isDashed(prev, curr))
         }
         return result
     }

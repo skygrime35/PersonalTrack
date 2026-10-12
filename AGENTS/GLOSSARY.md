@@ -29,7 +29,13 @@ GPS gap. A segment break is declared when the gap between two stored points exce
 resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
 distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
 a trip is drawn as one continuous line, a straight join across each break
-(`map/TrackGeometry.kt` `continuousLineOf`).
+(`map/TrackGeometry.kt` `continuousLineOf`), dashed when long (**Dashed join**).
+
+**Dashed join** — a join of the continuous line across a `segment` break whose ends are more than
+60 s or 300 m apart (`map/TrackGeometry.kt` `DashedJoins.MIN_GAP_MILLIS`, `MIN_CHORD_METERS`): drawn
+dashed, from the last point before the break to the first after it, by the dashed twin of each line
+layer (`map/DashedJoinLayers.kt`; trip, overlay, merge preview, SPEED and ALTITUDE). A shorter join
+stays solid. Shows where the path is unknown without leaving empty space.
 
 **Moving time** — elapsed time that counts as movement. Canonical gap gate in
 `core/TrackSegments.kt`: `MAX_MOVING_GAP_MILLIS = 60_000L`, and

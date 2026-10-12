@@ -222,3 +222,19 @@ existing stored totals are untouched until such an operation (`MetricsHealer` un
 recordings in ultra-precision measure across short delivery holes with the merged runs. Not fixed:
 dense Doppler-still wander (39.7 km on the backup) and 50-100 m single fixes at a standstill between
 long holes (`TODO.md` §8).
+
+## Addendum (2026-10-12): long joins are dashed
+
+Owner decision, after the needle fix above: the continuous line keeps joining every break, but a join
+across a gap whose ends are more than 60 s or 300 m apart is drawn dashed (`map/TrackGeometry.kt`
+`DashedJoins.MIN_GAP_MILLIS`, `MIN_CHORD_METERS`), so a long signal loss, an auto-pause, a resume or a
+merge reads as "path unknown here" without leaving empty space; a shorter join (a tunnel, a delivery
+hiccup) stays solid. `tripFeaturesOf` splits a trip into solid parts (each drawn by `continuousLineOf`,
+curves and short joins included) and two-point dashed joins that meet them end to end, flagged by a
+`dashedJoin` feature property; every line layer (trip line live and in detail, the global map overlay,
+the merge preview, the SPEED and ALTITUDE pair layers) filters the flag out and gets a dashed twin
+layer on the same source that draws only those features (`map/DashedJoinLayers.kt`). Two layers rather
+than a data-driven `line-dasharray`, whose support on MapLibre Native 13.4 is not verified: a constant
+dash pattern on its own layer works on every version. The
+geometry split is JVM-tested (`DashedJoinsTest`); the layers are checked on the emulator. The direction
+chevrons and flow read the trip source as before, so they also run along a dashed join.

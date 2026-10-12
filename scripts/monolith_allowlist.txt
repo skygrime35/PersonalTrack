@@ -18,7 +18,7 @@
 app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell() 112 LOC
 app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
 app/src/main/kotlin/com/personaltrack/map/TrackMap.kt  # 91 LOC file, TrackMap() 84 LOC
-app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1032  # 1032 LOC file, RecordingContent() 588 LOC (2026-10-12)
+app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1030  # 1030 LOC file, RecordingContent() 588 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/record/MarkPointSheet.kt  # 360 LOC file, MarkPointSheet() 226 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/OfflineMapsScreen.kt  # 414 LOC file, OfflineAreaCard() 101 LOC
 app/src/main/kotlin/com/personaltrack/ui/offline/AddOfflineAreaScreens.kt  # 244 LOC file, AddPacksScreen() 102 LOC
@@ -31,6 +31,6 @@ app/src/main/kotlin/com/personaltrack/ui/common/WaypointDetailSheet.kt  # 558 LO
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointStylePicker.kt  # 283 LOC file, WaypointStylePicker() 82 LOC
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointDateTime.kt  # 212 LOC file, WaypointAdvancedSection() 126 LOC
 app/src/main/kotlin/com/personaltrack/ui/common/WaypointRelocate.kt  max=617  # 617 LOC file, RelocateContent() 460 LOC (2026-10-12)
-app/src/main/kotlin/com/personaltrack/ui/map/GlobalMapScreen.kt  max=961  # 961 LOC file, GlobalMapScreen() 629 LOC (2026-10-12)
+app/src/main/kotlin/com/personaltrack/ui/map/GlobalMapScreen.kt  max=959  # 959 LOC file, GlobalMapScreen() 629 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/stats/charts/PeriodBarChart.kt  # 154 LOC file, PeriodBarChart() 119 LOC
 app/src/main/kotlin/com/personaltrack/map/dem/DemTileStore.kt  # 161 LOC file, deleteArea() 182 LOC

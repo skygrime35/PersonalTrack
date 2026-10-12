@@ -7,6 +7,12 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- A trip's line is drawn dashed across a gap of more than a minute or more than 300 m (signal loss,
+  auto-pause, resumed or merged trip), so an unknown stretch reads as such; shorter gaps stay a solid
+  line and a trip still never shows empty space. Every map: recording, trip detail, global map, merge
+  preview, speed and altitude colouring.
+
 ### Fixed
 - Smoothed tracks no longer draw a long needle at a signal break: a fix alone between two gaps and far
   off its neighbours' line (out and back) is drawn on that line, and still stored and exported as

@@ -1,5 +1,8 @@
 package com.personaltrack.map
 
+import com.personaltrack.core.Geo
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
@@ -20,7 +23,8 @@ import org.maplibre.geojson.Point
  * `trkseg`). Different trips stay different features, never joined.
  *
  * Inside a segment, a pair whose two points both carry a heading is drawn as a curve rather than a
- * chord ([TrackCurves]); a break is always a straight join.
+ * chord ([TrackCurves]); a break is always a straight join, drawn dashed when long ([DashedJoins],
+ * [tripFeaturesOf]).
  *
  * A single point still needs to draw: a correctly recorded position must never be invisible. It is
  * emitted as a degenerate two-point [LineString] over the same coordinate, which every caller's
@@ -30,4 +34,69 @@ internal fun continuousLineOf(points: List<TrackRenderer.TrackPoint>): LineStrin
     if (points.isEmpty()) return null
     val coords = if (points.size == 1) points + points else TrackCurves.densify(points)
     return LineString.fromLngLats(coords.map { Point.fromLngLat(it.lon, it.lat) })
+}
+
+/**
+ * Where the continuous line crosses a gap long enough that the path in between is unknown, it is
+ * drawn dashed: a `segment` break whose two ends are more than [MIN_GAP_MILLIS] apart in time or
+ * [MIN_CHORD_METERS] apart on the ground (a long signal loss, an auto-pause, the resume or merge of a
+ * trip). A shorter break (a tunnel, a delivery hiccup) stays a solid join: there the straight line is
+ * where the user went to within the fixes' own noise. Never empty space: a dashed join still runs from
+ * the last point before the break to the first after it. Owner decision (2026-10-12).
+ */
+internal object DashedJoins {
+    const val MIN_GAP_MILLIS = 60_000L
+    const val MIN_CHORD_METERS = 300.0
+
+    /** GeoJSON property telling a dashed join (true) from a solid part of the line (false). */
+    const val PROPERTY = "dashedJoin"
+
+    /** True when the pair ([a], [b]), consecutive in one trip, is a join to draw dashed. A point
+     *  without a timestamp is judged on the chord alone. */
+    fun isDashed(
+        a: TrackRenderer.TrackPoint,
+        b: TrackRenderer.TrackPoint,
+    ): Boolean {
+        if (a.segment == b.segment) return false
+        val from = a.ts
+        val to = b.ts
+        if (from != null && to != null && to - from > MIN_GAP_MILLIS) return true
+        return Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon) > MIN_CHORD_METERS
+    }
+}
+
+/**
+ * One trip's line as features, [DashedJoins.PROPERTY] set on each: every stretch between two dashed
+ * joins drawn by [continuousLineOf] (its short joins solid, its bends curved), and every dashed join
+ * as its own two-point line from the last point before it to the first after it, so the parts meet
+ * end to end. Empty for an empty trip.
+ */
+internal fun tripFeaturesOf(points: List<TrackRenderer.TrackPoint>): List<Feature> {
+    val features = ArrayList<Feature>()
+    var start = 0
+    for (k in 1..points.size) {
+        if (k < points.size && !DashedJoins.isDashed(points[k - 1], points[k])) continue
+        continuousLineOf(points.subList(start, k))?.let { features += feature(it, dashed = false) }
+        if (k < points.size) {
+            val join = listOf(points[k - 1], points[k]).map { Point.fromLngLat(it.lon, it.lat) }
+            features += feature(LineString.fromLngLats(join), dashed = true)
+        }
+        start = k
+    }
+    return features
+}
+
+private fun feature(
+    line: LineString,
+    dashed: Boolean,
+): Feature = Feature.fromGeometry(line).also { it.addBooleanProperty(DashedJoins.PROPERTY, dashed) }
+
+/** Every trip of [tracksByTrip] as [tripFeaturesOf] features in one collection, each tagged by [tag]
+ *  with its trip id (a property the layer reads). Different trips are never joined. */
+internal fun tripsFeatureCollection(
+    tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+    tag: (Feature, Long) -> Unit,
+): FeatureCollection {
+    val features = tracksByTrip.flatMap { (tripId, points) -> tripFeaturesOf(points).onEach { tag(it, tripId) } }
+    return FeatureCollection.fromFeatures(features)
 }
