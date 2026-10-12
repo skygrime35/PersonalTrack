@@ -42,8 +42,9 @@ class LiveSmoothedTotalsTest {
             live.append(it)
             largest = maxOf(largest, live.bufferedPoints)
         }
-        // Freeze age (60 s) + the smoother's overlap (60 s) + a margin, at 1 Hz.
-        assertTrue("held $largest points", largest <= 130)
+        // Freeze age (60 s) + the smoother's overlap (60 s) + the bearing tally's context (30 s) and
+        // batching (15 s) + a margin, at 1 Hz.
+        assertTrue("held $largest points", largest <= 175)
     }
 
     @Test

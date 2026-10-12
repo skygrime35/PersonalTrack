@@ -175,12 +175,11 @@ _(empty)_
   view included, so `map/TrackCurves` never curves it). Original entry: `toTrackPoint` carried the
   stored Doppler bearing, so raw fixes curved under the same guards, a broken bearing stream included.
 
-- [ ] **The live tail decides the bearing verdict on its own window** (`RobustTrackSmoother.smoothTail`,
-  `BearingConsistency`): a 60 s window of a real phone with streaks of bearings that disagree with its
-  positions can be called broken while the whole trip is not, so the live trace and the live totals
-  are smoothed speed-only there. Bench: live vs stored distance 0.07 -> 0.70 % at worst (Samsung A52,
-  Hervanta, 1 s), under the 2 % the pipeline tests allow; sound phones unaffected. A verdict carried
-  over from the frozen prefix would remove it.
+- [x] **The live tail decides the bearing verdict on its own window** (closed 2026-10-12: the live
+  drawing and totals carry the history's counts, `BearingTally`; live vs stored distance at worst
+  0.70 -> 0.13 % on TUNING, 0.36 -> 0.09 % held out, score unchanged). Original entry: a 60 s window of
+  a phone with streaks of bearings disagreeing with its positions was called broken while the whole
+  trip was not (Samsung A52, Hervanta, 1 s).
 
 - [x] **Tight urban drives at 7 s measure short** (closed 2026-10-12: distance follows the drawn
   curve, `HeadingCurves.lengthRatio`; sound urban drive at 7 s -5.1 -> -2.0 %, real drives at 7 s mean

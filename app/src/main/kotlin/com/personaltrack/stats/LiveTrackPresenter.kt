@@ -1,6 +1,7 @@
 package com.personaltrack.stats
 
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.smoothing.BearingTally
 import com.personaltrack.stats.smoothing.RobustTrackSmoother
 
 /**
@@ -58,10 +59,13 @@ data class LiveTrack(
 class LiveTrackPresenter(
     /** [TrackPresenter.mslCorrected] in production; injectable so tests can count the work done. */
     private val mslCorrected: (List<TrackPointEntity>) -> List<TrackPointEntity>,
-    /** The points from the given index on, smoothed ([RobustTrackSmoother.smoothTail]); injectable
-     *  so tests can count the work done. */
+    /** The bearing counts of the history before each tail's window ([BearingTally]), reset with the
+     *  presentation. */
+    private val bearingTally: BearingTally = BearingTally(),
+    /** The points from the given index on, smoothed ([RobustTrackSmoother.smoothTail], the bearing
+     *  stream judged with [bearingTally]); injectable so tests can count the work done. */
     private val smoothTail: (List<TrackPointEntity>, Int) -> List<TrackPointEntity> = { points, from ->
-        RobustTrackSmoother.smoothTail(points, from).applyTo(points)
+        RobustTrackSmoother.smoothTail(points, from, bearingTally).applyTo(points)
     },
 ) {
     private var tripId: Long? = null
@@ -107,6 +111,7 @@ class LiveTrackPresenter(
         if (!smoothed) return LiveTrack(tripId, recordedSnapshot, straight.toList())
 
         val edited = unchanged < previousSize
+        if (edited) bearingTally.reset()
         truncate(frozen, unchanged)
         val lastRun = lastResmoothMillis
         if (edited || lastRun == null || nowMillis - lastRun >= RESMOOTH_INTERVAL_MILLIS) {
@@ -145,6 +150,7 @@ class LiveTrackPresenter(
         frozen.clear()
         tail.clear()
         lastResmoothMillis = null
+        bearingTally.reset()
     }
 
     private fun truncate(

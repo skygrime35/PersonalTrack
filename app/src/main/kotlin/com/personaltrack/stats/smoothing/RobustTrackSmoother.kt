@@ -61,19 +61,26 @@ object RobustTrackSmoother {
      * arrived, and the truncated window shifted the tail start by at most 0.52 m against a full
      * [smooth] of the same list (a few centimetres at bike and car speeds): the seam stays well
      * inside the fixes' own noise.
+     *
+     * With a [tally], the bearing stream is judged on the counts of the history before the window as
+     * well as the window's own ([BearingTally]), as a full [smooth] judges the whole trip.
      */
     fun smoothTail(
         points: List<TrackPointEntity>,
         fromIndex: Int,
+        tally: BearingTally? = null,
     ): SmoothedTrack {
         require(fromIndex in 0..points.size) { "fromIndex $fromIndex outside 0..${points.size}" }
-        return smoothWindow(points, tailWindowStart(points, fromIndex), fromIndex)
+        val windowStart = tailWindowStart(points, fromIndex)
+        tally?.advance(points, windowStart)
+        return smoothWindow(points, windowStart, fromIndex, tally?.counts())
     }
 
     private fun smoothWindow(
         points: List<TrackPointEntity>,
         windowStart: Int,
         outputFrom: Int,
+        priorBearingCounts: IntArray? = null,
     ): SmoothedTrack {
         val size = points.size - outputFrom
         val track =
@@ -88,7 +95,7 @@ object RobustTrackSmoother {
             )
         if (size == 0) return track
         val runner = RunSmoother(longestRunLength(points, windowStart))
-        val bearingCounts = IntArray(2)
+        val bearingCounts = priorBearingCounts ?: IntArray(2)
         forEachRun(points, windowStart) { from, to -> runner.countBearings(points, from, to - from, bearingCounts) }
         val bearingStreamBroken = BearingConsistency.isBroken(bearingCounts)
         val shortRuns = ArrayList<IntRange>()

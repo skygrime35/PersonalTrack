@@ -274,3 +274,11 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    7 s 0.134 -> 0.085 % mean error (held out 0.16 -> 0.09 %), walking unchanged (no curve under
    2.5 m/s); decision 0.9867, HOLDOUT 0.9937. Moving time unchanged. Stored trips keep their distance
    until an operation recomputes it.
+5. **A live tail inherits the trip's bearing verdict** (`stats/smoothing/BearingTally`). The live
+   drawing (`LiveTrackPresenter`) and the live totals (`LiveSmoothedTotals`) keep the
+   `BearingConsistency` counts of the history before each tail's window, counted once with 30 s of
+   chord context, and `smoothTail` judges the stream on those plus the window's own, as the stored
+   figure's full smoothing judges the whole trip. Bench: live vs stored distance at worst 0.70 ->
+   0.13 % (TUNING walk 1 s; the Samsung A52 at Hervanta 0.70 -> 0.05 %), held out 0.36 -> 0.09 %;
+   score unchanged (0.9867 / 0.9937), runtime per fix within noise. The live totals keep 45 s more
+   history for it (at most 175 points at 1 Hz).
