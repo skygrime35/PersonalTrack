@@ -9,6 +9,7 @@ import com.personaltrack.recording.baseline.Baseline020AutoPause
 import com.personaltrack.recording.baseline.Baseline020Processor
 import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.smoothing.LegacyTrackSmoother
+import com.personaltrack.stats.smoothing.SmoothedTotals
 
 /** What one recording pipeline made of a fix stream. */
 internal class ReplayResult(
@@ -72,6 +73,25 @@ internal fun replayCurrent(
         finalMovingMillis = final.movingTimeMillis,
         dotLat = dotLat,
         dotLon = dotLon,
+    )
+}
+
+/**
+ * A trip as an older recorder stored it ([stored], one trip, ts-ascending), as the app shows it now:
+ * the production [TrackPresenter] for the drawn trace, and the totals a trip operation (crop, split,
+ * merge) would recompute and store ([SmoothedTotals]), reported as both live and final.
+ */
+internal fun presentStored(stored: List<TrackPointEntity>): ReplayResult {
+    val totals = SmoothedTotals.of(stored)
+    return ReplayResult(
+        stored = stored,
+        drawn = TrackPresenter().present(stored, smoothed = true),
+        liveDistanceMeters = totals.distanceMeters,
+        liveMovingMillis = totals.movingTimeMillis,
+        finalDistanceMeters = totals.distanceMeters,
+        finalMovingMillis = totals.movingTimeMillis,
+        dotLat = DoubleArray(stored.size) { stored[it].lat },
+        dotLon = DoubleArray(stored.size) { stored[it].lon },
     )
 }
 

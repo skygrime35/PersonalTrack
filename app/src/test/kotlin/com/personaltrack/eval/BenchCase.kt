@@ -2,6 +2,7 @@ package com.personaltrack.eval
 
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.recording.ReplayResult
+import com.personaltrack.recording.presentStored
 import com.personaltrack.recording.replayCurrent
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -58,7 +59,7 @@ internal object BenchCase {
         val intervalMillis = intervalSeconds * 1_000L
         val delivered = if (trace.fixedIntervalSeconds != null) trace.fixes else resample(trace.fixes, intervalMillis)
         val started = System.nanoTime()
-        val replay = replayCurrent(delivered, intervalMillis)
+        val replay = if (trace.prerecorded) presentStored(delivered) else replayCurrent(delivered, intervalMillis)
         val runtimeMs = (System.nanoTime() - started) / 1e6
         return measure(trace, intervalSeconds, delivered, replay, runtimeMs)
     }
@@ -119,6 +120,7 @@ internal object BenchCase {
         metrics["truth_coverage"] = coverage
         metrics.putAll(totalsMetrics(truth, delivered, replay, truthMeters, first, last, coverage >= MIN_COVERAGE_FOR_TOTALS))
         metrics.putAll(gapMetrics(truth, delivered, replay.drawn, intervalSeconds * 1_000L))
+        metrics.putAll(DrawnArtifacts.of(replay.drawn, truth))
         metrics["runtime_ms"] = runtimeMs
         metrics["runtime_us_per_fix"] = 1000.0 * runtimeMs / delivered.size
         return CaseResult(

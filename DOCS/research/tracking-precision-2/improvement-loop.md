@@ -242,6 +242,66 @@ SYNTHETIC set extended with the bad-bearing scenarios (`bench.md`, scenario addi
   under the 2 % the pipeline tests allow. Finding, not changed: the sound urban drive at 7 s
   measures -5.1 % distance (the smoothed points' chords through a 4-fix roundabout and 8 m corners).
 
+## Break patterns from a real backup (2026-10-12, after 0.22.1)
+
+A private replay of the owner's backup (0.18 to 0.22 recordings, about 280 000 points; the data never
+leaves the host, only aggregates are reported) through the 0.22.1 display path found four defects
+around breaks, all from one rule: the smoother cut a run at every `segment` change and every gap over
+15 s, and copied any run under 3 points raw. Since 0.21.1 joins every break, a raw fix alone between
+two holes became part of the line. Same protocol, on a SYNTHETIC set extended with the break-pattern
+scenarios (`bench.md`, scenario addition); baseline 0.22.1 on that set, runs
+`20261012T123648Z-base-0.22.1-breaks` and `20261012T124051Z-base-0.22.1-breaks-holdout`. Every
+candidate below left TUNING and HOLDOUT at 1.000 (real traces have none of these patterns); decision
+scores are against that baseline.
+
+| iteration | change | decision | result |
+|---|---|---|---|
+| 1 (D1) | `IsolatedFixes`: a run under 3 points whose two joins both exceed max(100 m, 5x accuracy) and twice the neighbours' chord is drawn on that chord, at its own time | 0.99015 | accepted |
+| 2 (D2a) | `RunInputs`: the first or last 1-2 fixes of a run, past a jump over 50 m and 15 m/s while the Doppler at both ends reads under 0.5 m/s, start at the smallest weight | 0.9906 | rejected: on the burst scenario's 3-fix run the majority is the jump, so the sound fix was demoted (needle 69 -> 117 m) |
+| 3 (D3a) | stationary bridge: a gap over 15 s in one segment, Doppler under 0.5 m/s at both ends, chord within max(30 m, 3x accuracy), stays in the run, modelled as a 15 s step | 0.9867 | superseded by 4 |
+| 4 (D3b) | same, modelled as a 5 s step | 0.98487 | accepted |
+| 5 (D4) | a `segment` change within 15 s no longer cuts the run | 0.98179 | accepted |
+| 6 (D2c) | iteration 2 on top of 5, demoting only an outer side smaller than the inner one | 0.98175 | accepted (marginal: burst distance 7.0 -> 6.1 %) |
+| 7 (D3c) | the bridged step uses the stillness process noise from the first pass | 0.98165 | accepted |
+| 8 (D3e) | iteration 7 with a 15 s modelled step | 0.9819 | rejected (stops drawn 2-3x longer) |
+| 9 (D3f) | zero-velocity update at both bridge ends held to 0.2 m/s (old trips store no speed accuracy: 1 m/s fallback) | 0.98127 | accepted |
+
+Iteration 2 was taken in the requested order and failed for a reason iteration 5 removes: the owner's
+run-end jump sat in a 3-fix segment cut by a 6 s and a 10 s hole; merged into the next run (iteration
+5) the jump becomes a minority that the reweighting already drops, and iteration 6 only tightens it.
+Iteration 1 took the geometric test rather than a robust test across holes under 60 s: the needle is
+a shape, whatever the holes last (the owner's alternating fixes 67-849 s apart at a standstill are
+needles too), and it needs no change to the runs, so iteration 5 stays a separate decision.
+
+**Final state** (runs `20261012T132031Z-final-breaks`, all sets, images, and
+`20261012T132232Z-final-breaks-holdout`): decision 0.9813 (TUNING 1.0000, SYNTHETIC 0.9376), HOLDOUT
+1.0000, no hard constraint violated, no moving gap or spurious break added. Per break scenario,
+baseline -> final:
+
+| scenario | needles (longest) | still drawn (m) | cross max (m) | distance err (%) |
+|---|---|---|---|---|
+| walk, far fix between outages @1s | 1 (889 m) -> 0 | 0 | 847 -> 4 | 149.1 -> 0.3 |
+| car urban, far fix between outages @7s | 1 (671 m) -> 0 | 0 | 666 -> 80 | 46.3 -> -20.0 |
+| walk, run-end jump at a stop @1s | 0 -> 0 | 7.4 -> 7.4 | 3.2 -> 3.2 | 0.6 -> 0.6 |
+| walk, 0.18-style burst with a run-end jump @1s | 1 (69 m) -> 0 | 185 -> 52 | 70 -> 12 | 24.7 -> 6.1 |
+| walk, sparse 0.18-style stop @7s | 0 -> 0 | 168 -> 2 | 18.6 -> 7.5 | 21.2 -> 2.8 |
+| car, sparse 0.18-style stop @7s | 0 -> 0 | 116 -> 3 | 23.3 -> 23.3 | 0.8 -> -0.8 |
+| walk, 1 s dropouts 4-10 s @1s | 0 -> 0 | 0 | 50.4 -> 5.9 | 17.3 -> 1.6 |
+| car, 1 s dropouts 4-10 s @1s | 0 -> 0 | 0 | 13.5 -> 11.7 | 0.5 -> 0.2 |
+
+Cells: SYNTHETIC walk 1 s 0.799, walk 7 s 0.884, car 7 s 0.928, car 1 s 1.015 (the car dropouts'
+one corner 20.9 -> 22.3 m: a curve is never drawn across a segment break, and the bad-bearing urban
+car's 12 s outage now inside one run, distance 0.01 -> -0.32 %). The urban car far fix measures -20 %
+because its two outages (63 s) hide a corner the chord cuts; the needle had counted +46 %.
+
+**Owner backup, before (0.22.1) -> after** (private replay, aggregates only): needles (up to 3 points,
+legs over max(50 m, 3x accuracy)) 29 -> 17, over 100 m 7 -> 0, longest 702 -> 98 m; drawn length
+while the Doppler read under 0.5 m/s at both ends of a pair 118.7 -> 55.4 km, of which the stops
+iteration 9 bridges 63.8 -> 5.2 km; raw-copied fixes 5.3 -> 0.9 %. Left: 39.7 km of dense (gaps of
+15 s or less) Doppler-still wander that was already smoothed and still follows its 20-60 m scatter,
+and 50-100 m single fixes at a standstill between long holes, under the isolated-fix threshold
+(`TODO.md` §8).
+
 ## Risks
 
 - **Dataset bias.** Every car trace is a 2020 Pixel 4 / Mi 8 on Bay Area freeways and arterials: no

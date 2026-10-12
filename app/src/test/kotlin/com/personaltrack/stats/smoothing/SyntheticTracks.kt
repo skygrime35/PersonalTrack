@@ -59,6 +59,31 @@ internal class Scenario(
     val correlatedShare: Double = 0.4,
     /** What the device reports as the bearing, wherever it reports one ([BearingFault]). */
     val bearingFault: BearingFault = BearingFault.NONE,
+    /** More seconds without any fix, on top of [gapSeconds]. */
+    val extraGaps: List<ClosedFloatingPointRange<Double>> = emptyList(),
+    /** Fixes the scenario corrupts after drawing them ([FixEdit]). */
+    val edits: List<FixEdit> = emptyList(),
+    /**
+     * The fixes are a trip as an older recorder stored it, not a delivery stream: the bench presents
+     * them as stored instead of replaying them through the current recorder, and they carry no
+     * bearing and no speed accuracy (as before 0.21).
+     */
+    val prerecorded: Boolean = false,
+    /** For [prerecorded] fixes: a new `segment` after every gap longer than this (the old recorder's
+     *  break rule); null keeps one segment. */
+    val segmentGapSeconds: Int? = null,
+) {
+    /** No fix at all at [second] ([gapSeconds], [extraGaps]). */
+    fun isSilent(second: Int): Boolean = gapSeconds?.contains(second.toDouble()) == true || extraGaps.any { second.toDouble() in it }
+}
+
+/** The fix of [second] moved by ([east], [north]) metres, reported with [accuracy] and [speed] when given. */
+internal class FixEdit(
+    val second: Int,
+    val east: Double,
+    val north: Double,
+    val accuracy: Double? = null,
+    val speed: Double? = null,
 )
 
 /**
@@ -264,7 +289,7 @@ private fun drawFixes(
     for (second in 0..scenario.durationSeconds) {
         noise.advanceOneSecond(second)
         if (second % scenario.intervalSeconds != 0) continue
-        if (scenario.gapSeconds?.contains(second.toDouble()) == true) continue
+        if (scenario.isSilent(second)) continue
         val k = second * STEPS_PER_SECOND
         if (first < 0) first = k
         last = k
@@ -279,16 +304,18 @@ private fun drawFixes(
             } else {
                 null
             }?.let(bearingFault::reported)
+        val speedAccuracy = (scenario.dopplerSigma * (0.8 + 0.45 * random.nextDouble())).toFloat()
+        val edit = scenario.edits.firstOrNull { it.second == second }
         fixes +=
             TrackPointEntity(
                 tripId = 1L,
                 ts = BASE_TS + second * 1_000L,
-                lat = TEST_PLANE.latFromNorth(denseNorth[k] + error.north),
-                lon = TEST_PLANE.lonFromEast(denseEast[k] + error.east),
-                accuracyMeters = error.accuracy.toFloat(),
-                speedMps = measuredSpeed.toFloat(),
-                speedAccuracyMps = (scenario.dopplerSigma * (0.8 + 0.45 * random.nextDouble())).toFloat(),
-                bearingDeg = bearing?.toFloat(),
+                lat = TEST_PLANE.latFromNorth(denseNorth[k] + error.north + (edit?.north ?: 0.0)),
+                lon = TEST_PLANE.lonFromEast(denseEast[k] + error.east + (edit?.east ?: 0.0)),
+                accuracyMeters = (edit?.accuracy ?: error.accuracy).toFloat(),
+                speedMps = (edit?.speed ?: measuredSpeed).toFloat(),
+                speedAccuracyMps = speedAccuracy.takeUnless { scenario.prerecorded },
+                bearingDeg = if (scenario.prerecorded || edit?.speed != null) null else bearing?.toFloat(),
             )
         truthEast += denseEast[k]
         truthNorth += denseNorth[k]
@@ -296,6 +323,7 @@ private fun drawFixes(
         nearTurn += (max(0, k - turnWindow)..min(denseArc.size - 1, k + turnWindow)).any { denseArc[it] }
         outlier += error.outlier
     }
+    scenario.segmentGapSeconds?.let { splitSegments(fixes, it) }
     var truthLength = 0.0
     for (k in first + 1..last) truthLength += hypot(denseEast[k] - denseEast[k - 1], denseNorth[k] - denseNorth[k - 1])
     val movingSteps = (first until last).count { denseSpeed[it] > 0.0 }
@@ -312,6 +340,18 @@ private fun drawFixes(
         denseNorth,
         movingSteps * 1_000L / STEPS_PER_SECOND,
     )
+}
+
+/** A new `segment` after every gap of [fixes] longer than [gapSeconds] (an old recorder's break rule). */
+private fun splitSegments(
+    fixes: MutableList<TrackPointEntity>,
+    gapSeconds: Int,
+) {
+    var segment = 0
+    for (i in 1 until fixes.size) {
+        if (fixes[i].ts - fixes[i - 1].ts > gapSeconds * 1_000L) segment++
+        fixes[i] = fixes[i].copy(segment = segment)
+    }
 }
 
 internal const val BASE_TS = 1_700_000_000_000L

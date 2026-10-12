@@ -8,6 +8,25 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-10-12
+### Changed
+- A trip's line is drawn dashed across a gap of more than a minute or more than 300 m (signal loss,
+  auto-pause, resumed or merged trip), so an unknown stretch reads as such; shorter gaps stay a solid
+  line and a trip still never shows empty space. Every map: recording, trip detail, global map, merge
+  preview, speed and altitude colouring. Direction chevrons and the flow animation are not drawn along
+  a dashed gap.
+
+### Fixed
+- Smoothed tracks no longer draw a long needle at a signal break: a fix alone between two gaps and far
+  off its neighbours' line (out and back) is drawn on that line, and still stored and exported as
+  recorded. On the owner's history no needle over 100 m is left (was 7, the longest about 700 m).
+- Stops in trips recorded before 0.21 (a fix every 18-200 s while standing still) are drawn still
+  instead of as a cloud of straight jumps (drawn length at standstill over the history 119 -> 55 km).
+- Ultra-precision (1 s) recordings whose fixes kept pausing for a few seconds are smoothed across those
+  pauses instead of drawing the isolated fixes raw (bench: distance error +17 % -> +1.6 % on such a
+  walk). A stored trip keeps its distance and moving time until it is cropped, split or merged, which
+  now measures its stops still and no longer counts a needle.
+
 ## [0.22.1] - 2026-10-12
 ### Fixed
 - A device that reports a wrong bearing (stuck at 0 like the Android emulator, frozen, or random)

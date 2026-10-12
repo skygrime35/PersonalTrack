@@ -33,7 +33,15 @@ _(empty)_
 
 ## §2 Map
 
-_(empty)_
+- [ ] **Direction flow and chevrons not seen on the emulator**: the "Animated" flow layer
+  (`map/DirectionRenderer.kt`) is a constant `line-dasharray`, the paint feature that drew nothing on
+  MapLibre Native 13.4.1 on the emulator (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`);
+  neither the flow nor the chevrons showed on the trip detail with "Both" selected (2026-10-12). Check
+  on a real device; if the flow is missing there too, draw it without `line-dasharray`.
+- [ ] **Emulator exits when the global map switches to HALO**: twice in a row (2026-10-12, debug build
+  of `fix/owner-trip-defects`, SwiftShader GL), cycling Track: Classic -> Heatmap made the emulator
+  process vanish with no crash dump and no host OOM kill. Not seen on a device; reproduce there before
+  treating it as an app defect.
 
 ## §3 Recording
 
@@ -54,8 +62,8 @@ _(empty)_
   Every entry there is debt, not an endorsement. Read the list — it records each file's measured
   LOC and its biggest function — before working in a listed file, and split it in the same commit
   whenever the change already touches its structure. Worst first (file LOC / biggest function,
-  2026-10-12): `ui/record/RecordScreen.kt` 1032 / `RecordingContent()` 588 ·
-  `ui/map/GlobalMapScreen.kt` 961 / `GlobalMapScreen()` 629 · `ui/settings/SettingsScreen.kt` 663
+  2026-10-12): `ui/record/RecordScreen.kt` 1030 / `RecordingContent()` 588 ·
+  `ui/map/GlobalMapScreen.kt` 959 / `GlobalMapScreen()` 629 · `ui/settings/SettingsScreen.kt` 663
   · `ui/common/WaypointRelocate.kt` 617 / `RelocateContent()` 460 ·
   `ui/common/WaypointDetailSheet.kt` 558 / `WaypointDetailSheet()` 386 ·
   `ui/history/TripDetailScreen.kt` 520 / `TripDetailScreen()` 369. Target: zero active entry.
@@ -129,6 +137,26 @@ _(empty)_
   `AltitudeTrackCalculator`): the per-pair coloured features do not go through `map/TrackCurves`, so a
   coloured trip at 7 s still cuts its bends. Splitting each pair's curve into sub-pairs of the same
   colour would fix it; not JVM-measured by the bench.
+
+- [ ] **Dense Doppler-still stops still wander** (`stats/smoothing/ProcessNoise`, `RunInputs`): on the
+  owner's backup 39.7 km of drawn path remain over pairs whose Doppler reads under 0.5 m/s and whose
+  fixes are 15 s apart or less (indoor or urban standstill, fixes scattering 20-60 m with an optimistic
+  3-8 m accuracy). The stillness process noise needs the first pass to find the receiver still, which
+  the scatter prevents, and old trips' 1 m/s fallback speed sigma makes the zero-velocity update weak.
+  Holding the zero-velocity update to 0.2 m/s at every still Doppler reading (as the stationary bridge
+  does) is the candidate; it touches new recordings' stops and the slow-walk stall above, so it needs
+  its own bench iteration.
+
+- [ ] **50-100 m single fixes at a standstill between long holes still draw short needles**
+  (`stats/smoothing/IsolatedFixes`): 17 needles of 50-98 m remain on the owner's backup: 9 short runs
+  drawn raw (mostly at a standstill between holes of a minute or more), 5 drive manoeuvres at 7 s
+  inside smoothed runs (possibly real), 3 three-fix excursions at a standstill. The isolated-fix threshold is max(100 m, 5x accuracy); lowering it to 50 m has no
+  bench signal (no such scenario) and risks hiding a real short excursion during an outage.
+
+- [ ] **A curve is never drawn across a short segment break** (`map/TrackCurves`): the 1 s car with
+  4-10 s dropouts keeps a 22 m corner chord (bench) although the run now spans the breaks and the points
+  carry a heading. Allowing curves across a break of 15 s or less would conflict with the straight-join
+  rule of `continuousLineOf`; owner call.
 
 - [ ] **The raw view curves too** (smoothing off): `toTrackPoint` carries the stored Doppler bearing,
   so `map/TrackCurves` curves raw fixes under the same guards. Vertices stay the raw fixes; whether the

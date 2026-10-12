@@ -90,6 +90,8 @@ object GradientTrackRenderer {
         val toLat: Double,
         val toLon: Double,
         val value: Double,
+        /** Drawn by the dashed-join twin layer instead ([DashedJoinLayers]). */
+        val dashedJoin: Boolean = false,
     )
 
     /**
@@ -114,6 +116,7 @@ object GradientTrackRenderer {
         style: Style,
         spec: Spec,
     ) {
+        style.removeLayer(DashedJoinLayers.idOf(spec.layerId))
         style.removeLayer(spec.layerId)
         style.removeSource(spec.sourceId)
     }
@@ -140,8 +143,10 @@ object GradientTrackRenderer {
                 lineWidth(LINE_WIDTH_DP),
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
-            )
+            ).withFilter(DashedJoinLayers.solidFilter())
         TrackRenderer.addAnchored(style, layer, aboveRoads)
+        val join = DashedJoinLayers.twin(spec.layerId, spec.sourceId, lineColor(colorExpression(spec)), lineWidth(LINE_WIDTH_DP))
+        TrackRenderer.addAnchored(style, join, aboveRoads)
     }
 
     private fun featureCollection(
@@ -150,14 +155,18 @@ object GradientTrackRenderer {
     ): FeatureCollection {
         val features =
             segments.map { segment ->
+                val (fromLon, fromLat) = round6(segment.fromLon) to round6(segment.fromLat)
+                val (toLon, toLat) = round6(segment.toLon) to round6(segment.toLat)
                 val line =
-                    LineString.fromLngLats(
-                        listOf(
-                            Point.fromLngLat(round6(segment.fromLon), round6(segment.fromLat)),
-                            Point.fromLngLat(round6(segment.toLon), round6(segment.toLat)),
-                        ),
-                    )
-                Feature.fromGeometry(line).also { it.addNumberProperty(spec.propertyKey, segment.value) }
+                    if (segment.dashedJoin) {
+                        DashedJoins.dashesOf(fromLon, fromLat, toLon, toLat)
+                    } else {
+                        LineString.fromLngLats(listOf(Point.fromLngLat(fromLon, fromLat), Point.fromLngLat(toLon, toLat)))
+                    }
+                Feature.fromGeometry(line).also {
+                    it.addNumberProperty(spec.propertyKey, segment.value)
+                    it.addBooleanProperty(DashedJoins.PROPERTY, segment.dashedJoin)
+                }
             }
         return FeatureCollection.fromFeatures(features)
     }

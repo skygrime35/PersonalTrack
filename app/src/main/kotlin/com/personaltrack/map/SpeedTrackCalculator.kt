@@ -35,6 +35,8 @@ object SpeedTrackCalculator {
         val toLat: Double,
         val toLon: Double,
         val speedMps: Double,
+        /** The pair is a long `segment` break, drawn dashed ([DashedJoins]). */
+        val dashedJoin: Boolean = false,
     )
 
     /**
@@ -60,7 +62,7 @@ object SpeedTrackCalculator {
             val speed =
                 SpeedEngine.plausibleSpeedBetween(prevTs, prev.lat, prev.lon, currTs, curr.lat, curr.lon, curr.speedMps)
                     ?: continue
-            result += SpeedSegment(prev.lat, prev.lon, curr.lat, curr.lon, speed)
+            result += SpeedSegment(prev.lat, prev.lon, curr.lat, curr.lon, speed, DashedJoins.isDashed(prev, curr))
         }
         return result
     }

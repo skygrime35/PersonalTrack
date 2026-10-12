@@ -29,7 +29,14 @@ GPS gap. A segment break is declared when the gap between two stored points exce
 resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
 distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
 a trip is drawn as one continuous line, a straight join across each break
-(`map/TrackGeometry.kt` `continuousLineOf`).
+(`map/TrackGeometry.kt` `continuousLineOf`), dashed when long (**Dashed join**).
+
+**Dashed join** — a join of the continuous line across a `segment` break whose ends are more than
+60 s or 300 m apart (`map/TrackGeometry.kt` `DashedJoins.MIN_GAP_MILLIS`, `MIN_CHORD_METERS`): drawn
+dashed, from the last point before the break to the first after it: real dash geometry every 40 m
+(`DashedJoins.dashesOf`) drawn by the twin of each line layer (`map/DashedJoinLayers.kt`; trip,
+overlay, merge preview, SPEED and ALTITUDE), never a `line-dasharray`. No direction chevron or flow
+along it. A shorter join stays solid. Shows where the path is unknown without leaving empty space.
 
 **Moving time** — elapsed time that counts as movement. Canonical gap gate in
 `core/TrackSegments.kt`: `MAX_MOVING_GAP_MILLIS = 60_000L`, and
@@ -274,8 +281,8 @@ map shows. Distance and moving time are neither: they are the **Smoothed totals*
 toggle says — a display preference never redefines a stored measurement.
 
 **Robust smoother** — `stats/smoothing/RobustTrackSmoother.kt`: forward-backward
-(Rauch-Tung-Striebel) smoothing of a 2D constant-velocity model per run (a run ends at a segment
-change or a gap over 15 s), positions weighted by their reported accuracy, the Doppler speed and
+(Rauch-Tung-Striebel) smoothing of a 2D constant-velocity model per run (a run ends at a gap over
+15 s, except a **stationary bridge**; a segment change within 15 s does not end it), positions weighted by their reported accuracy, the Doppler speed and
 bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
 `smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
 history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
@@ -288,6 +295,18 @@ points of one segment so a bend is drawn as a cubic Hermite arc leaving each poi
 (`TrackRenderer.TrackPoint.bearingDeg`), not as a chord; tangent `chord / cos^2(turn / 4)`, exact on a
 circular arc. Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of
 the chord, none over 75 deg off it. Display only (`DOCS/research/tracking-precision-2/improvement-loop.md`).
+
+**Stationary bridge** — a gap over 15 s inside one segment that a run spans because the receiver
+stood still across it: Doppler under 0.5 m/s at both ends, fixes within max(30 m, 3x the worse
+accuracy) (`RobustTrackSmoother.startsNewRun`). Modelled as a 5 s still step with a zero-velocity
+update held to 0.2 m/s at both ends (`RunInputs`, `SmoothingModel.STATIONARY_BRIDGE_*`). What lets a
+stop the pre-0.21 recorder thinned to fixes 18-200 s apart collapse instead of drawing a cloud of jumps.
+
+**Isolated far fix** — `stats/smoothing/IsolatedFixes.kt`: a run too short to smooth (1-2 fixes)
+whose joins to the drawn points before and after both exceed max(100 m, 5x its accuracy) and twice the
+straight line between those neighbours. Drawn on that line at its own time, weight minimal; stored,
+exported and shown raw (smoothing off) unchanged. Without it the continuous line
+(`continuousLineOf`) drew it as an out-and-back needle.
 
 **Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
 measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each

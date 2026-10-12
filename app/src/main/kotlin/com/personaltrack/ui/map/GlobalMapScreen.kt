@@ -87,13 +87,13 @@ import com.personaltrack.map.AltitudeColorScale
 import com.personaltrack.map.AltitudeTrackCalculator
 import com.personaltrack.map.AltitudeTrackRenderer
 import com.personaltrack.map.CurrentPositionLayer
-import com.personaltrack.map.GradientTrackRenderer
 import com.personaltrack.map.HillshadeRenderer
 import com.personaltrack.map.SpeedColorScale
 import com.personaltrack.map.SpeedTrackCalculator
 import com.personaltrack.map.SpeedTrackRenderer
 import com.personaltrack.map.TrackMap
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.map.toGradientSegment
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.ui.common.AltitudeLegend
 import com.personaltrack.ui.common.FeedbackHintHost
@@ -463,9 +463,7 @@ fun GlobalMapScreen(
                         if (lastUploadedAltitudeSegments !== altitudeSegments || lastUploadedGradientStyle !== currentStyle) {
                             AltitudeTrackRenderer.update(
                                 currentStyle,
-                                altitudeSegments.map {
-                                    GradientTrackRenderer.Segment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.altitudeM)
-                                },
+                                altitudeSegments.map { it.toGradientSegment() },
                                 AltitudeColorScale.STOPS.map { stopSpec ->
                                     val altitudeAtStop =
                                         altitudeBounds.minM + stopSpec.fraction * (altitudeBounds.maxM - altitudeBounds.minM)

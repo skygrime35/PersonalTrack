@@ -105,13 +105,13 @@ class RobustTrackSmootherTest {
     }
 
     @Test
-    fun `a segment change or a gap over 15 s splits the track, so neither side is dragged`() {
+    fun `a gap over 15 s splits the track, so neither side is dragged`() {
         val random = Random(11)
         val before = (0..9).map { fix(random.nextGaussian() * 4.0, random.nextGaussian() * 4.0, it) }
-        val sameTimeNewSegment = (10..19).map { fix(5_000.0 + random.nextGaussian() * 4.0, 0.0, it, segment = 1) }
+        val newSegment = (30..39).map { fix(5_000.0 + random.nextGaussian() * 4.0, 0.0, it, segment = 1) }
         val afterGap = (60..69).map { fix(-5_000.0 + random.nextGaussian() * 4.0, 0.0, it, segment = 1) }
 
-        val track = RobustTrackSmoother.smooth(before + sameTimeNewSegment + afterGap)
+        val track = RobustTrackSmoother.smooth(before + newSegment + afterGap)
 
         (0..9).forEach { assertTrue("east ${eastOf(track, it)}", abs(eastOf(track, it)) < 20.0) }
         (10..19).forEach { assertTrue("east ${eastOf(track, it)}", abs(eastOf(track, it) - 5_000.0) < 20.0) }

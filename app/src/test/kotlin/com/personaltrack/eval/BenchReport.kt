@@ -59,6 +59,9 @@ internal object BenchAggregate {
             "live_vs_final_max_abs_pct" to BenchCase.absMax(cases.map { it.metrics["live_vs_final_pct"] as Double }),
             "moving_gaps" to cases.sumOf { it.metrics["moving_gaps"] as Int },
             "spurious_breaks" to cases.sumOf { it.metrics["spurious_breaks"] as Int },
+            "needles" to cases.sumOf { it.metrics["needles"] as Int },
+            "needle_max_m" to cases.maxOf { it.metrics["needle_max_m"] as Double },
+            "still_drawn_m" to cases.sumOf { it.metrics["still_drawn_m"] as Double },
             "runtime_us_per_fix" to 1000.0 * runtime / cases.sumOf { it.delivered.size },
         )
     }
@@ -171,13 +174,15 @@ internal class BenchMarkdown(private val label: String, private val commit: Stri
         listOf(
             "traces", "truth_km", "cross_rms_m", "cross_p95_m", "raw_cross_p95_m", "timed_rms_m", "corners", "corner_mean_m",
             "corner_p95_m", "zigzag_index_pct", "heading_jitter_rms_deg", "distance_err_mean_abs_pct", "distance_err_max_abs_pct",
-            "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "runtime_us_per_fix",
+            "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m", "still_drawn_m",
+            "runtime_us_per_fix",
         )
     private val caseColumns =
         listOf(
             "truth_km", "truth_coverage", "stored", "cross_rms_m", "cross_p95_m", "cross_max_m", "raw_cross_p95_m", "corners",
             "corner_mean_m", "corner_max_m", "zigzag_index_pct", "heading_jitter_rms_deg", "distance_err_pct", "moving_time_err_pct",
-            "live_vs_final_pct", "segments", "moving_gaps", "spurious_breaks", "runtime_us_per_fix",
+            "live_vs_final_pct", "segments", "moving_gaps", "spurious_breaks", "needles", "needle_max_m", "still_drawn_m",
+            "runtime_us_per_fix",
         )
 
     fun render(

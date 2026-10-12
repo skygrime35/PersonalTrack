@@ -6,6 +6,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -16,6 +17,10 @@ import kotlin.math.sin
 internal class RunInputs(capacity: Int) {
     /** Seconds since the previous point of the run (0 for the first). */
     val stepSeconds = DoubleArray(capacity)
+
+    /** The step into each point is a stationary bridge (a gap over [SmoothingModel.MAX_GAP_MILLIS]
+     *  inside a run, see [stepSeconds]). */
+    val stationaryBridge = BooleanArray(capacity)
     val east = DoubleArray(capacity)
     val north = DoubleArray(capacity)
 
@@ -86,6 +91,10 @@ internal class RunInputs(capacity: Int) {
         if (bearingStreamBroken) {
             for (k in 0 until length) if (velocityKind[k] == VELOCITY_DOPPLER) velocityKind[k] = VELOCITY_SPEED_ONLY
         }
+        for (k in 1 until length) {
+            if (!stationaryBridge[k]) continue
+            for (end in k - 1..k) speedVariance[end] = min(speedVariance[end], STILL_SPEED_VARIANCE)
+        }
         ProcessNoise.load(this)
         for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
     }
@@ -103,7 +112,9 @@ internal class RunInputs(capacity: Int) {
             val point = points[from + k]
             val cosLat = max(cos(Math.toRadians(point.lat)), LocalPlane.MIN_COS_LATITUDE)
             eastScale[k] = planeMetersPerLonDegree / (LocalPlane.METERS_PER_LAT_DEGREE * cosLat)
-            stepSeconds[k] = if (k == 0) 0.0 else max((point.ts - points[from + k - 1].ts) / 1000.0, SmoothingModel.MIN_STEP_SECONDS)
+            val millis = if (k == 0) 0L else point.ts - points[from + k - 1].ts
+            stepSeconds[k] = if (k == 0) 0.0 else stepSeconds(millis)
+            stationaryBridge[k] = millis > SmoothingModel.MAX_GAP_MILLIS
             east[k] = plane.eastMeters(point.lon)
             north[k] = plane.northMeters(point.lat)
             val accuracy = point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
@@ -116,6 +127,56 @@ internal class RunInputs(capacity: Int) {
         for (k in 0 until length) {
             if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
         }
+        markRunEndJumps()
+    }
+
+    /**
+     * A run's first or last one or two fixes, separated from the rest of the run by a jump the Doppler
+     * contradicts (both ends of the jump report standing still, yet the positions moved more than
+     * [SmoothingModel.STILL_JUMP_MIN_METERS] faster than [SmoothingModel.STILL_JUMP_MIN_SPEED_MPS]),
+     * start at the smallest weight: at a run end the reweighting has no neighbour on the outer side to
+     * outvote them. Only the outer side is demoted, and only when the inner side holds more fixes, the
+     * first two of which agree with each other.
+     */
+    private fun markRunEndJumps() {
+        for (j in 0..1) {
+            if (length > 2 * (j + 1) && isStillJump(j, j + 1) && !isStillJump(j + 1, j + 2)) {
+                for (k in 0..j) positionWeight[k] = SmoothingModel.MIN_WEIGHT
+                break
+            }
+        }
+        for (j in 0..1) {
+            val outer = length - 1 - j
+            if (length > 2 * (j + 1) && isStillJump(outer - 1, outer) && !isStillJump(outer - 2, outer - 1)) {
+                for (k in outer until length) positionWeight[k] = SmoothingModel.MIN_WEIGHT
+                break
+            }
+        }
+    }
+
+    /** From [a] to [b] (b = a + 1) the positions leapt while the Doppler at both said stationary. */
+    private fun isStillJump(
+        a: Int,
+        b: Int,
+    ): Boolean {
+        if (velocityKind[a] == VELOCITY_NONE || velocityKind[b] == VELOCITY_NONE) return false
+        if (speed[a] >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS || speed[b] >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS) return false
+        val distance = hypot(east[b] - east[a], north[b] - north[a])
+        return distance > SmoothingModel.STILL_JUMP_MIN_METERS && distance / stepSeconds[b] > SmoothingModel.STILL_JUMP_MIN_SPEED_MPS
+    }
+
+    /**
+     * Seconds of the step between two fixes [millis] apart. A step longer than
+     * [SmoothingModel.MAX_GAP_MILLIS] inside a run is a stationary bridge (see
+     * `RobustTrackSmoother.startsNewRun`): the receiver stood still across it, so it is modelled as a
+     * [SmoothingModel.STATIONARY_BRIDGE_STEP_MILLIS] step, with the stillness process noise
+     * ([ProcessNoise]) and a zero-velocity update held to [SmoothingModel.STILL_SPEED_SIGMA_MPS] at both
+     * ends ([completeLoad]). Over its real length the constant-velocity model would spread minutes of
+     * process noise (tens of metres) over a receiver that did not move.
+     */
+    private fun stepSeconds(millis: Long): Double {
+        val modelled = if (millis > SmoothingModel.MAX_GAP_MILLIS) SmoothingModel.STATIONARY_BRIDGE_STEP_MILLIS else millis
+        return max(modelled / 1000.0, SmoothingModel.MIN_STEP_SECONDS)
     }
 
     /**
@@ -206,6 +267,10 @@ internal class RunInputs(capacity: Int) {
     }
 
     companion object {
+        /** Speed variance of the Doppler at either end of a stationary bridge, at most (see
+         *  [SmoothingModel.STILL_SPEED_SIGMA_MPS]). */
+        private const val STILL_SPEED_VARIANCE = SmoothingModel.STILL_SPEED_SIGMA_MPS * SmoothingModel.STILL_SPEED_SIGMA_MPS
+
         const val VELOCITY_NONE: Byte = 0
 
         /** Speed and bearing: a full velocity vector (along-track speed, cross-track zero). */

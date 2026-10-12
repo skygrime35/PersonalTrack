@@ -88,10 +88,14 @@ observe DAO Flows; nothing polls. `stop()` finalizes via `TripFinalizer` (smooth
 moving time, `COMPLETED`).
 
 `segment` on each point increments after every auto-pause or GPS gap (and at the resume or merge of
-a trip). It drives distance and moving time across a hole, the smoother's runs and the GPX
-`trkseg`s, not the drawing: after 0.21.0 every renderer draws one trip as one continuous line, a
-straight join across each break (`map/TrackGeometry.kt` `continuousLineOf`; the SPEED/ALTITUDE pair
-calculators keep the cross-segment pair too). Different trips are never joined. Inside a segment, a
+a trip). It drives distance and moving time across a hole, the smoother's runs (only past 15 s) and
+the GPX `trkseg`s, not the drawing: after 0.21.0 every renderer draws one trip as one continuous
+line, a straight join across each break (`map/TrackGeometry.kt` `continuousLineOf`; the SPEED/ALTITUDE
+pair calculators keep the cross-segment pair too). A join over 60 s or 300 m is drawn dashed
+(`DashedJoins`, `tripFeaturesOf`: features flagged `dashedJoin` whose geometry is the dashes themselves,
+`DashedJoins.dashesOf`, drawn by a twin of each line layer, `map/DashedJoinLayers.kt`; no
+`line-dasharray`, which drew nothing on MapLibre Native 13.4.1 on the emulator; the direction chevrons
+and flow skip them). Different trips are never joined. Inside a segment, a
 pair whose two points carry a heading (`TrackPoint.bearingDeg`: the smoothed heading on a smoothed
 track) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves.kt`, called by
 `continuousLineOf`; at least one end at 2.5 m/s, so walking keeps chords): display only, the point
@@ -152,7 +156,9 @@ over France, geometry untouched) always, then `RobustTrackSmoother` (`stats/smoo
 velocity RTS per run, accuracy-weighted positions, Doppler speed and bearing as velocity measurements,
 a zero-velocity update at standstill, IRLS passes with Huber then Cauchy weights, walking fixes
 denser than 3 s weighted as correlated, the smoothed heading written into each drawn point's
-`bearingDeg` for `map/TrackCurves`) for what a map
+`bearingDeg` for `map/TrackCurves`; a run ends at a gap over 15 s unless the Doppler says the
+receiver stood still across it, never at a shorter segment break, and a 1-2 fix run far off its
+neighbours' line is drawn on it, `IsolatedFixes`) for what a map
 draws when `SettingsRepository.smoothedTracksEnabled` (default `true`) is on. Off, the map draws the
 stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculator`,
 `HudAggregationCalculator`, 3 m ascent/descent hysteresis) and the GPX export read `mslCorrected`

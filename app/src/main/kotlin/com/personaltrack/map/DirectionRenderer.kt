@@ -32,7 +32,9 @@ import android.provider.Settings as SystemSettings
 /**
  * Direction-of-travel overlay (chevrons and/or an animated dash "flow") drawn on top of the trip
  * line [TrackRenderer] already added — reads [TrackRenderer.TRIP_SOURCE_ID] directly rather than
- * keeping its own copy of the geometry, so it never needs syncing when the live trip grows.
+ * keeping its own copy of the geometry, so it never needs syncing when the live trip grows. Like the
+ * solid trip line, it skips the dashed joins ([DashedJoinLayers.solidFilter]): the path across a
+ * long gap is unknown, so no direction is claimed along it.
  *
  * Like [TrackRenderer], every function here allocates real MapLibre native objects, so it's
  * exercised by the emulator E2E pass, not JVM unit tests — the pure phase/mode math it calls into
@@ -124,7 +126,7 @@ object DirectionRenderer {
                 symbolPlacement(SYMBOL_PLACEMENT_LINE),
                 symbolSpacing(CHEVRON_SPACING_PX),
                 iconRotationAlignment(ICON_ROTATION_ALIGNMENT_MAP),
-            )
+            ).withFilter(DashedJoinLayers.solidFilter())
         TrackRenderer.addAnchored(style, layer, aboveRoads)
     }
 
@@ -148,7 +150,7 @@ object DirectionRenderer {
                 lineOpacity(ANIMATED_LINE_OPACITY),
                 lineCap(LINE_CAP_BUTT),
                 lineDasharray(phaseArrays.first()),
-            )
+            ).withFilter(DashedJoinLayers.solidFilter())
         TrackRenderer.addAnchored(style, layer, aboveRoads)
         if (!DirectionAnimation.shouldAnimate(mode, isReducedMotion(context))) return null
         return ValueAnimator.ofInt(0, phases.size).apply {

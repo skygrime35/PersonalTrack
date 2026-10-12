@@ -1,0 +1,101 @@
+package com.personaltrack.stats.smoothing
+
+import com.personaltrack.core.Geo
+import com.personaltrack.data.db.TrackPointEntity
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The last step of [RobustTrackSmoother]: a run too short to smooth ([SmoothingModel.MIN_RUN_POINTS])
+ * comes back raw, so no robust weight ever judged it. When such a run lies far off the line its
+ * neighbours draw, out and back (a fused fix 900 m away alone between two delivery holes), the map's
+ * continuous line (`continuousLineOf`) drew it as a needle a kilometre or two long, and the distance
+ * counted it. Such a run is an *isolated far fix*: drawn on the straight line between its neighbours,
+ * at its own time, with the smallest weight, which is what the reweighting does to an outlier inside a
+ * run. Storage, the raw view and the GPX export keep the fix where it was reported.
+ *
+ * **Test** (every value in the drawn geometry, before any repositioning): the run's two joins, from the
+ * drawn point before it and to the drawn point after it, are both longer than
+ * [SmoothingModel.ISOLATED_MIN_JOIN_METERS] and [SmoothingModel.ISOLATED_ACCURACY_FACTOR] times the
+ * run's worst reported accuracy, and both more than [SmoothingModel.ISOLATED_BYPASS_FACTOR] times the
+ * straight line between those two neighbours. No time limit: the needle is a shape the fix draws
+ * whatever the holes around it last, and the reported accuracy already sizes what a sound fix may be
+ * off. A run at the start or the end of the window (one neighbour only) is left raw.
+ */
+internal object IsolatedFixes {
+    /**
+     * Repositions every isolated far fix of [shortRuns] (`[from, to)` bounds, ascending) in [track],
+     * [points] being the list it was smoothed from. A neighbour before the track's first output index
+     * is read raw.
+     */
+    fun reposition(
+        points: List<TrackPointEntity>,
+        shortRuns: List<IntRange>,
+        track: SmoothedTrack,
+    ) {
+        if (shortRuns.isEmpty()) return
+        val isolated = shortRuns.filter { run -> isIsolated(points, run, track) }
+        for (run in isolated) {
+            var before = run.first - 1
+            while (isolated.any { before in it }) before--
+            var after = run.last + 1
+            while (isolated.any { after in it }) after++
+            if (before < 0 || after >= points.size) continue
+            val aLat = latOf(points, before, track)
+            val aLon = lonOf(points, before, track)
+            val cLat = latOf(points, after, track)
+            val cLon = lonOf(points, after, track)
+            val span = (points[after].ts - points[before].ts).toDouble()
+            for (index in run) {
+                if (index < track.fromIndex) continue
+                val share = if (span > 0.0) (points[index].ts - points[before].ts) / span else 0.5
+                val i = index - track.fromIndex
+                track.lat[i] = aLat + share * (cLat - aLat)
+                track.lon[i] = aLon + share * (cLon - aLon)
+                track.eastVelocityMps[i] = 0.0
+                track.northVelocityMps[i] = 0.0
+                track.positionWeight[i] = SmoothingModel.MIN_WEIGHT
+            }
+        }
+    }
+
+    private fun isIsolated(
+        points: List<TrackPointEntity>,
+        run: IntRange,
+        track: SmoothedTrack,
+    ): Boolean {
+        val before = run.first - 1
+        val after = run.last + 1
+        if (before < 0 || after >= points.size || run.last < track.fromIndex) return false
+        val joinIn = distance(points, track, before, run.first)
+        val joinOut = distance(points, track, run.last, after)
+        val bypass = distance(points, track, before, after)
+        var accuracy = 0.0
+        for (index in run) {
+            val reported = points[index].accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
+            accuracy = max(accuracy, reported)
+        }
+        val shorter = min(joinIn, joinOut)
+        return shorter > max(SmoothingModel.ISOLATED_MIN_JOIN_METERS, SmoothingModel.ISOLATED_ACCURACY_FACTOR * accuracy) &&
+            shorter > SmoothingModel.ISOLATED_BYPASS_FACTOR * bypass
+    }
+
+    private fun distance(
+        points: List<TrackPointEntity>,
+        track: SmoothedTrack,
+        a: Int,
+        b: Int,
+    ): Double = Geo.haversineMeters(latOf(points, a, track), lonOf(points, a, track), latOf(points, b, track), lonOf(points, b, track))
+
+    private fun latOf(
+        points: List<TrackPointEntity>,
+        index: Int,
+        track: SmoothedTrack,
+    ): Double = if (index >= track.fromIndex) track.lat[index - track.fromIndex] else points[index].lat
+
+    private fun lonOf(
+        points: List<TrackPointEntity>,
+        index: Int,
+        track: SmoothedTrack,
+    ): Double = if (index >= track.fromIndex) track.lon[index - track.fromIndex] else points[index].lon
+}

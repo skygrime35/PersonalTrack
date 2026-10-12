@@ -5,6 +5,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.recording.PipelineEvaluationTest
 import com.personaltrack.stats.smoothing.BASE_TS
 import com.personaltrack.stats.smoothing.BadBearingScenarios
+import com.personaltrack.stats.smoothing.BreakPatternScenarios
 import com.personaltrack.stats.smoothing.Scenario
 import com.personaltrack.stats.smoothing.TEST_PLANE
 import com.personaltrack.stats.smoothing.generate
@@ -26,6 +27,9 @@ internal class BenchTrace(
     val truthCsv: File?,
     /** Intervals to replay at; null = the bench's default list. A synthetic scenario has its own. */
     val fixedIntervalSeconds: Int? = null,
+    /** [fixes] are a trip as an older recorder stored it: presented as stored, not replayed through
+     *  the current recorder ([Scenario.prerecorded]). */
+    val prerecorded: Boolean = false,
 )
 
 internal object BenchTraces {
@@ -53,8 +57,10 @@ internal object BenchTraces {
     }
 
     /** The scenarios `PipelineEvaluationTest` replays, then the bad-bearing ones
-     *  ([BadBearingScenarios]), as bench traces (truth at 10 Hz). */
-    fun synthetic(): List<BenchTrace> = (PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios()).map(::synthetic)
+     *  ([BadBearingScenarios]) and the break patterns ([BreakPatternScenarios]), as bench traces
+     *  (truth at 10 Hz). */
+    fun synthetic(): List<BenchTrace> =
+        (PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios() + BreakPatternScenarios.scenarios()).map(::synthetic)
 
     fun synthetic(scenario: Scenario): BenchTrace {
         val track = generate(scenario)
@@ -79,6 +85,7 @@ internal object BenchTraces {
             truth = Truth(ts, lat, lon),
             truthCsv = null,
             fixedIntervalSeconds = scenario.intervalSeconds,
+            prerecorded = scenario.prerecorded,
         )
     }
 

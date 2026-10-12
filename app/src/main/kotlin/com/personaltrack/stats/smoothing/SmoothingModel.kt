@@ -13,9 +13,49 @@ internal object SmoothingModel {
      *  cadence missing one fix (14 s) is still bridged. */
     const val MAX_GAP_MILLIS = 15_000L
 
+    /** A gap over [MAX_GAP_MILLIS] stays inside a run when the Doppler reads still at both ends and the
+     *  two fixes lie within this distance... */
+    const val STATIONARY_BRIDGE_MIN_METERS = 30.0
+
+    /** ...or this many times the worse of their reported accuracies, if larger. */
+    const val STATIONARY_BRIDGE_ACCURACY_FACTOR = 3.0
+
+    /**
+     * Doppler speed sigma at either end of a stationary bridge, at most. A receiver at rest reads its
+     * speed to a few tenths of a metre per second; pre-0.21 trips stored no speed accuracy, and with
+     * [FALLBACK_SPEED_ACCURACY_MPS] the zero-velocity update was too weak to hold a stop whose fixes
+     * scatter 20-40 m: on a real backup the drawn length of such stops fell from 26 to 5 km with it.
+     */
+    const val STILL_SPEED_SIGMA_MPS = 0.2
+
+    /**
+     * Step a stationary bridge is modelled as. Its real length (18-200 s) would spread minutes of
+     * process noise over a receiver that did not move; 15 s drew three times the stationary length of
+     * 5 s on the bench's sparse-stop scenarios (and twice on a real backup), because 6 m between two
+     * fixes still read as motion.
+     */
+    const val STATIONARY_BRIDGE_STEP_MILLIS = 5_000L
+
     /** Below three points a run has no interior: the endpoints would carry the whole estimate and
      *  the robust residuals would be meaningless. Such runs come back raw. */
     const val MIN_RUN_POINTS = 3
+
+    /** An isolated far fix ([IsolatedFixes]): a short run whose two joins both exceed this... */
+    const val ISOLATED_MIN_JOIN_METERS = 100.0
+
+    /** ...and this many times its worst reported accuracy (a sound fix stays within about 2)... */
+    const val ISOLATED_ACCURACY_FACTOR = 5.0
+
+    /** ...and this many times the straight line between its two neighbours: out and back, not a
+     *  detour the neighbours confirm. */
+    const val ISOLATED_BYPASS_FACTOR = 2.0
+
+    /** A run-end jump at a standstill ([RunInputs]): longer than this... */
+    const val STILL_JUMP_MIN_METERS = 50.0
+
+    /** ...and faster than this, where the Doppler at both ends reads under
+     *  [LOW_SPEED_LINEARIZATION_MPS]. */
+    const val STILL_JUMP_MIN_SPEED_MPS = 15.0
 
     /** Duplicate or out-of-order timestamps would make the predicted covariance singular. */
     const val MIN_STEP_SECONDS = 0.001

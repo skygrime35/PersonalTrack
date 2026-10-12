@@ -180,3 +180,64 @@ p95 11.0-32.4 m -> 4.2 / 7.5 m (sound: 3.1 / 6.6 m), corner depth mean 21-36 m -
 noise). Not changed: the raw view (smoothing off) still curves with the stored bearing under the
 `TrackCurves` guards (`TODO.md` §8), and a live tail window decides on its own 60 s, so on that A52
 the live distance ends up to 0.7 % off the stored one (was 0.1 %).
+
+## Addendum (2026-10-12): needles and stop clouds at breaks
+
+A private replay of the owner's real backup (aggregates only, `AGENTS/errors/recording/
+2026-10-12-needles-at-breaks.md`) found the smoothed view drawing out-and-back needles at signal
+breaks (29, the longest 702 m between its joins), pre-0.21 stops as clouds of jumps (118.7 km of drawn
+path at standstill) and 1 s recordings shredded into raw fixes. One rule caused all of it: a run ended
+at every `segment` change and every gap over 15 s, and a run under 3 points was copied raw, so a fix
+alone between two holes was never judged, and since 0.21.1 the continuous line joins it.
+
+Decision (`stats/smoothing`, read time only; storage, the raw view and the GPX export unchanged):
+
+1. **Isolated far fix** (`IsolatedFixes`): a run under 3 points whose two joins both exceed
+   max(100 m, 5x its accuracy) and twice the straight line between its neighbours is drawn on that
+   line at its own time, with the smallest weight. Chosen over a robust test across holes under 60 s:
+   the needle is a shape whatever the holes last, and the rule leaves the runs alone. The live tail
+   decides once the next fix arrives (the point stays raw until then, never frozen before).
+2. **Runs ignore a segment change within 15 s** (`RobustTrackSmoother.startsNewRun`). Segments keep
+   every other meaning: the distance rule across a hole, the straight join, curves only inside a
+   segment, GPX `trkseg`.
+3. **Stationary bridge**: inside one segment, a gap over 15 s whose two ends read a Doppler under
+   0.5 m/s and lie within max(30 m, 3x accuracy) of each other stays in the run, modelled as a 5 s step
+   with the stillness process noise and a zero-velocity update held to 0.2 m/s at both ends (old trips
+   store no speed accuracy; the 1 m/s fallback could not hold a stop). Within one segment only: a
+   segment change past 15 s (auto-pause, resume, merge) still cuts the run.
+4. **Run-end jump at a standstill** (`RunInputs`): the first or last 1-2 fixes of a run, past a jump
+   over 50 m and 15 m/s while the Doppler at both ends reads still, start at the smallest weight, when
+   the inner side holds more fixes.
+
+Bench (`DOCS/research/tracking-precision-2/improvement-loop.md`, "Break patterns", eight new
+SYNTHETIC scenarios): decision 1.000 -> 0.981, TUNING and HOLDOUT unchanged, no gap added; the far-fix
+scenarios lose their needle (distance error +149 % -> +0.3 % on foot), the sparse stops their cloud
+(168 / 116 m drawn while still -> 2 / 3 m), the 1 s dropouts their raw fixes (distance +17.3 ->
++1.6 %). Backup replay: needles 29 -> 17 (none over 100 m, longest 98 m), drawn length at standstill
+118.7 -> 55.4 km, raw-copied fixes 5.3 -> 0.9 %.
+
+Consequences: drawing and stored figures follow the same geometry, so a crop, split or merge of an old
+trip now measures its stops still (less distance and moving time) and no longer counts a needle;
+existing stored totals are untouched until such an operation (`MetricsHealer` unchanged). New
+recordings in ultra-precision measure across short delivery holes with the merged runs. Not fixed:
+dense Doppler-still wander (39.7 km on the backup) and 50-100 m single fixes at a standstill between
+long holes (`TODO.md` §8).
+
+## Addendum (2026-10-12): long joins are dashed
+
+Owner decision, after the needle fix above: the continuous line keeps joining every break, but a join
+across a gap whose ends are more than 60 s or 300 m apart is drawn dashed (`map/TrackGeometry.kt`
+`DashedJoins.MIN_GAP_MILLIS`, `MIN_CHORD_METERS`), so a long signal loss, an auto-pause, a resume or a
+merge reads as "path unknown here" without leaving empty space; a shorter join (a tunnel, a delivery
+hiccup) stays solid. `tripFeaturesOf` splits a trip into solid parts (each drawn by `continuousLineOf`,
+curves and short joins included) and two-point dashed joins that meet them end to end, flagged by a
+`dashedJoin` feature property; every line layer (trip line live and in detail, the global map overlay,
+the merge preview, the SPEED and ALTITUDE pair layers) filters the flag out and gets a dashed twin
+layer on the same source that draws only those features (`map/DashedJoinLayers.kt`). The dashes are
+geometry, not a paint property: `DashedJoins.dashesOf` cuts each dashed join into a `MultiLineString`
+of dashes every 40 m (at most 60), drawn by the twin with butt caps. A constant `line-dasharray` on the
+twin (the first version) drew nothing at all on MapLibre Native 13.4.1 on the emulator, leaving empty
+space (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`); dashes fixed on the ground also mean
+they lengthen with the zoom. The geometry is JVM-tested (`DashedJoinsTest`); the layers are checked on
+the emulator. The direction chevrons and flow filter the dashed joins out too: the path is unknown
+there, so no direction is claimed along it.

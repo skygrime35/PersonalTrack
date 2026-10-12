@@ -48,3 +48,7 @@ object AltitudeTrackRenderer {
             stops = { stops },
         )
 }
+
+/** One ALTITUDE pair as the gradient renderer draws it, a long join dashed ([DashedJoins]). */
+fun AltitudeTrackCalculator.AltitudeSegment.toGradientSegment(): GradientTrackRenderer.Segment =
+    GradientTrackRenderer.Segment(fromLat, fromLon, toLat, toLon, altitudeM, dashedJoin)
