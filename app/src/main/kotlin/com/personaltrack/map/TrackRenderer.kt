@@ -95,8 +95,8 @@ object TrackRenderer {
     // --- single trip (live or history detail) ---
 
     /**
-     * Adds the trip polyline: one LineString per `segment` value, so a GPS/auto-pause gap never
-     * draws a straight line. [opacity]/[widthDp] default to the plain, fully-opaque look every
+     * Adds the trip polyline: one continuous LineString, `segment` breaks joined (see
+     * [continuousLineOf]). [opacity]/[widthDp] default to the plain, fully-opaque look every
      * pre-existing call site relied on.
      */
     fun addTripTrack(
@@ -318,7 +318,7 @@ object TrackRenderer {
     ): FeatureCollection {
         val features =
             tracks.mapNotNull { (tripId, points) ->
-                multiLineStringOf(points)?.let { geometry ->
+                continuousLineOf(points)?.let { geometry ->
                     Feature.fromGeometry(geometry).also {
                         it.addStringProperty(COLOR_PROPERTY, colors[tripId] ?: DEFAULT_OVERLAY_COLOR)
                     }
@@ -475,14 +475,14 @@ object TrackRenderer {
     }
 
     private fun tripFeatureCollection(points: List<TrackPoint>): FeatureCollection {
-        val geometry = multiLineStringOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
+        val geometry = continuousLineOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
         return FeatureCollection.fromFeature(Feature.fromGeometry(geometry))
     }
 
     private fun overlayFeatureCollection(tracksByTrip: Map<Long, List<TrackPoint>>): FeatureCollection {
         val features =
             tracksByTrip.mapNotNull { (tripId, points) ->
-                multiLineStringOf(points)?.let { geometry ->
+                continuousLineOf(points)?.let { geometry ->
                     Feature.fromGeometry(geometry).also { it.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
                 }
             }

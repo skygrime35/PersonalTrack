@@ -31,7 +31,7 @@ class LiveRenderGate<C : Any>(
     private val minIntervalMs: Long,
     /**
      * True when uploading [C] would put nothing on screen (an empty point list, or a polyline of
-     * fewer than two points — see `TrackRenderer.multiLineStringOf`). Such a draw costs nothing and
+     * fewer than two points — see `continuousLineOf` in TrackGeometry.kt). Such a draw costs nothing and
      * shows nothing, so it must not arm the throttle window. Defaults to "everything draws".
      */
     private val drawsNothing: (C) -> Boolean = { false },

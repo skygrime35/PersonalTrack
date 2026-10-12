@@ -94,6 +94,23 @@ class SpeedTrackCalculatorTest {
     }
 
     @Test
+    fun `a segment change is bridged at its plausible speed so the trip draws continuous`() {
+        val tracks =
+            mapOf(
+                1L to
+                    listOf(
+                        point(lat = 45.0, lon = 5.0, segment = 0, ts = 0L),
+                        point(lat = 45.0009, lon = 5.0, segment = 1, ts = 60_000L),
+                    ),
+            )
+
+        val segments = SpeedTrackCalculator.speedSegments(tracks)
+
+        assertEquals(1, segments.size)
+        assertEquals(100.0 / 60.0, segments.single().speedMps, 0.05)
+    }
+
+    @Test
     fun `points without a timestamp never yield a segment`() {
         val tracks =
             mapOf(

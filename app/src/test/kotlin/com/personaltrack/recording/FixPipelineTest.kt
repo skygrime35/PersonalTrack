@@ -2,7 +2,6 @@ package com.personaltrack.recording
 
 import com.personaltrack.data.db.TrackPointEntity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +26,7 @@ class FixPipelineTest {
     fun `the live dot follows a moving fix past the accuracy ceiling, which is not stored`() {
         pipeline.onFix(fix(0.0, 0L, speed = 15f), 1_000L)
         val outcome = pipeline.onFix(fix(15.0, 1_000L, accuracy = 150f, speed = 15f), 1_000L)
-        assertNull(outcome.stored)
+        assertTrue(outcome.stored.isEmpty())
         assertEquals(5.0 + 15.0 / metersPerLonDegree, outcome.display.lon, 1e-12)
     }
 
@@ -40,7 +39,7 @@ class FixPipelineTest {
 
     @Test
     fun `every fix under the ceiling is stored while not paused, stationary or not`() {
-        val stored = (0 until 10).count { pipeline.onFix(fix(0.3 * it, it * 7_000L, speed = 0.1f), 7_000L).stored != null }
+        val stored = (0 until 10).count { pipeline.onFix(fix(0.3 * it, it * 7_000L, speed = 0.1f), 7_000L).stored.isNotEmpty() }
         assertEquals(10, stored)
     }
 
@@ -51,7 +50,7 @@ class FixPipelineTest {
         assertEquals(1, edges.size)
         assertEquals(0L, edges.single().pauseAnchorTs)
         val firstPaused = outcomes.indexOfFirst { it.autoPaused }
-        assertTrue(outcomes.drop(firstPaused).all { it.autoPaused && it.stored == null })
+        assertTrue(outcomes.drop(firstPaused).all { it.autoPaused && it.stored.isEmpty() })
     }
 
     @Test
@@ -59,7 +58,7 @@ class FixPipelineTest {
         pipeline.autoPauseEnabled = false
         val outcomes = (0..30).map { pipeline.onFix(fix(0.0, it * 7_000L, speed = 0.05f), 7_000L) }
         assertTrue(outcomes.none { it.autoPaused || it.pauseAnchorTs != null })
-        assertTrue(outcomes.all { it.stored != null })
+        assertTrue(outcomes.all { it.stored.isNotEmpty() })
     }
 
     @Test
@@ -73,7 +72,7 @@ class FixPipelineTest {
                 db.removeAll { it.ts > safeAfterTs }
                 pipeline.onPurged(db.toList())
             }
-            outcome.stored?.let { db += it.point }
+            outcome.stored.forEach { db += it.point }
             return outcome
         }
         val walk = (0 until 10).map { fix(1.4 * 7 * it, it * 7_000L, speed = 1.4f) }
@@ -81,9 +80,40 @@ class FixPipelineTest {
         // A 60 s hole, then the walker stands still.
         val afterHole = (0 until 25).map { feed(fix(1.4 * 7 * 9, 123_000L + it * 7_000L, speed = 0.05f)) }
 
-        assertEquals(1, afterHole.first().stored!!.segment)
+        assertEquals(1, afterHole.first().stored.single().segment)
         assertTrue(afterHole.any { it.pauseAnchorTs != null })
         assertEquals(walk.size, db.count { it.segment == 0 })
+    }
+
+    @Test
+    fun `on resume the departure held back while paused is stored first, from the last fix still at the stop`() {
+        val db = ArrayList<TrackPointEntity>()
+        (0..20).forEach { i -> pipeline.onFix(fix(0.0, i * 7_000L, speed = 0.05f), 7_000L).stored.forEach { db += it.point } }
+        // Paused by now. One more jitter fix at the stop, then a brisk walk away: 17.5 m per fix, so the
+        // first one is already past the 15 m drift radius.
+        pipeline.onFix(fix(1.0, 147_000L, speed = 0.05f), 7_000L)
+        val departure = (1..3).map { pipeline.onFix(fix(17.5 * it, 147_000L + it * 7_000L, speed = 2.5f), 7_000L) }
+
+        assertTrue(departure[0].autoPaused && departure[0].stored.isEmpty())
+        val resumed = departure[1]
+        assertTrue(!resumed.autoPaused)
+        // The last fix at the stop (1 m), then the first walking fix (17.5 m), then the resuming one.
+        assertEquals(listOf(147_000L, 154_000L, 161_000L), resumed.stored.map { it.point.ts })
+        assertEquals(1, resumed.stored.map { it.segment }.distinct().size)
+        assertTrue(resumed.stored.first().segment > db.last().segment)
+        assertEquals(1, departure[2].stored.size)
+    }
+
+    @Test
+    fun `the held fixes are bounded, and all of them are released when none is still at the stop`() {
+        (0..20).forEach { pipeline.onFix(fix(0.0, it * 7_000L, speed = 0.05f), 7_000L) }
+        // A quiet Doppler vetoes a drift resume: a long creep away stays paused, every fix off the stop.
+        val creep = FixPipeline.MAX_HELD_FIXES + 30
+        (1..creep).forEach { pipeline.onFix(fix(20.0 + it, (20 + it) * 7_000L, speed = 0.05f), 7_000L) }
+        val resumed = (1..2).map { pipeline.onFix(fix(20.0 + creep + it, (20 + creep + it) * 7_000L, speed = 1.4f), 7_000L) }.last()
+
+        assertTrue(!resumed.autoPaused)
+        assertEquals(FixPipeline.MAX_HELD_FIXES + 1, resumed.stored.size)
     }
 
     @Test

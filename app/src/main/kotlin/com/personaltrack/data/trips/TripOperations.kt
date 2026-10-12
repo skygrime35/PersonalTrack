@@ -103,9 +103,10 @@ class TripOperations(
      * trip's points/waypoints are reparented onto it, then the source trip rows are deleted.
      *
      * Each reparented trip's points get their `segment` shifted past the target's current max
-     * segment before the move, so [TrackRenderer][com.personaltrack.map.TrackRenderer] (which
-     * only connects consecutive points sharing a segment) never draws a straight line across the
-     * join, and [TripMetrics] never counts that join as travelled distance/time.
+     * segment before the move, so the join is a segment break: [TripMetrics] never counts it as
+     * travelled distance unless the two trips are at most 60 s apart (see
+     * [SmoothedTotals][com.personaltrack.stats.smoothing.SmoothedTotals]); the map draws the merged trip
+     * continuous, a straight line across the join (see `continuousLineOf` in `map/TrackGeometry.kt`).
      *
      * Returns the target trip id, or null if fewer than 2 of [ids] resolve to an existing trip
      * (nothing to merge).

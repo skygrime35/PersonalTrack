@@ -62,17 +62,20 @@ class AltitudeTrackCalculatorTest {
     }
 
     @Test
-    fun `a segment change never bridges a gap into a fake pair`() {
+    fun `a segment change is bridged so the trip draws continuous`() {
         val tracks =
             mapOf(
                 1L to
                     listOf(
                         point(lat = 45.0, lon = 5.0, segment = 0, altitude = 100.0),
-                        point(lat = 46.0, lon = 6.0, segment = 1, altitude = 500.0),
+                        point(lat = 45.001, lon = 5.0, segment = 1, altitude = 500.0),
                     ),
             )
 
-        assertTrue(AltitudeTrackCalculator.altitudeSegments(tracks).isEmpty())
+        val segments = AltitudeTrackCalculator.altitudeSegments(tracks)
+
+        assertEquals(1, segments.size)
+        assertEquals(300.0, segments.single().altitudeM, 0.0001)
     }
 
     @Test

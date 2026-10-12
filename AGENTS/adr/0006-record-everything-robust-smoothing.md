@@ -89,3 +89,34 @@ fixes was only tolerable while the gates thinned them; with every fix stored it 
 - **Distance from the UI's live feed**: it only runs while a screen observes it; the notification and
   the stored figures must not depend on that.
 - **Raw GNSS measurements, map matching**: out of reach or harmful (ADR 0005, research round two).
+
+## Addendum (2026-10-12): a trip never stopped draws continuous
+
+Owner report on preprod 0.21.0: "sometimes there is empty space between two traces, although I never
+stopped the app". Two mechanisms, confirmed by replay (`recording/TraceContinuityTest`):
+
+1. **Every renderer drew one line per `segment`.** A segment breaks on any stored-to-stored gap past
+   3x the effective interval, 3 s in ultra-precision: a tunnel, a provider silence, a run of fixes past
+   the 100 m ceiling, every auto-pause. Each break was empty space on the map, in the SPEED and
+   ALTITUDE colourings too. Now `map/TrackGeometry.kt` `continuousLineOf` draws one trip as one line
+   with a straight join across each break, and the pair calculators keep the cross-segment pair.
+   Different trips are never joined. The resume and merge joins, where the user did stop, are joined
+   too: the owner's rule is no empty space inside a trip. Segments keep every other meaning (distance
+   and moving time across a hole, smoother runs, GPX `trkseg`).
+2. **The departure from an auto-pause was never stored.** Nothing was stored while paused, and the
+   pause resumes only once movement is confirmed (two Doppler fixes, or a drift past twice the
+   radius), so the trace restarted at the confirming fix: 93 m from the stop for a car pulling away
+   at 7 s, 16 m on foot. `FixPipeline` now holds back the last `MAX_HELD_FIXES` (120) paused fixes
+   and, on resume, stores those from the last one still within the stop's drift radius before the
+   resuming fix: the join hides 18 m of travel instead of 104 m in the car, and that stretch counts
+   in the distance. The segment boundary stays where the pause was, so pause semantics are unchanged.
+
+Ruled out: the smoother's run split at a segment change or a gap over 15 s, and its raw copy of runs
+under 3 points (same `LineString`, a seam at most, never a gap); the live presenter's frozen-prefix
+junction (one list, at most 0.4 m of seam); `TrackDownsampler`/`SegmentThinning` (they keep each
+segment's endpoints, which are exactly the join's ends). Not changed: the 100 m ceiling (past it a
+fix is a network fallback; the join now covers such a run), the 3x segment rule, and the distance
+rule (a hole over 60 s still counts no distance: -14 % on a walk with a 3 min silence, open in
+`TODO.md` §8). A dashed style for the joins is an idea (`DOCS/IDEAS.md`), not done: it needs a
+dash layer (or a data-driven dash pattern, not verified on the MapLibre Native version in use) in
+four renderers, none of them JVM-testable.

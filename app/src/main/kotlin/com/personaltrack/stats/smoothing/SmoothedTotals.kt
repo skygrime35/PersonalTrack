@@ -29,11 +29,11 @@ data class TripTotals(
  * in `PipelineEvaluationTest`), and its zero-velocity update pins a stop in place.
  *
  * **Distance**: every consecutive pair, through the plausibility gate of every stored distance
- * ([Geo.plausibleDistanceMeters]). A `segment` change is a hole in the *drawing* (the owner prefers
- * a gap to a straight line across it), not in the distance: across a hole of at most
- * [MAX_MOVING_GAP_MILLIS] (a tunnel, a delivery hiccup) the straight line between its two ends is
- * counted, since the user did travel at least that far. A longer hole (an auto-pause, which lasts at
- * least two minutes, or the resume of a completed trip) counts nothing.
+ * ([Geo.plausibleDistanceMeters]). Across a `segment` change (drawn as a straight join, see
+ * `continuousLineOf` in `map/TrackGeometry.kt`) of at most [MAX_MOVING_GAP_MILLIS] (a tunnel, a
+ * delivery hiccup) the straight line between its two ends is counted, since the user did travel at
+ * least that far. A longer hole (an auto-pause, which lasts at least two minutes, or the resume of a
+ * completed trip) counts nothing (TODO §8).
  *
  * **Moving time**: a pair's `dt` within [MAX_MOVING_GAP_MILLIS] (the gap rule every moving time
  * already used), counted only when the smoothed geometry moved over it at [MOVING_SPEED_MPS] or

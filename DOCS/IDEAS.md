@@ -18,7 +18,11 @@ _(empty)_
 
 ## Map and offline
 
-_(empty)_
+- **Dashed joins across recording holes.** Since the fix after 0.21.0 a trip is drawn as one continuous line, a
+  solid straight join across every segment break (`map/TrackGeometry.kt`). A dashed style for the
+  joins (a second line layer per renderer filtered on a feature property, unless the MapLibre Native
+  version in use supports a data-driven `line-dasharray`) would show where no fix was recorded without leaving empty
+  space. Not done then: four renderers to wire, none JVM-testable.
 
 ## Stats and exploration
 

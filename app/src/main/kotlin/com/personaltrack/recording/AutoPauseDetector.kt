@@ -29,7 +29,8 @@ import com.personaltrack.core.Geo
  * Doppler reading.
  *
  * This detector only decides *pausing* (and the purge of the jitter stored while waiting for it,
- * see [anchorTimestampMillis]). Since 0.21 it no longer decides what is stored before the pause:
+ * see [anchorTimestampMillis]; and, through [isWithinDriftRadius], where a departure from the pause
+ * began). Since 0.21 it no longer decides what is stored before the pause:
  * 0.18.0's stationary escape hatch (skip storing a fix near the anchor) is gone, because it
  * shredded a slow walk into single-point segments (ADR 0006).
  *
@@ -101,6 +102,22 @@ class AutoPauseDetector(
             isPaused = true
         }
         return isPaused
+    }
+
+    /**
+     * True when [lat]/[lon] lies within the adaptive drift radius of the current anchor, the radius
+     * [onFix] treats as jitter: while paused, such a fix is still standing at the stop. [FixPipeline]
+     * uses it to find where a departure began among the fixes it held back during a pause.
+     */
+    fun isWithinDriftRadius(
+        lat: Double,
+        lon: Double,
+        accuracyMeters: Float?,
+    ): Boolean {
+        val anchorLatitude = anchorLat ?: return false
+        val anchorLongitude = anchorLon ?: return false
+        val radius = maxOf(driftThresholdMeters, ADAPTIVE_ACCURACY_MULTIPLIER * (accuracyMeters?.toDouble() ?: 0.0))
+        return Geo.haversineMeters(anchorLatitude, anchorLongitude, lat, lon) <= radius
     }
 
     fun reset() {

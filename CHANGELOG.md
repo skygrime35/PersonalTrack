@@ -7,6 +7,14 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A trip that was never stopped no longer shows empty space in its trace: every map (recording,
+  trip detail, global map, merge preview, speed and altitude colouring) draws a trip as one
+  continuous line, joined straight across a signal gap, a run of very poor fixes, an auto-pause,
+  or the resume or merge of a trip.
+- After an auto-pause the trace starts again where you actually set off, not where the app confirmed
+  you were moving (about 100 m further for a car pulling away at the default interval), and that
+  stretch now counts in the distance.
 
 ## [0.21.0] - 2026-09-23
 ### Changed

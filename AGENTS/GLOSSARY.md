@@ -24,11 +24,12 @@ every fix the fused provider delivers is stored while not auto-paused (see **San
 (`TrackRenderer.TrackPoint`, `map/TrackRenderer.kt`).
 
 **Segment** — an `Int` column on the point, not a table. It increments after every auto-pause or
-GPS gap, so renderers draw one polyline per segment and never a straight line across a hole. A
-segment break is declared when the gap between two stored points exceeds
-`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval (1 s in ultra-precision), and on
-the resume of a completed trip (`recording/TrackPointProcessor.kt`). A hole in the drawing, not
-always in the distance: see **Smoothed totals**.
+GPS gap. A segment break is declared when the gap between two stored points exceeds
+`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval (1 s in ultra-precision), on the
+resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
+distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
+a trip is drawn as one continuous line, a straight join across each break
+(`map/TrackGeometry.kt` `continuousLineOf`).
 
 **Moving time** — elapsed time that counts as movement. Canonical gap gate in
 `core/TrackSegments.kt`: `MAX_MOVING_GAP_MILLIS = 60_000L`, and
@@ -49,6 +50,12 @@ before the last point the smoothed geometry shows moving). `recording/AutoPauseD
 `DEFAULT_PAUSE_AFTER_MILLIS = 120_000L`; Doppler path `DOPPLER_STATIONARY_MPS = 0.5` /
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds, resume needing
 `DOPPLER_RESUME_STREAK = 2` (or `DRIFT_RESUME_STREAK = 2`).
+
+**Departure** — the fixes received during an auto-pause from the last one still within the stop's
+drift radius (`AutoPauseDetector.isWithinDriftRadius`) up to the fix that confirms the resume.
+`FixPipeline` holds back the last `MAX_HELD_FIXES = 120` paused fixes and stores the departure first on
+resume, in the new segment, so the trace leaves from the stop instead of starting at the confirming
+fix (0.21.0 lost about 100 m there for a car pulling away at 7 s).
 
 **Sanity ceiling** — `recording/TrackPointProcessor.kt`'s only accuracy test since 0.21:
 `MAX_ACCURACY_METERS = 100f`, past which a fix is a cell-grade fallback and is not stored. Also not

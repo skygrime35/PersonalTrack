@@ -237,6 +237,10 @@ Batch 0.21.0, branch `feat/robust-smoother` (ADR 0006) — the fix:
 
 ## How to recognise it next time
 
+Since the fix after 0.21.0 a trip is drawn continuous: empty space inside one trip's trace is a
+rendering regression, see `2026-10-12-empty-space-between-trace-parts.md`. A straight join is where
+the following applies.
+
 Since 0.21 the recorder rejects almost nothing, so a hole is one of three things: accuracy past
 100 m (a cell-grade fallback), fixes that stopped arriving for more than 3x the effective interval
 (1 s in ultra-precision), or an auto-pause (and its purge). None of them is a gate's decision on an
