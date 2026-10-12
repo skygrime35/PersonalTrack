@@ -1,0 +1,144 @@
+package com.personaltrack.ui.offline
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.personaltrack.R
+import com.personaltrack.data.db.OfflineAreaKind
+import com.personaltrack.map.GeoBounds
+import com.personaltrack.map.MapPack
+import com.personaltrack.map.OfflineAreaManager
+import com.personaltrack.map.OfflineContentSelection
+import com.personaltrack.map.PredefinedPacks
+import com.personaltrack.map.TileEstimate
+import com.personaltrack.map.dem.DemSpec
+import com.personaltrack.map.includesBaseMap
+import com.personaltrack.map.includesTerrain
+import com.personaltrack.ui.common.rememberAppLocale
+
+internal sealed interface PackListItem {
+    data class Header(val labelRes: Int) : PackListItem
+
+    data class Row(val pack: MapPack) : PackListItem
+}
+
+@Composable
+internal fun PackListEntry(
+    item: PackListItem,
+    selection: OfflineContentSelection,
+    onDownload: (
+        name: String,
+        kind: OfflineAreaKind,
+        bounds: GeoBounds,
+        minZoom: Int,
+        maxZoom: Int,
+        selection: OfflineContentSelection,
+    ) -> Unit,
+) {
+    when (item) {
+        is PackListItem.Header ->
+            Text(
+                stringResource(item.labelRes),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        is PackListItem.Row -> {
+            val availability = packAvailability(item.pack, selection)
+            Card(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable(enabled = availability.enabled, onClickLabel = item.pack.name, role = Role.Button) {
+                            onDownload(
+                                item.pack.name,
+                                OfflineAreaKind.PACK,
+                                item.pack.bounds,
+                                PACK_MIN_ZOOM,
+                                item.pack.maxZoom,
+                                selection,
+                            )
+                        },
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(item.pack.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        availability.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (availability.enabled) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun packListItems(): List<PackListItem> =
+    listOf(PackListItem.Header(R.string.offline_packs_group_france)) +
+        PredefinedPacks.FRENCH_REGIONS.map { PackListItem.Row(it) } +
+        listOf(PackListItem.Header(R.string.offline_packs_group_europe)) +
+        PredefinedPacks.EUROPEAN_COUNTRIES.map { PackListItem.Row(it) } +
+        listOf(PackListItem.Header(R.string.offline_packs_group_world)) +
+        PredefinedPacks.OTHER_COUNTRIES.map { PackListItem.Row(it) }
+
+/** Packs cover whole countries/regions: a low min zoom keeps the low-detail overview tiles too. */
+internal const val PACK_MIN_ZOOM = 0
+
+private data class PackAvailability(val enabled: Boolean, val message: String)
+
+/** Estimates a pack's download for [selection] — base map, terrain, or both — and whether it's within limits. */
+@Composable
+private fun packAvailability(
+    pack: MapPack,
+    selection: OfflineContentSelection,
+): PackAvailability {
+    val baseEstimate = remember(pack) { OfflineAreaManager.estimate(pack.bounds, minZoom = PACK_MIN_ZOOM, pack.maxZoom) }
+    val terrainEstimate = remember(pack) { DemSpec.estimate(pack.bounds, pack.maxZoom) }
+    val locale = rememberAppLocale()
+
+    val includeBase = selection.includesBaseMap
+    val includeTerrain = selection.includesTerrain
+    val baseTooLarge = includeBase && baseEstimate is TileEstimate.TooLarge
+    val terrainTooLarge = includeTerrain && terrainEstimate is TileEstimate.TooLarge
+
+    val message =
+        when {
+            baseTooLarge -> stringResource(R.string.offline_packs_too_large)
+            terrainTooLarge -> stringResource(R.string.offline_packs_terrain_too_large)
+            else ->
+                buildList {
+                    if (includeBase) {
+                        val ok = baseEstimate as TileEstimate.Ok
+                        add(stringResource(R.string.offline_custom_estimate, ok.tileCount.toString(), formatBytes(ok.sizeBytes, locale)))
+                    }
+                    if (includeTerrain) {
+                        val ok = terrainEstimate as TileEstimate.Ok
+                        add(
+                            stringResource(
+                                R.string.offline_terrain_estimate_line,
+                                ok.tileCount.toString(),
+                                formatBytes(ok.sizeBytes, locale),
+                            ),
+                        )
+                    }
+                }.joinToString(" · ")
+        }
+
+    return PackAvailability(enabled = !baseTooLarge && !terrainTooLarge, message = message)
+}

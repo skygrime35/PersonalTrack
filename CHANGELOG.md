@@ -23,6 +23,7 @@ bumped together by `scripts/bump.sh`.
 - The global map re-smooths only the trips that changed on a reload (per-trip cache, bounded memory)
   instead of its whole history.
 - Internal refactor of the Record, Global map and Trip detail screens into smaller files, no visible change.
+- Internal: Settings, waypoint sheets, mark-point, history, offline maps, stats, navigation shell, TrackMap, OfflineAreaManager and DemTileStore split into focused files under the size limits; no behaviour change.
 
 
 ## [0.23.0] - 2026-10-12

@@ -65,20 +65,16 @@ _(empty)_
 
 ## §5 Tooling
 
-- [ ] **Anti-monolith allowlist to drain** (introduced 2026-09-01 with the pre-commit gate):
+- [x] **Anti-monolith allowlist to drain** (introduced 2026-09-01 with the pre-commit gate):
   `scripts/check_file_size.py` enforces 400 LOC per file and 75 LOC per function.
   `scripts/monolith_allowlist.txt` grants a 600 LOC tolerance and a full exemption from the
-  function-LOC check to the **21 files already over threshold** when the gate landed, so it
-  started green with zero refactor. Since 2026-10-12 the four files over 600 carry a `max=N`
-  ceiling (their LOC that day): growing past it is blocking, so only the split remains as debt.
-  Every entry there is debt, not an endorsement. Read the list — it records each file's measured
-  LOC and its biggest function — before working in a listed file, and split it in the same commit
-  whenever the change already touches its structure. Worst first (file LOC / biggest function,
-  2026-10-12): `ui/settings/SettingsScreen.kt` 663
-  · `ui/common/WaypointRelocate.kt` 617 / `RelocateContent()` 460 ·
-  `ui/common/WaypointDetailSheet.kt` 558 / `WaypointDetailSheet()` 386. Target: zero active entry.
-  Drained since: `ui/record/RecordScreen.kt`, `ui/map/GlobalMapScreen.kt`, `ui/history/TripDetailScreen.kt`
-  (split into per-concern files, no behaviour change). Drained in 0.21.0: `recording/RecordingService.kt` (per-fix logic moved to `FixPipeline`) and
+  function-LOC check to the files over threshold when the gate landed, so it started green with
+  zero refactor. All entries drained on 2026-10-12: RecordScreen, GlobalMapScreen, TripDetailScreen,
+  SettingsScreen, WaypointRelocate, WaypointDetailSheet, WaypointStylePicker, WaypointDateTime,
+  MarkPointSheet, HistoryScreen, OfflineMapsScreen, AddOfflineAreaScreens, AddCustomAreaScreen,
+  StatsScreen, PeriodBarChart, MainActivity, TrackMap, OfflineAreaManager and DemTileStore split into
+  per-concern files with no behaviour change (the allowlist is empty; keep it that way).
+  Drained in 0.21.0: `recording/RecordingService.kt` (per-fix logic moved to `FixPipeline`) and
   `recording/StationaryJitterPurgeScenarioTest.kt` (rewritten), both back under the limits.
 
 - [x] **Host cron wipes Gradle mid-build** (found and fixed 2026-09-02): `/home/ubuntu/clean_disk.sh`
