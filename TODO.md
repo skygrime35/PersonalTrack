@@ -33,15 +33,27 @@ _(empty)_
 
 ## §2 Map
 
-- [ ] **Direction flow and chevrons not seen on the emulator**: the "Animated" flow layer
-  (`map/DirectionRenderer.kt`) is a constant `line-dasharray`, the paint feature that drew nothing on
-  MapLibre Native 13.4.1 on the emulator (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`);
-  neither the flow nor the chevrons showed on the trip detail with "Both" selected (2026-10-12). Check
-  on a real device; if the flow is missing there too, draw it without `line-dasharray`.
-- [ ] **Emulator exits when the global map switches to HALO**: twice in a row (2026-10-12, debug build
-  of `fix/owner-trip-defects`, SwiftShader GL), cycling Track: Classic -> Heatmap made the emulator
-  process vanish with no crash dump and no host OOM kill. Not seen on a device; reproduce there before
-  treating it as an app defect.
+- [x] **Direction flow and chevrons not seen on the emulator** (closed 2026-10-12, emulator-only, no
+  code change): with `-gpu swiftshader_indirect` (the emulator tooling's default, `Android Emulator
+  OpenGL ES Translator (Google SwiftShader)`) MapLibre Native 13.4.1 draws no atlas-textured primitive
+  at all: no `line-dasharray` (flow, the 0.23.0 dashed joins), no symbol icon (chevrons) and no text
+  label (the base map shows no street or place name). The same APK and user data restarted with
+  `-gpu swangle_indirect` (ANGLE on SwiftShader Vulkan) draws the white flow, the chevrons and the
+  labels, with the flow and the chevrons skipping the dashed gap
+  (`runs/heatmap-flow/swangle-detail-{chevrons,animated,both}.png` against `detail-chevrons*.png` in
+  the emulator tooling). The flow shipped in 0.4.0 (5f11e3f, 2026-08-11) and no report of it missing
+  on the owner's phone exists. Do not check any MapLibre symbol, text or dash feature on the emulator
+  without `swangle_indirect` (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`).
+- [x] **Emulator exits when the global map switches to HALO** (closed 2026-10-12, emulator-only, no
+  code change): it is the host `qemu-system-x86_64-headless` process that dies of SIGSEGV
+  (`/var/log/apport.log`: signal 11 at 14:51, 15:47, 16:08 and 19:05 on 2026-10-12, every one with
+  `-gpu swiftshader_indirect`; core limit 0 and an unpackaged binary, hence no dump), not the app: the
+  guest log (crash, main, system and events buffers) up to the loss of the device has no `FATAL
+  EXCEPTION`, no native crash, no `am_proc_died` or low-memory kill, and the app process kept its pid
+  through Classic and Heatmap (heatmap drawn). Reproduced on the third switch, Traces -> Classic ->
+  Heatmap -> Speed: qemu died 1.3 s after the tap leaving Heatmap. With
+  `swangle_indirect`, 15 switches (three full rounds through Heatmap) ran with no crash
+  (`AGENTS/errors/tooling/2026-10-12-emulator-segfault-swiftshader-heatmap.md`).
 
 ## §3 Recording
 
