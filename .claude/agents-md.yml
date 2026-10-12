@@ -47,5 +47,5 @@ notes: >
   pointer, single doc index (AGENTS.md Knowledge index; ARCHITECTURE.md doc map says when to load),
   accepted UX limitations moved to ARCHITECTURE.md, promotion to main from a dedicated release
   worktree. Single-module Android app; no per-domain AGENTS.md needed at this size.
-  AGENTS/graphify-out/ exists but is stale: built_at_commit 8f3097d (2026-09-02), 32 commits behind
-  3970f2c; regenerate with /graphify before relying on it.
+  AGENTS/graphify-out/ regenerated 2026-10-12: built_at_commit 309ebcf (develop); regenerate with
+  /graphify when it drifts tens of commits behind HEAD.
