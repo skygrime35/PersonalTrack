@@ -156,14 +156,13 @@ _(empty)_
   count unchanged). Original entry: the per-pair coloured features did not go through `map/TrackCurves`,
   so a coloured trip at 7 s still cut its bends.
 
-- [ ] **Dense Doppler-still stops still wander** (`stats/smoothing/ProcessNoise`, `RunInputs`): on the
-  owner's backup 39.7 km of drawn path remain over pairs whose Doppler reads under 0.5 m/s and whose
-  fixes are 15 s apart or less (indoor or urban standstill, fixes scattering 20-60 m with an optimistic
-  3-8 m accuracy). The stillness process noise needs the first pass to find the receiver still, which
-  the scatter prevents, and old trips' 1 m/s fallback speed sigma makes the zero-velocity update weak.
-  Holding the zero-velocity update to 0.2 m/s at every still Doppler reading (as the stationary bridge
-  does) is the candidate; it touches new recordings' stops and the slow-walk stall above, so it needs
-  its own bench iteration.
+- [x] **Dense Doppler-still stops still wander** (closed 2026-10-12: inside a window where every Doppler
+  reading within 3 fixes reads still, the zero-velocity update is held to 0.2 m/s and the stillness
+  process noise applies from the first pass, `RunInputs.dopplerStill`; synthetic dense indoor stop drawn
+  814 -> 340 m on an old trip, 282 -> 88 m on a new one; decision 0.9858, HOLDOUT 0.9895). Original
+  entry: on the owner's backup 39.7 km of drawn path remained over Doppler-still pairs 15 s apart or
+  less (fixes scattering 20-60 m at an optimistic 3-8 m accuracy); the stillness noise needed the first
+  pass to find the receiver still, which the scatter prevented.
 
 - [ ] **50-100 m single fixes at a standstill between long holes still draw short needles**
   (`stats/smoothing/IsolatedFixes`): 17 needles of 50-98 m remain on the owner's backup: 9 short runs

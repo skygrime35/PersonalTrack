@@ -16,6 +16,8 @@ bumped together by `scripts/bump.sh`.
   paused a few seconds), instead of a straight cut (bench: corner 22 -> 10 m).
 - Distance is measured along the curves the smoothed track draws, not the straight lines between its
   points: a tight urban drive at the default 7 s no longer measures about 5 % short (now 2 %).
+- A stop indoors whose fixes wander tens of metres is drawn much stiller when the phone reports it is
+  not moving (synthetic 20 min stop: 814 -> 340 m drawn on an old trip, 282 -> 88 m on a new one).
 
 ## [0.23.0] - 2026-10-12
 ### Changed

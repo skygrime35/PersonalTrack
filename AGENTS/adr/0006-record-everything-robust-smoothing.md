@@ -282,3 +282,14 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    0.13 % (TUNING walk 1 s; the Samsung A52 at Hervanta 0.70 -> 0.05 %), held out 0.36 -> 0.09 %;
    score unchanged (0.9867 / 0.9937), runtime per fix within noise. The live totals keep 45 s more
    history for it (at most 175 points at 1 Hz).
+6. **A stop the Doppler reports is held** (`RunInputs.dopplerStill`). Where every Doppler reading within
+   3 fixes either side reads under 0.5 m/s, the zero-velocity update is held to 0.2 m/s (as at a
+   stationary bridge; old trips store no speed accuracy) and the stillness process noise applies from
+   the first pass: the first-pass test cannot see a stop whose fixes wander 20-60 m at an optimistic
+   3-8 m accuracy, since they read as motion. A window, not a reading: a walk's Doppler dips under
+   0.5 m/s now and then, and holding every still reading raised the TUNING 1 Hz walking heading jitter by
+   11 % (hard constraint); a tighter 0.02 m/s^2 stillness noise there raised the held-out walking
+   jitter by 26 % (a phone stopped 40-60 s, tiny hooks at the stop's ends) and was dropped. Bench,
+   new stop-pattern scenarios (`bench.md`): dense indoor stop drawn while still 814 -> 340 m (old trip),
+   282 -> 88 m (current recorder); SYNTHETIC walk 7 s cell 0.903, TUNING walk heading jitter 7.08 ->
+   6.47 deg at 1 s, distance error 0.33 -> 0.25 % at 7 s; decision 0.9858, HOLDOUT 0.9895.

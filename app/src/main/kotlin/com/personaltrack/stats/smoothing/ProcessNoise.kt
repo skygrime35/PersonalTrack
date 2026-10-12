@@ -24,8 +24,10 @@ import kotlin.math.sqrt
  *    [SmoothingModel.STILL_ACCELERATION_SIGMA]. Together with the zero-velocity update this pins a
  *    stop to the average of its fixes instead of letting it wander with their noise. The window
  *    keeps the higher regime on both edges of the stop, so the start of motion is never stiffened.
- *    A stationary bridge ([RunInputs.stationaryBridge]) is still from the first pass: the Doppler at
- *    both of its ends already said so.
+ *    A stationary bridge ([RunInputs.stationaryBridge]) and a stop the Doppler reports throughout the
+ *    window ([RunInputs.dopplerStill]) are still from the first pass: the first-pass test cannot see a
+ *    stop whose fixes wander 20-60 m at an optimistic 3-8 m accuracy (they read as motion), the Doppler
+ *    can.
  */
 internal object ProcessNoise {
     /** Computes the regime and manoeuvre terms from the measurements already in [inputs]. */
@@ -65,7 +67,9 @@ internal object ProcessNoise {
         var previousSigma = 0.0
         for (k in 0 until length) {
             var sigma = inputs.regimeSigma[k]
-            if (smoothed != null && isStill(smoothed, max(0, k - half), min(length - 1, k + half))) {
+            val first = max(0, k - half)
+            val last = min(length - 1, k + half)
+            if (inputs.dopplerStill[k] || (smoothed != null && isStill(smoothed, first, last))) {
                 sigma = SmoothingModel.STILL_ACCELERATION_SIGMA
             }
             if (k > 0) {
