@@ -2,7 +2,9 @@ package com.personaltrack.stats.smoothing
 
 import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * Read-time GPS post-processing for a pipeline that stores every fix: a robust, Doppler-aided,
@@ -51,7 +53,7 @@ object RobustTrackSmoother {
      *
      * Live use: freeze the smoothed points older than the overlap and splice this tail on each tick.
      * In the evaluation scenarios a point 60 s old still moved by at most 0.25 m as later fixes
-     * arrived, and the truncated window shifted the tail start by at most 0.4 m against a full
+     * arrived, and the truncated window shifted the tail start by at most 0.52 m against a full
      * [smooth] of the same list (a few centimetres at bike and car speeds): the seam stays well
      * inside the fixes' own noise.
      */
@@ -69,7 +71,16 @@ object RobustTrackSmoother {
         outputFrom: Int,
     ): SmoothedTrack {
         val size = points.size - outputFrom
-        val track = SmoothedTrack(outputFrom, DoubleArray(size), DoubleArray(size), DoubleArray(size), DoubleArray(size))
+        val track =
+            SmoothedTrack(
+                outputFrom,
+                DoubleArray(size),
+                DoubleArray(size),
+                DoubleArray(size),
+                DoubleArray(size),
+                DoubleArray(size),
+                DoubleArray(size),
+            )
         if (size == 0) return track
         val runner = RunSmoother(longestRunLength(points, windowStart))
         var from = windowStart
@@ -151,7 +162,9 @@ object RobustTrackSmoother {
                 val i = from + k - out.fromIndex
                 out.lat[i] = plane.latFromNorth(state[k * stride + 2])
                 out.lon[i] = plane.lonFromEast(state[k * stride])
-                out.speedMps[i] = hypot(state[k * stride + 1] / inputs.eastScale[k], state[k * stride + 3])
+                out.eastVelocityMps[i] = state[k * stride + 1] / inputs.eastScale[k]
+                out.northVelocityMps[i] = state[k * stride + 3]
+                out.speedMps[i] = hypot(out.eastVelocityMps[i], out.northVelocityMps[i])
                 out.positionWeight[i] = inputs.positionWeight[k]
             }
         }
@@ -168,6 +181,9 @@ object RobustTrackSmoother {
                 out.lat[i] = point.lat
                 out.lon[i] = point.lon
                 out.speedMps[i] = point.speedMps?.toDouble()?.takeIf { it.isFinite() } ?: 0.0
+                val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() }?.let(Math::toRadians)
+                out.eastVelocityMps[i] = if (bearing == null) 0.0 else out.speedMps[i] * sin(bearing)
+                out.northVelocityMps[i] = if (bearing == null) 0.0 else out.speedMps[i] * cos(bearing)
                 out.positionWeight[i] = 1.0
             }
         }

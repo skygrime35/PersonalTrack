@@ -19,12 +19,15 @@ import org.maplibre.geojson.Point
  * what they meant everywhere else (distance and moving time across a hole, smoother runs, GPX
  * `trkseg`). Different trips stay different features, never joined.
  *
+ * Inside a segment, a pair whose two points both carry a heading is drawn as a curve rather than a
+ * chord ([TrackCurves]); a break is always a straight join.
+ *
  * A single point still needs to draw: a correctly recorded position must never be invisible. It is
  * emitted as a degenerate two-point [LineString] over the same coordinate, which every caller's
  * `lineCap(LINE_CAP_ROUND)` renders as a dot, reusing the line layer already in place.
  */
 internal fun continuousLineOf(points: List<TrackRenderer.TrackPoint>): LineString? {
     if (points.isEmpty()) return null
-    val coords = if (points.size == 1) points + points else points
+    val coords = if (points.size == 1) points + points else TrackCurves.densify(points)
     return LineString.fromLngLats(coords.map { Point.fromLngLat(it.lon, it.lat) })
 }

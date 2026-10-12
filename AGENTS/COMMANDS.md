@@ -78,6 +78,8 @@ python3 scripts/eval/convert_datasets.py       # once: common CSVs + manifest.js
 scripts/eval/run_bench.sh <label>              # build + replay + maps -> /home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/
 BENCH_SETS=TUNING BENCH_INTERVALS=7 BENCH_RENDER=none scripts/eval/run_bench.sh quick   # subset, no images
 GRADLE_LOCK=/path/to/lock scripts/eval/run_bench.sh <label>                            # serialize with other Gradle users
+BENCH_BASELINE=<run dir>[,<run dir>] scripts/eval/run_bench.sh <label>                  # also print the composite score vs that baseline
+python3 scripts/eval/score_bench.py <run dir> <baseline run dir>...              # composite score only (definition: DOCS/research/tracking-precision-2/bench.md)
 ```
 
 Replays real smartphone traces (Android Location API fixes with a reference-receiver truth) and

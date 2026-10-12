@@ -1,0 +1,215 @@
+# Drawn-trace improvement loop (0.21.1 -> next)
+
+Dated log (2026-10-12) of an autonomous improvement loop on the drawn GPS trace, scored on the bench
+(`bench.md`) with the composite score defined there before the first iteration. Owner priorities, in
+order: (1) no gap in a trip never stopped, (2) corners rounded or cut, (3) residual zigzags, (4)
+offset from the road (an offset off-route is normal when hiking: no road snapping). Battery must not
+grow: no change to the location request (rate, priority) or the sensors.
+
+Protocol: one hypothesis per iteration, the smallest change, unit tests, a TUNING + SYNTHETIC run;
+accepted only when the decision score improves and every hard constraint holds, then confirmed on
+HOLDOUT (no composite increase, otherwise reverted as overfitting). Runs live in
+`/home/ubuntu/data/gnss-bench/runs/`; discarded runs are deleted, so only the accepted ones' images
+remain.
+
+## Baseline (0.21.1, commit 9001af3)
+
+Runs `20261012T072811Z-base-0.21.1` (TUNING + SYNTHETIC, images) and
+`20261012T072957Z-base-0.21.1-holdout`. Composite 1.000 by definition in every set.
+
+| set | activity | interval | cross p95 (m) | raw p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err mean (%) | moving gaps (spurious) |
+|---|---|---|---|---|---|---|---|---|---|
+| TUNING | car | 1 s | 3.06 | 3.12 | 2.54 / 4.06 | 0.27 | 0.70 | 0.10 | 1 (0) |
+| TUNING | car | 7 s | 3.08 | 3.14 | 6.24 / 12.45 | 0.78 | 2.02 | 0.13 | 0 (0) |
+| TUNING | walk | 1 s | 7.46 | 7.58 | 5.18 / 9.81 | 1.29 | 7.69 | 0.82 | 1 (0) |
+| TUNING | walk | 7 s | 7.02 | 7.04 | 5.56 / 8.38 | 0.94 | 9.12 | 0.32 | 1 (0) |
+| HOLDOUT | car | 1 s | 2.11 | 2.41 | 2.62 / 4.69 | 0.15 | 0.61 | 0.07 | 0 (0) |
+| HOLDOUT | car | 7 s | 2.31 | 2.38 | 7.24 / 11.84 | 0.70 | 2.00 | 0.16 | 0 (0) |
+| HOLDOUT | walk | 1 s | 13.20 | 11.36 | 3.78 / 5.76 | 0.85 | 7.95 | 0.67 | 0 (0) |
+| HOLDOUT | walk | 7 s | 12.76 | 11.22 | 4.22 / 6.19 | 0.47 | 10.15 | 0.51 | 0 (0) |
+| SYNTHETIC | walk | 1 s | 3.75 | 8.73 | 3.64 / 5.20 | 2.32 | 7.07 | 1.28 | 0 (0) |
+| SYNTHETIC | walk | 7 s | 5.61 | 9.49 | 4.95 / 8.02 | 2.83 | 6.79 | 1.46 | 0 (0) |
+| SYNTHETIC | bike | 1 s | 3.29 | 8.70 | 2.80 / 3.30 | 0.96 | 2.20 | 0.04 | 0 (0) |
+| SYNTHETIC | bike | 7 s | 5.10 | 8.40 | 7.45 / 7.02 | 1.36 | 4.41 | 0.69 | 0 (0) |
+| SYNTHETIC | car | 1 s | 9.28 | 29.85 | 6.26 / 1.71 | 0.56 | 1.06 | 0.05 | 1 (0) |
+| SYNTHETIC | car | 7 s | 11.69 | 31.15 | 6.96 / 5.98 | 1.13 | 3.21 | 0.53 | 0 (0) |
+
+0.21.1 already removed the spurious breaks of 0.21.0 (3 + 2 at 7 s): the departure from an auto-pause
+is now stored. The remaining moving gaps are real delivery holes. Reading the 7 s car images (e.g.
+`2020-06-11-US-MTV-1_Pixel4XL@7s.png`): every corner and ramp is a straight chord between fixes 100-
+200 m apart, cut by 9-16 m; the "zigzag" windows near corners are the same chords. (SYNTHETIC car
+corner p95 below its mean is the percentile of two samples: the bench takes the lower one.)
+
+## Iterations
+
+### Iteration 1: curves between sparse points (accepted)
+
+- **Hypothesis.** At 7 s the corner error is the chord between two fixes 100-200 m apart, not the
+  smoothed positions: both ends carry the direction of travel, so a cubic Hermite arc leaving one
+  point along its heading and reaching the next along its own follows the road.
+- **Change.** `SmoothedTrack` keeps the smoothed velocity; `applyTo` writes the smoothed heading into
+  the presented point's `bearingDeg` (null under 1 m/s). `TrackRenderer.TrackPoint` carries
+  `bearingDeg`, and `continuousLineOf` passes the line through `map/TrackCurves`: per pair inside a
+  segment, a Hermite arc with tangent length `chord / cos^2(turn / 4)` (exact for a circular arc),
+  one vertex per 10 deg of heading change against the chord (at most 7 inserted). Guards (plain chord
+  otherwise): a heading at both ends, at least one end at 2.5 m/s or more (walking headings are too
+  noisy: a first candidate without it raised the walking zigzag index by 17 % at 7 s), chord of 2 m
+  or more, headings on opposite sides of the chord (no S between two fixes), no heading more than
+  75 deg off the chord. Display only: presented lists stay index-aligned (crop, split, live tail).
+- **Bench change, same commit.** The cross-track and timed offsets now sample the presented points
+  only, as before curves existed; the shape metrics (corners, zigzag, heading jitter) read the whole
+  line. Sampling the inserted vertices weighed bends over straights (16 % more vertices at 7 s in the
+  car, all in bends) and raised the car 7 s cross p95 from 3.08 to 3.69-3.89 m although the line is
+  closer to the truth there: at the very instants of the inserted vertices, the curve is 1.67 / 5.91 m
+  (p50 / p95) from the truth and the chord it replaces 6.59 / 14.92 m; the curve is closer at 86 % of
+  them (810 vertices, TUNING car 7 s). The composite score is unchanged.
+- **Result** (runs `20261012T074503Z-it1e`, `20261012T074607Z-it1e-holdout`): decision 0.9637
+  (TUNING 0.9569, SYNTHETIC 0.9797), HOLDOUT 0.9661; no hard constraint violated.
+
+| cell | corner mean (m) | corner p95 (m) | zigzag (%) | heading jitter (deg) | cell score |
+|---|---|---|---|---|---|
+| TUNING car 7 s | 6.24 -> 3.88 | 12.45 -> 6.68 | 0.78 -> 0.82 | 2.02 -> 1.20 | 0.833 |
+| TUNING car 1 s | 2.54 -> 2.53 | 4.06 -> 4.16 | 0.27 -> 0.27 | 0.70 -> 0.64 | 0.995 |
+| HOLDOUT car 7 s | 7.24 -> 4.84 | 11.84 -> 9.93 | 0.70 -> 0.73 | 2.00 -> 1.13 | 0.878 |
+| SYNTHETIC bike 7 s | 7.45 -> 6.66 | 7.02 -> 5.19 | 1.36 -> 1.40 | 4.41 -> 2.65 | 0.896 |
+| SYNTHETIC car 7 s | 6.96 -> 10.07 | 5.98 -> 5.84 | 1.13 -> 1.16 | 3.21 -> 2.35 | 1.027 |
+
+  Walking cells are unchanged (by the speed guard). The SYNTHETIC car 7 s corner mean rises on two
+  corners where the generator's 30 s correlated error offsets the smoothed points 8 m outward: the
+  chord used to cut back toward the truth by accident; the curve follows the (offset) points. Image of
+  a real case before and after: `2020-06-11-US-MTV-1_Pixel4XL@7s.png` in the baseline and final runs.
+  The raw view (smoothing off) curves too, with the provider's own Doppler bearing at each fix, under
+  the same guards.
+
+### Iteration 2: curves at walking pace in real corners (rejected)
+
+- **Hypothesis.** The 7 s walking line keeps a high heading jitter (9.1 deg) and cut corners because
+  iteration 1 never curves under 2.5 m/s; a curve only where the headings turn by a real corner's
+  worth against the chord (well past a walking heading's noise) would round corners without drawing
+  noise.
+- **Change.** Under 2.5 m/s at both ends, curve when the two deviations from the chord sum to at
+  least 40 deg (candidate a) or 60 deg (candidate b).
+- **Result.** TUNING walk 7 s: heading jitter 9.12 -> 7.27 / 8.04 deg, corner mean 5.56 -> 5.30 /
+  5.50 m, but zigzag index 0.94 -> 1.08 / 1.06 % (+13.6 / +12.0 %): hard constraint violated, decision
+  0.9618 / 0.9641. Rejected, reverted.
+- **Reading.** The zigzag index keeps only the positive excess of each 50 m window: a chord that cuts
+  a corner scores 0, a curve that follows it a little wide scores positive. Per trace, the mean signed
+  excess moved toward 0 (Nantes A10 GP7: -0.48 -> -0.13 %), i.e. the drawn length got closer to the
+  truth, while the index rose. Hervanta weighs heavily with 3 windows per trace. Under this score,
+  rounding walking corners cannot pass; the iteration 1 guard stays.
+
+### Finding: the smoother is not worse than raw on real walks
+
+The baseline reading (`bench.md`) had the drawn trace worse than raw on HOLDOUT walking (cross p95
+13.2 vs 11.4 m at 1 s), and idea (d) proposed re-tuning the measurement noise for it. Compared on
+the same fixes (the stored ones; `raw_cross_p95_m` pools every delivered fix, including the ones an
+auto-pause did not store, which on the Hervanta walks are the well-covered stationary starts), the two
+are the same: HOLDOUT walk at 1 s p50 / p95 2.25 / 12.92 m raw, 2.15 / 12.93 m drawn; TUNING walk
+at 1 s 1.69 / 8.28 m raw, 1.61 / 7.45 m drawn (at 7 s 1.67 / 7.49 against 1.63 / 6.96 m). The worst traces (Samsung A52 at Hervanta, p95 40-72 m) are
+the phone's own error, followed by both. Real walking fixes carry almost no white noise for a
+smoother to remove (their error is a slow bias), so no re-tuning of the measurement weight can buy
+offset there; it can only trade wiggle against corner rounding.
+
+### Iteration 3: correlated walking fixes at 1 s (accepted)
+
+- **Hypothesis.** A fused or GPS fix is the output of the chipset's own filter, its error correlated
+  over a few seconds; the smoother treated 1 Hz fixes as independent, so it followed their shared
+  second-to-second wander (the 1 s walking zigzag). Weighting fixes closer than the correlation time
+  as fewer independent ones should calm the 1 s walk and leave 7 s untouched.
+- **Change.** `RunInputs.correlationInflation`: the position variance used by the filter (not by the
+  robust residuals) is multiplied by `max(1, 3 s / local step)`, in the walking regime only and only
+  on fixes with a full Doppler vector. Unit tests: `RunInputsTest`.
+- **Candidates on the way.** (a) every regime: TUNING walk 1 s 0.914 but car 1 s corner p95 +26 %
+  (hard constraint); (b) walking regime: decision 0.9429, HOLDOUT 0.9466, but the 0.8 m/s synthetic
+  slow walk lost 7 % of its moving time (`Recording018DefectsTest`, limit 5 %): with weaker positions
+  the speed-only reading (no bearing under 1 m/s), which pulls toward zero velocity once the estimate
+  slows, stalled the walk; (c) = (b) on Doppler-vector fixes only: kept.
+- **Result** (runs `20261012T081303Z-it3c`, `20261012T081341Z-it3c-holdout`): decision 0.9637 ->
+  0.9508 (TUNING 0.9384, SYNTHETIC 0.9798), HOLDOUT 0.9661 -> 0.9639; no hard constraint violated.
+
+| cell | cross p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err (%) | cell score |
+|---|---|---|---|---|---|---|
+| TUNING walk 1 s | 7.46 -> 7.25 | 5.18 / 9.81 -> 5.01 / 9.94 | 1.29 -> 1.14 | 7.69 -> 7.08 | 0.82 -> 0.59 | 0.926 |
+| HOLDOUT walk 1 s | 13.20 -> 12.76 | 3.78 / 5.76 -> 3.66 / 5.85 | 0.85 -> 0.78 | 7.95 -> 7.66 | 0.67 -> 0.79 | 0.991 |
+| SYNTHETIC walk 1 s | 3.75 -> 3.65 | 3.64 / 5.20 -> 3.62 / 5.23 | 2.32 -> 2.27 | 7.07 -> 7.19 | 1.28 -> 1.35 | 1.001 |
+
+  Side effect: the live tail seam (`smoothTail` against a full smooth) grows from at most 0.4 to
+  0.52 m on the synthetic walk (test bound 0.5 -> 0.6 m), still inside the fixes' noise.
+
+### Iteration 4: curves through hairpins (rejected)
+
+- **Hypothesis.** The worst remaining car 7 s corner (15 m, `2020-06-11-US-MTV-1_Pixel4XL`, a ramp
+  hairpin) stays a chord because a heading is more than 75 deg off the chord; allow up to 90 deg.
+- **Result.** TUNING car 7 s corner mean 3.88 -> 3.82 m, heading jitter 1.20 -> 1.13 deg, SYNTHETIC
+  car 7 s heading 2.35 -> 1.24 deg; decision 0.9508 -> 0.9469, but the TUNING car 7 s zigzag index
+  reached +5.1 % over the baseline (0.782 -> 0.827 %): hard constraint. Rejected, reverted.
+
+### Iteration 5: less process noise for walkers (rejected)
+
+- **Hypothesis.** The walking acceleration sigma (0.5 m/s^2) is above what real walkers do; after
+  iteration 3 the 1 s walk is still the noisiest drawn line.
+- **Candidates.** (a) `WALK_ACCELERATION_SIGMA` 0.5 -> 0.4: decision 0.9404, TUNING walk 1 s 0.906,
+  but the TUNING walk 7 s distance error 0.325 -> 0.360 % (+6.2 %, hard constraint: a smoother
+  line between 9 m apart fixes is a shorter one). (b) the same effect confined to dense cadences, the
+  correlation time of iteration 3 at 5 s instead of 3 s: decision 0.9466, no TUNING violation, but
+  HOLDOUT 0.9642 against 0.9639 (worse: overfitting) and the live tail seam 0.88 m. Rejected, reverted.
+
+### Iteration 6: Doppler lag in the curve headings (rejected)
+
+- **Hypothesis.** On the car traces the Doppler velocity lags the truth by 100-500 ms (median 200 ms
+  over 8 Pixel 4 drives; the positions show no lag), so in a turn the heading at a vertex trails by
+  turn rate x lag and the curve bulges; lead each heading by its neighbours' turn rate x 0.3 s.
+- **Result.** Decision 0.9508 -> 0.9518 (no gain), TUNING car 7 s zigzag +5.0 %: rejected, reverted.
+  The smoothed velocity already blends the positions, which do not lag.
+
+Three consecutive rejections: the loop stops here (protocol).
+
+## Final state (commits a30449e + c9539ce)
+
+Run `20261012T082531Z-final` (all sets, images), scored against the two baseline runs: decision
+0.9508 (TUNING 0.9384, SYNTHETIC 0.9798), HOLDOUT 0.9639, no hard constraint violated, no moving gap
+or spurious break added anywhere (priority 1 holds).
+
+| set | activity | interval | cross p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err (%) | cell score |
+|---|---|---|---|---|---|---|---|---|
+| TUNING | car | 1 s | 3.06 -> 3.06 | 2.54 / 4.06 -> 2.53 / 4.16 | 0.27 -> 0.27 | 0.70 -> 0.64 | 0.10 -> 0.10 | 0.995 |
+| TUNING | car | 7 s | 3.08 -> 3.08 | 6.24 / 12.45 -> 3.88 / 6.68 | 0.78 -> 0.82 | 2.02 -> 1.20 | 0.13 -> 0.13 | 0.833 |
+| TUNING | walk | 1 s | 7.46 -> 7.25 | 5.18 / 9.81 -> 5.01 / 9.94 | 1.29 -> 1.14 | 7.69 -> 7.08 | 0.82 -> 0.59 | 0.926 |
+| TUNING | walk | 7 s | 7.02 -> 7.02 | 5.56 / 8.38 -> 5.56 / 8.38 | 0.94 -> 0.94 | 9.12 -> 9.11 | 0.32 -> 0.32 | 1.000 |
+| HOLDOUT | car | 1 s | 2.11 -> 2.11 | 2.62 / 4.69 -> 2.60 / 4.53 | 0.15 -> 0.15 | 0.61 -> 0.56 | 0.07 -> 0.07 | 0.986 |
+| HOLDOUT | car | 7 s | 2.31 -> 2.31 | 7.24 / 11.84 -> 4.84 / 9.93 | 0.70 -> 0.73 | 2.00 -> 1.13 | 0.16 -> 0.16 | 0.878 |
+| HOLDOUT | walk | 1 s | 13.20 -> 12.76 | 3.78 / 5.76 -> 3.66 / 5.85 | 0.85 -> 0.78 | 7.95 -> 7.66 | 0.67 -> 0.79 | 0.991 |
+| HOLDOUT | walk | 7 s | 12.76 -> 12.76 | 4.22 / 6.19 -> 4.22 / 6.19 | 0.47 -> 0.47 | 10.15 -> 10.13 | 0.51 -> 0.51 | 1.000 |
+| SYNTHETIC | walk | 1 s | 3.75 -> 3.65 | 3.64 / 5.20 -> 3.62 / 5.23 | 2.32 -> 2.27 | 7.07 -> 7.19 | 1.28 -> 1.35 | 1.001 |
+| SYNTHETIC | walk | 7 s | unchanged | | | | | 1.000 |
+| SYNTHETIC | bike | 1 s | 3.29 -> 3.29 | 2.80 / 3.30 -> 2.74 / 3.23 | 0.96 -> 0.96 | 2.20 -> 2.21 | 0.04 -> 0.04 | 0.995 |
+| SYNTHETIC | bike | 7 s | 5.10 -> 5.10 | 7.45 / 7.02 -> 6.66 / 5.19 | 1.36 -> 1.40 | 4.41 -> 2.65 | 0.69 -> 0.69 | 0.896 |
+| SYNTHETIC | car | 1 s | 9.28 -> 9.28 | 6.26 / 1.71 -> 6.35 / 1.47 | 0.56 -> 0.56 | 1.06 -> 0.84 | 0.05 -> 0.05 | 0.960 |
+| SYNTHETIC | car | 7 s | 11.69 -> 11.69 | 6.96 / 5.98 -> 10.07 / 5.84 | 1.13 -> 1.16 | 3.21 -> 2.35 | 0.53 -> 0.53 | 1.027 |
+
+Before / after images (`/home/ubuntu/data/gnss-bench/runs/20261012T072811Z-base-0.21.1/images/` and
+`/home/ubuntu/data/gnss-bench/runs/20261012T082531Z-final/images/`; the insets show each run's own
+worst spots):
+
+- `2020-06-11-US-MTV-1_Pixel4XL@7s.png`: ramps and the Charleston Road bend, chords cut 15-16 m, now
+  curves within 3-4 m (corner mean 10.9 -> 6.5 m; the one hairpin left is iteration 4).
+- `2020-08-03-US-MTV-1_Pixel4@7s.png`: urban right angles (corner mean 7.62 -> 2.79 m).
+- `2020-06-05-US-MTV-1_Pixel4XL@7s.png`: corner mean 5.58 -> 1.62 m, heading jitter 1.90 -> 0.89 deg.
+- `nantes-S1-A8_A52@1s.png`: a 1 Hz walk, zigzag index 1.36 -> 0.86 %, corner mean 3.64 -> 3.28 m.
+
+## Risks
+
+- **Dataset bias.** Every car trace is a 2020 Pixel 4 / Mi 8 on Bay Area freeways and arterials: no
+  urban canyon, no tunnel, no poor-accuracy drive; the curves' guards (75 deg, opposite sides, 2.5 m/s)
+  were tuned there. Walks are mostly open sky (Nantes) plus one Hervanta campus loop whose truth covers
+  40 %; no bike at all (synthetic only). The HOLDOUT confirms on the same distributions, not beyond.
+- **Overfitting.** Iteration 1's guards and iteration 3's 3 s / walking-only / Doppler-only scope were
+  chosen while looking at TUNING; HOLDOUT improved for both (0.966, then 0.964), but by little for
+  iteration 3 (0.9661 -> 0.9639), and its HOLDOUT walk 1 s distance error rose (0.67 -> 0.79 %).
+- **Metric definitions.** Offsets are sampled at the drawn points, not along the curves (iteration 1);
+  the zigzag index rewards corner cutting (`TODO.md` §8). The SYNTHETIC car 7 s cell got worse
+  (1.027): its correlated synthetic error puts the vertices 8 m wide of two corners, which a curve
+  follows and a chord cut back across.
+- **Not measured.** The SPEED/ALTITUDE colourings still draw chords; the raw view curves with the
+  stored Doppler bearing (`TODO.md` §8); rendering cost of the inserted vertices on the global map
+  (at most 7 per pair, only in bends: +16 % vertices on freeway drives at 7 s).

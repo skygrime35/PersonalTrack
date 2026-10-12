@@ -120,3 +120,30 @@ rule (a hole over 60 s still counts no distance: -14 % on a walk with a 3 min si
 `TODO.md` §8). A dashed style for the joins is an idea (`DOCS/IDEAS.md`), not done: it needs a
 dash layer (or a data-driven dash pattern, not verified on the MapLibre Native version in use) in
 four renderers, none of them JVM-testable.
+
+## Addendum (2026-10-12): bench-driven improvement loop on the drawn trace
+
+An autonomous loop scored candidates on the real-trace bench (`DOCS/research/tracking-precision-2/
+bench.md`: 41 phone traces with a reference truth, a composite score frozen before the first
+iteration, hard constraints on gaps and on any tuning metric worse by 5 %, a held-out set to catch
+overfitting). Log: `DOCS/research/tracking-precision-2/improvement-loop.md`. Two changes accepted,
+four rejected; request, priority and sensors untouched (battery unchanged).
+
+1. **Curves between sparse points** (`map/TrackCurves.kt`, display only). The smoothed heading rides
+   on each drawn point (`bearingDeg`, set by `SmoothedTrack.applyTo`) and `continuousLineOf` draws a
+   cubic Hermite arc between two points of a segment instead of a chord when both carry a heading,
+   one end moves at 2.5 m/s or more, the headings lie on opposite sides of the chord and none is more
+   than 75 deg off it. Drives at 7 s: corner depth mean / p95 6.24 / 12.45 -> 3.88 / 6.68 m (held out:
+   7.24 / 11.84 -> 4.84 / 9.93 m), heading jitter 2.0 -> 1.2 deg. Walking keeps chords: the bench's
+   zigzag index (positive length excess only) penalises any curve at walking pace. The bench samples
+   offsets at the drawn points only, as before; the shape metrics read the curved line.
+2. **Correlated 1 Hz walking fixes** (`RunInputs.correlationInflation`): in the walking regime, on
+   fixes with a Doppler vector, the filter's position variance is scaled by `max(1, 3 s / step)`;
+   the robust residuals keep the nominal sigma. Tuning walks at 1 s: zigzag index 1.29 -> 1.14 %,
+   heading jitter 7.69 -> 7.08 deg, distance error 0.82 -> 0.59 %; the 7 s cadence is untouched.
+
+Composite (1 = 0.21.1): decision 1.000 -> 0.951, held-out 1.000 -> 0.964. Rejected: walking curves,
+hairpin curves, lower walking process noise, Doppler-lag compensation of the curve headings (numbers
+in the log). Finding: on real walks the smoother is not worse than the raw fixes once both are
+compared on the same fixes; their error is a slow bias no smoother removes, so offset gains on foot
+need information the app does not have (no road snapping, by decision).

@@ -17,7 +17,7 @@ scripts/eval/run_bench.sh <label>           # build + replay + maps: ~1 min repl
 Output: `/home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/` with `results.json` (every case,
 its metrics, its three worst corners and zigzag windows, all aggregates), `summary.md` (the same as
 tables), `tracks/<trace>@<interval>s.csv` (every delivered fix, stored flag, drawn position,
-segment) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
+segment; the line's curve vertices as `stored` 2 rows without a raw position) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
 `BENCH_SETS` (TUNING, HOLDOUT, SYNTHETIC), `BENCH_INTERVALS` (default `1,7`), `BENCH_ONLY` (trace id
 substring), `BENCH_RENDER` (`real`, `all`, `none`), `GRADLE_LOCK`. A tuning loop should iterate on
 `BENCH_SETS=TUNING,SYNTHETIC` and look at HOLDOUT only to confirm a change. A full run takes about
@@ -68,8 +68,12 @@ are pooled per activity first. Result: TUNING 27 traces (15 car, 12 walk), HOLDO
 
 ## Metrics
 
-Per case (trace x interval), in a local plane; "drawn" = the `TrackPresenter` output, judged only
-where the truth covers it (no hole over 2.5 s).
+Per case (trace x interval), in a local plane; "drawn" = the `TrackPresenter` output (one point per
+stored fix), "line" = what the map hands MapLibre, the drawn points plus the vertices `map/TrackCurves`
+inserts in bends (`curve_vertices` counts them); judged only where the truth covers it (no hole over
+2.5 s). Offsets (`cross_*`, `timed_*`) sample the drawn points; the shape metrics (corners, zigzag,
+heading jitter) read the line. Sampling the inserted vertices too would weigh bends over straights
+(they exist only in bends): see `improvement-loop.md`, iteration 1.
 
 | metric | definition | owner complaint |
 |---|---|---|
@@ -86,8 +90,45 @@ where the truth covers it (no hole over 2.5 s).
 
 Aggregates pool the samples of every case in a group (set x interval, then x activity, then x
 environment): RMS and percentiles over all vertices, corners and windows, sums of gaps, mean and
-max of the absolute distance errors. No composite score: which metric to trade against which is the
-owner's call.
+max of the absolute distance errors.
+
+## Composite score (improvement loop)
+
+Defined on 2026-10-12, before the first iteration of the improvement loop
+(`improvement-loop.md`), and never changed afterwards: a loop that redefines its score as it goes
+measures nothing. `scripts/eval/score_bench.py <run> <baseline run>...` computes it from the
+`results.json` aggregates; `run_bench.sh` prints it when `BENCH_BASELINE` names the baseline run
+directories (comma-separated).
+
+- **Cells**: the (set, activity, interval) aggregates: TUNING car/walk x 1 s/7 s, SYNTHETIC
+  walk/bike/car x 1 s/7 s, HOLDOUT car/walk x 1 s/7 s.
+- **Components**, each the ratio `(value + floor) / (baseline + floor)` (1 = baseline, lower is
+  better; the floor keeps a near-zero baseline from turning noise into a huge ratio), with the weight
+  that follows the owner's order of complaints (corners, zigzags, offset):
+
+  | metric | weight | floor |
+  |---|---|---|
+  | `corner_mean_m` | 0.15 | 0.25 m |
+  | `corner_p95_m` | 0.15 | 0.25 m |
+  | `zigzag_index_pct` | 0.20 | 0.10 % |
+  | `heading_jitter_rms_deg` | 0.15 | 0.25 deg |
+  | `cross_p95_m` | 0.20 | 0.25 m |
+  | `distance_err_mean_abs_pct` | 0.15 | 0.25 % |
+
+  A cell's score is the weighted mean of its known components (a cell with no distance error, none
+  today, would renormalise the others); a set's score is the mean of its cells.
+- **Decision score** = 0.7 x TUNING + 0.3 x SYNTHETIC: the real traces lead, the synthetic scenarios
+  (whose noise model is harsher than real fused fixes) guard the cases the real sets lack (bike,
+  stops, multipath, poor accuracy).
+- **Hard constraints** (a candidate violating one is rejected whatever its score): no cell of any set
+  with more `moving_gaps` or `spurious_breaks` than the baseline (owner priority 1: no gap in a trip
+  never stopped); no component of any TUNING cell more than 5 % worse than the baseline (same
+  floors); every existing unit test green.
+- **HOLDOUT** is scored the same way against its own baseline run and only confirms: an accepted
+  candidate must not raise the HOLDOUT composite above the previous accepted state's, otherwise it is
+  reverted as overfitting.
+- Baseline: 0.21.1 + the bench (commit 9001af3), runs `20261012T072811Z-base-0.21.1` (TUNING,
+  SYNTHETIC, images) and `20261012T072957Z-base-0.21.1-holdout` (HOLDOUT, numbers only).
 
 ## Known biases
 
@@ -106,6 +147,9 @@ owner's call.
   against the map.
 
 ## Baseline 0.21.0 (2026-10-12)
+
+Superseded by the 0.21.1 baseline of the composite score above and the improvement loop's final
+state (`improvement-loop.md`); kept as the snapshot the loop started from.
 
 Dated snapshot of run `20261012T071450Z-baseline-0.21.0` (commit 8feda34).
 

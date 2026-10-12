@@ -116,7 +116,7 @@ class TraceContinuityTest {
     ): Measured {
         val drawn = result.drawn
         val line = continuousLineOf(drawn.toTrackPoints())
-        val parts = if (line != null && line.coordinates().size == drawn.size) 1 else 0
+        val parts = if (line != null && passesThroughInOrder(line.coordinates(), drawn)) 1 else 0
         var maxBridge = 0.0
         var maxTravel = 0.0
         var maxSeconds = 0.0
@@ -135,6 +135,18 @@ class TraceContinuityTest {
             maxBridgeSeconds = maxSeconds,
             distanceErrorPercent = 100.0 * (result.finalDistanceMeters - track.truthLength) / track.truthLength,
         )
+    }
+
+    /** Every drawn point is a vertex of [coordinates], in order (curves may add vertices between them). */
+    private fun passesThroughInOrder(
+        coordinates: List<org.maplibre.geojson.Point>,
+        drawn: List<TrackPointEntity>,
+    ): Boolean {
+        var next = 0
+        for (coordinate in coordinates) {
+            if (next < drawn.size && coordinate.longitude() == drawn[next].lon && coordinate.latitude() == drawn[next].lat) next++
+        }
+        return next == drawn.size
     }
 
     private fun chord(

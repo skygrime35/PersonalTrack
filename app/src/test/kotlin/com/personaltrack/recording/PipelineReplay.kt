@@ -3,6 +3,8 @@ package com.personaltrack.recording
 import com.personaltrack.core.Geo
 import com.personaltrack.core.movingTimeContributionMillis
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.map.TrackCurves
+import com.personaltrack.map.toTrackPoint
 import com.personaltrack.recording.baseline.Baseline020AutoPause
 import com.personaltrack.recording.baseline.Baseline020Processor
 import com.personaltrack.stats.TrackPresenter
@@ -12,7 +14,8 @@ import com.personaltrack.stats.smoothing.LegacyTrackSmoother
 internal class ReplayResult(
     /** The trip's points as the database holds them at stop (purges applied). */
     val stored: List<TrackPointEntity>,
-    /** What a map draws with the default "Smoothed tracks" setting. */
+    /** What a map draws with the default "Smoothed tracks" setting: the presented points, one per
+     *  stored point. */
     val drawn: List<TrackPointEntity>,
     /** The live figures just before stop (notification, Record screen). */
     val liveDistanceMeters: Double,
@@ -23,6 +26,9 @@ internal class ReplayResult(
     /** Live dot position after each delivered fix, in delivery order (lat, lon pairs). */
     val dotLat: DoubleArray,
     val dotLon: DoubleArray,
+    /** The line the map hands MapLibre: [drawn] plus the vertices [TrackCurves] inserts between two
+     *  of its points. */
+    val line: List<TrackPointEntity> = drawnLine(drawn),
 )
 
 /**
@@ -68,6 +74,20 @@ internal fun replayCurrent(
         dotLon = dotLon,
     )
 }
+
+/** [presented] as the map's line geometry ([TrackCurves]), back as entities for the metrics. */
+internal fun drawnLine(presented: List<TrackPointEntity>): List<TrackPointEntity> =
+    TrackCurves.densify(presented.map { it.toTrackPoint() }).map {
+        TrackPointEntity(
+            tripId = 1L,
+            ts = requireNotNull(it.ts),
+            lat = it.lat,
+            lon = it.lon,
+            segment = it.segment,
+            speedMps = it.speedMps,
+            altitude = it.altitude,
+        )
+    }
 
 /**
  * The 0.20.0 recorder (production 0.18.0's), driven the way 0.20.0's `handleFix` drove it: accuracy

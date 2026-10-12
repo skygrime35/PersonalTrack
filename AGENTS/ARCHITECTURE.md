@@ -91,7 +91,11 @@ moving time, `COMPLETED`).
 a trip). It drives distance and moving time across a hole, the smoother's runs and the GPX
 `trkseg`s, not the drawing: after 0.21.0 every renderer draws one trip as one continuous line, a
 straight join across each break (`map/TrackGeometry.kt` `continuousLineOf`; the SPEED/ALTITUDE pair
-calculators keep the cross-segment pair too). Different trips are never joined.
+calculators keep the cross-segment pair too). Different trips are never joined. Inside a segment, a
+pair whose two points carry a heading (`TrackPoint.bearingDeg`: the smoothed heading on a smoothed
+track) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves.kt`, called by
+`continuousLineOf`; at least one end at 2.5 m/s, so walking keeps chords): display only, the point
+lists stay index-aligned. The SPEED/ALTITUDE pair layers still draw chords.
 
 `StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
 `SettingsRepository.hudMetrics` pick, but the two screens feed it different numbers:
@@ -146,7 +150,9 @@ trips keep their stored figures until an operation recomputes them.
 two transformations: `mslCorrected` (EGM96 `Geoid`: ellipsoid height to mean sea level, about -45 m
 over France, geometry untouched) always, then `RobustTrackSmoother` (`stats/smoothing/`: constant-
 velocity RTS per run, accuracy-weighted positions, Doppler speed and bearing as velocity measurements,
-a zero-velocity update at standstill, IRLS passes with Huber then Cauchy weights) for what a map
+a zero-velocity update at standstill, IRLS passes with Huber then Cauchy weights, walking fixes
+denser than 3 s weighted as correlated, the smoothed heading written into each drawn point's
+`bearingDeg` for `map/TrackCurves`) for what a map
 draws when `SettingsRepository.smoothedTracksEnabled` (default `true`) is on. Off, the map draws the
 stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculator`,
 `HudAggregationCalculator`, 3 m ascent/descent hysteresis) and the GPX export read `mslCorrected`

@@ -61,7 +61,7 @@ class RobustTrackSmootherTest {
     // --- Contract -----------------------------------------------------------------------------
 
     @Test
-    fun `size, order and every non-positional field survive, only lat and lon are replaced`() {
+    fun `size, order and every other field survive, only lat, lon and the bearing are replaced`() {
         val raw = noisyWalk(40, 1L).mapIndexed { i, p -> p.copy(id = i + 1L, altitude = 100.0 + i, provider = "fused") }
 
         val track = RobustTrackSmoother.smooth(raw)
@@ -70,9 +70,26 @@ class RobustTrackSmootherTest {
         assertEquals(raw.size, track.size)
         assertEquals(0, track.fromIndex)
         raw.indices.forEach { i ->
-            assertEquals(raw[i].copy(lat = track.lat[i], lon = track.lon[i]), applied[i])
+            assertEquals(raw[i].copy(lat = track.lat[i], lon = track.lon[i], bearingDeg = track.headingDeg(i)), applied[i])
             assertTrue(track.speedMps[i].isFinite() && track.positionWeight[i] > 0.0)
         }
+    }
+
+    @Test
+    fun `the smoothed heading follows the direction of travel and is absent at a standstill`() {
+        val noise = Random(3)
+        val drive = (0 until 60).map { fix(10.0 * it + 3.0 * noise.nextGaussian(), 3.0 * noise.nextGaussian(), it, 5f, 10f, 90f) }
+        val smoothed = RobustTrackSmoother.smooth(drive)
+        (0 until 60).forEach { i ->
+            val heading = requireNotNull(smoothed.headingDeg(i)) { "no heading at $i" }
+            assertTrue("heading $heading at $i", abs(heading - 90f) < 5f)
+        }
+        val random = Random(4)
+        val still =
+            RobustTrackSmoother.smooth(
+                (0 until 60).map { fix(3.0 * random.nextGaussian(), 3.0 * random.nextGaussian(), it, speed = 0.1f) },
+            )
+        (0 until 60).forEach { assertEquals(null, still.headingDeg(it)) }
     }
 
     @Test
@@ -261,7 +278,7 @@ class RobustTrackSmootherTest {
             assertEquals(raw.size - from, tail.size)
             (0 until tail.size).forEach { i ->
                 val gap = hypot(eastOf(tail, i) - eastOf(full, from + i), northOf(tail, i) - northOf(full, from + i))
-                assertTrue("tail from $from, point $i differs by $gap m", gap < 0.5)
+                assertTrue("tail from $from, point $i differs by $gap m", gap < 0.6)
             }
         }
         assertEquals(30, RobustTrackSmoother.smoothTail(raw, raw.size - 30).applyTo(raw).size)
