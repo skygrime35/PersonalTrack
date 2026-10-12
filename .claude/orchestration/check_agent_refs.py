@@ -2,13 +2,13 @@
 """Verify that a doc's orchestration section, the installed agent type files,
 and the orchestration config agree with each other.
 
-Mechanizes checks O1.1 (cited agent type installed nowhere), O6.1/O6.2
-(frontmatter hygiene) and O1.4/O2.1 (config vs reality) of the /orchestration
-skill. Stdlib only. Exit 1 on any finding, findings printed as
+Mechanizes checks O1.1 (cited agent type installed nowhere), O6.1/O6.2/O6.4
+(frontmatter hygiene), O8.1 (xhigh/max effort, reported for a quirks check)
+and O1.4/O2.1 (config vs reality) of the /orchestration skill. Stdlib only. Exit 1 on any finding, findings printed as
 `file:line: message`.
 
 Usage:
-  check_agent_refs.py --doc AGENTS.md [--section-heading "..."]
+  check_agent_refs.py --doc AGENTS.md [--section-heading "..."]...
                       --agents-dir ~/.claude/agents [--agents-dir .claude/agents]
                       [--config .claude/orchestration.yml]
 """
@@ -18,11 +18,13 @@ import re
 import sys
 from pathlib import Path
 
-EFFORTS = {"low", "medium", "high", "xhigh"}
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+COLORS = {"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
 KNOWN_MODELS = {"fable", "opus", "sonnet", "haiku"}
 KEBAB = re.compile(r"`([a-z0-9]+(?:-[a-z0-9]+)+)`")
 
 findings = []
+QUIRKS = ""  # text of the config's quirks block; a type named there may run at xhigh/max
 
 
 def finding(path, line, message):
@@ -84,6 +86,9 @@ def check_frontmatter(name, path):
     if fm is None:
         finding(path, 1, "malformed or missing frontmatter")
         return None
+    for key, value in fm.items():
+        if ": " in value and value[:1] not in ("\"", "'"):
+            finding(path, 1, f"unquoted {key} value contains ': ', invalid YAML: quote it")
     for key in ("name", "description", "model", "effort"):
         if not fm.get(key):
             finding(path, 1, f"frontmatter missing required key: {key}")
@@ -91,6 +96,12 @@ def check_frontmatter(name, path):
         finding(path, 2, f"frontmatter name {fm['name']!r} != filename stem {name!r}")
     if fm.get("effort") and fm["effort"] not in EFFORTS:
         finding(path, 1, f"effort {fm['effort']!r} not in {sorted(EFFORTS)}")
+    if fm.get("effort") in ("xhigh", "max") and name not in QUIRKS:
+        finding(path, 1, f"effort {fm['effort']!r} with no quirks entry naming {name!r} (O8.1)")
+    if "maxTurns" in fm and not re.fullmatch(r"[1-9][0-9]*", fm["maxTurns"]):
+        finding(path, 1, f"maxTurns {fm['maxTurns']!r} is not a positive integer")
+    if fm.get("color") and fm["color"] not in COLORS:
+        finding(path, 1, f"color {fm['color']!r} not in {sorted(COLORS)}")
     body = path.read_text(encoding="utf-8").splitlines()[body_start:]
     if not any(line.strip() for line in body):
         finding(path, body_start + 1, "empty body: a type needs a system prompt")
@@ -108,7 +119,7 @@ def config_types(config_path):
             continue
         if in_types:
             if stripped.startswith("- ") or stripped.startswith("-{") or stripped.startswith("- {"):
-                entry = dict(re.findall(r"(name|model|effort)\s*:\s*([A-Za-z0-9-]+)", stripped))
+                entry = dict(re.findall(r"\b(name|model|effort|maxTurns)\s*:\s*([A-Za-z0-9-]+)", stripped))
                 if entry.get("name"):
                     types[entry["name"]] = (entry, i)
             elif stripped and not raw.startswith((" ", "\t")):
@@ -116,7 +127,24 @@ def config_types(config_path):
     return types
 
 
+def quirks_text(config_path):
+    """Raw text of the top-level `quirks:` block, up to the next top-level key."""
+    out, inside = [], False
+    for raw in config_path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^quirks\s*:", raw):
+            inside = True
+            out.append(raw)
+        elif inside and raw.strip() and not raw.startswith((" ", "\t", "-")):
+            break
+        elif inside:
+            out.append(raw)
+    return "\n".join(out)
+
+
 def main():
+    global QUIRKS
+    if ARGS.config and Path(ARGS.config).is_file():
+        QUIRKS = quirks_text(Path(ARGS.config))
     doc_path = Path(ARGS.doc)
     installed = collect_agent_files(ARGS.agents_dir)
 
@@ -131,7 +159,9 @@ def main():
     # Step 1: cited types resolve against the installed set (O1.1)
     if doc_path.is_file():
         doc_lines = doc_path.read_text(encoding="utf-8").splitlines()
-        for lineno, line in section_span(doc_lines, ARGS.section_heading):
+        headings = ARGS.section_heading or [None]
+        spans = [item for h in headings for item in section_span(doc_lines, h)]
+        for lineno, line in spans:
             for token in KEBAB.findall(line):
                 model_prefix = token.split("-", 1)[0]
                 looks_like_type = token in parsed or model_prefix in KNOWN_MODELS
@@ -151,7 +181,7 @@ def main():
                     finding(config_path, lineno,
                             f"config lists type {name!r} but no parseable file exists")
                     continue
-                for key in ("model", "effort"):
+                for key in ("model", "effort", "maxTurns"):
                     if entry.get(key) and parsed[name].get(key) != entry[key]:
                         finding(config_path, lineno,
                                 f"config says {name}.{key}={entry[key]!r}, "
@@ -167,8 +197,9 @@ def main():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--doc", required=True, help="base doc file (AGENTS.md / CLAUDE.md)")
-    parser.add_argument("--section-heading", default=None,
-                        help="heading of the owned section; whole doc if omitted")
+    parser.add_argument("--section-heading", action="append", default=None,
+                        help="heading of an owned section; repeat once per span "
+                             "(config section_spans); whole doc if omitted")
     parser.add_argument("--agents-dir", action="append", required=True,
                         help="directory of agent type .md files (repeatable)")
     parser.add_argument("--config", default=None, help=".claude/orchestration.yml")
