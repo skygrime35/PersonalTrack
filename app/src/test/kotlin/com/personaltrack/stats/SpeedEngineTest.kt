@@ -139,6 +139,44 @@ class SpeedEngineTest {
         assertEquals(0.0, SpeedEngine.topSpeedMps(emptyList()), 0.0)
     }
 
+    @Test
+    fun `topSpeedMps ignores a single Doppler glitch in a steady drive`() {
+        val base = ts(2026, 1, 1)
+        val points =
+            (0 until 30).map { i ->
+                pointAt(1, base + i * 1_000L, 45.0, 5.0, speedMps = if (i == 15) 60f else 10f)
+            }
+        assertEquals(10.0, SpeedEngine.topSpeedMps(points), 0.0001)
+    }
+
+    @Test
+    fun `topSpeedMps keeps a real sustained peak`() {
+        val base = ts(2026, 1, 1)
+        val speeds = List(30) { i -> if (i in 14..16) 25f else 10f }
+        val points = speeds.mapIndexed { i, v -> pointAt(1, base + i * 1_000L, 45.0, 5.0, speedMps = v) }
+        assertEquals(25.0, SpeedEngine.topSpeedMps(points), 0.0001)
+    }
+
+    @Test
+    fun `topSpeedMps keeps a two-sample peak and drops a lone spike beside it`() {
+        val base = ts(2026, 1, 1)
+        val speeds = listOf(10f, 10f, 20f, 20f, 10f, 10f, 60f, 10f, 10f)
+        val points = speeds.mapIndexed { i, v -> pointAt(1, base + i * 1_000L, 45.0, 5.0, speedMps = v) }
+        assertEquals(20.0, SpeedEngine.topSpeedMps(points), 0.0001)
+    }
+
+    @Test
+    fun `speedRecords top speed ignores a glitch and dates the trip with the real peak`() {
+        val glitchy = trip(2026, 1, 1)
+        val real = trip(2026, 2, 15)
+        val base = ts(2026, 1, 1)
+        val glitchPoints = (0 until 10).map { i -> pointAt(glitchy.id, base + i * 1_000L, 45.0, 5.0, speedMps = if (i == 5) 60f else 8f) }
+        val realPoints = (0 until 10).map { i -> pointAt(real.id, ts(2026, 2, 15) + i * 1_000L, 45.0, 5.0, speedMps = 15f) }
+        val records = SpeedEngine.speedRecords(listOf(glitchy, real), glitchPoints + realPoints, UTC)
+        assertEquals(15.0, records.topSpeedMps, 0.0001)
+        assertEquals(java.time.LocalDate.of(2026, 2, 15), records.topSpeedDate)
+    }
+
     // --- fastestTrip (trip-only path, no points — see StatsViewModel's light recompute tier) ---
 
     @Test
