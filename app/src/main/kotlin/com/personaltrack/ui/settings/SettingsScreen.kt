@@ -38,6 +38,7 @@ import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.ui.common.FeedbackHintHost
+import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.rememberFeedbackHintState
 
 @Composable
