@@ -142,8 +142,6 @@ fun WaypointAdvancedSection(
     onLocationChange: (lat: Double, lon: Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val locale = rememberAppLocale()
     val zone = remember { ZoneId.systemDefault() }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -160,88 +158,23 @@ fun WaypointAdvancedSection(
             )
         }
         if (expanded) {
-            Text(
-                stringResource(R.string.waypoint_datetime_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            WaypointAdvancedBody(
+                timestamp = timestamp,
+                lat = lat,
+                lon = lon,
+                onPickDate = { showDatePicker = true },
+                onPickTime = { showTimePicker = true },
+                onRelocate = { showRelocate = true },
             )
-            Text(
-                formatWaypointDateTime(timestamp, locale, zone),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Event, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.waypoint_datetime_date), modifier = Modifier.padding(start = 6.dp))
-                }
-                OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.waypoint_datetime_time), modifier = Modifier.padding(start = 6.dp))
-                }
-            }
-            Text(
-                stringResource(R.string.waypoint_coordinates, lat, lon),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            OutlinedButton(onClick = { showRelocate = true }, modifier = Modifier.padding(top = 4.dp)) {
-                Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.record_mark_relocate), modifier = Modifier.padding(start = 6.dp))
-            }
         }
     }
 
     if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = WaypointDateTimeMath.utcDateMillis(timestamp, zone))
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { onTimestampChange(WaypointDateTimeMath.withDate(timestamp, it, zone)) }
-                    showDatePicker = false
-                }) {
-                    Text(stringResource(R.string.waypoint_datetime_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.waypoint_sheet_cancel)) }
-            },
-        ) {
-            DatePicker(state = state)
-        }
+        WaypointDatePickerDialog(timestamp, zone, onTimestampChange, onDismiss = { showDatePicker = false })
     }
 
     if (showTimePicker) {
-        val state =
-            rememberTimePickerState(
-                initialHour = WaypointDateTimeMath.hourOf(timestamp, zone),
-                initialMinute = WaypointDateTimeMath.minuteOf(timestamp, zone),
-                is24Hour = DateFormat.is24HourFormat(context),
-            )
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    TimePicker(state = state)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onTimestampChange(WaypointDateTimeMath.withTime(timestamp, state.hour, state.minute, zone))
-                    showTimePicker = false
-                }) {
-                    Text(stringResource(R.string.waypoint_datetime_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.waypoint_sheet_cancel)) }
-            },
-        )
+        WaypointTimePickerDialog(timestamp, zone, onTimestampChange, onDismiss = { showTimePicker = false })
     }
 
     if (showRelocate) {
@@ -257,4 +190,113 @@ fun WaypointAdvancedSection(
             onDismiss = { showRelocate = false },
         )
     }
+}
+
+@Composable
+private fun WaypointAdvancedBody(
+    timestamp: Long,
+    lat: Double,
+    lon: Double,
+    onPickDate: () -> Unit,
+    onPickTime: () -> Unit,
+    onRelocate: () -> Unit,
+) {
+    val locale = rememberAppLocale()
+    val zone = remember { ZoneId.systemDefault() }
+    Text(
+        stringResource(R.string.waypoint_datetime_label),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        formatWaypointDateTime(timestamp, locale, zone),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = { onPickDate() }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.waypoint_datetime_date), modifier = Modifier.padding(start = 6.dp))
+        }
+        OutlinedButton(onClick = { onPickTime() }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.waypoint_datetime_time), modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+    Text(
+        stringResource(R.string.waypoint_coordinates, lat, lon),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+    OutlinedButton(onClick = { onRelocate() }, modifier = Modifier.padding(top = 4.dp)) {
+        Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.record_mark_relocate), modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WaypointDatePickerDialog(
+    timestamp: Long,
+    zone: ZoneId,
+    onTimestampChange: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = WaypointDateTimeMath.utcDateMillis(timestamp, zone))
+    DatePickerDialog(
+        onDismissRequest = { onDismiss() },
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onTimestampChange(WaypointDateTimeMath.withDate(timestamp, it, zone)) }
+                onDismiss()
+            }) {
+                Text(stringResource(R.string.waypoint_datetime_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onDismiss() }) { Text(stringResource(R.string.waypoint_sheet_cancel)) }
+        },
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WaypointTimePickerDialog(
+    timestamp: Long,
+    zone: ZoneId,
+    onTimestampChange: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val state =
+        rememberTimePickerState(
+            initialHour = WaypointDateTimeMath.hourOf(timestamp, zone),
+            initialMinute = WaypointDateTimeMath.minuteOf(timestamp, zone),
+            is24Hour = DateFormat.is24HourFormat(context),
+        )
+    AlertDialog(
+        onDismissRequest = { onDismiss() },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                TimePicker(state = state)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onTimestampChange(WaypointDateTimeMath.withTime(timestamp, state.hour, state.minute, zone))
+                onDismiss()
+            }) {
+                Text(stringResource(R.string.waypoint_datetime_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onDismiss() }) { Text(stringResource(R.string.waypoint_sheet_cancel)) }
+        },
+    )
 }
