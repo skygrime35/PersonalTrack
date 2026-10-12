@@ -1,5 +1,6 @@
 package com.personaltrack.map
 
+import com.personaltrack.core.Geo
 import com.personaltrack.core.LocalPlane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 
 /** Which joins of the continuous line are drawn dashed ([DashedJoins], [tripFeaturesOf]). */
 class DashedJoinsTest {
@@ -29,7 +31,12 @@ class DashedJoinsTest {
 
     private fun Feature.isDashed() = getBooleanProperty(DashedJoins.PROPERTY)
 
-    private fun Feature.coordinates() = (geometry() as LineString).coordinates().map { it.longitude() to it.latitude() }
+    private fun Feature.coordinates() =
+        when (val geometry = geometry()) {
+            is LineString -> geometry.coordinates()
+            is MultiLineString -> geometry.coordinates().flatten()
+            else -> error("unexpected geometry $geometry")
+        }.map { it.longitude() to it.latitude() }
 
     private fun TrackRenderer.TrackPoint.lonLat() = lon to lat
 
@@ -50,7 +57,9 @@ class DashedJoinsTest {
         for (points in listOf(longGap, farChord)) {
             val features = tripFeaturesOf(points)
             assertEquals(listOf(false, true, false), features.map { it.isDashed() })
-            assertEquals(listOf(points[1].lonLat(), points[2].lonLat()), features[1].coordinates())
+            assertTrue(features[1].geometry() is MultiLineString)
+            assertEquals(points[1].lonLat(), features[1].coordinates().first())
+            assertEquals(points[2].lonLat(), features[1].coordinates().last())
             assertEquals(features[0].coordinates().last(), features[1].coordinates().first())
             assertEquals(features[1].coordinates().last(), features[2].coordinates().first())
         }
@@ -97,5 +106,42 @@ class DashedJoinsTest {
         val points = listOf(point(0.0, 0, 0), point(15.0, 1, 0), point(40.0, 62, 1)).map { it.copy(altitude = 100.0) }
         assertEquals(listOf(false, true), SpeedTrackCalculator.speedSegments(mapOf(1L to points)).map { it.dashedJoin })
         assertEquals(listOf(false, true), AltitudeTrackCalculator.altitudeSegments(mapOf(1L to points)).map { it.dashedJoin })
+    }
+
+    @Test
+    fun `a dashed join is drawn as real dashes with gaps, not left to a line-dasharray`() {
+        // 750 m: the emulator defect, where the join came out as empty space.
+        val a = point(0.0, 0, 0)
+        val b = point(750.0, 96, 1)
+        val dashes = DashedJoins.dashesOf(a.lon, a.lat, b.lon, b.lat).lineStrings()
+        assertTrue(dashes.size in 10..30)
+        assertEquals(a.lonLat(), dashes.first().coordinates().first().let { it.longitude() to it.latitude() })
+        assertEquals(b.lonLat(), dashes.last().coordinates().last().let { it.longitude() to it.latitude() })
+
+        fun lengthOf(line: LineString) =
+            line.coordinates().let { (p, q) -> Geo.haversineMeters(p.latitude(), p.longitude(), q.latitude(), q.longitude()) }
+        val drawn = dashes.sumOf { lengthOf(it) }
+        assertTrue("dashes cover ${drawn / 750.0} of the join", drawn / 750.0 in 0.55..0.70)
+        dashes.zipWithNext().forEach { (d1, d2) ->
+            val gap = LineString.fromLngLats(listOf(d1.coordinates().last(), d2.coordinates().first()))
+            assertTrue(lengthOf(gap) > 5.0)
+        }
+    }
+
+    @Test
+    fun `a dashed join over no distance (a pause in place) is one dash, and a very long one is capped`() {
+        val here = point(0.0, 0, 0)
+        assertEquals(1, DashedJoins.dashesOf(here.lon, here.lat, here.lon, here.lat).lineStrings().size)
+        val far = point(100_000.0, 3_600, 1)
+        assertEquals(60, DashedJoins.dashesOf(here.lon, here.lat, far.lon, far.lat).lineStrings().size)
+    }
+
+    @Test
+    fun `the flag is a JSON boolean and the layer filters compare it to booleans`() {
+        val points = listOf(point(0.0, 0, 0), point(15.0, 1, 0), point(400.0, 20, 1), point(415.0, 21, 1))
+        val properties = tripFeaturesOf(points).map { it.getProperty(DashedJoins.PROPERTY) }
+        assertTrue(properties.all { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean })
+        assertEquals("[==, [get, dashedJoin], false]", DashedJoinLayers.solidFilter().toArray().contentDeepToString())
+        assertEquals("[==, [get, dashedJoin], true]", DashedJoinLayers.joinFilter().toArray().contentDeepToString())
     }
 }

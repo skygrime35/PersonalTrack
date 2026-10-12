@@ -33,7 +33,15 @@ _(empty)_
 
 ## §2 Map
 
-_(empty)_
+- [ ] **Direction flow and chevrons not seen on the emulator**: the "Animated" flow layer
+  (`map/DirectionRenderer.kt`) is a constant `line-dasharray`, the paint feature that drew nothing on
+  MapLibre Native 13.4.1 on the emulator (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`);
+  neither the flow nor the chevrons showed on the trip detail with "Both" selected (2026-10-12). Check
+  on a real device; if the flow is missing there too, draw it without `line-dasharray`.
+- [ ] **Emulator exits when the global map switches to HALO**: twice in a row (2026-10-12, debug build
+  of `fix/owner-trip-defects`, SwiftShader GL), cycling Track: Classic -> Heatmap made the emulator
+  process vanish with no crash dump and no host OOM kill. Not seen on a device; reproduce there before
+  treating it as an app defect.
 
 ## §3 Recording
 

@@ -3,8 +3,11 @@ package com.personaltrack.map
 import com.personaltrack.core.Geo
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Geometry
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
+import kotlin.math.roundToInt
 
 /**
  * Pure geometry building behind [TrackRenderer]'s `*FeatureCollection` helpers: one trip's points
@@ -63,13 +66,52 @@ internal object DashedJoins {
         if (from != null && to != null && to - from > MIN_GAP_MILLIS) return true
         return Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon) > MIN_CHORD_METERS
     }
+
+    /** Ground length of one dash and the gap after it on a dashed join. */
+    private const val DASH_PERIOD_METERS = 40.0
+
+    /** Caps the dash count of a very long join (its dashes lengthen instead), bounding the geometry. */
+    private const val MAX_DASHES = 60
+
+    /** Dash and gap lengths, in fifths of a period. */
+    private const val DASH_UNITS = 3
+    private const val GAP_UNITS = 2
+
+    /**
+     * The dashed join from ([fromLon], [fromLat]) to ([toLon], [toLat]) as dash geometry: dashes
+     * every [DASH_PERIOD_METERS] (at most [MAX_DASHES], at least one, which is then the whole join),
+     * the first starting on the first end and the last ending on the other. Real geometry rather than
+     * a `line-dasharray`, which MapLibre Native 13.4 did not draw at all on the emulator (empty space,
+     * `AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`).
+     */
+    fun dashesOf(
+        fromLon: Double,
+        fromLat: Double,
+        toLon: Double,
+        toLat: Double,
+    ): MultiLineString {
+        val chord = Geo.haversineMeters(fromLat, fromLon, toLat, toLon)
+        val count = (chord / DASH_PERIOD_METERS).roundToInt().coerceIn(1, MAX_DASHES)
+        val units = (count * (DASH_UNITS + GAP_UNITS) - GAP_UNITS).toDouble()
+
+        fun at(unit: Int): Point {
+            val t = unit / units
+            return Point.fromLngLat(fromLon + (toLon - fromLon) * t, fromLat + (toLat - fromLat) * t)
+        }
+        val dashes =
+            (0 until count).map { i ->
+                val start = i * (DASH_UNITS + GAP_UNITS)
+                LineString.fromLngLats(listOf(at(start), at(start + DASH_UNITS)))
+            }
+        return MultiLineString.fromLineStrings(dashes)
+    }
 }
 
 /**
  * One trip's line as features, [DashedJoins.PROPERTY] set on each: every stretch between two dashed
  * joins drawn by [continuousLineOf] (its short joins solid, its bends curved), and every dashed join
- * as its own two-point line from the last point before it to the first after it, so the parts meet
- * end to end. Empty for an empty trip.
+ * as its own dashes ([DashedJoins.dashesOf]) from the last point before it to the first after it, so
+ * the parts meet end to end. Empty for an empty trip.
  */
 internal fun tripFeaturesOf(points: List<TrackRenderer.TrackPoint>): List<Feature> {
     val features = ArrayList<Feature>()
@@ -78,8 +120,8 @@ internal fun tripFeaturesOf(points: List<TrackRenderer.TrackPoint>): List<Featur
         if (k < points.size && !DashedJoins.isDashed(points[k - 1], points[k])) continue
         continuousLineOf(points.subList(start, k))?.let { features += feature(it, dashed = false) }
         if (k < points.size) {
-            val join = listOf(points[k - 1], points[k]).map { Point.fromLngLat(it.lon, it.lat) }
-            features += feature(LineString.fromLngLats(join), dashed = true)
+            val (a, b) = points[k - 1] to points[k]
+            features += feature(DashedJoins.dashesOf(a.lon, a.lat, b.lon, b.lat), dashed = true)
         }
         start = k
     }
@@ -87,7 +129,7 @@ internal fun tripFeaturesOf(points: List<TrackRenderer.TrackPoint>): List<Featur
 }
 
 private fun feature(
-    line: LineString,
+    line: Geometry,
     dashed: Boolean,
 ): Feature = Feature.fromGeometry(line).also { it.addBooleanProperty(DashedJoins.PROPERTY, dashed) }
 

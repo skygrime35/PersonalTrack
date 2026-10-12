@@ -155,13 +155,14 @@ object GradientTrackRenderer {
     ): FeatureCollection {
         val features =
             segments.map { segment ->
+                val (fromLon, fromLat) = round6(segment.fromLon) to round6(segment.fromLat)
+                val (toLon, toLat) = round6(segment.toLon) to round6(segment.toLat)
                 val line =
-                    LineString.fromLngLats(
-                        listOf(
-                            Point.fromLngLat(round6(segment.fromLon), round6(segment.fromLat)),
-                            Point.fromLngLat(round6(segment.toLon), round6(segment.toLat)),
-                        ),
-                    )
+                    if (segment.dashedJoin) {
+                        DashedJoins.dashesOf(fromLon, fromLat, toLon, toLat)
+                    } else {
+                        LineString.fromLngLats(listOf(Point.fromLngLat(fromLon, fromLat), Point.fromLngLat(toLon, toLat)))
+                    }
                 Feature.fromGeometry(line).also {
                     it.addNumberProperty(spec.propertyKey, segment.value)
                     it.addBooleanProperty(DashedJoins.PROPERTY, segment.dashedJoin)

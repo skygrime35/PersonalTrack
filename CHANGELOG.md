@@ -11,7 +11,8 @@ bumped together by `scripts/bump.sh`.
 - A trip's line is drawn dashed across a gap of more than a minute or more than 300 m (signal loss,
   auto-pause, resumed or merged trip), so an unknown stretch reads as such; shorter gaps stay a solid
   line and a trip still never shows empty space. Every map: recording, trip detail, global map, merge
-  preview, speed and altitude colouring.
+  preview, speed and altitude colouring. Direction chevrons and the flow animation are not drawn along
+  a dashed gap.
 
 ### Fixed
 - Smoothed tracks no longer draw a long needle at a signal break: a fix alone between two gaps and far

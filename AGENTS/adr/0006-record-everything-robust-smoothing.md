@@ -233,8 +233,11 @@ hiccup) stays solid. `tripFeaturesOf` splits a trip into solid parts (each drawn
 curves and short joins included) and two-point dashed joins that meet them end to end, flagged by a
 `dashedJoin` feature property; every line layer (trip line live and in detail, the global map overlay,
 the merge preview, the SPEED and ALTITUDE pair layers) filters the flag out and gets a dashed twin
-layer on the same source that draws only those features (`map/DashedJoinLayers.kt`). Two layers rather
-than a data-driven `line-dasharray`, whose support on MapLibre Native 13.4 is not verified: a constant
-dash pattern on its own layer works on every version. The
-geometry split is JVM-tested (`DashedJoinsTest`); the layers are checked on the emulator. The direction
-chevrons and flow read the trip source as before, so they also run along a dashed join.
+layer on the same source that draws only those features (`map/DashedJoinLayers.kt`). The dashes are
+geometry, not a paint property: `DashedJoins.dashesOf` cuts each dashed join into a `MultiLineString`
+of dashes every 40 m (at most 60), drawn by the twin with butt caps. A constant `line-dasharray` on the
+twin (the first version) drew nothing at all on MapLibre Native 13.4.1 on the emulator, leaving empty
+space (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`); dashes fixed on the ground also mean
+they lengthen with the zoom. The geometry is JVM-tested (`DashedJoinsTest`); the layers are checked on
+the emulator. The direction chevrons and flow filter the dashed joins out too: the path is unknown
+there, so no direction is claimed along it.

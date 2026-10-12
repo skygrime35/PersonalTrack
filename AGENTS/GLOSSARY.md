@@ -33,9 +33,10 @@ a trip is drawn as one continuous line, a straight join across each break
 
 **Dashed join** — a join of the continuous line across a `segment` break whose ends are more than
 60 s or 300 m apart (`map/TrackGeometry.kt` `DashedJoins.MIN_GAP_MILLIS`, `MIN_CHORD_METERS`): drawn
-dashed, from the last point before the break to the first after it, by the dashed twin of each line
-layer (`map/DashedJoinLayers.kt`; trip, overlay, merge preview, SPEED and ALTITUDE). A shorter join
-stays solid. Shows where the path is unknown without leaving empty space.
+dashed, from the last point before the break to the first after it: real dash geometry every 40 m
+(`DashedJoins.dashesOf`) drawn by the twin of each line layer (`map/DashedJoinLayers.kt`; trip,
+overlay, merge preview, SPEED and ALTITUDE), never a `line-dasharray`. No direction chevron or flow
+along it. A shorter join stays solid. Shows where the path is unknown without leaving empty space.
 
 **Moving time** — elapsed time that counts as movement. Canonical gap gate in
 `core/TrackSegments.kt`: `MAX_MOVING_GAP_MILLIS = 60_000L`, and
