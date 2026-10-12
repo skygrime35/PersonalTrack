@@ -88,6 +88,17 @@ android {
     }
 }
 
+// GNSS bench (scripts/eval/run_bench.sh): forwards -Pbench.* to the unit-test JVM as system
+// properties. Without them BenchRunnerTest skips itself, so testDebugUnitTest stays offline and fast.
+tasks.withType<Test>().configureEach {
+    val benchProperties = project.properties.filterKeys { it.startsWith("bench.") }
+    benchProperties.forEach { (key, value) -> systemProperty(key, value.toString()) }
+    if (benchProperties.isNotEmpty()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }

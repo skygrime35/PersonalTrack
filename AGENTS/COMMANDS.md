@@ -57,8 +57,30 @@ binary asset, regenerated only if the source grid or the on-disk format changes 
 own docstring for both). Fetches the public-domain NGA EGM96 15-arc-minute grid, redistributed by
 GeographicLib, from the first of three mirrors that responds
 (`https://downloads.sourceforge.net/project/geographiclib/geoids-distrib/egm96-15.tar.bz2`, a
-SourceForge project-files fallback, and a GitLab mirror) — the only network access anywhere in
-this repository's tooling, never at app runtime (see the no-network guardrail in `AGENTS.md`).
+SourceForge project-files fallback, and a GitLab mirror) — developer tooling only, like the GNSS
+bench below, never at app runtime (see the no-network guardrail in `AGENTS.md`).
+
+## GNSS evaluation bench (dev tooling; data and runs outside the repo)
+
+```bash
+python3 scripts/eval/fetch_datasets.py         # once: real phone fixes + ground truth -> /home/ubuntu/data/gnss-datasets/raw (~90 MB)
+python3 scripts/eval/convert_datasets.py       # once: common CSVs + manifest.json (TUNING / HOLDOUT split)
+scripts/eval/run_bench.sh <label>              # build + replay + maps -> /home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/
+BENCH_SETS=TUNING BENCH_INTERVALS=7 BENCH_RENDER=none scripts/eval/run_bench.sh quick   # subset, no images
+GRADLE_LOCK=/path/to/lock scripts/eval/run_bench.sh <label>                            # serialize with other Gradle users
+```
+
+Replays real smartphone traces (Android Location API fixes with a reference-receiver truth) and
+the synthetic scenarios of `PipelineEvaluationTest` through the production recording pipeline
+(`recording/PipelineReplay.replayCurrent`: `FixPipeline`, auto-pause purge, `TripFinalizer`,
+`TrackPresenter`), at 1 s and 7 s. Entry point `app/src/test/kotlin/com/personaltrack/eval/
+BenchRunnerTest`, which skips itself unless `-Pbench.runDir` is given, so `testDebugUnitTest` stays
+offline. Writes `results.json`, `summary.md`, one CSV per case and, with
+`scripts/eval/render_bench.py`, one PNG per case on an OpenStreetMap background (tiles cached in
+`/home/ubuntu/data/gnss-bench/tile-cache`). Datasets, licences, metric definitions and the split:
+`DOCS/research/tracking-precision-2/bench.md`. Network at dev time only (Zenodo, GitHub LFS, OSM
+tiles); the renderer runs in a venv at `/home/ubuntu/data/gnss-bench/venv` (created by
+`run_bench.sh` with `uv` if missing).
 
 ## pre-commit
 

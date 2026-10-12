@@ -17,7 +17,7 @@
 | `AGENTS/adr/README.md` | Making or revisiting a structural decision |
 | `AGENTS/terrain3d-parked.md` | Anything about true 3D, corridor prefetch, or tag `terrain3d-v0.4.0` |
 | `DOCS/research/tracking-precision/` | Reviewing the research behind ADR 0005 (dated snapshot from 2026-09-09, not maintained doc — `README.md` there is the synthesis, `research-*.md` the six source reports) |
-| `DOCS/research/tracking-precision-2/` | Reviewing why 0.20.0 reverted most of ADR 0005 and why 0.21 records everything (ADR 0006) (dated snapshot, not maintained doc — `regression-audit.md` is the 0.19.2 vs 0.18.0 replay audit, `pipeline-0.21-evaluation.md` the 0.21 vs 0.20.0 replay, the other reports the second research round) |
+| `DOCS/research/tracking-precision-2/` | Reviewing why 0.20.0 reverted most of ADR 0005 and why 0.21 records everything (ADR 0006) (dated snapshot, not maintained doc — `regression-audit.md` is the 0.19.2 vs 0.18.0 replay audit, `pipeline-0.21-evaluation.md` the 0.21 vs 0.20.0 replay, the other reports the second research round); also running the GNSS evaluation bench on real phone traces (`bench.md`: datasets, licences, metrics, baseline; code in `scripts/eval/` and `app/src/test/kotlin/com/personaltrack/eval/`) |
 | `TODO.md`, `DOCS/IDEAS.md` (root) | Leaving debt behind, or recording a product idea |
 
 ## Packages (app/src/main/kotlin/com/personaltrack/)

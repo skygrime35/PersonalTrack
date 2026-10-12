@@ -1,0 +1,148 @@
+# GNSS evaluation bench
+
+A repeatable bench that replays **real smartphone traces with a reference-receiver ground truth**,
+plus the synthetic scenarios of `PipelineEvaluationTest`, through the **production recording
+pipeline**, and scores the drawn trace against the truth with numbers and maps. Built for an
+improvement loop on the owner's three complaints: corners rounded or cut, residual zigzags, offset
+from the road. Data and run outputs live outside the repository (`/home/ubuntu/data/`).
+
+## Run it
+
+```bash
+python3 scripts/eval/fetch_datasets.py      # once, ~90 MB on disk, CC BY 4.0 sources (below)
+python3 scripts/eval/convert_datasets.py    # once, common CSVs + manifest.json
+scripts/eval/run_bench.sh <label>           # build + replay + maps: ~1 min replay, ~1.5 min maps (warm build)
+```
+
+Output: `/home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/` with `results.json` (every case,
+its metrics, its three worst corners and zigzag windows, all aggregates), `summary.md` (the same as
+tables), `tracks/<trace>@<interval>s.csv` (every delivered fix, stored flag, drawn position,
+segment) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
+`BENCH_SETS` (TUNING, HOLDOUT, SYNTHETIC), `BENCH_INTERVALS` (default `1,7`), `BENCH_ONLY` (trace id
+substring), `BENCH_RENDER` (`real`, `all`, `none`), `GRADLE_LOCK`. A tuning loop should iterate on
+`BENCH_SETS=TUNING,SYNTHETIC` and look at HOLDOUT only to confirm a change. A full run takes about
+35 MB (7 MB with `BENCH_RENDER=none`) and nothing prunes old runs: the host keeps 3 GB free, so a
+loop deletes the runs it no longer needs.
+
+The Gradle entry point is `app/src/test/kotlin/com/personaltrack/eval/BenchRunnerTest`; it skips
+itself unless `-Pbench.runDir` is set (`app/build.gradle.kts` forwards `-Pbench.*` to the test JVM),
+so `testDebugUnitTest` neither reads the datasets nor touches the network.
+
+## What is replayed
+
+- **Pipeline**: `recording/PipelineReplay.replayCurrent`, the production `FixPipeline` per fix (live
+  dot, 100 m ceiling, auto-pause and its purge through `StationaryPurgeAnchor`, `TrackPointProcessor`
+  with its segment rule), `TripFinalizer` at stop, then the production `TrackPresenter`
+  (`RobustTrackSmoother`, the "Smoothed tracks" default) for the drawn trace. Same code as
+  `RecordingService.handleFix`; only Room is a list.
+- **Intervals**: every real trace at 1 s (ultra-precision) and 7 s (the default). The logs are 1 Hz;
+  7 s keeps a fix once 6.5 s have elapsed since the last kept one, what `setMinUpdateIntervalMillis`
+  delivers. The synthetic scenarios keep their own interval.
+- **Provider caveat**: the app records the fused provider. google-2020 logs carry `Fix,FLP` (used,
+  except one drive with GPS only); the two pedestrian datasets only log the GPS provider, which the
+  fused provider usually passes through outdoors but may smooth or gate differently.
+
+## Datasets
+
+All CC BY 4.0. Details, layout and skipped candidates: `/home/ubuntu/data/gnss-datasets/README.md`.
+
+| dataset | traces | activity, environment | phones | truth |
+|---|---|---|---|---|
+| google-2020: Google "Android Raw GNSS Measurement Datasets for Precise Positioning" (ION GNSS+ 2020; Kaggle `google/android-smartphones-high-accuracy-datasets`, read from a public GitHub mirror pinned to commit a14f70dc) | 21 (15 drives) | car, Bay Area freeways and arterials (all tag "highway": over half the moving time above 20 m/s) | Pixel 4, Pixel 4 XL, Mi 8 | NovAtel SPAN GNSS/INS 10 Hz |
+| tau-hervanta-2023: Tampere University, Zenodo 8340005 | 12 (4 sessions) | walk: campus urban canyon, suburb, lake/forest | Pixel 7, OnePlus Nord 2, Samsung A52, Xiaomi 11T | geodetic backpack receiver, RTKLIB; fixed epochs only (~40 % coverage) |
+| uge-nantes-2024: Tampere / Universite Gustave Eiffel, Zenodo 12566912 | 8 (4 walks) | walk, open sky | Pixel 7, Samsung A52 | NovAtel head-mounted, GrafNav PPK 5 Hz, fixed epochs |
+
+The GSDC 2021-2023 competition logs were checked and rejected: their `Fix` records were stripped.
+
+**Split** (`manifest.json`, by `convert_datasets.py`): per *session* (several phones ride the same car
+or walk: a per-trace split would leak a session into both sets), about 30 % of the sessions of each
+(activity, environment) stratum go to HOLDOUT, chosen by a stable hash; strata with a single session
+are pooled per activity first. Result: TUNING 27 traces (15 car, 12 walk), HOLDOUT 14 (6 car, 8 walk).
+
+| set | activity, environment | traces | sessions | km |
+|---|---|---|---|---|
+| TUNING | car, highway | 15 | 11 | 692 |
+| TUNING | walk, open sky / urban / forest | 6 / 2 / 4 | 3 / 1 / 1 | 5.0 / 1.3 / 6.8 |
+| HOLDOUT | car, highway | 6 | 4 | 246 |
+| HOLDOUT | walk, open sky / urban / suburban | 2 / 2 / 4 | 1 / 1 / 1 | 1.7 / 1.3 / 12.3 |
+
+## Metrics
+
+Per case (trace x interval), in a local plane; "drawn" = the `TrackPresenter` output, judged only
+where the truth covers it (no hole over 2.5 s).
+
+| metric | definition | owner complaint |
+|---|---|---|
+| `cross_rms_m`, `cross_p50_m`, `cross_p95_m`, `cross_max_m` | distance from each drawn vertex to the truth polyline (within +-60 s, so a loop does not match its other pass) | offset from the road |
+| `raw_cross_p95_m` | the same for every delivered fix: the smoother should beat it | reference |
+| `timed_rms_m`, `timed_p50_m`, `timed_p95_m`, `timed_max_m` | distance to the truth at the vertex's own timestamp (adds along-track lag) | - |
+| `corners`, `corner_mean_m`, `corner_p95_m`, `corner_max_m` | truth resampled every metre of moving arc; a corner is a mark where the heading over the 15 m before and after turns by 45 deg or more (sharpest mark of each turn, truth covered throughout); its value is the largest distance from the truth, within 25 m of the apex, to the drawn lines: the depth of a cut or rounded corner | corners |
+| `zigzag_index_pct`, `zigzag_mean_pct`, `zigzag_p95_pct` | every 50 m of truth (step 25 m), drawn length over the same time span / 50 m - 1; the index is the mean of the positive part (excess length = wiggles); negative values are chord shortening | zigzags |
+| `heading_jitter_rms_deg` | drawn line resampled every 5 m; RMS of (drawn turn - truth turn over the same three instants), truth moving at 1 m/s or more | zigzags |
+| `distance_err_pct`, `moving_time_err_pct` | stored totals against the truth's moving arc and moving time over the fixes' span; only when the truth covers 90 % of the fixes (NaN otherwise: Hervanta) | - |
+| `live_vs_final_pct` | live distance just before stop vs stored | - |
+| `segments`, `breaks`, `moving_gaps`, `spurious_breaks`, `max_gap_truth_m` | breaks between drawn segments; a moving gap is a break across which the truth moved over 30 m; spurious when fixes kept arriving (no delivered gap past 3 intervals), i.e. an auto-pause or cut while moving | gaps |
+| `runtime_ms`, `runtime_us_per_fix` | wall time of replay + presentation on the build host JVM | - |
+
+Aggregates pool the samples of every case in a group (set x interval, then x activity, then x
+environment): RMS and percentiles over all vertices, corners and windows, sums of gaps, mean and
+max of the absolute distance errors. No composite score: which metric to trade against which is the
+owner's call.
+
+## Known biases
+
+- **Car = Bay Area freeways, 2020 phones** (Pixel 4 generation). Raw FLP fixes there are already good
+  (median 1-2 m): the car numbers say little about urban canyons or poor accuracy. Every car trace
+  is tagged "highway".
+- **Walking truth is partial**: Hervanta keeps only fixed-ambiguity RTK epochs (its float epochs
+  zigzag by metres and would be scored as the phone's fault), about 40 % of each walk, mostly the
+  open parts; its distance and moving-time errors are not computed. The urban stratum is 1.3 km
+  per set.
+- **No bike data** (only the synthetic bike scenario), **no tunnel or harsh-urban drive**.
+- Pedestrian logs are the GPS provider, not FLP. The head- and backpack-mounted antennas sit up to
+  a metre from the phone.
+- One session per stratum in several HOLDOUT cells: a holdout gain on walking is a few walks.
+- OSM backgrounds are for reading the images only; offsets are measured against the truth, never
+  against the map.
+
+## Baseline 0.21.0 (2026-10-12)
+
+Dated snapshot of run `20261012T071450Z-baseline-0.21.0` (commit 8feda34).
+
+| set | activity | interval | cross RMS / p95 (m) | raw p95 (m) | corner mean / p95 (m) | zigzag index (%) | heading jitter (deg) | distance err mean / max (%) | moving gaps (spurious) |
+|---|---|---|---|---|---|---|---|---|---|
+| TUNING | car | 1 s | 1.78 / 3.06 | 3.12 | 2.54 / 4.06 | 0.26 | 0.71 | 0.10 / 0.22 | 1 (0) |
+| TUNING | car | 7 s | 1.81 / 3.08 | 3.14 | 6.50 / 13.40 | 0.78 | 2.01 | 0.16 / 0.36 | 3 (3) |
+| TUNING | walk | 1 s | 7.38 / 7.46 | 7.58 | 5.22 / 9.81 | 1.29 | 8.02 | 0.82 / 1.21 | 1 (0) |
+| TUNING | walk | 7 s | 6.76 / 7.20 | 7.04 | 6.30 / 13.25 | 0.95 | 9.38 | 0.32 / 0.56 | 3 (2) |
+| HOLDOUT | car | 1 s | 1.10 / 2.11 | 2.41 | 2.62 / 4.69 | 0.15 | 0.60 | 0.08 / 0.12 | 0 (0) |
+| HOLDOUT | car | 7 s | 1.12 / 2.30 | 2.38 | 7.88 / 12.87 | 0.70 | 1.96 | 0.20 / 0.52 | 2 (2) |
+| HOLDOUT | walk | 1 s | 8.89 / 13.35 | 11.36 | 3.75 / 5.76 | 0.85 | 7.65 | 0.67 / 1.29 | 0 (0) |
+| HOLDOUT | walk | 7 s | 9.10 / 12.82 | 11.22 | 5.63 / 12.62 | 0.49 | 9.92 | 0.51 / 0.55 | 0 (0) |
+| SYNTHETIC | all | 1 s | 2.59 / 5.55 | 14.28 | 3.81 / 6.06 | 0.94 | 3.17 | 0.74 / 2.22 | 1 (0) |
+| SYNTHETIC | all | 7 s | 3.63 / 7.24 | 15.74 | 5.67 / 8.95 | 1.49 | 4.20 | 1.01 / 2.26 | 0 (0) |
+
+Reading: on real data the drawn trace barely beats the raw fixes on offset (car p95 3.06 vs 3.12 m)
+and is **worse than raw on HOLDOUT walking** (p95 13.4 vs 11.4 m at 1 s), unlike the synthetic
+scenarios (5.6 vs 14.3 m) whose noise model is far harsher than real fused fixes in open sky;
+corners at 7 s are cut 2.5-3x deeper than at 1 s (car corner mean 6.5-7.9 m against 2.5-2.6 m);
+every car "moving gap" is an auto-pause engaged at 7 s while the car crept 40-70 m in stop-and-go
+traffic.
+
+Worst real cases of that run (images in its `images/` directory):
+
+- `hervanta-S4-20230811_SamsungA52@1s` (cross p95 70.6 m, raw 53.0 m; corner max 57.7 m): the A52
+  repeats a frozen position (constant 3.79 m accuracy) for about 3 minutes, then jumps; the drawing
+  joins the jump with a long chord and stays 5-10 m off the path beside it.
+- `hervanta-S3-20230811_SamsungA52@1s` (cross p95 44.1 m, raw 26.7 m): same phone, same failure: a
+  straight chord across buildings where the fixes froze, plus a steady 5-8 m bias the smoother
+  cannot remove; here the smoothing makes the offset worse than the raw fixes.
+- `2020-07-08-US-MTV-1_Pixel4@7s` (corner max 26.7 m, mean 10.8 m): at 7 s the drawing is a
+  polyline of 7 s chords: freeway ramps and cloverleaves are cut by 13-27 m; small hooks near stops
+  give +24-39 % zigzag windows.
+- `2020-05-21-US-MTV-1_Pixel4XL@7s` (corner max 23.8 m, one spurious break): an auto-pause in
+  creeping traffic swallows a 70-degree turn (the drawing stops before it and resumes after);
+  elsewhere 7 s chords cut corners by 5-10 m.
+- `hervanta-S4-20230811_GooglePixel7@1s` (zigzag index 4.4 %, the worst good phone): the drawing
+  follows every 1 Hz fix closely, so small fix-to-fix wiggles survive (+4-8 % over 50 m windows);
+  offset and corners are fine (p95 3.8 m, corner mean 1.8 m).
