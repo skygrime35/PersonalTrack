@@ -170,13 +170,10 @@ _(empty)_
   carry a heading. Allowing curves across a break of 15 s or less would conflict with the straight-join
   rule of `continuousLineOf`; owner call.
 
-- [ ] **The raw view curves too** (smoothing off): `toTrackPoint` carries the stored Doppler bearing,
-  so `map/TrackCurves` curves raw fixes under the same guards. Vertices stay the raw fixes; whether the
-  owner wants strictly straight lines there is an owner call (make `TrackPresenter.present(smoothed =
-  false)` drop the bearing). With a broken bearing stream (stuck at 0, frozen, random) the raw view
-  keeps curving with it, under those guards only: the smoother's `BearingConsistency` verdict is not
-  applied there (it could strip the bearings of a trip it calls broken, at the cost of one O(n) check
-  per raw read, live view included).
+- [x] **The raw view curves too** (closed 2026-10-12, owner decision: the raw view draws strictly
+  straight lines; `TrackPresenter.straight` drops the stored bearing from every drawn raw point, live
+  view included, so `map/TrackCurves` never curves it). Original entry: `toTrackPoint` carried the
+  stored Doppler bearing, so raw fixes curved under the same guards, a broken bearing stream included.
 
 - [ ] **The live tail decides the bearing verdict on its own window** (`RobustTrackSmoother.smoothTail`,
   `BearingConsistency`): a 60 s window of a real phone with streaks of bearings that disagree with its

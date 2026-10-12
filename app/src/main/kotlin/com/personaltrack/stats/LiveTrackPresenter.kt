@@ -9,7 +9,9 @@ import com.personaltrack.stats.smoothing.RobustTrackSmoother
  * [recorded] is what figures are computed from (the recorded geometry, altitudes above MSL — see
  * [TrackPresenter.mslCorrected]); [drawn] is what a map draws: [recorded] itself with the smoothing
  * toggle off, otherwise its smoothed counterpart as maintained by [LiveTrackPresenter]. Both are
- * immutable snapshots, index-aligned with the stored points.
+ * immutable snapshots, index-aligned with the stored points. A drawn point that is not smoothed (the
+ * raw view, or a fix appended between two re-smoothings) carries no bearing
+ * ([TrackPresenter.straight]): only a smoothed heading curves the line.
  */
 data class LiveTrack(
     val tripId: Long?,
@@ -40,8 +42,8 @@ data class LiveTrack(
  *   re-runs the smoother over 60 s (at least 10 points) of already-frozen history first, so the
  *   first tail point lands where the frozen line leads, and discards those re-smoothed values.
  * - Re-smoothing runs at most once per [RESMOOTH_INTERVAL_MILLIS]. In between, new points are
- *   appended to the drawn tail unsmoothed (altitude-corrected only), so the line keeps reaching the
- *   live position dot every second; the next re-smoothing replaces them.
+ *   appended to the drawn tail unsmoothed (altitude-corrected, bearing dropped), so the line keeps
+ *   reaching the live position dot every second; the next re-smoothing replaces them.
  * - Stored points only ever grow at the end, except for the auto-pause purge, which deletes a
  *   suffix. A change anywhere in points already seen truncates both the frozen prefix and the
  *   corrected list to what is still valid, then re-smooths immediately, throttle or not.
@@ -69,6 +71,9 @@ class LiveTrackPresenter(
     /** Index-aligned with [lastInput]: altitude-corrected, geometry untouched. */
     private val recorded = ArrayList<TrackPointEntity>()
 
+    /** Index-aligned with [recorded], bearings dropped ([TrackPresenter.straight]): the raw view's drawing. */
+    private val straight = ArrayList<TrackPointEntity>()
+
     /** Smoothed points that will never be recomputed: indices `[0, frozen.size)`. */
     private val frozen = ArrayList<TrackPointEntity>()
 
@@ -94,10 +99,12 @@ class LiveTrackPresenter(
         val previousSize = lastInput.size
         val unchanged = unchangedPrefixLength(lastInput, points)
         truncate(recorded, unchanged)
+        truncate(straight, unchanged)
         recorded.addAll(mslCorrected(points.subList(unchanged, points.size)))
+        straight.addAll(TrackPresenter.straight(recorded.subList(straight.size, recorded.size)))
         lastInput = points
         val recordedSnapshot = recorded.toList()
-        if (!smoothed) return LiveTrack(tripId, recordedSnapshot, recordedSnapshot)
+        if (!smoothed) return LiveTrack(tripId, recordedSnapshot, straight.toList())
 
         val edited = unchanged < previousSize
         truncate(frozen, unchanged)
@@ -105,7 +112,7 @@ class LiveTrackPresenter(
         if (edited || lastRun == null || nowMillis - lastRun >= RESMOOTH_INTERVAL_MILLIS) {
             resmoothTail(nowMillis)
         } else {
-            tail.addAll(recorded.subList(frozen.size + tail.size, recorded.size))
+            tail.addAll(straight.subList(frozen.size + tail.size, straight.size))
         }
         val drawn =
             ArrayList<TrackPointEntity>(frozen.size + tail.size).apply {
@@ -134,6 +141,7 @@ class LiveTrackPresenter(
         this.smoothed = smoothed
         lastInput = emptyList()
         recorded.clear()
+        straight.clear()
         frozen.clear()
         tail.clear()
         lastResmoothMillis = null

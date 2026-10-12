@@ -7,6 +7,7 @@ import com.personaltrack.stats.elevation.GeoidTestGrid
 import com.personaltrack.stats.smoothing.RobustTrackSmoother
 import com.personaltrack.stats.smoothing.SmoothingModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,7 +199,23 @@ class LiveTrackPresenterTest {
 
         assertTrue(smoothedSizes.isEmpty())
         assertEquals(presenter.mslCorrected(points), emissions.last().drawn)
-        assertSame(emissions.last().recorded, emissions.last().drawn)
+        assertEquals(emissions.last().recorded, emissions.last().drawn)
+    }
+
+    @Test
+    fun `a drawn point that is not smoothed carries no bearing, so the raw line is straight`() {
+        val points = track(count = 100).map { it.copy(bearingDeg = 90f) }
+
+        val raw = feedOneByOne(newLive(), points, smoothed = false).last()
+        assertTrue(raw.drawn.all { it.bearingDeg == null })
+        assertTrue(raw.recorded.all { it.bearingDeg == 90f })
+
+        // Smoothed: the fixes appended between two re-smoothings are not smoothed either.
+        val live = newLive()
+        live.update(TRIP_ID, points.subList(0, 50), true, 0L)
+        val between = live.update(TRIP_ID, points.subList(0, 52), true, 1L)
+        assertNull(between.drawn[50].bearingDeg)
+        assertNull(between.drawn[51].bearingDeg)
     }
 
     @Test

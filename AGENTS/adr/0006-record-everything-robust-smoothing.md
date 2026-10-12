@@ -241,3 +241,18 @@ space (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`); dashes fixed on
 they lengthen with the zoom. The geometry is JVM-tested (`DashedJoinsTest`); the layers are checked on
 the emulator. The direction chevrons and flow filter the dashed joins out too: the path is unknown
 there, so no direction is claimed along it.
+
+## Addendum (2026-10-12): TODO §8 pass on the drawn trace
+
+Eight open trace defects, each judged as its own bench iteration (`DOCS/research/tracking-precision-2/
+improvement-loop.md`, "TODO §8 pass"), after one metric revision: the bench's zigzag index is the mean
+absolute window excess, so a chord cutting a bend no longer scores better than a curve following it
+(`bench.md`, metric revision; re-baselined on 0.23.0, weights unchanged).
+
+1. **The raw view draws straight lines** (owner decision). With "Smoothed tracks" off the map draws the
+   stored fixes and nothing else: `TrackPresenter.straight` drops the stored Doppler bearing from every
+   drawn point (`present`, `presentByTrip`, and `LiveTrackPresenter` for the raw view and for the fixes
+   appended between two re-smoothings), so `map/TrackCurves` never curves a pair there. Only a smoothed
+   heading curves the line, which is also the only one a broken bearing stream cannot reach
+   (`BearingConsistency`). The global map's raw view reads `presenter.mslCorrected` directly in
+   `GlobalMapViewModel.snapshotFrom` and goes through `TrackPresenter.straight` there.
