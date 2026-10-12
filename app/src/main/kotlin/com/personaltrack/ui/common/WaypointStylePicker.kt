@@ -205,47 +205,9 @@ fun WaypointStylePicker(
             )
         }
 
-        FlowRow(
-            modifier =
-                Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            // isNullOrBlank, not == null: the app itself only ever stores null or a palette hex,
-            // but externally-written rows (backup restore, manual seeding) may carry "" — a blank
-            // must still select the default swatch so the radio group never reads as "none selected".
-            ColorSwatch(
-                swatchColor = SlateSurfaceLight,
-                contentDescription = stringResource(colorNameRes(null)),
-                selected = colorHex.isNullOrBlank(),
-                onClick = { onChange(null, shape, emoji) },
-            )
-            WaypointPalette.COLORS.forEach { hex ->
-                ColorSwatch(
-                    swatchColor = hex.hexToComposeColor(),
-                    contentDescription = stringResource(colorNameRes(hex)),
-                    selected = colorHex?.equals(hex, ignoreCase = true) == true,
-                    onClick = { onChange(hex, shape, emoji) },
-                )
-            }
-        }
+        ColorSwatchRow(colorHex, shape, emoji, hasEmoji, onChange)
 
-        FlowRow(
-            modifier =
-                Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            WaypointShape.entries.forEach { candidate ->
-                ShapeSwatch(
-                    colorHex = colorHex,
-                    shape = candidate,
-                    contentDescription = stringResource(candidate.nameRes()),
-                    selected = !hasEmoji && shape == candidate,
-                    onClick = { onChange(colorHex, candidate, null) },
-                )
-            }
-        }
+        ShapeSwatchRow(colorHex, shape, hasEmoji, onChange)
 
         OutlinedTextField(
             value = emoji ?: "",
@@ -261,6 +223,67 @@ fun WaypointStylePicker(
             },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorSwatchRow(
+    colorHex: String?,
+    shape: WaypointShape,
+    emoji: String?,
+    hasEmoji: Boolean,
+    onChange: (colorHex: String?, shape: WaypointShape, emoji: String?) -> Unit,
+) {
+    FlowRow(
+        modifier =
+            Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        // isNullOrBlank, not == null: the app itself only ever stores null or a palette hex,
+        // but externally-written rows (backup restore, manual seeding) may carry "" — a blank
+        // must still select the default swatch so the radio group never reads as "none selected".
+        ColorSwatch(
+            swatchColor = SlateSurfaceLight,
+            contentDescription = stringResource(colorNameRes(null)),
+            selected = colorHex.isNullOrBlank(),
+            onClick = { onChange(null, shape, emoji) },
+        )
+        WaypointPalette.COLORS.forEach { hex ->
+            ColorSwatch(
+                swatchColor = hex.hexToComposeColor(),
+                contentDescription = stringResource(colorNameRes(hex)),
+                selected = colorHex?.equals(hex, ignoreCase = true) == true,
+                onClick = { onChange(hex, shape, emoji) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShapeSwatchRow(
+    colorHex: String?,
+    shape: WaypointShape,
+    hasEmoji: Boolean,
+    onChange: (colorHex: String?, shape: WaypointShape, emoji: String?) -> Unit,
+) {
+    FlowRow(
+        modifier =
+            Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (hasEmoji) DIMMED_ALPHA else 1f).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        WaypointShape.entries.forEach { candidate ->
+            ShapeSwatch(
+                colorHex = colorHex,
+                shape = candidate,
+                contentDescription = stringResource(candidate.nameRes()),
+                selected = !hasEmoji && shape == candidate,
+                onClick = { onChange(colorHex, candidate, null) },
+            )
+        }
     }
 }
 
