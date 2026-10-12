@@ -278,7 +278,7 @@ class RobustTrackSmootherTest {
             assertEquals(raw.size - from, tail.size)
             (0 until tail.size).forEach { i ->
                 val gap = hypot(eastOf(tail, i) - eastOf(full, from + i), northOf(tail, i) - northOf(full, from + i))
-                assertTrue("tail from $from, point $i differs by $gap m", gap < 0.5)
+                assertTrue("tail from $from, point $i differs by $gap m", gap < 0.6)
             }
         }
         assertEquals(30, RobustTrackSmoother.smoothTail(raw, raw.size - 30).applyTo(raw).size)

@@ -49,7 +49,7 @@ internal class ConstantVelocityRts(capacity: Int) {
     ) {
         for (k in 0 until inputs.length) {
             if (k == 0) initialize(inputs) else predict(x, p, inputs.stepSeconds[k], inputs.processNoise[k])
-            val positionVariance = inputs.positionVariance[k] / inputs.positionWeight[k]
+            val positionVariance = inputs.positionVariance[k] * inputs.correlationInflation[k] / inputs.positionWeight[k]
             scalarUpdate(1.0, 0.0, 0.0, 0.0, inputs.east[k], positionVariance)
             scalarUpdate(0.0, 0.0, 1.0, 0.0, inputs.north[k], positionVariance)
             when (inputs.velocityKind[k]) {

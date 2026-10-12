@@ -80,3 +80,58 @@ corner p95 below its mean is the percentile of two samples: the bench takes the 
   a real case before and after: `2020-06-11-US-MTV-1_Pixel4XL@7s.png` in the baseline and final runs.
   The raw view (smoothing off) curves too, with the provider's own Doppler bearing at each fix, under
   the same guards.
+
+### Iteration 2: curves at walking pace in real corners (rejected)
+
+- **Hypothesis.** The 7 s walking line keeps a high heading jitter (9.1 deg) and cut corners because
+  iteration 1 never curves under 2.5 m/s; a curve only where the headings turn by a real corner's
+  worth against the chord (well past a walking heading's noise) would round corners without drawing
+  noise.
+- **Change.** Under 2.5 m/s at both ends, curve when the two deviations from the chord sum to at
+  least 40 deg (candidate a) or 60 deg (candidate b).
+- **Result.** TUNING walk 7 s: heading jitter 9.12 -> 7.27 / 8.04 deg, corner mean 5.56 -> 5.30 /
+  5.50 m, but zigzag index 0.94 -> 1.08 / 1.06 % (+13.6 / +12.0 %): hard constraint violated, decision
+  0.9618 / 0.9641. Rejected, reverted.
+- **Reading.** The zigzag index keeps only the positive excess of each 50 m window: a chord that cuts
+  a corner scores 0, a curve that follows it a little wide scores positive. Per trace, the mean signed
+  excess moved toward 0 (Nantes A10 GP7: -0.48 -> -0.13 %), i.e. the drawn length got closer to the
+  truth, while the index rose. Hervanta weighs heavily with 3 windows per trace. Under this score,
+  rounding walking corners cannot pass; the iteration 1 guard stays.
+
+### Finding: the smoother is not worse than raw on real walks
+
+The baseline reading (`bench.md`) had the drawn trace worse than raw on HOLDOUT walking (cross p95
+13.2 vs 11.4 m at 1 s), and idea (d) proposed re-tuning the measurement noise for it. Compared on
+the same fixes (the stored ones; `raw_cross_p95_m` pools every delivered fix, including the ones an
+auto-pause did not store, which on the Hervanta walks are the well-covered stationary starts), the two
+are the same: HOLDOUT walk at 1 s p50 / p95 2.25 / 12.92 m raw, 2.15 / 12.93 m drawn; TUNING walk
+at 1 s 1.69 / 8.28 m raw, 1.61 / 7.45 m drawn (at 7 s 1.67 / 7.49 against 1.63 / 6.96 m). The worst traces (Samsung A52 at Hervanta, p95 40-72 m) are
+the phone's own error, followed by both. Real walking fixes carry almost no white noise for a
+smoother to remove (their error is a slow bias), so no re-tuning of the measurement weight can buy
+offset there; it can only trade wiggle against corner rounding.
+
+### Iteration 3: correlated walking fixes at 1 s (accepted)
+
+- **Hypothesis.** A fused or GPS fix is the output of the chipset's own filter, its error correlated
+  over a few seconds; the smoother treated 1 Hz fixes as independent, so it followed their shared
+  second-to-second wander (the 1 s walking zigzag). Weighting fixes closer than the correlation time
+  as fewer independent ones should calm the 1 s walk and leave 7 s untouched.
+- **Change.** `RunInputs.correlationInflation`: the position variance used by the filter (not by the
+  robust residuals) is multiplied by `max(1, 3 s / local step)`, in the walking regime only and only
+  on fixes with a full Doppler vector. Unit tests: `RunInputsTest`.
+- **Candidates on the way.** (a) every regime: TUNING walk 1 s 0.914 but car 1 s corner p95 +26 %
+  (hard constraint); (b) walking regime: decision 0.9429, HOLDOUT 0.9466, but the 0.8 m/s synthetic
+  slow walk lost 7 % of its moving time (`Recording018DefectsTest`, limit 5 %): with weaker positions
+  the speed-only reading (no bearing under 1 m/s), which pulls toward zero velocity once the estimate
+  slows, stalled the walk; (c) = (b) on Doppler-vector fixes only: kept.
+- **Result** (runs `20261012T081303Z-it3c`, `20261012T081341Z-it3c-holdout`): decision 0.9637 ->
+  0.9508 (TUNING 0.9384, SYNTHETIC 0.9798), HOLDOUT 0.9661 -> 0.9639; no hard constraint violated.
+
+| cell | cross p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err (%) | cell score |
+|---|---|---|---|---|---|---|
+| TUNING walk 1 s | 7.46 -> 7.25 | 5.18 / 9.81 -> 5.01 / 9.94 | 1.29 -> 1.14 | 7.69 -> 7.08 | 0.82 -> 0.59 | 0.926 |
+| HOLDOUT walk 1 s | 13.20 -> 12.76 | 3.78 / 5.76 -> 3.66 / 5.85 | 0.85 -> 0.78 | 7.95 -> 7.66 | 0.67 -> 0.79 | 0.991 |
+| SYNTHETIC walk 1 s | 3.75 -> 3.65 | 3.64 / 5.20 -> 3.62 / 5.23 | 2.32 -> 2.27 | 7.07 -> 7.19 | 1.28 -> 1.35 | 1.001 |
+
+  Side effect: the live tail seam (`smoothTail` against a full smooth) grows from at most 0.4 to
+  0.52 m on the synthetic walk (test bound 0.5 -> 0.6 m), still inside the fixes' noise.

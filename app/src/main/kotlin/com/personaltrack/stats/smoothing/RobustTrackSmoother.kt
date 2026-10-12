@@ -53,7 +53,7 @@ object RobustTrackSmoother {
      *
      * Live use: freeze the smoothed points older than the overlap and splice this tail on each tick.
      * In the evaluation scenarios a point 60 s old still moved by at most 0.25 m as later fixes
-     * arrived, and the truncated window shifted the tail start by at most 0.4 m against a full
+     * arrived, and the truncated window shifted the tail start by at most 0.52 m against a full
      * [smooth] of the same list (a few centimetres at bike and car speeds): the seam stays well
      * inside the fixes' own noise.
      */

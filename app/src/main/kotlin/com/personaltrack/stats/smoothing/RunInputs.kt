@@ -22,6 +22,11 @@ internal class RunInputs(capacity: Int) {
     /** Nominal per-axis position variance, before robust reweighting. */
     val positionVariance = DoubleArray(capacity)
 
+    /** Factor (>= 1) on [positionVariance] in the filter only, for fixes denser than their errors'
+     *  correlation time ([SmoothingModel.ERROR_CORRELATION_SECONDS]); the robust residuals keep the
+     *  nominal variance. */
+    val correlationInflation = DoubleArray(capacity)
+
     /** One of [VELOCITY_NONE], [VELOCITY_DOPPLER], [VELOCITY_SPEED_ONLY]. */
     val velocityKind = ByteArray(capacity)
 
@@ -87,6 +92,7 @@ internal class RunInputs(capacity: Int) {
             if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
         }
         ProcessNoise.load(this)
+        for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
     }
 
     /**
@@ -102,6 +108,33 @@ internal class RunInputs(capacity: Int) {
             length - 1 -> isLeap(k - 1, k) && !isLeap(k - 2, k - 1)
             else -> isLeap(k - 1, k) && isLeap(k, k + 1) && !isLeap(k - 1, k + 1)
         }
+    }
+
+    /**
+     * A fused fix is the output of the chipset's own filter: its error is correlated over a few
+     * seconds, so fixes closer together than [SmoothingModel.ERROR_CORRELATION_SECONDS] do not each
+     * bring independent information. Treating them as independent makes the smoother follow their
+     * shared second-to-second wander (the 1 Hz zigzag). The variance is scaled by the number of fixes
+     * per correlation time around [k] (mean of its two steps), never below 1, so a 7 s cadence is
+     * untouched. Walking regime only: faster, the receiver moves well past its error within the
+     * correlation time, so consecutive fixes in a turn are not redundant (in the car at 1 s, inflating
+     * them cut the corners 26 % deeper at p95 on the bench). And only where the fix has a full Doppler
+     * vector: a speed-only reading (under [SmoothingModel.BEARING_MIN_SPEED_MPS]) acts as a pull toward
+     * zero velocity once the estimate slows, and weaker positions let that pull stall a slow walk
+     * (moving time -7 % on the 0.8 m/s scenario).
+     */
+    private fun correlationInflation(k: Int): Double {
+        if (regimeSigma[k] != SmoothingModel.WALK_ACCELERATION_SIGMA || velocityKind[k] != VELOCITY_DOPPLER) return 1.0
+        val before = if (k > 0) stepSeconds[k] else Double.NaN
+        val after = if (k + 1 < length) stepSeconds[k + 1] else Double.NaN
+        val step =
+            when {
+                before.isNaN() && after.isNaN() -> return 1.0
+                before.isNaN() -> after
+                after.isNaN() -> before
+                else -> (before + after) / 2.0
+            }
+        return max(1.0, SmoothingModel.ERROR_CORRELATION_SECONDS / step)
     }
 
     /** From [a] to [b] (b > a) is a teleport by [com.personaltrack.core.Geo.plausibleDistanceMeters]'s definition. */

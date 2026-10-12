@@ -30,6 +30,9 @@ internal object SmoothingModel {
     /** An optimistic (or zero) accuracy must not pin the estimate to a single fix. */
     const val MIN_ACCURACY_METERS = 1.0
 
+    /** Correlation time of a fused fix's error (see [RunInputs] `correlationInflation`). */
+    const val ERROR_CORRELATION_SECONDS = 3.0
+
     // --- Doppler velocity measurement ---------------------------------------------------------
 
     /** Speed sigma when the fix stored a speed but no speed accuracy: conservative, so an
