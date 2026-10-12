@@ -81,7 +81,7 @@ heading jitter) read the line. Sampling the inserted vertices too would weigh be
 | `raw_cross_p95_m` | the same for every delivered fix: the smoother should beat it | reference |
 | `timed_rms_m`, `timed_p50_m`, `timed_p95_m`, `timed_max_m` | distance to the truth at the vertex's own timestamp (adds along-track lag) | - |
 | `corners`, `corner_mean_m`, `corner_p95_m`, `corner_max_m` | truth resampled every metre of moving arc; a corner is a mark where the heading over the 15 m before and after turns by 45 deg or more (sharpest mark of each turn, truth covered throughout); its value is the largest distance from the truth, within 25 m of the apex, to the drawn lines: the depth of a cut or rounded corner | corners |
-| `zigzag_index_pct`, `zigzag_mean_pct`, `zigzag_p95_pct` | every 50 m of truth (step 25 m), drawn length over the same time span / 50 m - 1; the index is the mean of the positive part (excess length = wiggles); negative values are chord shortening | zigzags |
+| `zigzag_index_pct`, `zigzag_pos_pct`, `zigzag_mean_pct`, `zigzag_p95_pct` | every 50 m of truth (step 25 m), drawn length over the same time span / 50 m - 1 (positive: wiggles, negative: chords shortening a bend); the index is the mean absolute value since the 2026-10-12 metric revision (below), `zigzag_pos_pct` the former index (mean of the positive part), reported only | zigzags |
 | `heading_jitter_rms_deg` | drawn line resampled every 5 m; RMS of (drawn turn - truth turn over the same three instants), truth moving at 1 m/s or more | zigzags |
 | `distance_err_pct`, `moving_time_err_pct` | stored totals against the truth's moving arc and moving time over the fixes' span; only when the truth covers 90 % of the fixes (NaN otherwise: Hervanta) | - |
 | `live_vs_final_pct` | live distance just before stop vs stored | - |
@@ -149,6 +149,29 @@ directories (comma-separated).
   into the SYNTHETIC walk and car cells. Baseline for this addition: 0.22.1 replayed with these
   scenarios, runs `20261012T123648Z-base-0.22.1-breaks` (TUNING, SYNTHETIC, images) and
   `20261012T124051Z-base-0.22.1-breaks-holdout`.
+- **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
+  now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
+  positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive
+  part scored 0, while a curve following the bend a little wide scored above it. That blocked curves
+  at walking pace and through hairpins (`improvement-loop.md`, iterations 2 and 4). Probe on the same
+  code (TUNING car 7 s, curves on vs off): former index 0.782 % with chords, 0.825 % with curves
+  (+5.5 %, penalised); revised index 1.723 % with chords, 1.679 % with curves (-2.6 %, rewarded). The
+  revised index reads about twice the former one (the negative windows now count), so a run is
+  scored only against a baseline measured with the same definition: baseline 0.23.0 (commit 9e82a8d)
+  with the revised index, run `20261012T213947Z-base-0.23.0-zigzag-abs` (all three sets, numbers
+  only; its `zigzag_pos_pct` equals the previous final state's index in every cell). Revised / former
+  index on that baseline:
+
+  | cell | 1 s | 7 s |
+  |---|---|---|
+  | TUNING car | 0.506 / 0.266 | 1.679 / 0.825 |
+  | TUNING walk | 2.470 / 1.140 | 2.842 / 0.938 |
+  | HOLDOUT car | 0.288 / 0.152 | 1.497 / 0.730 |
+  | HOLDOUT walk | 2.008 / 0.780 | 2.408 / 0.473 |
+  | SYNTHETIC walk | 2.930 / 1.942 | 4.915 / 3.135 |
+  | SYNTHETIC bike | 1.904 / 0.965 | 3.168 / 1.404 |
+  | SYNTHETIC car | 1.462 / 0.750 | 3.324 / 1.124 |
+
 - **Reported metrics, not in the composite** (`eval/DrawnArtifacts.kt`, same addition): `needles`,
   `needle_max_m` (up to 3 consecutive drawn points the line visits out and back: both legs over
   max(50 m, 3x the excursion's worst accuracy), the neighbours closer than half the shorter leg; value

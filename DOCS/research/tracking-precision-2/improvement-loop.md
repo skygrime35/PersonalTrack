@@ -312,9 +312,21 @@ and 50-100 m single fixes at a standstill between long holes, under the isolated
   chosen while looking at TUNING; HOLDOUT improved for both (0.966, then 0.964), but by little for
   iteration 3 (0.9661 -> 0.9639), and its HOLDOUT walk 1 s distance error rose (0.67 -> 0.79 %).
 - **Metric definitions.** Offsets are sampled at the drawn points, not along the curves (iteration 1);
-  the zigzag index rewards corner cutting (`TODO.md` §8). The SYNTHETIC car 7 s cell got worse
+  the zigzag index rewarded corner cutting until its revision (`bench.md`, metric revision of
+  2026-10-12). The SYNTHETIC car 7 s cell got worse
   (1.027): its correlated synthetic error puts the vertices 8 m wide of two corners, which a curve
   follows and a chord cut back across.
 - **Not measured.** The SPEED/ALTITUDE colourings still draw chords; the raw view curves with the
   stored Doppler bearing (`TODO.md` §8); rendering cost of the inserted vertices on the global map
   (at most 7 per pair, only in bends: +16 % vertices on freeway drives at 7 s).
+
+## TODO §8 pass on the drawn trace (2026-10-12, after 0.23.0)
+
+Eight trace defects left open in `TODO.md` §8, each taken as its own iteration under the same
+protocol, after one metric revision. Baseline: 0.23.0 (commit 9e82a8d) scored with the revised
+zigzag index, run `20261012T213947Z-base-0.23.0-zigzag-abs` (all three sets); a scenario addition
+re-baselines on the extended set, as before.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | zigzag index rewards cutting corners | `zigzag_index_pct` = mean absolute window excess (`bench.md`, metric revision) | re-baseline | done: curves on the car at 7 s now lower the index (1.723 -> 1.679 %) instead of raising it (0.782 -> 0.825 %) |

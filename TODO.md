@@ -138,12 +138,12 @@ _(empty)_
   the constraint from the *measured* speed instead would fix it but weakens the zero-velocity update
   at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation.
 
-- [ ] **Bench zigzag index rewards cutting corners** (`app/src/test/kotlin/com/personaltrack/eval/
-  BenchCase.kt`, `zigzag_index_pct`): it keeps only the positive excess of each 50 m window, so a chord
-  cutting a corner scores 0 and a curve following it slightly wide scores positive. It blocked curves at
-  walking pace (improvement loop, iteration 2: heading jitter -20 %, signed excess closer to 0, index
-  +14 %) and hairpin curves (iteration 4, +5.1 %). A symmetric version (mean absolute excess) needs a
-  new baseline and an owner decision, since the loop's score is frozen.
+- [x] **Bench zigzag index rewards cutting corners** (closed 2026-10-12: `zigzag_index_pct` is now the
+  mean absolute window excess, weights unchanged, re-baselined on 0.23.0; curves on the car at 7 s now
+  lower it, -2.6 %, where they raised the former index by 5.5 %; `bench.md`, metric revision). Original
+  entry: it kept only the positive excess of each 50 m window, so a chord cutting a corner scored 0 and
+  a curve following it slightly wide scored positive, which blocked curves at walking pace and through
+  hairpins (improvement loop, iterations 2 and 4).
 
 - [ ] **SPEED/ALTITUDE colourings still draw chords** (`map/SpeedTrackCalculator`,
   `AltitudeTrackCalculator`): the per-pair coloured features do not go through `map/TrackCurves`, so a
