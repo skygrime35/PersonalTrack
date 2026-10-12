@@ -68,12 +68,15 @@ fixes was only tolerable while the gates thinned them; with every fix stored it 
   1 Hz on the build host's JVM (1-2 ms on a phone), and more Room inserts in ultra-precision.
 - Storage: about 150 bytes per point, every delivered fix: 77 KB per hour at the default 7 s,
   540 KB per hour at 1 s (up to 5x 0.18.0 on foot in ultra-precision).
-- The global map smooths its whole history on each reload (O(points), about 2.7x the 0.20 smoother
-  per point); rendering stays bounded by `TrackDownsampler`.
+- The global map smooths per trip through `ui/map/TripSmoothingCache`: a reload re-smooths only the
+  trips whose points changed (about 2.7x the 0.20 smoother per point); rendering stays bounded by
+  `TrackDownsampler`.
 - Existing trips keep the distance and moving time they were stored with until an operation
   recomputes them; `MetricsHealer` stays at version 1, which every existing install already ran, so
   there is no mass rewrite. A crop, split or merge of an old trip now measures its smoothed geometry.
-- More altitude samples feed the 3 m ascent/descent hysteresis; not measured yet (`TODO.md` §8).
+- More altitude samples would inflate the 3 m ascent/descent hysteresis (measured: x10 or more on
+  dense noisy altitude), so `TripSummaryCalculator` averages altitudes over +-45 s first; top speed is
+  the peak of a 3-sample median (`SpeedEngine.robustPeak`).
 
 ## Alternatives considered
 

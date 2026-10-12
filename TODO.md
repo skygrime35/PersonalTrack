@@ -190,22 +190,23 @@ _(empty)_
   between two fixes 70 m apart is shorter as chords; the curves are display only. Not seen on the real
   freeway drives (0.13 %); needs urban real data before any change.
 
-- [ ] **Ascent/descent over every stored fix, not measured**: `TripSummaryCalculator`'s 3 m hysteresis
-  reads raw altitudes, and 0.21 stores every fix (up to 5x more in ultra-precision on foot, plus stops
-  shorter than the auto-pause delay). Altitude noise crossing the band more often may inflate D+/D-.
-  Measure on a real hilly trip before trusting ultra-precision elevation gain.
+- [x] **Ascent/descent over every stored fix** (closed 2026-10-12): measured on synthetic hours at 1 Hz
+  with correlated vertical noise, the raw 3 m hysteresis read +1940 m on a flat walk (5 m noise, 10 s
+  correlation; truth 0) and +1960 m on a 175 m hilly one. `TripSummaryCalculator` now averages the
+  altitudes over +-45 s before the hysteresis: 37 m flat, 176 m hilly (sigma 5, tau 10 s); sigma 8 /
+  tau 30 s: 123 m flat, 223 m hilly (was 1820 m). Residual: slow-drifting noise (tens of seconds) still
+  leaks a little; altitude min/max stay raw. Not validated on a real hilly trip.
 
-- [ ] **Global map smoothing is O(history) per reload**: `GlobalMapViewModel.snapshotFrom` smooths
-  every trip in the filter (`TripwiseSmoothing`, once for the lines and the HUD) before
-  `TrackDownsampler` bounds rendering. The robust smoother costs about 2.7x the 0.20 one per point and
-  0.21 stores up to 5x more points in ultra-precision: 100 000 points is about 0.2 s on the build
-  host, 1-2 s on a phone. Options: cache the smoothing per completed trip, or thin before smoothing
-  above a threshold (the HUD would then differ slightly from the stored figures).
+- [x] **Global map smoothing is O(history) per reload** (closed 2026-10-12): `ui/map/TripSmoothingCache`
+  memoizes the per-trip smoothing keyed by (trip id, point count, first ts, last ts); a reload re-smooths
+  only trips that changed (crop, split, merge, resume, new trip); LRU bounded at 400 000 points.
+  Loading and altitude correction are still O(history), the smoothing was the dominant cost.
 
-- [ ] **Top speed still reads the raw Doppler of every stored fix**: `SpeedEngine.topSpeedMps` and
-  `TrackPointProcessor.currentTopSpeedMps` take the maximum device speed; with every fix stored there
-  are more chances for one glitched reading to become the record. The smoothed speed
-  (`SmoothedTrack.speedMps`) is the robust candidate.
+- [ ] **Live top speed still reads the raw Doppler of every fix** (`TrackPointProcessor.currentTopSpeedMps`,
+  `StatsViewModel.liveBoostedSpeedRecords`): the stored-points path (`SpeedEngine.topSpeedMps`, trip
+  summary, HUD, records) is robust since 2026-10-12 (peak of a 3-sample median), but the running max
+  kept live while recording and folded into the records still takes one raw reading. Same median
+  would need a 3-sample buffer in the processor (`recording/`).
 
 - [x] **0.18.0 recording defects brought back by the 0.20.0 revert** (closed 2026-09-23 by 0.21.0,
   ADR 0006; each replayed against 0.20.0 in `recording/Recording018DefectsTest`):
