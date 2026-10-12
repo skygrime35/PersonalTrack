@@ -15,7 +15,6 @@
 # non-comment) and its single biggest function's LOC, for triage priority
 # when the backlog item is picked up.
 
-app/src/main/kotlin/com/personaltrack/MainActivity.kt  # 230 LOC file, AppShell() 112 LOC
 app/src/main/kotlin/com/personaltrack/map/OfflineAreaManager.kt  # 262 LOC file, reconcile() 296 LOC
 app/src/main/kotlin/com/personaltrack/ui/record/RecordScreen.kt  max=1030  # 1030 LOC file, RecordingContent() 588 LOC (2026-10-12)
 app/src/main/kotlin/com/personaltrack/ui/history/TripDetailScreen.kt  # 520 LOC file, TripDetailScreen() 369 LOC
