@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.22.1] - 2026-10-12
 ### Fixed
 - A device that reports a wrong bearing (stuck at 0 like the Android emulator, frozen, or random)
   no longer wrecks the smoothed track: when the positions contradict the bearing stream, the smoother
