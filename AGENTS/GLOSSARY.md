@@ -278,8 +278,16 @@ toggle says — a display preference never redefines a stored measurement.
 change or a gap over 15 s), positions weighted by their reported accuracy, the Doppler speed and
 bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
 `smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
-history; tuning in `SmoothingModel.kt`. Replaced 0.20's `TrackSmoother` (now only a test baseline,
+history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
+`ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`). Its
+output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced 0.20's `TrackSmoother` (now only a test baseline,
 `LegacyTrackSmoother`).
+
+**Track curves** — `map/TrackCurves.kt`: the vertices `continuousLineOf` inserts between two drawn
+points of one segment so a bend is drawn as a cubic Hermite arc leaving each point along its heading
+(`TrackRenderer.TrackPoint.bearingDeg`), not as a chord; tangent `chord / cos^2(turn / 4)`, exact on a
+circular arc. Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of
+the chord, none over 75 deg off it. Display only (`DOCS/research/tracking-precision-2/improvement-loop.md`).
 
 **IRLS (iteratively reweighted least squares)** — how the robust smoother tolerates outliers
 without deleting any fix (`stats/smoothing/RobustReweighting.kt`): three passes, plain, then Huber

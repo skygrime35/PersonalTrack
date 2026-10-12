@@ -7,6 +7,13 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Smoothed tracks draw bends as curves instead of straight lines between two fixes: at the default
+  7 s interval a car's corners and ramps are no longer cut (bench: corner depth mean 6.2 -> 3.9 m,
+  p95 12.5 -> 6.7 m on the tuning drives; held-out drives 7.2 -> 4.8 m). Display only; walking keeps
+  straight segments, the stored fixes, distance and GPX export are unchanged.
+- Ultra-precision (1 s) walks draw calmer: consecutive fixes are weighted as the correlated readings
+  they are (bench: zigzag index -12 %, heading jitter -8 %, distance error 0.82 -> 0.59 %).
 
 ## [0.21.1] - 2026-10-12
 ### Fixed

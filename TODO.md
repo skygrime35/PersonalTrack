@@ -96,7 +96,10 @@ _(empty)_
   under which a hole's straight line counts as distance (`SmoothedTotals.pairDistanceMeters`), and
   the smoother's own `SmoothingModel`. The synthetic noise is 60 % white; fused-provider output is
   more time-correlated. Owed: a few real trips with a known path (a mapped road, a track) compared
-  against the owner's feel for distance and moving time, at 7 s and in ultra-precision.
+  against the owner's feel for distance and moving time, at 7 s and in ultra-precision. Since
+  2026-10-12 the drawn geometry is also scored on 41 real phone traces with a reference truth
+  (`DOCS/research/tracking-precision-2/bench.md`, `improvement-loop.md`): cars only on Bay Area
+  freeways (2020 Pixel 4 / Mi 8), walks mostly open sky; no bike, no urban drive, no tunnel.
 
 - [ ] **A hole over 60 s drops its straight-line distance even when the app never stopped**
   (`SmoothedTotals.pairDistanceMeters`): `TraceContinuityTest` measures -14 % on a walk with a 3 min
@@ -112,6 +115,23 @@ _(empty)_
   that has dipped under 0.5 m/s further toward zero, so the smoothed geometry briefly stalls. Choosing
   the constraint from the *measured* speed instead would fix it but weakens the zero-velocity update
   at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation.
+
+- [ ] **Bench zigzag index rewards cutting corners** (`app/src/test/kotlin/com/personaltrack/eval/
+  BenchCase.kt`, `zigzag_index_pct`): it keeps only the positive excess of each 50 m window, so a chord
+  cutting a corner scores 0 and a curve following it slightly wide scores positive. It blocked curves at
+  walking pace (improvement loop, iteration 2: heading jitter -20 %, signed excess closer to 0, index
+  +14 %) and hairpin curves (iteration 4, +5.1 %). A symmetric version (mean absolute excess) needs a
+  new baseline and an owner decision, since the loop's score is frozen.
+
+- [ ] **SPEED/ALTITUDE colourings still draw chords** (`map/SpeedTrackCalculator`,
+  `AltitudeTrackCalculator`): the per-pair coloured features do not go through `map/TrackCurves`, so a
+  coloured trip at 7 s still cuts its bends. Splitting each pair's curve into sub-pairs of the same
+  colour would fix it; not JVM-measured by the bench.
+
+- [ ] **The raw view curves too** (smoothing off): `toTrackPoint` carries the stored Doppler bearing,
+  so `map/TrackCurves` curves raw fixes under the same guards. Vertices stay the raw fixes; whether the
+  owner wants strictly straight lines there is an owner call (make `TrackPresenter.present(smoothed =
+  false)` drop the bearing).
 
 - [ ] **Ascent/descent over every stored fix, not measured**: `TripSummaryCalculator`'s 3 m hysteresis
   reads raw altitudes, and 0.21 stores every fix (up to 5x more in ultra-precision on foot, plus stops

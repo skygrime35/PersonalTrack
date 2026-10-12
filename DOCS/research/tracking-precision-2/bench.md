@@ -148,6 +148,9 @@ directories (comma-separated).
 
 ## Baseline 0.21.0 (2026-10-12)
 
+Superseded by the 0.21.1 baseline of the composite score above and the improvement loop's final
+state (`improvement-loop.md`); kept as the snapshot the loop started from.
+
 Dated snapshot of run `20261012T071450Z-baseline-0.21.0` (commit 8feda34).
 
 | set | activity | interval | cross RMS / p95 (m) | raw p95 (m) | corner mean / p95 (m) | zigzag index (%) | heading jitter (deg) | distance err mean / max (%) | moving gaps (spurious) |

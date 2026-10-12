@@ -135,3 +135,81 @@ offset there; it can only trade wiggle against corner rounding.
 
   Side effect: the live tail seam (`smoothTail` against a full smooth) grows from at most 0.4 to
   0.52 m on the synthetic walk (test bound 0.5 -> 0.6 m), still inside the fixes' noise.
+
+### Iteration 4: curves through hairpins (rejected)
+
+- **Hypothesis.** The worst remaining car 7 s corner (15 m, `2020-06-11-US-MTV-1_Pixel4XL`, a ramp
+  hairpin) stays a chord because a heading is more than 75 deg off the chord; allow up to 90 deg.
+- **Result.** TUNING car 7 s corner mean 3.88 -> 3.82 m, heading jitter 1.20 -> 1.13 deg, SYNTHETIC
+  car 7 s heading 2.35 -> 1.24 deg; decision 0.9508 -> 0.9469, but the TUNING car 7 s zigzag index
+  reached +5.1 % over the baseline (0.782 -> 0.827 %): hard constraint. Rejected, reverted.
+
+### Iteration 5: less process noise for walkers (rejected)
+
+- **Hypothesis.** The walking acceleration sigma (0.5 m/s^2) is above what real walkers do; after
+  iteration 3 the 1 s walk is still the noisiest drawn line.
+- **Candidates.** (a) `WALK_ACCELERATION_SIGMA` 0.5 -> 0.4: decision 0.9404, TUNING walk 1 s 0.906,
+  but the TUNING walk 7 s distance error 0.325 -> 0.360 % (+6.2 %, hard constraint: a smoother
+  line between 9 m apart fixes is a shorter one). (b) the same effect confined to dense cadences, the
+  correlation time of iteration 3 at 5 s instead of 3 s: decision 0.9466, no TUNING violation, but
+  HOLDOUT 0.9642 against 0.9639 (worse: overfitting) and the live tail seam 0.88 m. Rejected, reverted.
+
+### Iteration 6: Doppler lag in the curve headings (rejected)
+
+- **Hypothesis.** On the car traces the Doppler velocity lags the truth by 100-500 ms (median 200 ms
+  over 8 Pixel 4 drives; the positions show no lag), so in a turn the heading at a vertex trails by
+  turn rate x lag and the curve bulges; lead each heading by its neighbours' turn rate x 0.3 s.
+- **Result.** Decision 0.9508 -> 0.9518 (no gain), TUNING car 7 s zigzag +5.0 %: rejected, reverted.
+  The smoothed velocity already blends the positions, which do not lag.
+
+Three consecutive rejections: the loop stops here (protocol).
+
+## Final state (commits a30449e + c9539ce)
+
+Run `20261012T082531Z-final` (all sets, images), scored against the two baseline runs: decision
+0.9508 (TUNING 0.9384, SYNTHETIC 0.9798), HOLDOUT 0.9639, no hard constraint violated, no moving gap
+or spurious break added anywhere (priority 1 holds).
+
+| set | activity | interval | cross p95 (m) | corner mean / p95 (m) | zigzag (%) | heading jitter (deg) | distance err (%) | cell score |
+|---|---|---|---|---|---|---|---|---|
+| TUNING | car | 1 s | 3.06 -> 3.06 | 2.54 / 4.06 -> 2.53 / 4.16 | 0.27 -> 0.27 | 0.70 -> 0.64 | 0.10 -> 0.10 | 0.995 |
+| TUNING | car | 7 s | 3.08 -> 3.08 | 6.24 / 12.45 -> 3.88 / 6.68 | 0.78 -> 0.82 | 2.02 -> 1.20 | 0.13 -> 0.13 | 0.833 |
+| TUNING | walk | 1 s | 7.46 -> 7.25 | 5.18 / 9.81 -> 5.01 / 9.94 | 1.29 -> 1.14 | 7.69 -> 7.08 | 0.82 -> 0.59 | 0.926 |
+| TUNING | walk | 7 s | 7.02 -> 7.02 | 5.56 / 8.38 -> 5.56 / 8.38 | 0.94 -> 0.94 | 9.12 -> 9.11 | 0.32 -> 0.32 | 1.000 |
+| HOLDOUT | car | 1 s | 2.11 -> 2.11 | 2.62 / 4.69 -> 2.60 / 4.53 | 0.15 -> 0.15 | 0.61 -> 0.56 | 0.07 -> 0.07 | 0.986 |
+| HOLDOUT | car | 7 s | 2.31 -> 2.31 | 7.24 / 11.84 -> 4.84 / 9.93 | 0.70 -> 0.73 | 2.00 -> 1.13 | 0.16 -> 0.16 | 0.878 |
+| HOLDOUT | walk | 1 s | 13.20 -> 12.76 | 3.78 / 5.76 -> 3.66 / 5.85 | 0.85 -> 0.78 | 7.95 -> 7.66 | 0.67 -> 0.79 | 0.991 |
+| HOLDOUT | walk | 7 s | 12.76 -> 12.76 | 4.22 / 6.19 -> 4.22 / 6.19 | 0.47 -> 0.47 | 10.15 -> 10.13 | 0.51 -> 0.51 | 1.000 |
+| SYNTHETIC | walk | 1 s | 3.75 -> 3.65 | 3.64 / 5.20 -> 3.62 / 5.23 | 2.32 -> 2.27 | 7.07 -> 7.19 | 1.28 -> 1.35 | 1.001 |
+| SYNTHETIC | walk | 7 s | unchanged | | | | | 1.000 |
+| SYNTHETIC | bike | 1 s | 3.29 -> 3.29 | 2.80 / 3.30 -> 2.74 / 3.23 | 0.96 -> 0.96 | 2.20 -> 2.21 | 0.04 -> 0.04 | 0.995 |
+| SYNTHETIC | bike | 7 s | 5.10 -> 5.10 | 7.45 / 7.02 -> 6.66 / 5.19 | 1.36 -> 1.40 | 4.41 -> 2.65 | 0.69 -> 0.69 | 0.896 |
+| SYNTHETIC | car | 1 s | 9.28 -> 9.28 | 6.26 / 1.71 -> 6.35 / 1.47 | 0.56 -> 0.56 | 1.06 -> 0.84 | 0.05 -> 0.05 | 0.960 |
+| SYNTHETIC | car | 7 s | 11.69 -> 11.69 | 6.96 / 5.98 -> 10.07 / 5.84 | 1.13 -> 1.16 | 3.21 -> 2.35 | 0.53 -> 0.53 | 1.027 |
+
+Before / after images (`/home/ubuntu/data/gnss-bench/runs/20261012T072811Z-base-0.21.1/images/` and
+`/home/ubuntu/data/gnss-bench/runs/20261012T082531Z-final/images/`; the insets show each run's own
+worst spots):
+
+- `2020-06-11-US-MTV-1_Pixel4XL@7s.png`: ramps and the Charleston Road bend, chords cut 15-16 m, now
+  curves within 3-4 m (corner mean 10.9 -> 6.5 m; the one hairpin left is iteration 4).
+- `2020-08-03-US-MTV-1_Pixel4@7s.png`: urban right angles (corner mean 7.62 -> 2.79 m).
+- `2020-06-05-US-MTV-1_Pixel4XL@7s.png`: corner mean 5.58 -> 1.62 m, heading jitter 1.90 -> 0.89 deg.
+- `nantes-S1-A8_A52@1s.png`: a 1 Hz walk, zigzag index 1.36 -> 0.86 %, corner mean 3.64 -> 3.28 m.
+
+## Risks
+
+- **Dataset bias.** Every car trace is a 2020 Pixel 4 / Mi 8 on Bay Area freeways and arterials: no
+  urban canyon, no tunnel, no poor-accuracy drive; the curves' guards (75 deg, opposite sides, 2.5 m/s)
+  were tuned there. Walks are mostly open sky (Nantes) plus one Hervanta campus loop whose truth covers
+  40 %; no bike at all (synthetic only). The HOLDOUT confirms on the same distributions, not beyond.
+- **Overfitting.** Iteration 1's guards and iteration 3's 3 s / walking-only / Doppler-only scope were
+  chosen while looking at TUNING; HOLDOUT improved for both (0.966, then 0.964), but by little for
+  iteration 3 (0.9661 -> 0.9639), and its HOLDOUT walk 1 s distance error rose (0.67 -> 0.79 %).
+- **Metric definitions.** Offsets are sampled at the drawn points, not along the curves (iteration 1);
+  the zigzag index rewards corner cutting (`TODO.md` §8). The SYNTHETIC car 7 s cell got worse
+  (1.027): its correlated synthetic error puts the vertices 8 m wide of two corners, which a curve
+  follows and a chord cut back across.
+- **Not measured.** The SPEED/ALTITUDE colourings still draw chords; the raw view curves with the
+  stored Doppler bearing (`TODO.md` §8); rendering cost of the inserted vertices on the global map
+  (at most 7 per pair, only in bends: +16 % vertices on freeway drives at 7 s).
