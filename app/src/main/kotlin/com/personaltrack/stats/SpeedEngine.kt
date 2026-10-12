@@ -119,8 +119,7 @@ object SpeedEngine {
     private fun rawSpeedIfPlausible(speedMps: Float?): Double? = speedMps?.toDouble()?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
 
     /** Highest sustained plausible speed across [points] (see [robustPeak]), filtered for GPS noise. 0.0 when none. */
-    fun topSpeedMps(points: List<TrackPointEntity>): Double =
-        plausibleSpeedSamples(points).values.maxOfOrNull { robustPeak(it) } ?: 0.0
+    fun topSpeedMps(points: List<TrackPointEntity>): Double = plausibleSpeedSamples(points).values.maxOfOrNull { robustPeak(it) } ?: 0.0
 
     /**
      * Fastest trip by average moving speed (see [MIN_FASTEST_TRIP_DISTANCE_METERS]), or null if none
