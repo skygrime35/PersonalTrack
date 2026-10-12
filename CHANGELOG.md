@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.21.1] - 2026-10-12
 ### Fixed
 - A trip that was never stopped no longer shows empty space in its trace: every map (recording,
   trip detail, global map, merge preview, speed and altitude colouring) draws a trip as one
