@@ -18,6 +18,14 @@
 ./gradlew assembleRelease                # signed release APK (needs keystore.properties)
 ```
 
+Run part of the suite (JVM tests live in `app/src/test/kotlin/`, Robolectric where Android is
+needed; there is no instrumented `androidTest` suite):
+
+```bash
+./gradlew testDebugUnitTest --tests 'com.personaltrack.stats.MeasureFormatterTest'   # one class
+./gradlew testDebugUnitTest --tests 'com.personaltrack.stats.smoothing.*'            # one package
+```
+
 `assemblePreprod` and `assembleRelease` both need `keystore.properties` at the project root
 (gitignored, never committed). Android Lint treats `MissingTranslation` and `ExtraTranslation` as
 errors: a string added to `res/values/` must land in `values-fr/`, `values-es/` and `values-de/`
@@ -33,15 +41,17 @@ Python standard library only, exit 1 on violation. Run from the repository root.
 ```bash
 python3 scripts/check_no_todos.py        # no TODO/FIXME/XXX/HACK/OPTIMIZE/REVIEW (exempt: "TODO §N", TODO.md)
 python3 scripts/check_no_stubs.py        # no TODO(), NotImplementedError, "not implemented" throw
-python3 scripts/check_file_size.py       # file <= 400 LOC, function <= 75 LOC (allowlist: scripts/monolith_allowlist.txt, 600)
+python3 scripts/check_file_size.py       # file <= 400 LOC, function <= 75 LOC (allowlist: 600, or its max=N ceiling)
 python3 scripts/check_errors_registry.py # AGENTS/errors/ frontmatter, domains, sections, index
-python3 scripts/check_no_emoji.py        # no emoji in any .md or in strings.xml
-python3 .claude/orchestration/check_agent_refs.py   # orchestration doc vs installed subagent types
+python3 scripts/check_no_emoji.py        # no emoji in the scanned .md, strings.xml, app/src/main .kt, *.gradle.kts
+python3 .claude/orchestration/check_agent_refs.py --doc AGENTS.md --agents-dir ~/.claude/agents \
+  --agents-dir .claude/agents --config .claude/orchestration.yml   # orchestration doc vs installed subagent types
 ```
 
-All of them run through pre-commit (`.pre-commit-config.yaml`) and as the first step of
-`.github/workflows/ci.yml` (before lint, unit tests and the debug build), on `push` to `main`
-and `develop` and on pull requests.
+All of them run through pre-commit (`.pre-commit-config.yaml`). The five `scripts/check_*.py` also
+run as the first step of `.github/workflows/ci.yml` (before lint, unit tests and the debug build),
+on `push` to `main` and `develop` and on pull requests; `check_agent_refs.py` is pre-commit only
+(it reads the machine-local `~/.claude/agents`, absent on CI runners).
 
 ## Developer tools (one-off, output committed)
 
@@ -86,8 +96,8 @@ scripts/deploy.sh prod     [--allow-unpushed] [--no-curl] [--dry-run]
 scripts/deploy.sh rollback [--dry-run]
 ```
 
-`preprod`: from a clean `develop` matching `origin/develop`. `prod`: from a clean `main` matching
-`origin/main` and containing `develop` — it creates and pushes the tag `vX.Y.Z` itself, so never
+`preprod`: from a clean `develop` matching `origin/develop`. `prod`: from the release worktree, a
+clean `main` matching `origin/main`, containing `develop` and holding `keystore.properties` — it creates and pushes the tag `vX.Y.Z` itself, so never
 tag by hand. `rollback` is production-only (preprod has no rollback by design).
 
 `--allow-branch` (preprod only) skips the branch guard and `--allow-unpushed` the remote check:
@@ -141,13 +151,21 @@ Inside a worktree, before the first change: `git branch --show-current` then
 
 ## Merge and promotion
 
+In a dedicated release worktree; the main checkout stays on `develop` and never switches branch.
+
 ```bash
+cd /home/ubuntu/projects/PersonalTrack && git fetch origin
+git worktree add ../PersonalTrack-release main
+cd /home/ubuntu/projects/PersonalTrack-release
+git merge --ff-only origin/main
+ln -s /home/ubuntu/projects/PersonalTrack/{keystore.properties,release.keystore,local.properties} .
 git merge --no-ff develop -m "merge(main): release X.Y.Z — <summary>"
 git push origin main
-# no manual tag: scripts/deploy.sh prod creates and pushes vX.Y.Z
+bash scripts/deploy.sh prod             # no manual tag: it creates and pushes vX.Y.Z
+cd /home/ubuntu/projects/PersonalTrack && git worktree remove ../PersonalTrack-release
 ```
 
-Full gate: `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`.
+Full gate: `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md` (steps 7 to 9).
 
 ## Searching the repository
 

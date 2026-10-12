@@ -25,7 +25,10 @@
 #   - never commits, tags, or pushes anything to git
 #
 # prod:
-#   - requires branch 'main'
+#   - requires branch 'main' (run it from a dedicated release worktree on main: the main
+#     checkout stays on develop; see AGENTS/PRE_MAIN_MERGE_CHECKLIST.md step 7)
+#   - requires keystore.properties at the root of the checkout it runs from (gitignored: a
+#     fresh worktree has none, symlink it and release.keystore from the main checkout)
 #   - requires a clean working tree
 #   - requires HEAD to match origin/main, unless --allow-unpushed
 #   - requires 'develop' (local branch, else origin/develop) to be an ancestor of HEAD — main
@@ -234,6 +237,9 @@ deploy_prod() {
   local branch target_dir apk_src tag develop_ref tag_sha head_sha
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [ "$branch" = "main" ] || die "must be on branch 'main' (got '$branch')"
+  [ -f "$REPO_ROOT/keystore.properties" ] \
+    || die "$REPO_ROOT/keystore.properties not found: the release APK would be unsigned. In a worktree,
+       symlink keystore.properties and release.keystore from the main checkout first."
   require_clean_tree
   require_pushed main
 

@@ -7,6 +7,16 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Release flow: the promotion to `main` and the production deploy run from a dedicated release
+  worktree, the main checkout never changes branch; `scripts/deploy.sh prod` refuses early when
+  `keystore.properties` is missing instead of building an unsigned APK.
+- Tooling: an allowlisted file over 600 LOC can no longer grow (its `max=N` ceiling in
+  `scripts/monolith_allowlist.txt` is blocking); the no-emoji check also scans production Kotlin and
+  Gradle scripts; the agent-type check script tracks dev-skills 1.3.0.
+- Documentation: agentic docs synced (role-based agent ladder with Haiku as the default rung,
+  verification and escalation rules, thin CLAUDE.md, corrected deployment facts). No change to the
+  app itself.
 
 ## [0.21.1] - 2026-10-12
 ### Fixed
