@@ -129,6 +129,13 @@ directories (comma-separated).
   reverted as overfitting.
 - Baseline: 0.21.1 + the bench (commit 9001af3), runs `20261012T072811Z-base-0.21.1` (TUNING,
   SYNTHETIC, images) and `20261012T072957Z-base-0.21.1-holdout` (HOLDOUT, numbers only).
+- **Scenario addition (2026-10-12, bearing robustness, score formula unchanged).** SYNTHETIC gains
+  `BadBearingScenarios`: the emulator's urban drive (10 m/s, right-angle corners, a full turn of a
+  40 m roundabout, a 20 s stop, a 12 s outage) at 1 s and 7 s, with a sound bearing and with a bearing
+  stuck at 0, frozen at its first value, or random (positions and speed identical across the four).
+  They pool into the SYNTHETIC car cells. A candidate and its baseline must be scored on the same
+  scenario set: the baseline for this addition is 0.22.0 replayed with these scenarios, run
+  `20261012T100336Z-base-0.22.0-badbearing` (all three sets, images).
 
 ## Known biases
 

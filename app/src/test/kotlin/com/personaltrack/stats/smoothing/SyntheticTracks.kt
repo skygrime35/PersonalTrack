@@ -57,7 +57,27 @@ internal class Scenario(
     val sigmaRange: ClosedFloatingPointRange<Double> = 3.0..5.0,
     /** Share of the position error variance that is time-correlated (AR(1), tau 30 s). */
     val correlatedShare: Double = 0.4,
+    /** What the device reports as the bearing, wherever it reports one ([BearingFault]). */
+    val bearingFault: BearingFault = BearingFault.NONE,
 )
+
+/**
+ * A device whose bearing does not measure the direction of travel, while its speed and positions are
+ * fine: the Android emulator's `geo fix` sends 0 (north) with every non-zero speed; some chipsets
+ * freeze the last heading or report a default.
+ */
+internal enum class BearingFault {
+    NONE,
+
+    /** 0 deg on every fix that carries a bearing. */
+    ZERO,
+
+    /** The first reported bearing, repeated on every later fix. */
+    FROZEN,
+
+    /** Uniform in [0, 360), independent of the motion. */
+    RANDOM,
+}
 
 internal class SyntheticTrack(
     val scenario: Scenario,
@@ -132,6 +152,25 @@ internal object SyntheticRoutes {
         )
 
     val minuteStops = listOf(150.0..210.0, 390.0..450.0, 630.0..690.0, 870.0..930.0)
+
+    /**
+     * The emulator smoke route (`gen-car-route.py` of the emulator tooling) at 10 m/s: right-angle
+     * street corners (east, south, west), a full turn of a 40 m roundabout (about 4 fixes per loop at
+     * 7 s), then north and east. Corners are 8 m arcs taken at 6 m/s.
+     */
+    val urbanCar =
+        listOf(
+            Straight(342.0, 10.0),
+            Arc(8.0, 90.0, 6.0),
+            Straight(264.0, 10.0),
+            Arc(8.0, 90.0, 6.0),
+            Straight(242.0, 10.0),
+            Arc(40.0, -360.0, 10.0),
+            Arc(8.0, 90.0, 6.0),
+            Straight(164.0, 10.0),
+            Arc(8.0, 90.0, 6.0),
+            Straight(300.0, 10.0),
+        )
 }
 
 private const val STEPS_PER_SECOND = 10
@@ -221,6 +260,7 @@ private fun drawFixes(
     val turnWindow = (SyntheticTrack.TURN_WINDOW_SECONDS * STEPS_PER_SECOND).toInt()
     var first = -1
     var last = -1
+    val bearingFault = FaultyBearing(scenario)
     for (second in 0..scenario.durationSeconds) {
         noise.advanceOneSecond(second)
         if (second % scenario.intervalSeconds != 0) continue
@@ -238,7 +278,7 @@ private fun drawFixes(
                 ((degrees % 360.0) + 360.0) % 360.0
             } else {
                 null
-            }
+            }?.let(bearingFault::reported)
         fixes +=
             TrackPointEntity(
                 tripId = 1L,
@@ -275,6 +315,21 @@ private fun drawFixes(
 }
 
 internal const val BASE_TS = 1_700_000_000_000L
+
+/** The bearing a device with [Scenario.bearingFault] reports instead of the one it measured. */
+private class FaultyBearing(private val scenario: Scenario) {
+    // Its own stream, so that every fault variant of a scenario draws the very same positions.
+    private val random = Random(scenario.seed + 1)
+    private var frozen: Double? = null
+
+    fun reported(measured: Double): Double =
+        when (scenario.bearingFault) {
+            BearingFault.NONE -> measured
+            BearingFault.ZERO -> 0.0
+            BearingFault.FROZEN -> frozen ?: measured.also { frozen = it }
+            BearingFault.RANDOM -> 360.0 * random.nextDouble()
+        }
+}
 
 /** Error process of [Scenario]: AR(1) + white per axis, sigma wandering in its range, outliers. */
 private class CorrelatedNoise(private val random: Random, private val scenario: Scenario) {

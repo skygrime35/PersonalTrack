@@ -4,6 +4,8 @@ import com.personaltrack.core.LocalPlane
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.recording.PipelineEvaluationTest
 import com.personaltrack.stats.smoothing.BASE_TS
+import com.personaltrack.stats.smoothing.BadBearingScenarios
+import com.personaltrack.stats.smoothing.Scenario
 import com.personaltrack.stats.smoothing.TEST_PLANE
 import com.personaltrack.stats.smoothing.generate
 import java.io.File
@@ -50,33 +52,35 @@ internal object BenchTraces {
         }
     }
 
-    /** The scenarios `PipelineEvaluationTest` replays, as bench traces (truth at 10 Hz). */
-    fun synthetic(): List<BenchTrace> =
-        PipelineEvaluationTest.scenarios().map { scenario ->
-            val track = generate(scenario)
-            val n = track.denseEast.size
-            val ts = LongArray(n) { BASE_TS + it * 100L }
-            val lat = DoubleArray(n) { TEST_PLANE.latFromNorth(track.denseNorth[it]) }
-            val lon = DoubleArray(n) { TEST_PLANE.lonFromEast(track.denseEast[it]) }
-            val name = scenario.name
-            BenchTrace(
-                id = "synthetic-" + name.substringBefore(" @").replace(Regex("[^A-Za-z0-9.]+"), "-").trim('-'),
-                set = "SYNTHETIC",
-                activity =
-                    when {
-                        name.startsWith("car") -> "car"
-                        name.startsWith("bike") -> "bike"
-                        else -> "walk"
-                    },
-                environment = "synthetic",
-                phone = "model",
-                provider = "model",
-                fixes = track.fixes,
-                truth = Truth(ts, lat, lon),
-                truthCsv = null,
-                fixedIntervalSeconds = scenario.intervalSeconds,
-            )
-        }
+    /** The scenarios `PipelineEvaluationTest` replays, then the bad-bearing ones
+     *  ([BadBearingScenarios]), as bench traces (truth at 10 Hz). */
+    fun synthetic(): List<BenchTrace> = (PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios()).map(::synthetic)
+
+    fun synthetic(scenario: Scenario): BenchTrace {
+        val track = generate(scenario)
+        val n = track.denseEast.size
+        val ts = LongArray(n) { BASE_TS + it * 100L }
+        val lat = DoubleArray(n) { TEST_PLANE.latFromNorth(track.denseNorth[it]) }
+        val lon = DoubleArray(n) { TEST_PLANE.lonFromEast(track.denseEast[it]) }
+        val name = scenario.name
+        return BenchTrace(
+            id = "synthetic-" + name.substringBefore(" @").replace(Regex("[^A-Za-z0-9.]+"), "-").trim('-'),
+            set = "SYNTHETIC",
+            activity =
+                when {
+                    name.startsWith("car") -> "car"
+                    name.startsWith("bike") -> "bike"
+                    else -> "walk"
+                },
+            environment = "synthetic",
+            phone = "model",
+            provider = "model",
+            fixes = track.fixes,
+            truth = Truth(ts, lat, lon),
+            truthCsv = null,
+            fixedIntervalSeconds = scenario.intervalSeconds,
+        )
+    }
 
     private fun readFixes(file: File): List<TrackPointEntity> {
         val lines = file.readLines()

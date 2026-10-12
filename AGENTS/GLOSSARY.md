@@ -289,6 +289,13 @@ points of one segment so a bend is drawn as a cubic Hermite arc leaving each poi
 circular arc. Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of
 the chord, none over 75 deg off it. Display only (`DOCS/research/tracking-precision-2/improvement-loop.md`).
 
+**Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
+measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each
+bearing (one per 5 s at most) is checked against the bracket of two raw-position chord headings around
+its fix; when a quarter of at least 5 tested ones are rejected over the smoothed window, every Doppler
+vector there becomes a speed-only reading. A stream verdict, never per fix: on real phones a
+disagreement is usually the positions' fault.
+
 **IRLS (iteratively reweighted least squares)** — how the robust smoother tolerates outliers
 without deleting any fix (`stats/smoothing/RobustReweighting.kt`): three passes, plain, then Huber
 weights, then Cauchy weights, each from the previous pass's normalised residuals. A 30-80 m multipath

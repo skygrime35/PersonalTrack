@@ -66,7 +66,32 @@ internal class RunInputs(capacity: Int) {
     var length = 0
         private set
 
+    /**
+     * Loads one run. [bearingStreamBroken] ([BearingConsistency.isBroken] over every run of the
+     * window) demotes every Doppler vector of the run to a speed-only reading.
+     */
     fun load(
+        points: List<TrackPointEntity>,
+        from: Int,
+        length: Int,
+        plane: LocalPlane,
+        bearingStreamBroken: Boolean = false,
+    ) {
+        loadMeasurements(points, from, length, plane)
+        completeLoad(bearingStreamBroken)
+    }
+
+    /** The rest of [load], on measurements [loadMeasurements] already loaded. */
+    fun completeLoad(bearingStreamBroken: Boolean) {
+        if (bearingStreamBroken) {
+            for (k in 0 until length) if (velocityKind[k] == VELOCITY_DOPPLER) velocityKind[k] = VELOCITY_SPEED_ONLY
+        }
+        ProcessNoise.load(this)
+        for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
+    }
+
+    /** Positions, Doppler readings and initial weights only: what [BearingConsistency] reads. */
+    fun loadMeasurements(
         points: List<TrackPointEntity>,
         from: Int,
         length: Int,
@@ -91,8 +116,6 @@ internal class RunInputs(capacity: Int) {
         for (k in 0 until length) {
             if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
         }
-        ProcessNoise.load(this)
-        for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
     }
 
     /**

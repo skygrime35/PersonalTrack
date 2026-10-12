@@ -147,3 +147,36 @@ hairpin curves, lower walking process noise, Doppler-lag compensation of the cur
 in the log). Finding: on real walks the smoother is not worse than the raw fixes once both are
 compared on the same fixes; their error is a slow bias no smoother removes, so offset gains on foot
 need information the app does not have (no road snapping, by decision).
+
+## Addendum (2026-10-12): a broken bearing stream cannot steer the smoothed track
+
+Emulator check of 0.22.0 (`/home/ubuntu/tools/personaltrack-emu`, a 7 s urban drive with a 40 m
+roundabout and right-angle corners): the raw view drew the roundabout as a loop, the smoothed view
+folded it into a self-overlapping spike. `geo fix` cannot set a course, so the app received bearing 0
+with every non-zero speed, and the smoother took it as a confident Doppler direction (a few degrees
+at 10 m/s). Real phones send real bearings, but a device sending a zeroed, frozen or default bearing
+must not be able to wreck the trace. The robust reweighting does not save it: its residuals are taken
+against a first pass the wrong bearings already bent.
+
+Decision: `stats/smoothing/BearingConsistency` checks each bearing (at most one every 5 s) against the
+bracket of two raw-position chord headings around its fix (chords at least 3x the sum of their ends'
+accuracies, at most 30 s, and consistent with the Doppler distance over the same fixes; rejected
+more than 45 deg outside the bracket). When at least a quarter of at least 5 tested bearings of the
+smoothed window (the whole trip on a full smooth, every run of it) are rejected, the stream is broken
+and every Doppler vector of the window becomes a speed-only reading: the speed magnitude stays, the
+direction comes from the positions. A run too short to smooth no longer copies a broken bearing into
+its velocity either, so `map/TrackCurves` (which curves the smoothed view with the smoothed heading)
+never sees one in the smoothed view. Not per fix: on the bench's worst real phone (Samsung A52,
+Hervanta) streaks of bearings disagree with biased, frozen positions and were the closer of the two to
+the truth; demoting them per fix raised the TUNING walking heading jitter by 17 % (hard constraint).
+Rejected share over the 82 real bench cases: 0 in 67, at most 8.6 %; broken streams on the urban
+drive: 44-77 %.
+
+Measured on the new SYNTHETIC scenarios (urban drive at 1 s and 7 s, bearing sound / zero / frozen /
+random; `BadBearingTraceTest`, `DOCS/research/tracking-precision-2/improvement-loop.md`): cross-track
+p95 11.0-32.4 m -> 4.2 / 7.5 m (sound: 3.1 / 6.6 m), corner depth mean 21-36 m -> 8.3 / 10.2 m (sound
+7.1 / 10.7 m), roundabout loop area at 7 s 0-21 % -> 73 % of the true circle (sound 87 %). Real cells
+(TUNING, HOLDOUT) unchanged to three decimals; smoothing cost unchanged (bench runtime per fix within
+noise). Not changed: the raw view (smoothing off) still curves with the stored bearing under the
+`TrackCurves` guards (`TODO.md` §8), and a live tail window decides on its own 60 s, so on that A52
+the live distance ends up to 0.7 % off the stored one (was 0.1 %).
