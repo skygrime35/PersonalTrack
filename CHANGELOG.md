@@ -12,6 +12,8 @@ bumped together by `scripts/bump.sh`.
   the smoothed track draws curves.
 - The speed and altitude colourings draw the same curves as the plain smoothed line instead of cutting
   its bends with straight segments.
+- A bend is drawn as a curve across a signal break of up to 15 s too (a 1 s recording whose fixes
+  paused a few seconds), instead of a straight cut (bench: corner 22 -> 10 m).
 
 ## [0.23.0] - 2026-10-12
 ### Changed

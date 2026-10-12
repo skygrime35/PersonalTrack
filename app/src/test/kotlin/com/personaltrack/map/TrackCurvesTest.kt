@@ -33,7 +33,8 @@ class TrackCurvesTest {
     private fun quarterTurn(
         speed: Float? = 15f,
         segmentB: Int = 0,
-    ) = listOf(point(0.0, 100.0, 90f, 0, speed), point(100.0, 0.0, 180f, 10, speed, segmentB))
+        secondB: Int = 10,
+    ) = listOf(point(0.0, 100.0, 90f, 0, speed), point(100.0, 0.0, 180f, secondB, speed, segmentB))
 
     @Test
     fun `points without a heading draw plain chords`() {
@@ -70,8 +71,9 @@ class TrackCurvesTest {
     }
 
     @Test
-    fun `a segment break stays a straight join`() {
-        assertEquals(2, TrackCurves.densify(quarterTurn(segmentB = 1)).size)
+    fun `a segment break over 15 s stays a straight join, a shorter one is curved across`() {
+        assertEquals(2, TrackCurves.densify(quarterTurn(segmentB = 1, secondB = 16)).size)
+        assertEquals(TrackCurves.densify(quarterTurn()), TrackCurves.densify(quarterTurn(segmentB = 1)).map { it.copy(segment = 0) })
     }
 
     @Test

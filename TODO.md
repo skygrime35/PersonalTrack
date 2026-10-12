@@ -165,10 +165,10 @@ _(empty)_
   inside smoothed runs (possibly real), 3 three-fix excursions at a standstill. The isolated-fix threshold is max(100 m, 5x accuracy); lowering it to 50 m has no
   bench signal (no such scenario) and risks hiding a real short excursion during an outage.
 
-- [ ] **A curve is never drawn across a short segment break** (`map/TrackCurves`): the 1 s car with
-  4-10 s dropouts keeps a 22 m corner chord (bench) although the run now spans the breaks and the points
-  carry a heading. Allowing curves across a break of 15 s or less would conflict with the straight-join
-  rule of `continuousLineOf`; owner call.
+- [x] **A curve is never drawn across a short segment break** (closed 2026-10-12: `map/TrackCurves`
+  curves across a break of at most 15 s, the smoother's run horizon; bench, 1 s car with 4-10 s
+  dropouts: corner 22.3 -> 9.6 m, decision 0.9960, HOLDOUT unchanged). Longer breaks stay straight or
+  dashed joins.
 
 - [x] **The raw view curves too** (closed 2026-10-12, owner decision: the raw view draws strictly
   straight lines; `TrackPresenter.straight` drops the stored bearing from every drawn raw point, live

@@ -330,3 +330,4 @@ re-baselines on the extended set, as before.
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 0 | zigzag index rewards cutting corners | `zigzag_index_pct` = mean absolute window excess (`bench.md`, metric revision) | re-baseline | done: curves on the car at 7 s now lower the index (1.723 -> 1.679 %) instead of raising it (0.782 -> 0.825 %) |
+| 1 | curve across a short break | `TrackCurves`: a segment change within 15 s no longer forbids a curve | 0.9960 / 1.0000 | accepted: SYNTHETIC car 1 s corner mean / p95 7.79 / 22.32 -> 5.78 / 11.24 m (dropouts scenario 22.3 -> 9.6 m); TUNING car 1 s zigzag +2.2 % (within the 5 %), every other real cell identical |

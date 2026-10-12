@@ -261,3 +261,8 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    pair in `GradientTrackRenderer`, same colour along it), so a coloured trip no longer cuts the bends
    the plain line rounds. Feature count unchanged (still one per pair, under `PAIR_THRESHOLD`); dashed
    joins stay straight. Display only, not measured by the bench (it reads the plain line).
+3. **A curve may cross a short segment break** (`TrackCurves.MAX_BREAK_MILLIS`, 15 s, the smoother's
+   own run horizon). Since the needle fix a `segment` change within 15 s no longer cuts a smoothing
+   run, so both headings of such a pair come from one continuous estimate; a longer break stays a
+   straight (or dashed) join. Bench: the 1 s car with 4-10 s dropouts, corner 22.3 -> 9.6 m; decision
+   0.9960, HOLDOUT 1.0000.

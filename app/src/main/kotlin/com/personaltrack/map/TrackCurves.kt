@@ -25,7 +25,10 @@ import kotlin.math.sin
  *
  * **Guards** (each falls back to the plain chord):
  * - either point has no heading (stopped, slow, or no velocity known), or the two points are in
- *   different segments (a hole: the straight join of [continuousLineOf] is the honest drawing there);
+ *   different segments more than [MAX_BREAK_MILLIS] apart (a hole: the straight join of
+ *   [continuousLineOf] is the honest drawing there). A shorter break (a 1 s recording whose delivery
+ *   paused a few seconds) is inside one smoothing run, so both headings come from one continuous
+ *   estimate and the curve between them is as well founded as inside a segment;
  * - a chord under [MIN_CHORD_METERS] (dense sampling: the line already follows the points);
  * - a heading more than [MAX_TANGENT_DEVIATION_DEG] off the chord: the heading and the positions
  *   disagree (a U-turn between fixes, a heading glitch), and a curve would invent a loop;
@@ -33,6 +36,10 @@ import kotlin.math.sin
  */
 internal object TrackCurves {
     const val MIN_CHORD_METERS = 2.0
+
+    /** A `segment` break this short is curved across like any pair: the smoother's own run horizon
+     *  (`SmoothingModel.MAX_GAP_MILLIS`), within which it does not cut a run at a segment change. */
+    const val MAX_BREAK_MILLIS = 15_000L
 
     /** At least one end this fast (Doppler speed): at walking pace a heading is too noisy against the
      *  positions' own scatter, and arcs between walking fixes only add wiggle length. The other end
@@ -77,7 +84,7 @@ internal object TrackCurves {
     ): List<TrackRenderer.TrackPoint>? {
         val headingA = a.bearingDeg ?: return null
         val headingB = b.bearingDeg ?: return null
-        if (a.segment != b.segment) return null
+        if (a.segment != b.segment && !isShortBreak(a, b)) return null
         if (!((a.speedMps ?: 0f) >= MIN_SPEED_MPS || (b.speedMps ?: 0f) >= MIN_SPEED_MPS)) return null
         val metersPerLon = LocalPlane.METERS_PER_LAT_DEGREE * cos(Math.toRadians(a.lat)).coerceAtLeast(LocalPlane.MIN_COS_LATITUDE)
         val dx = (b.lon - a.lon) * metersPerLon
@@ -119,6 +126,15 @@ internal object TrackCurves {
                 bearingDeg = null,
             )
         }
+    }
+
+    private fun isShortBreak(
+        a: TrackRenderer.TrackPoint,
+        b: TrackRenderer.TrackPoint,
+    ): Boolean {
+        val from = a.ts ?: return false
+        val to = b.ts ?: return false
+        return to - from in 1..MAX_BREAK_MILLIS
     }
 
     private fun interpolate(
