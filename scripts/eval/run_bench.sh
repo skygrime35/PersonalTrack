@@ -12,6 +12,7 @@
 #   BENCH_INTERVALS  request intervals in seconds          (1,7)
 #   BENCH_ONLY       substring filter on trace ids         (none)
 #   BENCH_RENDER     all | real | none                     (real)
+#   BENCH_BASELINE   comma list of baseline run directories: print the composite score (score_bench.py)
 #   GRADLE_LOCK      lock file to serialize Gradle runs with flock (none)
 set -euo pipefail
 
@@ -50,4 +51,8 @@ fi
 
 sed -n '/^## Aggregates/,/^## Worst/p' "$run/summary.md" | grep -E '^\| (set|[A-Z]+ \| all \| all)' || true
 sed -n '/^## Worst/,/^## Cases/p' "$run/summary.md" | grep '^- ' || true
+if [[ -n "${BENCH_BASELINE:-}" ]]; then
+    IFS=',' read -r -a baselines <<< "$BENCH_BASELINE"
+    python3 "$repo/scripts/eval/score_bench.py" "$run" "${baselines[@]}" | tee "$run/score.md"
+fi
 echo "bench: $run"

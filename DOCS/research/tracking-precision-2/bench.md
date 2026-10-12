@@ -86,8 +86,45 @@ where the truth covers it (no hole over 2.5 s).
 
 Aggregates pool the samples of every case in a group (set x interval, then x activity, then x
 environment): RMS and percentiles over all vertices, corners and windows, sums of gaps, mean and
-max of the absolute distance errors. No composite score: which metric to trade against which is the
-owner's call.
+max of the absolute distance errors.
+
+## Composite score (improvement loop)
+
+Defined on 2026-10-12, before the first iteration of the improvement loop
+(`improvement-loop.md`), and never changed afterwards: a loop that redefines its score as it goes
+measures nothing. `scripts/eval/score_bench.py <run> <baseline run>...` computes it from the
+`results.json` aggregates; `run_bench.sh` prints it when `BENCH_BASELINE` names the baseline run
+directories (comma-separated).
+
+- **Cells**: the (set, activity, interval) aggregates: TUNING car/walk x 1 s/7 s, SYNTHETIC
+  walk/bike/car x 1 s/7 s, HOLDOUT car/walk x 1 s/7 s.
+- **Components**, each the ratio `(value + floor) / (baseline + floor)` (1 = baseline, lower is
+  better; the floor keeps a near-zero baseline from turning noise into a huge ratio), with the weight
+  that follows the owner's order of complaints (corners, zigzags, offset):
+
+  | metric | weight | floor |
+  |---|---|---|
+  | `corner_mean_m` | 0.15 | 0.25 m |
+  | `corner_p95_m` | 0.15 | 0.25 m |
+  | `zigzag_index_pct` | 0.20 | 0.10 % |
+  | `heading_jitter_rms_deg` | 0.15 | 0.25 deg |
+  | `cross_p95_m` | 0.20 | 0.25 m |
+  | `distance_err_mean_abs_pct` | 0.15 | 0.25 % |
+
+  A cell's score is the weighted mean of its known components (a cell with no distance error, none
+  today, would renormalise the others); a set's score is the mean of its cells.
+- **Decision score** = 0.7 x TUNING + 0.3 x SYNTHETIC: the real traces lead, the synthetic scenarios
+  (whose noise model is harsher than real fused fixes) guard the cases the real sets lack (bike,
+  stops, multipath, poor accuracy).
+- **Hard constraints** (a candidate violating one is rejected whatever its score): no cell of any set
+  with more `moving_gaps` or `spurious_breaks` than the baseline (owner priority 1: no gap in a trip
+  never stopped); no component of any TUNING cell more than 5 % worse than the baseline (same
+  floors); every existing unit test green.
+- **HOLDOUT** is scored the same way against its own baseline run and only confirms: an accepted
+  candidate must not raise the HOLDOUT composite above the previous accepted state's, otherwise it is
+  reverted as overfitting.
+- Baseline: 0.21.1 + the bench (commit 9001af3), runs `20261012T072811Z-base-0.21.1` (TUNING,
+  SYNTHETIC, images) and `20261012T072957Z-base-0.21.1-holdout` (HOLDOUT, numbers only).
 
 ## Known biases
 
