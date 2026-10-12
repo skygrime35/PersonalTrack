@@ -330,10 +330,11 @@ _(empty)_
   under 36 s). Adding a 30 s or 60 s choice without revisiting this constant would break a segment
   on almost every stored point.
 
-- [ ] **GPX export omits the new per-point columns**: `data/gpx/GpxWriter` still writes only
-  `lat`/`lon`/`ele`/`time` per trackpoint; `verticalAccuracyMeters`, `speedAccuracyMps`, `bearingDeg`
-  and `provider` (Room v7, still written by `RecordingService`; `pressureHpa` stays null since
-  0.20.0) have no GPX 1.1 `<extensions>` mapping, so they do not round-trip through export/import.
+- [ ] **GPX export omits the new per-point columns**: speed, course and accuracy now export as
+  `gpxtpx:speed`, `gpxtpx:course` and `pt:accuracy` (see the GLOSSARY GPX entry).
+  Still unmapped: `verticalAccuracyMeters`, `speedAccuracyMps` and `provider` (Room v7, written by
+  `RecordingService`; `pressureHpa` stays null since 0.20.0). Owner decision needed on a PersonalTrack
+  element for each (`pt:` namespace) before they round-trip.
 
 - [ ] **R8 keep check for the bundled geoid resource**: `res/raw/egm96_15min.bin`, read via
   `R.raw.egm96_15min` by `stats/elevation/GeoidFactory`, has not yet been exercised by an actual

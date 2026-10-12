@@ -223,7 +223,11 @@ and **one `<trkseg>` per segment value**; `data/gpx/GpxParser.kt` parses toleran
 (`GpxParseError { NOT_XML, IO, NOT_GPX, EMPTY, NO_DATA }`); `data/gpx/GpxImporter.kt` creates
 `COMPLETED` trips and **always recomputes** distance and moving time rather than trusting the
 file, synthesising a timeline for files without `<time>`. GPX always stores meters, whatever the
-unit setting.
+unit setting. Per `<trkpt>` the writer adds an `<extensions>` block (last child, after `<ele>` and
+`<time>`) only when a value is recorded: `gpxtpx:speed` (m/s) and `gpxtpx:course` (degrees) in the
+Garmin TrackPointExtension v2 namespace, and `pt:accuracy` (horizontal accuracy, metres) in the
+PersonalTrack namespace `https://personaltrack.local/gpx/1`. Accuracy is never `<hdop>` (unitless).
+The importer reads them back into `speedMps`, `bearingDeg` and `accuracyMeters`; absent ones stay null.
 
 **Backup (archive)** — the full local export: `data/backup/BackupManager.kt` writes a plain ZIP
 containing `personaltrack.db` (after `PRAGMA wal_checkpoint(TRUNCATE)`), `photos/…`, `videos/…`

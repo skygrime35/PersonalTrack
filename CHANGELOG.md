@@ -7,6 +7,10 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Added
+- GPX export writes the recorded speed (`gpxtpx:speed`, m/s) and course (`gpxtpx:course`, degrees) in
+  the Garmin TrackPointExtension v2 and the horizontal accuracy in metres (`pt:accuracy`, PersonalTrack
+  namespace) per trackpoint, when present. GPX import reads them back; files without them import as before.
 
 ## [0.23.0] - 2026-10-12
 ### Changed
