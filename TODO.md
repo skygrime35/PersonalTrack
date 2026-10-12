@@ -136,7 +136,13 @@ _(empty)_
   becomes a zero-centred ring (`ConstantVelocityRts.speedOnlyUpdate`), which pulls a 0.8 m/s estimate
   that has dipped under 0.5 m/s further toward zero, so the smoothed geometry briefly stalls. Choosing
   the constraint from the *measured* speed instead would fix it but weakens the zero-velocity update
-  at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation.
+  at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation. **Evaluated
+  2026-10-12, left open**: four candidates (the magnitude constraint from the measured speed, alone,
+  with a 3-fix or a 3-of-5 persistence test, and a Doppler-aided moving-time rule that leaves the
+  geometry alone) each fixed the walk (-4.1 % -> -0.1 to -2.6 %) only by drawing stops longer (21 ->
+  24-46 m on the stop-and-go walk) or counting stop time as moving (+2 points on the urban drive, +0.5
+  on real drives); the synthetic Doppler noise at rest overlaps the walk's dips (`improvement-loop.md`,
+  "TODO §8 pass", step 4). Needs real slow walks and stops.
 
 - [x] **Bench zigzag index rewards cutting corners** (closed 2026-10-12: `zigzag_index_pct` is now the
   mean absolute window excess, weights unchanged, re-baselined on 0.23.0; curves on the car at 7 s now
