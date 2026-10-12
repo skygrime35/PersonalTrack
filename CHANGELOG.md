@@ -22,6 +22,7 @@ bumped together by `scripts/bump.sh`.
 ### Changed
 - The global map re-smooths only the trips that changed on a reload (per-trip cache, bounded memory)
   instead of its whole history.
+- Internal refactor of the Record, Global map and Trip detail screens into smaller files, no visible change.
 
 
 ## [0.23.0] - 2026-10-12
