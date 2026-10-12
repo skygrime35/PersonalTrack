@@ -41,3 +41,42 @@ is now stored. The remaining moving gaps are real delivery holes. Reading the 7 
 corner p95 below its mean is the percentile of two samples: the bench takes the lower one.)
 
 ## Iterations
+
+### Iteration 1: curves between sparse points (accepted)
+
+- **Hypothesis.** At 7 s the corner error is the chord between two fixes 100-200 m apart, not the
+  smoothed positions: both ends carry the direction of travel, so a cubic Hermite arc leaving one
+  point along its heading and reaching the next along its own follows the road.
+- **Change.** `SmoothedTrack` keeps the smoothed velocity; `applyTo` writes the smoothed heading into
+  the presented point's `bearingDeg` (null under 1 m/s). `TrackRenderer.TrackPoint` carries
+  `bearingDeg`, and `continuousLineOf` passes the line through `map/TrackCurves`: per pair inside a
+  segment, a Hermite arc with tangent length `chord / cos^2(turn / 4)` (exact for a circular arc),
+  one vertex per 10 deg of heading change against the chord (at most 7 inserted). Guards (plain chord
+  otherwise): a heading at both ends, at least one end at 2.5 m/s or more (walking headings are too
+  noisy: a first candidate without it raised the walking zigzag index by 17 % at 7 s), chord of 2 m
+  or more, headings on opposite sides of the chord (no S between two fixes), no heading more than
+  75 deg off the chord. Display only: presented lists stay index-aligned (crop, split, live tail).
+- **Bench change, same commit.** The cross-track and timed offsets now sample the presented points
+  only, as before curves existed; the shape metrics (corners, zigzag, heading jitter) read the whole
+  line. Sampling the inserted vertices weighed bends over straights (16 % more vertices at 7 s in the
+  car, all in bends) and raised the car 7 s cross p95 from 3.08 to 3.69-3.89 m although the line is
+  closer to the truth there: at the very instants of the inserted vertices, the curve is 1.67 / 5.91 m
+  (p50 / p95) from the truth and the chord it replaces 6.59 / 14.92 m; the curve is closer at 86 % of
+  them (810 vertices, TUNING car 7 s). The composite score is unchanged.
+- **Result** (runs `20261012T074503Z-it1e`, `20261012T074607Z-it1e-holdout`): decision 0.9637
+  (TUNING 0.9569, SYNTHETIC 0.9797), HOLDOUT 0.9661; no hard constraint violated.
+
+| cell | corner mean (m) | corner p95 (m) | zigzag (%) | heading jitter (deg) | cell score |
+|---|---|---|---|---|---|
+| TUNING car 7 s | 6.24 -> 3.88 | 12.45 -> 6.68 | 0.78 -> 0.82 | 2.02 -> 1.20 | 0.833 |
+| TUNING car 1 s | 2.54 -> 2.53 | 4.06 -> 4.16 | 0.27 -> 0.27 | 0.70 -> 0.64 | 0.995 |
+| HOLDOUT car 7 s | 7.24 -> 4.84 | 11.84 -> 9.93 | 0.70 -> 0.73 | 2.00 -> 1.13 | 0.878 |
+| SYNTHETIC bike 7 s | 7.45 -> 6.66 | 7.02 -> 5.19 | 1.36 -> 1.40 | 4.41 -> 2.65 | 0.896 |
+| SYNTHETIC car 7 s | 6.96 -> 10.07 | 5.98 -> 5.84 | 1.13 -> 1.16 | 3.21 -> 2.35 | 1.027 |
+
+  Walking cells are unchanged (by the speed guard). The SYNTHETIC car 7 s corner mean rises on two
+  corners where the generator's 30 s correlated error offsets the smoothed points 8 m outward: the
+  chord used to cut back toward the truth by accident; the curve follows the (offset) points. Image of
+  a real case before and after: `2020-06-11-US-MTV-1_Pixel4XL@7s.png` in the baseline and final runs.
+  The raw view (smoothing off) curves too, with the provider's own Doppler bearing at each fix, under
+  the same guards.

@@ -122,15 +122,18 @@ def draw_layers(ax, truth, track, t0=None, t1=None, inset=False) -> None:
     kw = window(track["ts_ms"])
     rx, ry = mercator(track["raw_lat"][kw], track["raw_lon"][kw])
     ax.scatter(rx, ry, s=9 if inset else 1.5, color=RAW_COLOR, zorder=2, linewidths=0, label="delivered fixes")
-    stored = kw & (track["stored"] == 1)
-    dx, dy = mercator(track["drawn_lat"][stored], track["drawn_lon"][stored])
-    segments = track["segment"][stored]
+    # stored 1: a stored fix's drawn position; stored 2: a vertex the map's curves insert between two.
+    line = kw & (track["stored"] >= 1)
+    dx, dy = mercator(track["drawn_lat"][line], track["drawn_lon"][line])
+    segments = track["segment"][line]
     for segment in np.unique(segments):
         mask = segments == segment
         ax.plot(dx[mask], dy[mask], color=DRAWN_COLOR, linewidth=1.8 if inset else 1.0, zorder=4,
                 label="drawn" if segment == segments[0] else None)
     if inset:
-        ax.scatter(dx, dy, s=7, color=DRAWN_COLOR, zorder=5, linewidths=0)
+        stored = kw & (track["stored"] == 1)
+        sx, sy = mercator(track["drawn_lat"][stored], track["drawn_lon"][stored])
+        ax.scatter(sx, sy, s=7, color=DRAWN_COLOR, zorder=5, linewidths=0)
 
 
 def frame(ax, xs, ys, tiles, pixels, min_size, background: bool):
@@ -156,7 +159,7 @@ def inset(ax, spot, kind, truth, track, tiles, background):
     xs, ys = mercator(truth["lat"][tw], truth["lon"][tw])
     # Widen the frame to the drawn points of the same span (a far-off drawing is the point of the
     # inset), within INSET_REACH_M of the truth window so one wild fix does not shrink everything.
-    kw = (track["ts_ms"] >= t0) & (track["ts_ms"] <= t1) & (track["stored"] == 1)
+    kw = (track["ts_ms"] >= t0) & (track["ts_ms"] <= t1) & (track["stored"] >= 1)
     dx, dy = mercator(track["drawn_lat"][kw], track["drawn_lon"][kw])
     cx, cy = np.nanmean(xs), np.nanmean(ys)
     near = np.hypot(dx - cx, dy - cy) <= INSET_REACH_M

@@ -123,21 +123,30 @@ internal class BenchReport(private val runDir: File, private val label: String, 
         detailName to spot.detail,
     )
 
-    /** Every delivered fix; the stored ones carry their drawn (smoothed) position and segment. */
+    /**
+     * Every delivered fix, the stored ones with their drawn (smoothed) position and segment (`stored`
+     * 1), merged in time order with the vertices the map's curves insert between them (`stored` 2, no
+     * raw position).
+     */
     private fun writeTrack(
         file: File,
         case: CaseResult,
     ) {
         val drawnByTs = case.replay.drawn.associateBy { it.ts }
+        val deliveredTs = case.delivered.mapTo(HashSet()) { it.ts }
+        val rows = ArrayList<Pair<Long, String>>()
+        case.delivered.forEach { fix ->
+            val drawn = drawnByTs[fix.ts]
+            rows +=
+                fix.ts to "${fix.ts},${fix.lat},${fix.lon},${fix.accuracyMeters ?: ""},${if (drawn != null) 1 else 0}," +
+                "${drawn?.lat ?: ""},${drawn?.lon ?: ""},${drawn?.segment ?: ""}\n"
+        }
+        case.replay.line.filter { it.ts !in deliveredTs }.forEach { vertex ->
+            rows += vertex.ts to "${vertex.ts},,,,2,${vertex.lat},${vertex.lon},${vertex.segment}\n"
+        }
         file.bufferedWriter().use { out ->
             out.write("ts_ms,raw_lat,raw_lon,accuracy_m,stored,drawn_lat,drawn_lon,segment\n")
-            case.delivered.forEach { fix ->
-                val drawn = drawnByTs[fix.ts]
-                out.write(
-                    "${fix.ts},${fix.lat},${fix.lon},${fix.accuracyMeters ?: ""},${if (drawn != null) 1 else 0}," +
-                        "${drawn?.lat ?: ""},${drawn?.lon ?: ""},${drawn?.segment ?: ""}\n",
-                )
-            }
+            rows.sortedBy { it.first }.forEach { out.write(it.second) }
         }
     }
 

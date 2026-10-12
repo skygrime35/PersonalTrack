@@ -51,7 +51,9 @@ object TrackRenderer {
      * only [SpeedTrackRenderer] (SPEED heatmap mode) needs them, to derive a per-pair speed via
      * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; [altitude] is consumed by the
      * ALTITUDE heatmap mode (see `AltitudeTrackRenderer`/`AltitudeTrackCalculator`) and the
-     * terrain-3D GeoJSON serializer; every other mode ignores all three.
+     * terrain-3D GeoJSON serializer; every other mode ignores all three. [bearingDeg] is the direction
+     * of travel at the point (the smoothed heading on a smoothed track): when both ends of a pair carry
+     * one, [continuousLineOf] draws a curve between them instead of a chord ([TrackCurves]).
      */
     data class TrackPoint(
         val lat: Double,
@@ -60,6 +62,7 @@ object TrackRenderer {
         val ts: Long? = null,
         val speedMps: Float? = null,
         val altitude: Double? = null,
+        val bearingDeg: Float? = null,
     )
 
     /** Shared with [DirectionRenderer], which draws chevrons/flow on this same source — never its own geometry. */
@@ -554,7 +557,16 @@ internal fun Layer.kind(): LayerAnchor.Kind =
  * its private version. [TrackPointEntity.ts]/[TrackPointEntity.speedMps]/[TrackPointEntity.altitude]
  * are only consumed by SPEED/ALTITUDE modes and 3D coloring — see [TrackRenderer.TrackPoint]'s own doc.
  */
-fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
+fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint =
+    TrackRenderer.TrackPoint(
+        lat,
+        lon,
+        segment,
+        ts,
+        speedMps,
+        altitude,
+        bearingDeg,
+    )
 
 /** [List] counterpart of [toTrackPoint], mapping every point in order. */
 fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> = map { it.toTrackPoint() }

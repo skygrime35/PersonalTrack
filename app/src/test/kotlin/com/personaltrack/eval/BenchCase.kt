@@ -71,7 +71,11 @@ internal object BenchCase {
         runtimeMs: Double,
     ): CaseResult {
         val truth = trace.truth
+        // Offsets are sampled at the presented points (one per stored fix), as before the map drew
+        // curves: the vertices a curve inserts sit only where the line bends, and sampling them would
+        // weigh bends more than straights. The shape metrics read the whole line.
         val drawn = DrawnPath(replay.drawn, truth)
+        val line = DrawnPath(replay.line, truth)
         val timed = ArrayList<Double>()
         val cross = ArrayList<Double>()
         for (k in 0 until drawn.size) {
@@ -87,9 +91,9 @@ internal object BenchCase {
                 truth.distanceToPath(raw.east[it], raw.north[it], raw.ts[it] - CROSS_WINDOW_MS, raw.ts[it] + CROSS_WINDOW_MS)
             }
         val marks = ShapeMetrics.metreMarks(truth)
-        val corners = ShapeMetrics.corners(truth, marks, drawn)
-        val zigzags = ShapeMetrics.zigzag(truth, marks, drawn)
-        val heading = ShapeMetrics.headingErrors(truth, drawn)
+        val corners = ShapeMetrics.corners(truth, marks, line)
+        val zigzags = ShapeMetrics.zigzag(truth, marks, line)
+        val heading = ShapeMetrics.headingErrors(truth, line)
         val first = delivered.first().ts.coerceAtLeast(truth.ts.first())
         val last = delivered.last().ts.coerceAtMost(truth.ts.last())
         val truthMeters = truth.arcAt(last) - truth.arcAt(first)
@@ -97,6 +101,7 @@ internal object BenchCase {
             linkedMapOf<String, Any?>(
                 "delivered" to delivered.size,
                 "stored" to replay.stored.size,
+                "curve_vertices" to replay.line.size - replay.drawn.size,
                 "truth_km" to truthMeters / 1000,
                 "timed_rms_m" to rms(timed),
                 "timed_p50_m" to Stats.percentile(timed, 0.5),

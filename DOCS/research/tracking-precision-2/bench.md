@@ -17,7 +17,7 @@ scripts/eval/run_bench.sh <label>           # build + replay + maps: ~1 min repl
 Output: `/home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/` with `results.json` (every case,
 its metrics, its three worst corners and zigzag windows, all aggregates), `summary.md` (the same as
 tables), `tracks/<trace>@<interval>s.csv` (every delivered fix, stored flag, drawn position,
-segment) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
+segment; the line's curve vertices as `stored` 2 rows without a raw position) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
 `BENCH_SETS` (TUNING, HOLDOUT, SYNTHETIC), `BENCH_INTERVALS` (default `1,7`), `BENCH_ONLY` (trace id
 substring), `BENCH_RENDER` (`real`, `all`, `none`), `GRADLE_LOCK`. A tuning loop should iterate on
 `BENCH_SETS=TUNING,SYNTHETIC` and look at HOLDOUT only to confirm a change. A full run takes about
@@ -68,8 +68,12 @@ are pooled per activity first. Result: TUNING 27 traces (15 car, 12 walk), HOLDO
 
 ## Metrics
 
-Per case (trace x interval), in a local plane; "drawn" = the `TrackPresenter` output, judged only
-where the truth covers it (no hole over 2.5 s).
+Per case (trace x interval), in a local plane; "drawn" = the `TrackPresenter` output (one point per
+stored fix), "line" = what the map hands MapLibre, the drawn points plus the vertices `map/TrackCurves`
+inserts in bends (`curve_vertices` counts them); judged only where the truth covers it (no hole over
+2.5 s). Offsets (`cross_*`, `timed_*`) sample the drawn points; the shape metrics (corners, zigzag,
+heading jitter) read the line. Sampling the inserted vertices too would weigh bends over straights
+(they exist only in bends): see `improvement-loop.md`, iteration 1.
 
 | metric | definition | owner complaint |
 |---|---|---|
