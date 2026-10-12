@@ -25,7 +25,6 @@ import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
-import com.personaltrack.stats.smoothing.TripwiseSmoothing
 import com.personaltrack.ui.common.nextHeatmapMode
 import com.personaltrack.ui.common.nextMapMode
 import com.personaltrack.ui.common.whileObserved
@@ -142,6 +141,8 @@ class GlobalMapViewModel(
     /** The trip being recorded, presented. Production shares [AppContainer.liveTrack] with the other
      *  live screens; the default builds a private feed so a unit test needs no container. */
     liveTrack: Flow<LiveTrack> = LiveTrackFeed(tripDao, settings.smoothedTracksEnabled, presenter).observe(),
+    /** Per-trip memo of the robust smoothing, so a reload re-smooths only the trips that changed. */
+    private val smoothingCache: TripSmoothingCache = TripSmoothingCache(),
 ) : ViewModel() {
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
     private val _uiState = MutableStateFlow(GlobalMapUiState())
@@ -366,7 +367,7 @@ class GlobalMapViewModel(
         // same per-trip smoothing the lines use: one pass per trip, not two.
         val relevant = raw.filter { it.tripId != activeId }
         val recorded = presenter.mslCorrected(relevant)
-        val smoothing = TripwiseSmoothing(recorded)
+        val smoothing = smoothingCache.tripwise(recorded)
         val drawn = if (smoothed) smoothing.smoothedPoints() else recorded
         val tracksByTrip = TrackDownsampler.downsample(drawn).groupBy({ it.tripId }, { it.toTrackPoint() })
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
