@@ -346,3 +346,11 @@ tenth of the walk's fall under it, so no reading-level rule tells a dip from a s
 | 6a | dense Doppler-still stops wander | `RunInputs`: zero-velocity update held to 0.2 m/s at every reading under 0.5 m/s | SYNTHETIC 0.9904 | rejected: TUNING walk 1 s heading jitter +11.0 % (hard constraint): a walk's Doppler dips get a hard zero-velocity update |
 | 6b | same | the hold only inside a Doppler-still window (every reading within 3 fixes either side under 0.5 m/s), plus the stillness process noise there from the first pass, at 0.02 m/s^2 | 0.9841 / 0.9975 | rejected: HOLDOUT above 0.9937 (walk 1 s heading jitter +26 %, OnePlus Nord 2 at Hervanta 7.4 -> 37.5 deg: tiny hooks at the ends of 40-60 s stops) |
 | 6c | same | 6b with the regular stillness noise (0.05 m/s^2) | 0.9858 / 0.9895 | accepted: dense indoor stop drawn while still 814 -> 340 m (old trip), 282 -> 88 m (current recorder); TUNING walk 1 s heading jitter 7.08 -> 6.47 deg, walk 7 s distance error 0.33 -> 0.25 %; HOLDOUT walk 1 s distance error 0.79 -> 0.66 %, walk 7 s 0.51 -> 0.56 %; slow walk unchanged |
+| 7a | 50-100 m single fixes at a standstill | `IsolatedFixes`: at a standstill (the run and both neighbours report a still Doppler) the joins need only exceed max(50 m, 3x accuracy) | 0.9830 / 0.9895 | accepted on the bench (lone fixes 3 needles -> 0, distance error +47.8 -> +0.5 %, every other cell identical); on the owner's backup only 17 -> 15 needles: a neighbour often stores no speed |
+| 7b | same | 7a with a neighbour without speed allowed (only a moving one excludes) and runs of three fixes at a standstill included | 0.9830 / 0.9895 | accepted: owner's backup 17 -> 10 needles (below) |
+
+**Owner backup, 0.23.0 -> after step 7b** (private replay through the display path, aggregates only):
+needles 17 -> 10 (left: 5 at driving speed, possibly real manoeuvres; 4 next to a fix that reports
+motion or no speed, which could be a real start; 1 three-fix run holding a fix without speed), drawn
+length over pairs whose Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less)
+39.7 -> 18.8 km, total drawn 4474 -> 4453 km.

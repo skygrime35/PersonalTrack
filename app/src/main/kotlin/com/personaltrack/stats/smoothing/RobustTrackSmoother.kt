@@ -101,7 +101,7 @@ object RobustTrackSmoother {
         val shortRuns = ArrayList<IntRange>()
         forEachRun(points, windowStart) { from, to ->
             if (to > outputFrom) runner.smooth(points, from, to - from, track, bearingStreamBroken)
-            if (to - from < SmoothingModel.MIN_RUN_POINTS) shortRuns += from until to
+            if (to - from <= SmoothingModel.ISOLATED_MAX_RUN_POINTS) shortRuns += from until to
         }
         IsolatedFixes.reposition(points, shortRuns, track)
         return track

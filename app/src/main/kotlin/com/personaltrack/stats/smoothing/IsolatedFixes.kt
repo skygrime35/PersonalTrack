@@ -21,6 +21,14 @@ import kotlin.math.min
  * straight line between those two neighbours. No time limit: the needle is a shape the fix draws
  * whatever the holes around it last, and the reported accuracy already sizes what a sound fix may be
  * off. A run at the start or the end of the window (one neighbour only) is left raw.
+ *
+ * **At a standstill** (every fix of the run reports a still Doppler, neither neighbour a moving one) the
+ * joins need only exceed [SmoothingModel.ISOLATED_STILL_MIN_JOIN_METERS] and
+ * [SmoothingModel.ISOLATED_STILL_ACCURACY_FACTOR] times the accuracy, and a run of
+ * [SmoothingModel.ISOLATED_MAX_RUN_POINTS] (smoothed, but with no neighbour to outvote it) qualifies
+ * too: nobody walked 50-100 m out and back while the phone reported standing still. On the owner's
+ * backup such fixes drew 50-96 m needles between holes of a minute or more. Moving, the 100 m threshold
+ * stays: a real short excursion during an outage must not be hidden.
  */
 internal object IsolatedFixes {
     /**
@@ -76,8 +84,27 @@ internal object IsolatedFixes {
             accuracy = max(accuracy, reported)
         }
         val shorter = min(joinIn, joinOut)
-        return shorter > max(SmoothingModel.ISOLATED_MIN_JOIN_METERS, SmoothingModel.ISOLATED_ACCURACY_FACTOR * accuracy) &&
-            shorter > SmoothingModel.ISOLATED_BYPASS_FACTOR * bypass
+        val standstill = run.all { isStill(points[it]) } && !isMoving(points[before]) && !isMoving(points[after])
+        if (run.count() >= SmoothingModel.MIN_RUN_POINTS && !standstill) return false
+        val threshold =
+            if (standstill) {
+                max(SmoothingModel.ISOLATED_STILL_MIN_JOIN_METERS, SmoothingModel.ISOLATED_STILL_ACCURACY_FACTOR * accuracy)
+            } else {
+                max(SmoothingModel.ISOLATED_MIN_JOIN_METERS, SmoothingModel.ISOLATED_ACCURACY_FACTOR * accuracy)
+            }
+        return shorter > threshold && shorter > SmoothingModel.ISOLATED_BYPASS_FACTOR * bypass
+    }
+
+    /** The fix reports a Doppler speed under [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS]. */
+    private fun isStill(point: TrackPointEntity): Boolean {
+        val speed = point.speedMps ?: return false
+        return speed.isFinite() && speed < SmoothingModel.LOW_SPEED_LINEARIZATION_MPS
+    }
+
+    /** The fix reports a Doppler speed of [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS] or more. */
+    private fun isMoving(point: TrackPointEntity): Boolean {
+        val speed = point.speedMps ?: return false
+        return speed.isFinite() && speed >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS
     }
 
     private fun distance(

@@ -18,6 +18,9 @@ bumped together by `scripts/bump.sh`.
   points: a tight urban drive at the default 7 s no longer measures about 5 % short (now 2 %).
 - A stop indoors whose fixes wander tens of metres is drawn much stiller when the phone reports it is
   not moving (synthetic 20 min stop: 814 -> 340 m drawn on an old trip, 282 -> 88 m on a new one).
+- A fix 50-100 m off, alone (or three together) between two gaps while the phone reports standing
+  still, no longer draws a short needle. On the owner's history: needles 17 -> 10, length drawn at a
+  standstill 55 -> 35 km.
 
 ## [0.23.0] - 2026-10-12
 ### Changed

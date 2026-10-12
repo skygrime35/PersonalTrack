@@ -50,6 +50,19 @@ internal object SmoothingModel {
      *  detour the neighbours confirm. */
     const val ISOLATED_BYPASS_FACTOR = 2.0
 
+    /** At a standstill (every fix of the run reports a Doppler speed under [LOW_SPEED_LINEARIZATION_MPS]
+     *  and neither neighbour reports more) the joins need only exceed this... */
+    const val ISOLATED_STILL_MIN_JOIN_METERS = 50.0
+
+    /** ...and this many times the run's worst reported accuracy: a fix whose own Doppler and its
+     *  neighbours' say nobody moved cannot be a real excursion, only a far fix. */
+    const val ISOLATED_STILL_ACCURACY_FACTOR = 3.0
+
+    /** A run of up to this many points can be an isolated far fix: under [MIN_RUN_POINTS] always, this
+     *  long only at a standstill, where three fixes out and back together are no more a real excursion
+     *  than one (a run this short has too few neighbours to outvote them). */
+    const val ISOLATED_MAX_RUN_POINTS = 3
+
     /** A run-end jump at a standstill ([RunInputs]): longer than this... */
     const val STILL_JUMP_MIN_METERS = 50.0
 

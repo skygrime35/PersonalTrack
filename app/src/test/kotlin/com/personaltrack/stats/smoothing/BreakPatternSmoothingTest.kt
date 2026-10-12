@@ -90,6 +90,39 @@ class BreakPatternSmoothingTest {
         assertEquals(points[100].lat, track.lat[100], 0.0)
     }
 
+    /** A stop at the origin, a fix every 7 s (Doppler [speed]), then a lone fix 70 m north between two
+     *  60 s holes, then the stop again. */
+    private fun loneFixAtStop(speed: Float): List<TrackPointEntity> {
+        val still = { seconds: IntProgression ->
+            seconds.map { fix(2.0 * random.nextGaussian(), 2.0 * random.nextGaussian(), it, speed = speed) }
+        }
+        return still(0..140 step 7) + fix(0.0, 70.0, 200, speed = speed, accuracy = 12f) + still(260..400 step 7)
+    }
+
+    @Test
+    fun `at a standstill a lone fix 70 m off is an isolated fix, while moving it is left as reported`() {
+        val still = loneFixAtStop(0.1f)
+        val stillTrack = RobustTrackSmoother.smooth(still)
+        val lone = 21
+        assertTrue("north ${northOf(stillTrack, lone)}", abs(northOf(stillTrack, lone)) < 5.0)
+        assertEquals(SmoothingModel.MIN_WEIGHT, stillTrack.positionWeight[lone], 0.0)
+
+        // The same shape with a walking Doppler could be a real excursion: under 100 m, kept.
+        val moving = loneFixAtStop(1.3f)
+        assertEquals(moving[lone].lat, RobustTrackSmoother.smooth(moving).lat[lone], 0.0)
+    }
+
+    @Test
+    fun `at a standstill three fixes out and back together are isolated too`() {
+        val stop = { seconds: IntProgression ->
+            seconds.map { fix(2.0 * random.nextGaussian(), 2.0 * random.nextGaussian(), it, speed = 0.1f) }
+        }
+        val excursion = (0..2).map { fix(3.0 * it, 80.0, 200 + 7 * it, speed = 0.1f, accuracy = 10f) }
+        val points = stop(0..140 step 7) + excursion + stop(274..400 step 7)
+        val track = RobustTrackSmoother.smooth(points)
+        (21..23).forEach { assertTrue("north ${northOf(track, it)}", abs(northOf(track, it)) < 5.0) }
+    }
+
     @Test
     fun `the live tail repositions the far fix once the next fix arrives, and not before`() {
         val points = farFixBetweenHoles()

@@ -293,3 +293,14 @@ absolute window excess, so a chord cutting a bend no longer scores better than a
    new stop-pattern scenarios (`bench.md`): dense indoor stop drawn while still 814 -> 340 m (old trip),
    282 -> 88 m (current recorder); SYNTHETIC walk 7 s cell 0.903, TUNING walk heading jitter 7.08 ->
    6.47 deg at 1 s, distance error 0.33 -> 0.25 % at 7 s; decision 0.9858, HOLDOUT 0.9895.
+7. **A lone far fix at a standstill** (`IsolatedFixes`). When every fix of a short run reports a still
+   Doppler and neither neighbour a moving one, the isolated-fix joins need only exceed max(50 m, 3x
+   accuracy) instead of max(100 m, 5x), and a run of three fixes qualifies too; moving, the 100 m rule
+   stays, so a real short excursion during an outage is not hidden. Bench (stop-pattern scenarios): the
+   lone 69-94 m fixes lose their needles (3 -> 0, distance error +47.8 -> +0.5 %); decision 0.9830,
+   HOLDOUT 0.9895 (real traces unchanged).
+
+Owner backup, 0.23.0 -> this pass (private replay of the stored trips through the display path,
+aggregates only): needles 17 -> 10 (the 10 left: 5 at driving speed, possibly real; 4 next to a fix
+reporting motion or no speed; 1 three-fix run with a fix without speed), drawn length over pairs whose
+Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less) 39.7 -> 18.8 km.

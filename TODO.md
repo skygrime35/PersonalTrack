@@ -159,16 +159,17 @@ _(empty)_
 - [x] **Dense Doppler-still stops still wander** (closed 2026-10-12: inside a window where every Doppler
   reading within 3 fixes reads still, the zero-velocity update is held to 0.2 m/s and the stillness
   process noise applies from the first pass, `RunInputs.dopplerStill`; synthetic dense indoor stop drawn
-  814 -> 340 m on an old trip, 282 -> 88 m on a new one; decision 0.9858, HOLDOUT 0.9895). Original
+  814 -> 340 m on an old trip, 282 -> 88 m on a new one; decision 0.9858, HOLDOUT 0.9895; owner's backup
+  dense still drawn length 39.7 -> 18.8 km). Original
   entry: on the owner's backup 39.7 km of drawn path remained over Doppler-still pairs 15 s apart or
   less (fixes scattering 20-60 m at an optimistic 3-8 m accuracy); the stillness noise needed the first
   pass to find the receiver still, which the scatter prevented.
 
-- [ ] **50-100 m single fixes at a standstill between long holes still draw short needles**
-  (`stats/smoothing/IsolatedFixes`): 17 needles of 50-98 m remain on the owner's backup: 9 short runs
-  drawn raw (mostly at a standstill between holes of a minute or more), 5 drive manoeuvres at 7 s
-  inside smoothed runs (possibly real), 3 three-fix excursions at a standstill. The isolated-fix threshold is max(100 m, 5x accuracy); lowering it to 50 m has no
-  bench signal (no such scenario) and risks hiding a real short excursion during an outage.
+- [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
+  2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three
+  qualify, `IsolatedFixes`; owner's backup needles 17 -> 10, the rest at driving speed or next to a fix
+  reporting motion or no speed; bench lone-fix scenario 3 -> 0 needles, decision 0.9830, HOLDOUT
+  0.9895). Moving, the 100 m threshold stays.
 
 - [x] **A curve is never drawn across a short segment break** (closed 2026-10-12: `map/TrackCurves`
   curves across a break of at most 15 s, the smoother's run horizon; bench, 1 s car with 4-10 s
