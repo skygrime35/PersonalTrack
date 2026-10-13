@@ -130,6 +130,7 @@ object HeadingCurves {
     ): Double {
         val inner = interior(a, b) ?: return 1.0
         val metersPerLon = LocalPlane.METERS_PER_LAT_DEGREE * cos(Math.toRadians(a.lat)).coerceAtLeast(LocalPlane.MIN_COS_LATITUDE)
+
         fun step(
             fromLat: Double,
             fromLon: Double,

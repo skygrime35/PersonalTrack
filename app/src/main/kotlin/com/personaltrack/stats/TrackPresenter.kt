@@ -97,6 +97,9 @@ class TrackPresenter(
          * decision (2026-10-12).
          */
         fun straight(points: List<TrackPointEntity>): List<TrackPointEntity> =
-            if (points.none { it.bearingDeg != null }) points else points.map { if (it.bearingDeg == null) it else it.copy(bearingDeg = null) }
+            if (points.none { it.bearingDeg != null }) points else points.map(::withoutBearing)
+
+        private fun withoutBearing(point: TrackPointEntity): TrackPointEntity =
+            if (point.bearingDeg == null) point else point.copy(bearingDeg = null)
     }
 }

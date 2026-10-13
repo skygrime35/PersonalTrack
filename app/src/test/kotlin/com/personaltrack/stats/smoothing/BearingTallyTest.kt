@@ -12,7 +12,13 @@ class BearingTallyTest {
         generate(Scenario("car with a late bearing streak @1s", SyntheticRoutes.car, 420, 1, 0.5, 31L, outlierProbability = 0.0))
             .fixes.let { fixes ->
                 fixes.mapIndexed { index, fix ->
-                    if (index < fixes.size - STREAK_FIXES || fix.bearingDeg == null) fix else fix.copy(bearingDeg = (fix.bearingDeg!! + 90f) % 360f)
+                    if (index < fixes.size - STREAK_FIXES || fix.bearingDeg == null) {
+                        fix
+                    } else {
+                        fix.copy(
+                            bearingDeg = (fix.bearingDeg!! + 90f) % 360f,
+                        )
+                    }
                 }
             }
 

@@ -175,8 +175,8 @@ internal class BenchMarkdown(private val label: String, private val commit: Stri
         listOf(
             "traces", "truth_km", "cross_rms_m", "cross_p95_m", "raw_cross_p95_m", "timed_rms_m", "corners", "corner_mean_m",
             "corner_p95_m", "zigzag_index_pct", "zigzag_pos_pct", "heading_jitter_rms_deg", "distance_err_mean_abs_pct",
-            "distance_err_max_abs_pct", "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m", "still_drawn_m",
-            "runtime_us_per_fix",
+            "distance_err_max_abs_pct", "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m",
+            "still_drawn_m", "runtime_us_per_fix",
         )
     private val caseColumns =
         listOf(

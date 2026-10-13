@@ -13,7 +13,10 @@ class StopPatternSmoothingTest {
     ) = (1 until lat.size).sumOf { Geo.haversineMeters(lat[it - 1], lon[it - 1], lat[it], lon[it]) }
 
     /** Raw and drawn length over the fixes the truth spent stopped. */
-    private fun stopLengths(fixes: List<TrackPointEntity>, stationary: BooleanArray): Pair<Double, Double> {
+    private fun stopLengths(
+        fixes: List<TrackPointEntity>,
+        stationary: BooleanArray,
+    ): Pair<Double, Double> {
         val track = RobustTrackSmoother.smooth(fixes)
         val stop = fixes.indices.filter { stationary[it] }
         return length(stop.map { fixes[it].lat }, stop.map { fixes[it].lon }) to
