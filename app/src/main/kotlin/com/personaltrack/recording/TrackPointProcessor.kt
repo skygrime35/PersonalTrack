@@ -2,6 +2,8 @@ package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.RobustSpeedPeak
+import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.smoothing.LiveSmoothedTotals
 
 /**
@@ -34,8 +36,12 @@ class TrackPointProcessor {
     private var currentSegment: Int = 0
     private val totals = LiveSmoothedTotals()
 
-    /** Max of [RawFix.speedMps] across every stored fix (device-reported only, never derived). */
-    private var topSpeedMps: Double = 0.0
+    /**
+     * Robust peak of the stored fixes' speed samples, the rule [SpeedEngine.topSpeedMps] applies to
+     * the persisted points: the same per-fix sample ([SpeedEngine.plausibleSpeedBetween]) in the same
+     * segment, streamed through a 3-sample median, so the live value equals the stored one.
+     */
+    private var topSpeed = RobustSpeedPeak()
 
     private var pendingOutlier: StoredFix? = null
     private var outlierStreak: Int = 0
@@ -58,7 +64,9 @@ class TrackPointProcessor {
         lastStored = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts) }
         currentSegment = points.lastOrNull()?.segment ?: 0
         totals.reset(points)
-        topSpeedMps = points.mapNotNull { it.speedMps }.maxOfOrNull { it.toDouble() } ?: 0.0
+        val peak = RobustSpeedPeak()
+        SpeedEngine.plausibleSpeedSamples(points).values.forEach { samples -> samples.forEach(peak::accept) }
+        topSpeed = peak
         pendingOutlier = null
         outlierStreak = 0
         pendingSegmentBreak = forceSegmentBreakOnNextFix
@@ -81,9 +89,12 @@ class TrackPointProcessor {
     var storedSinceSeed: Int = 0
         private set
 
-    /** Max device-reported [RawFix.speedMps] over the stored fixes (Stats screen's live speed record). */
+    /**
+     * Robust top speed of the stored fixes (see [topSpeed]): the live Stats record and HUD value, equal
+     * to [SpeedEngine.topSpeedMps] over the same points.
+     */
     val currentTopSpeedMps: Double
-        get() = topSpeedMps
+        get() = topSpeed.value
 
     /** Returns the point to store, or null when the fix is not stored (see the class doc). */
     fun process(
@@ -92,6 +103,7 @@ class TrackPointProcessor {
     ): ProcessedPoint? {
         if (exceedsAccuracyCeiling(fix.accuracyMeters)) return null
         val previous = lastStored
+        var continuesPrevious = false
         if (previous != null) {
             if (fix.ts <= previous.ts) return null
             if (isTeleport(previous.lat, previous.lon, previous.ts, fix)) {
@@ -100,15 +112,34 @@ class TrackPointProcessor {
                 pendingOutlier = null
                 outlierStreak = 0
             }
-            if (pendingSegmentBreak || fix.ts - previous.ts > intervalMillis * SEGMENT_GAP_MULTIPLIER) currentSegment++
+            continuesPrevious = !pendingSegmentBreak && fix.ts - previous.ts <= intervalMillis * SEGMENT_GAP_MULTIPLIER
+            if (!continuesPrevious) currentSegment++
             pendingSegmentBreak = false
         }
+        recordSpeedSample(previous.takeIf { continuesPrevious }, fix)
         lastStored = StoredFix(fix.lat, fix.lon, fix.ts)
         storedSinceSeed++
-        fix.speedMps?.let { topSpeedMps = maxOf(topSpeedMps, it.toDouble()) }
         val point = fix.toPoint(currentSegment)
         totals.append(point)
         return ProcessedPoint(point, totals.distanceMeters, totals.movingTimeMillis)
+    }
+
+    /**
+     * Feeds the top speed the stored [fix] contributes, exactly as [SpeedEngine] samples a stored
+     * point: its device speed, or the distance over the gap from [previous] when [previous] is in the
+     * same segment (null at a segment start, where only the device speed counts).
+     */
+    private fun recordSpeedSample(
+        previous: StoredFix?,
+        fix: RawFix,
+    ) {
+        val sample =
+            if (previous != null) {
+                SpeedEngine.plausibleSpeedBetween(previous.ts, previous.lat, previous.lon, fix.ts, fix.lat, fix.lon, fix.speedMps)
+            } else {
+                SpeedEngine.rawSpeedIfPlausible(fix.speedMps)
+            }
+        sample?.let(topSpeed::accept)
     }
 
     /**

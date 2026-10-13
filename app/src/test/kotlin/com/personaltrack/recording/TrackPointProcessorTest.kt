@@ -2,6 +2,7 @@ package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.smoothing.SmoothedTotals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -221,12 +222,38 @@ class TrackPointProcessorTest {
     // --- Top speed ------------------------------------------------------------------------------------------
 
     @Test
-    fun `currentTopSpeedMps is the max device speed of the stored fixes, never of a refused one`() {
-        processor.process(fix(45.0, 5.0, 0L, speed = 3f), intervalMillis)
-        processor.process(fix(45.0, east(20.0), 7_000L, speed = 5f), intervalMillis)
-        processor.process(fix(45.0, east(40.0), 14_000L, accuracy = 150f, speed = 40f), intervalMillis)
-        processor.process(fix(45.0, east(60.0), 21_000L), intervalMillis)
-        assertEquals(5.0, processor.currentTopSpeedMps, 1e-6)
+    fun `currentTopSpeedMps is the robust peak of the stored fixes, never of a refused one`() {
+        (0..2).forEach { i -> processor.process(fix(45.0, east(10.0 * i), 7_000L * i, speed = 10f), intervalMillis) }
+        processor.process(fix(45.0, east(30.0), 21_000L, accuracy = 150f, speed = 40f), intervalMillis)
+        processor.process(fix(45.0, east(30.0), 28_000L, accuracy = 150f, speed = 40f), intervalMillis)
+        processor.process(fix(45.0, east(40.0), 35_000L, speed = 10f), intervalMillis)
+        assertEquals(10.0, processor.currentTopSpeedMps, 1e-6)
+    }
+
+    @Test
+    fun `a single 60 m per s Doppler glitch in a 10 m per s drive does not become the live top speed`() {
+        feedDrive { i -> if (i == 15) 60f else 10f }
+        assertEquals(10.0, processor.currentTopSpeedMps, 1e-6)
+    }
+
+    @Test
+    fun `a real sustained peak of two fixes is kept as the live top speed`() {
+        feedDrive { i -> if (i in 14..15) 25f else 10f }
+        assertEquals(25.0, processor.currentTopSpeedMps, 1e-6)
+    }
+
+    @Test
+    fun `the live top speed equals SpeedEngine's stored value for the same points`() {
+        val stored = feedDrive(::mixedSpeed)
+        assertEquals(SpeedEngine.topSpeedMps(stored), processor.currentTopSpeedMps, 1e-6)
+        assertEquals(25.0, processor.currentTopSpeedMps, 1e-6)
+    }
+
+    @Test
+    fun `seed rebuilds the same top speed as feeding the points live`() {
+        val stored = feedDrive(::mixedSpeed)
+        val seeded = TrackPointProcessor().apply { seed(stored) }
+        assertEquals(processor.currentTopSpeedMps, seeded.currentTopSpeedMps, 1e-6)
     }
 
     @Test
@@ -236,12 +263,28 @@ class TrackPointProcessorTest {
                 TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0, speedMps = 2f),
                 TrackPointEntity(tripId = 1L, ts = 7_000L, lat = 45.0, lon = 5.0001, speedMps = null),
                 TrackPointEntity(tripId = 1L, ts = 14_000L, lat = 45.0, lon = 5.0002, speedMps = 6f),
+                TrackPointEntity(tripId = 1L, ts = 21_000L, lat = 45.0, lon = 5.0003, speedMps = 6f),
             ),
         )
         assertEquals(6.0, processor.currentTopSpeedMps, 1e-6)
         processor.seed(listOf(TrackPointEntity(tripId = 1L, ts = 0L, lat = 45.0, lon = 5.0)))
         assertEquals(0.0, processor.currentTopSpeedMps, 0.0)
     }
+
+    /** A glitch at 15 s, a sustained 25 m/s peak at 20-21 s, an absent device speed every 5 s, 10 m/s otherwise. */
+    private fun mixedSpeed(i: Int): Float? =
+        when {
+            i == 15 -> 60f
+            i in 20..21 -> 25f
+            i % 5 == 0 -> null
+            else -> 10f
+        }
+
+    /** Eastbound drive at 10 m/s, one fix per second, device speed from [speedAt] (null = absent). Returns the stored points. */
+    private fun feedDrive(speedAt: (Int) -> Float?): List<TrackPointEntity> =
+        (0 until 30).mapNotNull { i ->
+            processor.process(fix(45.0, east(10.0 * i), 1_000L * i, speed = speedAt(i)), intervalMillis)?.point?.copy(tripId = 1L)
+        }
 
     /** Eastbound walk at 1.3 m/s, 4 m noise, Doppler speed and bearing, one fix per second. */
     private fun walkFix(

@@ -32,8 +32,8 @@ data class RecordingSnapshot(
      *  propagation point. */
     val movingTimeMillis: Long = 0,
     val elapsedMillis: Long = 0,
-    /** Live mirror of [TrackPointProcessor.currentTopSpeedMps] — max device-reported speed across
-     *  accepted fixes of the current session/trip. Powers Stats' Speed section in real time: the
+    /** Live mirror of [TrackPointProcessor.currentTopSpeedMps] — robust peak (3-sample median, the
+     *  [SpeedEngine.topSpeedMps] rule) over the accepted fixes of the current session/trip. Powers Stats' Speed section in real time: the
      *  displayed top speed is `max(last heavy recompute's stored value, this)` — see
      *  [com.personaltrack.ui.stats.StatsViewModel]'s class doc. */
     val topSpeedMps: Double = 0.0,

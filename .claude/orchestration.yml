@@ -30,13 +30,13 @@ agents:
   path: ~/.claude/agents/
   fallback_documented: true
   types:                            # mirrors the frontmatters, which are the source of truth
-    - {name: haiku-quick,     model: claude-haiku-5-5, effort: low,    maxTurns: 130, color: green,  verified: true}
-    - {name: haiku-standard,  model: claude-haiku-5-5, effort: medium, maxTurns: 160, color: cyan,   verified: true}
-    - {name: sonnet-standard, model: sonnet,           effort: medium, maxTurns: 180, color: blue,   verified: true}
-    - {name: opus-standard,   model: opus,             effort: medium, maxTurns: 220, color: yellow, verified: true}
-    - {name: opus-deep,       model: opus,             effort: high,   maxTurns: 250, color: red,    verified: true}
+    - {name: haiku-quick,     model: claude-haiku-5-5,  effort: low,    maxTurns: 40,  color: green,  verified: true}
+    - {name: haiku-standard,  model: claude-haiku-5-5,  effort: medium, maxTurns: 60,  color: cyan,   verified: true}
+    - {name: sonnet-standard, model: claude-sonnet-5-5, effort: medium, maxTurns: 180, color: blue,   verified: true}
+    - {name: opus-standard,   model: claude-opus-5-5,   effort: medium, maxTurns: 220, color: yellow, verified: true}
+    - {name: opus-deep,       model: claude-opus-5-5,   effort: high,   maxTurns: 250, color: red,    verified: true}
   overrides:
-    - {name: Explore, model: haiku, effort: medium, verified: true}
+    - {name: Explore, model: claude-haiku-5-5, effort: medium, verified: true}
 
 doctrine:
   blocks: [ladder, escalation, delegation, briefing, parallelism-isolation, ask-before-dispatch, session-naming]

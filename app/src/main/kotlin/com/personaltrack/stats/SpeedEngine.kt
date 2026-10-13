@@ -25,9 +25,6 @@ object SpeedEngine {
     /** Trips shorter than this never compete for "fastest trip" — a 50 m sprint isn't a meaningful average. */
     private const val MIN_FASTEST_TRIP_DISTANCE_METERS = 200.0
 
-    /** Sliding-window size of the robust top speed ([robustPeak]): a median over this many samples. */
-    private const val TOP_SPEED_WINDOW = 3
-
     /** distanceMeters / movingTimeMillis for one trip; 0.0 when [TripEntity.movingTimeMillis] is 0. */
     fun avgMovingSpeedMps(trip: TripEntity): Double =
         if (trip.movingTimeMillis <= 0) 0.0 else trip.distanceMeters / (trip.movingTimeMillis / 1000.0)
@@ -51,7 +48,7 @@ object SpeedEngine {
      * gaps under [MIN_SAMPLE_DT_SECONDS] and speeds above [MAX_PLAUSIBLE_SPEED_MPS] are dropped.
      * Returns the raw samples per trip id, in time order.
      */
-    private fun plausibleSpeedSamples(points: List<TrackPointEntity>): Map<Long, List<Double>> =
+    internal fun plausibleSpeedSamples(points: List<TrackPointEntity>): Map<Long, List<Double>> =
         points.groupBy { it.tripId }.mapValues { (_, tripPoints) ->
             val sorted = tripPoints.sortedBy { it.ts }
             val samples = ArrayList<Double>(sorted.size)
@@ -73,24 +70,9 @@ object SpeedEngine {
      * Robust peak of one trip's time-ordered [samples]: the maximum of the median over every sliding
      * window of [TOP_SPEED_WINDOW] consecutive samples. Since 0.21 every fused fix is stored, so a
      * single Doppler glitch (a 60 m/s reading in a 10 m/s drive, still under the plausibility cap)
-     * would otherwise set the record; the median of three discards any single outlier yet keeps a
-     * real peak that lasts at least two samples (2 s at 1 Hz, 14 s at 7 s). Fewer than
-     * [TOP_SPEED_WINDOW] samples cannot be cross-checked and fall back to their raw maximum.
+     * would otherwise set the record. The rule lives in [RobustSpeedPeak], shared with the live path.
      */
-    internal fun robustPeak(samples: List<Double>): Double {
-        if (samples.size < TOP_SPEED_WINDOW) return samples.maxOrNull() ?: 0.0
-        var peak = 0.0
-        for (i in 1 until samples.size - 1) {
-            peak = maxOf(peak, median3(samples[i - 1], samples[i], samples[i + 1]))
-        }
-        return peak
-    }
-
-    private fun median3(
-        a: Double,
-        b: Double,
-        c: Double,
-    ): Double = maxOf(minOf(a, b), minOf(maxOf(a, b), c))
+    internal fun robustPeak(samples: List<Double>): Double = RobustSpeedPeak().apply { samples.forEach(::accept) }.value
 
     /**
      * A single plausible speed sample between two consecutive fixes of the same trip/segment: the
@@ -116,7 +98,7 @@ object SpeedEngine {
         return (distance / dtSeconds).takeIf { it <= MAX_PLAUSIBLE_SPEED_MPS }
     }
 
-    private fun rawSpeedIfPlausible(speedMps: Float?): Double? = speedMps?.toDouble()?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
+    internal fun rawSpeedIfPlausible(speedMps: Float?): Double? = speedMps?.toDouble()?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
 
     /** Highest sustained plausible speed across [points] (see [robustPeak]), filtered for GPS noise. 0.0 when none. */
     fun topSpeedMps(points: List<TrackPointEntity>): Double = plausibleSpeedSamples(points).values.maxOfOrNull { robustPeak(it) } ?: 0.0

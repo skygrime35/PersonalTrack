@@ -88,8 +88,9 @@ private const val LIVE_STOP_TIMEOUT_MS = 5_000L
  * and speed, never altitude, and stays on raw points.
  *
  * `topSpeedMps` is the one field that can still legitimately diverge from the points-based recompute:
- * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live running max
- * propagated fix by fix by [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
+ * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live robust peak (the
+ * [SpeedEngine] rule, see [com.personaltrack.stats.RobustSpeedPeak]) propagated fix by fix by
+ * [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
  * DB commit and the `observePoints` re-emission it triggers — as a `maxOf` safety net over whatever
  * [SpeedEngine.speedRecords] just derived from points. It never lowers the record.
  */

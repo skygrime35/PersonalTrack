@@ -199,11 +199,10 @@ _(empty)_
   only trips that changed (crop, split, merge, resume, new trip); LRU bounded at 400 000 points.
   Loading and altitude correction are still O(history), the smoothing was the dominant cost.
 
-- [ ] **Live top speed still reads the raw Doppler of every fix** (`TrackPointProcessor.currentTopSpeedMps`,
-  `StatsViewModel.liveBoostedSpeedRecords`): the stored-points path (`SpeedEngine.topSpeedMps`, trip
-  summary, HUD, records) is robust since 2026-10-12 (peak of a 3-sample median), but the running max
-  kept live while recording and folded into the records still takes one raw reading. Same median
-  would need a 3-sample buffer in the processor (`recording/`).
+- [x] **Live top speed still reads the raw Doppler of every fix** (closed 2026-10-13): the live peak
+  (`TrackPointProcessor.currentTopSpeedMps`, folded by `StatsViewModel.liveBoostedSpeedRecords`) is the
+  shared `stats/RobustSpeedPeak` rule (3-sample median peak), fed per fix as `SpeedEngine` samples a
+  stored point, so the live value equals `SpeedEngine.topSpeedMps` over the same points.
 
 - [x] **0.18.0 recording defects brought back by the 0.20.0 revert** (closed 2026-09-23 by 0.21.0,
   ADR 0006; each replayed against 0.20.0 in `recording/Recording018DefectsTest`):
