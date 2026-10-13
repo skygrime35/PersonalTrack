@@ -29,7 +29,12 @@
 
 ## §1 App
 
-_(empty)_
+- [ ] **UX polish seen on the 0.24.0 emulator pass** (pre-existing, not regressions): the waypoint
+  edit sheet's media buttons are text-only while the mark-point sheet's carry icons and other labels
+  (`ui/common/WaypointDetailSheet` vs `ui/record/MarkPointContent`); in trip detail Split/Crop mode
+  "Cancel" shows twice (the toggled Split/Crop button and the Confirm/Cancel row,
+  `ui/history/TripDetailEditBar`); the Resume-trip dialog has no empty-state text when there is no
+  completed trip. Owner to confirm the wanted look before changing.
 
 ## §2 Map
 
