@@ -244,3 +244,66 @@ space (`AGENTS/errors/map/2026-10-12-dashed-join-not-drawn.md`); dashes fixed on
 they lengthen with the zoom. The geometry is JVM-tested (`DashedJoinsTest`); the layers are checked on
 the emulator. The direction chevrons and flow filter the dashed joins out too: the path is unknown
 there, so no direction is claimed along it.
+
+## Addendum (2026-10-12): TODO §8 pass on the drawn trace
+
+Eight open trace defects, each judged as its own bench iteration (`DOCS/research/tracking-precision-2/
+improvement-loop.md`, "TODO §8 pass"), after one metric revision: the bench's zigzag index is the mean
+absolute window excess, so a chord cutting a bend no longer scores better than a curve following it
+(`bench.md`, metric revision; re-baselined on 0.23.0, weights unchanged).
+
+1. **The raw view draws straight lines** (owner decision). With "Smoothed tracks" off the map draws the
+   stored fixes and nothing else: `TrackPresenter.straight` drops the stored Doppler bearing from every
+   drawn point (`present`, `presentByTrip`, and `LiveTrackPresenter` for the raw view and for the fixes
+   appended between two re-smoothings), so `map/TrackCurves` never curves a pair there. Only a smoothed
+   heading curves the line, which is also the only one a broken bearing stream cannot reach
+   (`BearingConsistency`). The global map's raw view reads `presenter.mslCorrected` directly in
+   `GlobalMapViewModel.snapshotFrom` and goes through `TrackPresenter.straight` there.
+2. **The SPEED and ALTITUDE colourings curve like the plain line.** Each coloured pair carries the
+   vertices `TrackCurves.between` inserts for it (`via` on the pair, one multi-vertex `LineString` per
+   pair in `GradientTrackRenderer`, same colour along it), so a coloured trip no longer cuts the bends
+   the plain line rounds. Feature count unchanged (still one per pair, under `PAIR_THRESHOLD`); dashed
+   joins stay straight. Display only, not measured by the bench (it reads the plain line).
+3. **A curve may cross a short segment break** (`TrackCurves.MAX_BREAK_MILLIS`, 15 s, the smoother's
+   own run horizon). Since the needle fix a `segment` change within 15 s no longer cuts a smoothing
+   run, so both headings of such a pair come from one continuous estimate; a longer break stays a
+   straight (or dashed) join. Bench: the 1 s car with 4-10 s dropouts, corner 22.3 -> 9.6 m; decision
+   0.9960, HOLDOUT 1.0000.
+4. **Distance follows the drawn curve** (`stats/smoothing/HeadingCurves`, the curve geometry and its
+   guards moved out of `map/TrackCurves`, which now draws from it). `SmoothedTotals.pairDistanceMeters`
+   stretches a pair's plausible chord by the length ratio of the curve the map draws between the two
+   smoothed points (smoothed headings, same guards), live (`LiveSmoothedTotals`, the last frozen
+   heading kept) and stored alike. Bench: the sound urban drive at 7 s -5.1 % -> -2.0 %, real drives at
+   7 s 0.134 -> 0.085 % mean error (held out 0.16 -> 0.09 %), walking unchanged (no curve under
+   2.5 m/s); decision 0.9867, HOLDOUT 0.9937. Moving time unchanged. Stored trips keep their distance
+   until an operation recomputes it.
+5. **A live tail inherits the trip's bearing verdict** (`stats/smoothing/BearingTally`). The live
+   drawing (`LiveTrackPresenter`) and the live totals (`LiveSmoothedTotals`) keep the
+   `BearingConsistency` counts of the history before each tail's window, counted once with 30 s of
+   chord context, and `smoothTail` judges the stream on those plus the window's own, as the stored
+   figure's full smoothing judges the whole trip. Bench: live vs stored distance at worst 0.70 ->
+   0.13 % (TUNING walk 1 s; the Samsung A52 at Hervanta 0.70 -> 0.05 %), held out 0.36 -> 0.09 %;
+   score unchanged (0.9867 / 0.9937), runtime per fix within noise. The live totals keep 45 s more
+   history for it (at most 175 points at 1 Hz).
+6. **A stop the Doppler reports is held** (`RunInputs.dopplerStill`). Where every Doppler reading within
+   3 fixes either side reads under 0.5 m/s, the zero-velocity update is held to 0.2 m/s (as at a
+   stationary bridge; old trips store no speed accuracy) and the stillness process noise applies from
+   the first pass: the first-pass test cannot see a stop whose fixes wander 20-60 m at an optimistic
+   3-8 m accuracy, since they read as motion. A window, not a reading: a walk's Doppler dips under
+   0.5 m/s now and then, and holding every still reading raised the TUNING 1 Hz walking heading jitter by
+   11 % (hard constraint); a tighter 0.02 m/s^2 stillness noise there raised the held-out walking
+   jitter by 26 % (a phone stopped 40-60 s, tiny hooks at the stop's ends) and was dropped. Bench,
+   new stop-pattern scenarios (`bench.md`): dense indoor stop drawn while still 814 -> 340 m (old trip),
+   282 -> 88 m (current recorder); SYNTHETIC walk 7 s cell 0.903, TUNING walk heading jitter 7.08 ->
+   6.47 deg at 1 s, distance error 0.33 -> 0.25 % at 7 s; decision 0.9858, HOLDOUT 0.9895.
+7. **A lone far fix at a standstill** (`IsolatedFixes`). When every fix of a short run reports a still
+   Doppler and neither neighbour a moving one, the isolated-fix joins need only exceed max(50 m, 3x
+   accuracy) instead of max(100 m, 5x), and a run of three fixes qualifies too; moving, the 100 m rule
+   stays, so a real short excursion during an outage is not hidden. Bench (stop-pattern scenarios): the
+   lone 69-94 m fixes lose their needles (3 -> 0, distance error +47.8 -> +0.5 %); decision 0.9830,
+   HOLDOUT 0.9895 (real traces unchanged).
+
+Owner backup, 0.23.0 -> this pass (private replay of the stored trips through the display path,
+aggregates only): needles 17 -> 10 (the 10 left: 5 at driving speed, possibly real; 4 next to a fix
+reporting motion or no speed; 1 three-fix run with a fix without speed), drawn length over pairs whose
+Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less) 39.7 -> 18.8 km.

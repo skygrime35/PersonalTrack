@@ -312,9 +312,56 @@ and 50-100 m single fixes at a standstill between long holes, under the isolated
   chosen while looking at TUNING; HOLDOUT improved for both (0.966, then 0.964), but by little for
   iteration 3 (0.9661 -> 0.9639), and its HOLDOUT walk 1 s distance error rose (0.67 -> 0.79 %).
 - **Metric definitions.** Offsets are sampled at the drawn points, not along the curves (iteration 1);
-  the zigzag index rewards corner cutting (`TODO.md` §8). The SYNTHETIC car 7 s cell got worse
+  the zigzag index rewarded corner cutting until its revision (`bench.md`, metric revision of
+  2026-10-12). The SYNTHETIC car 7 s cell got worse
   (1.027): its correlated synthetic error puts the vertices 8 m wide of two corners, which a curve
   follows and a chord cut back across.
 - **Not measured.** The SPEED/ALTITUDE colourings still draw chords; the raw view curves with the
   stored Doppler bearing (`TODO.md` §8); rendering cost of the inserted vertices on the global map
   (at most 7 per pair, only in bends: +16 % vertices on freeway drives at 7 s).
+
+## TODO §8 pass on the drawn trace (2026-10-12, after 0.23.0)
+
+Eight trace defects left open in `TODO.md` §8, each taken as its own iteration under the same
+protocol, after one metric revision. Baseline: 0.23.0 (commit 9e82a8d) scored with the revised
+zigzag index, run `20261012T213947Z-base-0.23.0-zigzag-abs` (all three sets); a scenario addition
+re-baselines on the extended set, as before.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | zigzag index rewards cutting corners | `zigzag_index_pct` = mean absolute window excess (`bench.md`, metric revision) | re-baseline | done: curves on the car at 7 s now lower the index (1.723 -> 1.679 %) instead of raising it (0.782 -> 0.825 %) |
+| 1 | curve across a short break | `TrackCurves`: a segment change within 15 s no longer forbids a curve | 0.9960 / 1.0000 | accepted: SYNTHETIC car 1 s corner mean / p95 7.79 / 22.32 -> 5.78 / 11.24 m (dropouts scenario 22.3 -> 9.6 m); TUNING car 1 s zigzag +2.2 % (within the 5 %), every other real cell identical |
+| 2 | tight urban drives measure short | `SmoothedTotals`: a pair's distance is the length of the drawn curve (`HeadingCurves`, shared with `TrackCurves`) | 0.9867 / 0.9937 | accepted: distance error mean, TUNING car 7 s 0.134 -> 0.085 %, HOLDOUT car 7 s 0.16 -> 0.09 %, SYNTHETIC car 7 s 5.53 -> 3.87 % (sound urban drive -5.11 -> -2.04 %), bike 7 s 0.69 -> 0.40 %; SYNTHETIC bike 1 s 0.045 -> 0.056 % (floor-level); shape and gaps unchanged |
+| 3 | the live tail decides the bearing verdict on its own window | `BearingTally`: the live tails judge the stream on the history's counts plus the window's | 0.9867 / 0.9937 (neutral) | accepted on its target: live vs stored distance at worst TUNING walk 1 s 0.696 -> 0.131 % (A52 Hervanta S4 0.70 -> 0.05 %), HOLDOUT walk 1 s 0.364 -> 0.086 %, walk 7 s 0.051 -> 0.001 %; every scored cell identical; runtime within noise |
+| 4a | slow-walk moving time reads low | `ConstantVelocityRts.speedOnlyUpdate`: magnitude constraint (not the zero-centred ring) whenever the measured speed is at least 0.5 m/s and the estimate at least 0.1 m/s | SYNTHETIC 0.9846 (vs 0.9640) | rejected: slow walk 1 s moving time -4.14 -> -0.06 %, but stops drift (stop-and-go 1 s drawn while still 21 -> 46 m, 4 min stop 1 s 0.6 -> 18 m) and the slow walk's distance +1.4 -> +2.7 % (a noisy Doppler magnitude reads high at 0.8 m/s) |
+| 4b | same | 4a only where the Doppler reads 0.5 m/s or more at the fix and both neighbours | SYNTHETIC 0.9666 | rejected: slow walk -4.14 -> -2.06 %, stops +3 m drawn, walk 1 s distance error up |
+| 4c | same | 4a where at least 3 of the 5 readings around read 0.5 m/s or more | SYNTHETIC 0.9827 | rejected: slow walk -0.14 %, stops as in 4a |
+| 4d | same | `SmoothedTotals.pairMovingMillis` only (geometry untouched): a pair also counts as moving at half the speed threshold when the Doppler at both ends reads 0.5 m/s or more | 0.9867 / 0.9937 (neutral) | rejected: slow walk 1 s -4.14 -> -2.64 %, but the moving time of real drives at stop-and-go rises (+0.03 -> +0.47 points on five traces) and the urban drive at 1 s 5.1 -> 7.3 %; a factor 4 instead of 2 gave nothing more on the walk, the Doppler at either end instead of both fixed the walk (-0.56 %) but added 1.2-3.2 points at stops |
+
+Reading (item 4): the synthetic stops read a Doppler of 0.3 m/s sigma (a Rayleigh mean of 0.38 m/s at
+rest), the slow walk 0.8 m/s with 0.25 m/s sigma: a quarter of the stop's readings exceed 0.5 m/s and a
+tenth of the walk's fall under it, so no reading-level rule tells a dip from a stop. Left open
+(`TODO.md` §8) until real slow walks and real stops with their Doppler show where the line is.
+| 5 (scenario addition) | stop patterns | `StopPatternScenarios` in SYNTHETIC (`bench.md`); baseline `20261012T231325Z-base-stops` (SYNTHETIC), the accepted state's reference decision becomes 0.7 x 0.9965 + 0.3 x 1 = 0.9976 | - | dense indoor stop drawn while still 814 m (old trip) / 282 m, 3 lone-fix needles up to 94 m |
+| 6a | dense Doppler-still stops wander | `RunInputs`: zero-velocity update held to 0.2 m/s at every reading under 0.5 m/s | SYNTHETIC 0.9904 | rejected: TUNING walk 1 s heading jitter +11.0 % (hard constraint): a walk's Doppler dips get a hard zero-velocity update |
+| 6b | same | the hold only inside a Doppler-still window (every reading within 3 fixes either side under 0.5 m/s), plus the stillness process noise there from the first pass, at 0.02 m/s^2 | 0.9841 / 0.9975 | rejected: HOLDOUT above 0.9937 (walk 1 s heading jitter +26 %, OnePlus Nord 2 at Hervanta 7.4 -> 37.5 deg: tiny hooks at the ends of 40-60 s stops) |
+| 6c | same | 6b with the regular stillness noise (0.05 m/s^2) | 0.9858 / 0.9895 | accepted: dense indoor stop drawn while still 814 -> 340 m (old trip), 282 -> 88 m (current recorder); TUNING walk 1 s heading jitter 7.08 -> 6.47 deg, walk 7 s distance error 0.33 -> 0.25 %; HOLDOUT walk 1 s distance error 0.79 -> 0.66 %, walk 7 s 0.51 -> 0.56 %; slow walk unchanged |
+| 7a | 50-100 m single fixes at a standstill | `IsolatedFixes`: at a standstill (the run and both neighbours report a still Doppler) the joins need only exceed max(50 m, 3x accuracy) | 0.9830 / 0.9895 | accepted on the bench (lone fixes 3 needles -> 0, distance error +47.8 -> +0.5 %, every other cell identical); on the owner's backup only 17 -> 15 needles: a neighbour often stores no speed |
+| 7b | same | 7a with a neighbour without speed allowed (only a moving one excludes) and runs of three fixes at a standstill included | 0.9830 / 0.9895 | accepted: owner's backup 17 -> 10 needles (below) |
+
+**Owner backup, 0.23.0 -> after step 7b** (private replay through the display path, aggregates only):
+needles 17 -> 10 (left: 5 at driving speed, possibly real manoeuvres; 4 next to a fix that reports
+motion or no speed, which could be a real start; 1 three-fix run holding a fix without speed), drawn
+length over pairs whose Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less)
+39.7 -> 18.8 km, total drawn 4474 -> 4453 km.
+
+**Final state of the pass** (run `20261012T235414Z-final-todo-pass`, all three sets, images; scored
+against `20261012T213947Z-base-0.23.0-zigzag-abs` and, for SYNTHETIC, `20261012T231325Z-base-stops`):
+decision 0.9830 (TUNING 0.9868, SYNTHETIC 0.9742), HOLDOUT 0.9895, no hard constraint violated, no
+moving gap or spurious break added. Done: steps 0 (metric), 1, 2, 3, 6c, 7b, plus the display-only
+items (raw view straight, coloured curves). Left open: slow-walk moving time (step 4). Risks: the stop
+fixes (6c, 7b) were tuned on synthetic stops and checked on one owner's backup; a phone that reports a
+still Doppler while moving would now be held still within 3 fixes of such readings (none in the 41 real
+traces: every real cell's offset and corners unchanged); the curve distance assumes the smoothed
+headings, so a pair the map curves wrongly is also measured wrongly (at most the arc / chord ratio of
+one pair, a few percent of it).

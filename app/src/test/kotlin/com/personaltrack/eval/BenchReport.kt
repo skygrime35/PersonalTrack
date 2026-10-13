@@ -51,7 +51,8 @@ internal object BenchAggregate {
             "corners" to corners.size,
             "corner_mean_m" to (corners.average().takeIf { corners.isNotEmpty() } ?: Double.NaN),
             "corner_p95_m" to Stats.percentile(corners, 0.95),
-            "zigzag_index_pct" to (zigzags.map { maxOf(0.0, it) }.average().takeIf { zigzags.isNotEmpty() } ?: Double.NaN),
+            "zigzag_index_pct" to ShapeMetrics.zigzagIndex(zigzags),
+            "zigzag_pos_pct" to ShapeMetrics.zigzagPositiveIndex(zigzags),
             "zigzag_p95_pct" to Stats.percentile(zigzags, 0.95),
             "heading_jitter_rms_deg" to BenchCase.rms(heading),
             "distance_err_mean_abs_pct" to (distance.map { kotlin.math.abs(it) }.average().takeIf { distance.isNotEmpty() } ?: Double.NaN),
@@ -108,7 +109,7 @@ internal class BenchReport(private val runDir: File, private val label: String, 
             "metrics" to case.metrics,
             "worst_corners" to
                 case.corners.filter { !it.value.isNaN() }.sortedByDescending { it.value }.take(WORST).map { spot(it, "turn_deg") },
-            "worst_zigzags" to case.zigzags.sortedByDescending { it.value }.take(WORST).map { spot(it, "drawn_m") },
+            "worst_zigzags" to case.zigzags.sortedByDescending { kotlin.math.abs(it.value) }.take(WORST).map { spot(it, "drawn_m") },
             "track_csv" to trackCsv,
             "truth_csv" to truthCsv,
         )
@@ -173,9 +174,9 @@ internal class BenchMarkdown(private val label: String, private val commit: Stri
     private val aggregateColumns =
         listOf(
             "traces", "truth_km", "cross_rms_m", "cross_p95_m", "raw_cross_p95_m", "timed_rms_m", "corners", "corner_mean_m",
-            "corner_p95_m", "zigzag_index_pct", "heading_jitter_rms_deg", "distance_err_mean_abs_pct", "distance_err_max_abs_pct",
-            "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m", "still_drawn_m",
-            "runtime_us_per_fix",
+            "corner_p95_m", "zigzag_index_pct", "zigzag_pos_pct", "heading_jitter_rms_deg", "distance_err_mean_abs_pct",
+            "distance_err_max_abs_pct", "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m",
+            "still_drawn_m", "runtime_us_per_fix",
         )
     private val caseColumns =
         listOf(

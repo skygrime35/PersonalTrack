@@ -7,6 +7,7 @@ import com.personaltrack.stats.smoothing.BASE_TS
 import com.personaltrack.stats.smoothing.BadBearingScenarios
 import com.personaltrack.stats.smoothing.BreakPatternScenarios
 import com.personaltrack.stats.smoothing.Scenario
+import com.personaltrack.stats.smoothing.StopPatternScenarios
 import com.personaltrack.stats.smoothing.TEST_PLANE
 import com.personaltrack.stats.smoothing.generate
 import java.io.File
@@ -57,10 +58,14 @@ internal object BenchTraces {
     }
 
     /** The scenarios `PipelineEvaluationTest` replays, then the bad-bearing ones
-     *  ([BadBearingScenarios]) and the break patterns ([BreakPatternScenarios]), as bench traces
+     *  ([BadBearingScenarios]), the break patterns ([BreakPatternScenarios]) and the stop patterns
+     *  ([StopPatternScenarios]), as bench traces
      *  (truth at 10 Hz). */
     fun synthetic(): List<BenchTrace> =
-        (PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios() + BreakPatternScenarios.scenarios()).map(::synthetic)
+        (
+            PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios() + BreakPatternScenarios.scenarios() +
+                StopPatternScenarios.scenarios()
+        ).map(::synthetic)
 
     fun synthetic(scenario: Scenario): BenchTrace {
         val track = generate(scenario)

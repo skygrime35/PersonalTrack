@@ -37,6 +37,9 @@ object SpeedTrackCalculator {
         val speedMps: Double,
         /** The pair is a long `segment` break, drawn dashed ([DashedJoins]). */
         val dashedJoin: Boolean = false,
+        /** The curve's vertices between the two ends ([TrackCurves.between]), drawn in the same colour:
+         *  empty for a straight pair. */
+        val via: List<TrackRenderer.TrackPoint> = emptyList(),
     )
 
     /**
@@ -62,7 +65,9 @@ object SpeedTrackCalculator {
             val speed =
                 SpeedEngine.plausibleSpeedBetween(prevTs, prev.lat, prev.lon, currTs, curr.lat, curr.lon, curr.speedMps)
                     ?: continue
-            result += SpeedSegment(prev.lat, prev.lon, curr.lat, curr.lon, speed, DashedJoins.isDashed(prev, curr))
+            val dashed = DashedJoins.isDashed(prev, curr)
+            val via = if (dashed) emptyList() else TrackCurves.between(prev, curr)
+            result += SpeedSegment(prev.lat, prev.lon, curr.lat, curr.lon, speed, dashed, via)
         }
         return result
     }

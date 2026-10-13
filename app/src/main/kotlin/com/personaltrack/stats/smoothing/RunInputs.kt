@@ -35,6 +35,17 @@ internal class RunInputs(capacity: Int) {
     /** One of [VELOCITY_NONE], [VELOCITY_DOPPLER], [VELOCITY_SPEED_ONLY]. */
     val velocityKind = ByteArray(capacity)
 
+    /**
+     * The Doppler reads still at this point and every point within
+     * [SmoothingModel.REGIME_HALF_WINDOW_POINTS] either side (under
+     * [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS]): a stop the receiver itself reports. Its
+     * zero-velocity update is held to [SmoothingModel.STILL_SPEED_SIGMA_MPS] and [ProcessNoise] gives it
+     * the stillness regime from the first pass. A window, not one reading: a walk's Doppler dips under
+     * 0.5 m/s now and then, and a strong zero-velocity update at every dip kinked real 1 Hz walks
+     * (TUNING heading jitter +11 %).
+     */
+    val dopplerStill = BooleanArray(capacity)
+
     /** Doppler speed (m/s) and its nominal variance. */
     val speed = DoubleArray(capacity)
     val speedVariance = DoubleArray(capacity)
@@ -95,6 +106,10 @@ internal class RunInputs(capacity: Int) {
             if (!stationaryBridge[k]) continue
             for (end in k - 1..k) speedVariance[end] = min(speedVariance[end], STILL_SPEED_VARIANCE)
         }
+        for (k in 0 until length) {
+            dopplerStill[k] = isDopplerStill(k)
+            if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
+        }
         ProcessNoise.load(this)
         for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
     }
@@ -152,6 +167,16 @@ internal class RunInputs(capacity: Int) {
                 break
             }
         }
+    }
+
+    /** Every Doppler reading within [SmoothingModel.REGIME_HALF_WINDOW_POINTS] of [k] is under
+     *  [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS] (see [dopplerStill]). */
+    private fun isDopplerStill(k: Int): Boolean {
+        val half = SmoothingModel.REGIME_HALF_WINDOW_POINTS
+        for (j in max(0, k - half)..min(length - 1, k + half)) {
+            if (velocityKind[j] == VELOCITY_NONE || speed[j] >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS) return false
+        }
+        return true
     }
 
     /** From [a] to [b] (b = a + 1) the positions leapt while the Doppler at both said stationary. */

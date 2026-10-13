@@ -55,13 +55,16 @@ import kotlin.math.sqrt
  * cost a quarter of the smoothing itself (0.7 of 2.8 us per fix on a walk).
  */
 internal object BearingConsistency {
-    /** Adds the run's tested ([counts] 0) and rejected ([counts] 1) bearings; measurements loaded. */
+    /** Adds the run's tested ([counts] 0) and rejected ([counts] 1) bearings, of the points
+     *  `[first, last)` of the loaded run (all of them by default); measurements loaded. */
     fun count(
         inputs: RunInputs,
         counts: IntArray,
+        first: Int = 0,
+        last: Int = inputs.length,
     ) {
         var sinceTested = Double.MAX_VALUE
-        for (k in 0 until inputs.length) {
+        for (k in first until last) {
             sinceTested += inputs.stepSeconds[k]
             if (inputs.velocityKind[k] != RunInputs.VELOCITY_DOPPLER || sinceTested < SmoothingModel.TEST_SPACING_SECONDS) continue
             sinceTested = 0.0

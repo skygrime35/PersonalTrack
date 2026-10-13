@@ -16,8 +16,12 @@ import com.personaltrack.data.db.TrackPointEntity
  * [SmoothedTotals.of] of the same points agree to well under 1 % (`LiveSmoothedTotalsTest`,
  * `PipelineEvaluationTest`).
  *
- * **Memory.** Only the tail and the overlap history smoothTail reads are kept, trimmed after every
- * append: a few hundred points at 1 Hz, whatever the trip length.
+ * **Memory.** Only the tail, the overlap history smoothTail reads and the context the bearing tally
+ * still needs ([BearingTally.neededFromTs]) are kept, trimmed after every append: a few hundred points
+ * at 1 Hz, whatever the trip length.
+ *
+ * **Bearing verdict.** Each tail judges the bearing stream on the counts of the whole history before
+ * its window plus its own ([BearingTally]), as the stored figure's full smoothing judges the trip.
  *
  * **Edits.** Stored points only grow at the end, except for the auto-pause purge (a suffix deleted)
  * and a service restart; both call [reset] with the points as they now stand, which costs one full
@@ -36,6 +40,10 @@ class LiveSmoothedTotals {
     /** Smoothed position of `buffer[firstUnfrozen - 1]`, the last frozen point, as frozen. */
     private var frozenLat = 0.0
     private var frozenLon = 0.0
+    private var frozenHeading: Float? = null
+
+    /** The bearing counts of the history before each tail's window ([BearingTally]). */
+    private val tally = BearingTally()
 
     var distanceMeters: Double = 0.0
         private set
@@ -52,6 +60,8 @@ class LiveSmoothedTotals {
         buffer.clear()
         firstUnfrozen = 0
         frozenDistance = 0.0
+        frozenHeading = null
+        tally.reset()
         frozenMoving = 0L
         distanceMeters = 0.0
         movingTimeMillis = 0L
@@ -67,9 +77,11 @@ class LiveSmoothedTotals {
                     points[i - 1],
                     track.lat[i - 1],
                     track.lon[i - 1],
+                    track.headingDeg(i - 1),
                     points[i],
                     track.lat[i],
                     track.lon[i],
+                    track.headingDeg(i),
                 )
             val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], distance)
             if (i < unfrozen) {
@@ -82,8 +94,11 @@ class LiveSmoothedTotals {
         if (unfrozen > 0) {
             frozenLat = track.lat[unfrozen - 1]
             frozenLon = track.lon[unfrozen - 1]
+            frozenHeading = track.headingDeg(unfrozen - 1)
         }
-        val keepFrom = minOf(RobustTrackSmoother.tailWindowStart(points, unfrozen), unfrozen - 1).coerceAtLeast(0)
+        val windowStart = RobustTrackSmoother.tailWindowStart(points, unfrozen)
+        tally.advance(points, windowStart)
+        val keepFrom = minOf(windowStart, unfrozen - 1, firstAtOrAfter(points, tally.neededFromTs)).coerceAtLeast(0)
         buffer.addAll(points.subList(keepFrom, points.size))
         firstUnfrozen = unfrozen - keepFrom
     }
@@ -91,7 +106,7 @@ class LiveSmoothedTotals {
     /** Adds the newest stored [point] (ts after every point already seen) and refreshes the totals. */
     fun append(point: TrackPointEntity) {
         buffer.add(point)
-        val track = RobustTrackSmoother.smoothTail(buffer, firstUnfrozen)
+        val track = RobustTrackSmoother.smoothTail(buffer, firstUnfrozen, tally)
         val cutoff = point.ts - FREEZE_AGE_MILLIS
         var tailDistance = 0.0
         var tailMoving = 0L
@@ -104,7 +119,18 @@ class LiveSmoothedTotals {
             if (i > 0) {
                 val previousLat = if (k == 0) frozenLat else track.lat[k - 1]
                 val previousLon = if (k == 0) frozenLon else track.lon[k - 1]
-                distance = SmoothedTotals.pairDistanceMeters(buffer[i - 1], previousLat, previousLon, buffer[i], track.lat[k], track.lon[k])
+                val previousHeading = if (k == 0) frozenHeading else track.headingDeg(k - 1)
+                distance =
+                    SmoothedTotals.pairDistanceMeters(
+                        buffer[i - 1],
+                        previousLat,
+                        previousLon,
+                        previousHeading,
+                        buffer[i],
+                        track.lat[k],
+                        track.lon[k],
+                        track.headingDeg(k),
+                    )
                 moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], distance)
             }
             freezing = freezing && buffer[i].ts <= cutoff
@@ -113,6 +139,7 @@ class LiveSmoothedTotals {
                 frozenMoving += moving
                 frozenLat = track.lat[k]
                 frozenLon = track.lon[k]
+                frozenHeading = track.headingDeg(k)
                 newlyFrozen++
             } else {
                 tailDistance += distance
@@ -132,10 +159,20 @@ class LiveSmoothedTotals {
      */
     private fun trimHistory() {
         if (firstUnfrozen >= buffer.size) return
-        val keepFrom = minOf(RobustTrackSmoother.tailWindowStart(buffer, firstUnfrozen), firstUnfrozen - 1)
+        val keepFrom =
+            minOf(RobustTrackSmoother.tailWindowStart(buffer, firstUnfrozen), firstUnfrozen - 1, firstAtOrAfter(buffer, tally.neededFromTs))
         if (keepFrom <= 0) return
         buffer.subList(0, keepFrom).clear()
         firstUnfrozen -= keepFrom
+    }
+
+    private fun firstAtOrAfter(
+        points: List<TrackPointEntity>,
+        ts: Long,
+    ): Int {
+        var index = 0
+        while (index < points.size && points[index].ts < ts) index++
+        return index
     }
 
     companion object {

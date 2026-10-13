@@ -20,7 +20,8 @@ import com.personaltrack.stats.smoothing.TripwiseSmoothing
  *   on. It touches `lat`/`lon` only, so a drawn point carries exactly the altitude of its recorded
  *   twin and the altitude colour scale of a smoothed line matches the summary next to it. Toggle off,
  *   the map draws the stored fixes themselves: since 0.21 that is every fix the provider delivered,
- *   noise included — the honest raw view.
+ *   noise included — the honest raw view, drawn with strictly straight lines between the fixes
+ *   ([straight]).
  *
  * The geoid is sampled at the recorded position, before smoothing: the undulation moves by well
  * under a millimetre over the few metres smoothing shifts a point, so the order does not show, and
@@ -72,7 +73,7 @@ class TrackPresenter(
         smoothed: Boolean,
     ): List<TrackPointEntity> {
         val recorded = mslCorrected(points)
-        return if (smoothed) RobustTrackSmoother.smooth(recorded).applyTo(recorded) else recorded
+        return if (smoothed) RobustTrackSmoother.smooth(recorded).applyTo(recorded) else straight(recorded)
     }
 
     /** [present] over a list mixing several trips (global map, merge preview), each trip smoothed on
@@ -82,6 +83,23 @@ class TrackPresenter(
         smoothed: Boolean,
     ): List<TrackPointEntity> {
         val recorded = mslCorrected(points)
-        return if (smoothed) TripwiseSmoothing(recorded).smoothedPoints() else recorded
+        return if (smoothed) TripwiseSmoothing(recorded).smoothedPoints() else straight(recorded)
+    }
+
+    companion object {
+        /**
+         * [points] as the raw view draws them: `bearingDeg` dropped, every other field untouched (a
+         * point without a bearing comes back as the same instance, a list without any as the same list). The map curves a pair whose two
+         * ends carry a heading (`map/TrackCurves`); the smoothed view's heading is the smoother's
+         * velocity, but a stored bearing is the provider's own Doppler reading, which the smoother
+         * may have judged broken ([com.personaltrack.stats.smoothing.BearingConsistency]). The raw
+         * view draws the stored fixes and nothing else: strictly straight lines between them. Owner
+         * decision (2026-10-12).
+         */
+        fun straight(points: List<TrackPointEntity>): List<TrackPointEntity> =
+            if (points.none { it.bearingDeg != null }) points else points.map(::withoutBearing)
+
+        private fun withoutBearing(point: TrackPointEntity): TrackPointEntity =
+            if (point.bearingDeg == null) point else point.copy(bearingDeg = null)
     }
 }

@@ -368,7 +368,7 @@ class GlobalMapViewModel(
         val relevant = raw.filter { it.tripId != activeId }
         val recorded = presenter.mslCorrected(relevant)
         val smoothing = smoothingCache.tripwise(recorded)
-        val drawn = if (smoothed) smoothing.smoothedPoints() else recorded
+        val drawn = if (smoothed) smoothing.smoothedPoints() else TrackPresenter.straight(recorded)
         val tracksByTrip = TrackDownsampler.downsample(drawn).groupBy({ it.tripId }, { it.toTrackPoint() })
         // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
         // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and

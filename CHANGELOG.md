@@ -24,6 +24,19 @@ bumped together by `scripts/bump.sh`.
   instead of its whole history.
 - Internal refactor of the Record, Global map and Trip detail screens into smaller files, no visible change.
 - Internal: Settings, waypoint sheets, mark-point, history, offline maps, stats, navigation shell, TrackMap, OfflineAreaManager and DemTileStore split into focused files under the size limits; no behaviour change.
+- With "Smoothed tracks" off, every map draws strictly straight lines between the recorded fixes; only
+  the smoothed track draws curves.
+- The speed and altitude colourings draw the same curves as the plain smoothed line instead of cutting
+  its bends with straight segments.
+- A bend is drawn as a curve across a signal break of up to 15 s too (a 1 s recording whose fixes
+  paused a few seconds), instead of a straight cut (bench: corner 22 -> 10 m).
+- Distance is measured along the curves the smoothed track draws, not the straight lines between its
+  points: a tight urban drive at the default 7 s no longer measures about 5 % short (now 2 %).
+- A stop indoors whose fixes wander tens of metres is drawn much stiller when the phone reports it is
+  not moving (synthetic 20 min stop: 814 -> 340 m drawn on an old trip, 282 -> 88 m on a new one).
+- A fix 50-100 m off, alone (or three together) between two gaps while the phone reports standing
+  still, no longer draws a short needle. On the owner's history: needles 17 -> 10, length drawn at a
+  standstill 55 -> 35 km.
 
 
 ## [0.23.0] - 2026-10-12

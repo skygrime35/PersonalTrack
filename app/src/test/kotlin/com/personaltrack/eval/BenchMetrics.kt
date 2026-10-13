@@ -172,6 +172,18 @@ internal object ShapeMetrics {
     }
 
     /**
+     * Zigzag index of the window [excesses] (percent): their mean absolute value. A drawn line longer
+     * than the truth over a window (wiggles) and one shorter (a chord cutting a bend) are both off the
+     * true shape; until 2026-10-12 the index kept only the positive part ([zigzagPositiveIndex]), so a
+     * chord cutting a corner scored 0 and a curve following it slightly wide scored worse.
+     */
+    fun zigzagIndex(excesses: List<Double>): Double = excesses.map { abs(it) }.average().takeIf { excesses.isNotEmpty() } ?: Double.NaN
+
+    /** The index before the 2026-10-12 revision, reported for comparison: the mean of the positive part. */
+    fun zigzagPositiveIndex(excesses: List<Double>): Double =
+        excesses.map { maxOf(0.0, it) }.average().takeIf { excesses.isNotEmpty() } ?: Double.NaN
+
+    /**
      * Heading jitter: the drawn line resampled every [HEADING_STEP_METERS] along each segment (so the
      * figure does not depend on the fix rate or the speed), and at each resampled point the drawn
      * turn minus the truth's turn over the same three instants, degrees. Points where the truth

@@ -294,11 +294,14 @@ history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
 output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced 0.20's `TrackSmoother` (now only a test baseline,
 `LegacyTrackSmoother`).
 
-**Track curves** — `map/TrackCurves.kt`: the vertices `continuousLineOf` inserts between two drawn
-points of one segment so a bend is drawn as a cubic Hermite arc leaving each point along its heading
-(`TrackRenderer.TrackPoint.bearingDeg`), not as a chord; tangent `chord / cos^2(turn / 4)`, exact on a
-circular arc. Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of
-the chord, none over 75 deg off it. Display only (`DOCS/research/tracking-precision-2/improvement-loop.md`).
+**Track curves** — `map/TrackCurves.kt` over `stats/smoothing/HeadingCurves.kt`: the vertices
+`continuousLineOf` (and each SPEED/ALTITUDE pair, `TrackCurves.between`) inserts between two drawn
+points of one segment, or across a break of at most 15 s, so a bend is drawn as a cubic Hermite arc
+leaving each point along its heading (`TrackRenderer.TrackPoint.bearingDeg`, the smoothed heading; the
+raw view carries none), not as a chord; tangent `chord / cos^2(turn / 4)`, exact on a circular arc.
+Guards: headings at both ends, one end at 2.5 m/s or more, headings on opposite sides of the chord, none
+over 75 deg off it. The distance measures the same curve (**Smoothed totals**;
+`DOCS/research/tracking-precision-2/improvement-loop.md`).
 
 **Stationary bridge** — a gap over 15 s inside one segment that a run spans because the receiver
 stood still across it: Doppler under 0.5 m/s at both ends, fixes within max(30 m, 3x the worse
@@ -332,7 +335,7 @@ letting it wander with their noise, which is what keeps a stored stop from addin
 
 **Smoothed totals** — `stats/smoothing/SmoothedTotals.kt`, the one definition of a trip's distance
 and moving time since 0.21 (`TripTotals`): every consecutive pair's plausible distance between
-smoothed positions — across a segment change only when the hole lasted at most 60 s — and the moving
+smoothed positions, along the **Track curves** arc where one is drawn — across a segment change only when the hole lasted at most 60 s — and the moving
 time above. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, and live by
 `LiveSmoothedTotals` (pairs older than 60 s frozen into a running total, the tail re-smoothed on
 every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a list mixing several

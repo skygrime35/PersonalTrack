@@ -25,9 +25,9 @@ import kotlin.math.roundToInt
  * what they meant everywhere else (distance and moving time across a hole, smoother runs, GPX
  * `trkseg`). Different trips stay different features, never joined.
  *
- * Inside a segment, a pair whose two points both carry a heading is drawn as a curve rather than a
- * chord ([TrackCurves]); a break is always a straight join, drawn dashed when long ([DashedJoins],
- * [tripFeaturesOf]).
+ * Inside a segment, or across a break of at most [TrackCurves.MAX_BREAK_MILLIS], a pair whose two
+ * points both carry a heading is drawn as a curve rather than a chord ([TrackCurves]); a longer break
+ * is a straight join, drawn dashed when long ([DashedJoins], [tripFeaturesOf]).
  *
  * A single point still needs to draw: a correctly recorded position must never be invisible. It is
  * emitted as a degenerate two-point [LineString] over the same coordinate, which every caller's

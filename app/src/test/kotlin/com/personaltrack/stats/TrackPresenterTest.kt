@@ -177,4 +177,15 @@ class TrackPresenterTest {
         assertEquals(presenter.present(points, smoothed = true), presenter.presentByTrip(points, smoothed = true))
         assertEquals(presenter.present(points, smoothed = false), presenter.presentByTrip(points, smoothed = false))
     }
+
+    @Test
+    fun `the raw view drops the stored bearing so the map draws straight lines, the smoothed view keeps a heading`() {
+        val presenter = TrackPresenter(geoid)
+        val points = jitteredTrack(count = 60).map { it.copy(speedMps = 5f, bearingDeg = 45f) }
+
+        assertTrue(presenter.present(points, smoothed = false).all { it.bearingDeg == null })
+        assertTrue(presenter.presentByTrip(points, smoothed = false).all { it.bearingDeg == null })
+        assertTrue(presenter.present(points, smoothed = true).any { it.bearingDeg != null })
+        assertEquals(points.map { it.copy(bearingDeg = null) }, TrackPresenter.straight(points))
+    }
 }

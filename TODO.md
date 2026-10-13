@@ -131,59 +131,61 @@ _(empty)_
   becomes a zero-centred ring (`ConstantVelocityRts.speedOnlyUpdate`), which pulls a 0.8 m/s estimate
   that has dipped under 0.5 m/s further toward zero, so the smoothed geometry briefly stalls. Choosing
   the constraint from the *measured* speed instead would fix it but weakens the zero-velocity update
-  at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation.
+  at a stop whose Doppler noise reads above 0.5 m/s; needs its own evaluation. **Evaluated
+  2026-10-12, left open**: four candidates (the magnitude constraint from the measured speed, alone,
+  with a 3-fix or a 3-of-5 persistence test, and a Doppler-aided moving-time rule that leaves the
+  geometry alone) each fixed the walk (-4.1 % -> -0.1 to -2.6 %) only by drawing stops longer (21 ->
+  24-46 m on the stop-and-go walk) or counting stop time as moving (+2 points on the urban drive, +0.5
+  on real drives); the synthetic Doppler noise at rest overlaps the walk's dips (`improvement-loop.md`,
+  "TODO §8 pass", step 4). Needs real slow walks and stops.
 
-- [ ] **Bench zigzag index rewards cutting corners** (`app/src/test/kotlin/com/personaltrack/eval/
-  BenchCase.kt`, `zigzag_index_pct`): it keeps only the positive excess of each 50 m window, so a chord
-  cutting a corner scores 0 and a curve following it slightly wide scores positive. It blocked curves at
-  walking pace (improvement loop, iteration 2: heading jitter -20 %, signed excess closer to 0, index
-  +14 %) and hairpin curves (iteration 4, +5.1 %). A symmetric version (mean absolute excess) needs a
-  new baseline and an owner decision, since the loop's score is frozen.
+- [x] **Bench zigzag index rewards cutting corners** (closed 2026-10-12: `zigzag_index_pct` is now the
+  mean absolute window excess, weights unchanged, re-baselined on 0.23.0; curves on the car at 7 s now
+  lower it, -2.6 %, where they raised the former index by 5.5 %; `bench.md`, metric revision). Original
+  entry: it kept only the positive excess of each 50 m window, so a chord cutting a corner scored 0 and
+  a curve following it slightly wide scored positive, which blocked curves at walking pace and through
+  hairpins (improvement loop, iterations 2 and 4).
 
-- [ ] **SPEED/ALTITUDE colourings still draw chords** (`map/SpeedTrackCalculator`,
-  `AltitudeTrackCalculator`): the per-pair coloured features do not go through `map/TrackCurves`, so a
-  coloured trip at 7 s still cuts its bends. Splitting each pair's curve into sub-pairs of the same
-  colour would fix it; not JVM-measured by the bench.
+- [x] **SPEED/ALTITUDE colourings still draw chords** (closed 2026-10-12: each coloured pair carries
+  its `TrackCurves.between` vertices, drawn as one multi-vertex feature of the same colour; feature
+  count unchanged). Original entry: the per-pair coloured features did not go through `map/TrackCurves`,
+  so a coloured trip at 7 s still cut its bends.
 
-- [ ] **Dense Doppler-still stops still wander** (`stats/smoothing/ProcessNoise`, `RunInputs`): on the
-  owner's backup 39.7 km of drawn path remain over pairs whose Doppler reads under 0.5 m/s and whose
-  fixes are 15 s apart or less (indoor or urban standstill, fixes scattering 20-60 m with an optimistic
-  3-8 m accuracy). The stillness process noise needs the first pass to find the receiver still, which
-  the scatter prevents, and old trips' 1 m/s fallback speed sigma makes the zero-velocity update weak.
-  Holding the zero-velocity update to 0.2 m/s at every still Doppler reading (as the stationary bridge
-  does) is the candidate; it touches new recordings' stops and the slow-walk stall above, so it needs
-  its own bench iteration.
+- [x] **Dense Doppler-still stops still wander** (closed 2026-10-12: inside a window where every Doppler
+  reading within 3 fixes reads still, the zero-velocity update is held to 0.2 m/s and the stillness
+  process noise applies from the first pass, `RunInputs.dopplerStill`; synthetic dense indoor stop drawn
+  814 -> 340 m on an old trip, 282 -> 88 m on a new one; decision 0.9858, HOLDOUT 0.9895; owner's backup
+  dense still drawn length 39.7 -> 18.8 km). Original
+  entry: on the owner's backup 39.7 km of drawn path remained over Doppler-still pairs 15 s apart or
+  less (fixes scattering 20-60 m at an optimistic 3-8 m accuracy); the stillness noise needed the first
+  pass to find the receiver still, which the scatter prevented.
 
-- [ ] **50-100 m single fixes at a standstill between long holes still draw short needles**
-  (`stats/smoothing/IsolatedFixes`): 17 needles of 50-98 m remain on the owner's backup: 9 short runs
-  drawn raw (mostly at a standstill between holes of a minute or more), 5 drive manoeuvres at 7 s
-  inside smoothed runs (possibly real), 3 three-fix excursions at a standstill. The isolated-fix threshold is max(100 m, 5x accuracy); lowering it to 50 m has no
-  bench signal (no such scenario) and risks hiding a real short excursion during an outage.
+- [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
+  2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three
+  qualify, `IsolatedFixes`; owner's backup needles 17 -> 10, the rest at driving speed or next to a fix
+  reporting motion or no speed; bench lone-fix scenario 3 -> 0 needles, decision 0.9830, HOLDOUT
+  0.9895). Moving, the 100 m threshold stays.
 
-- [ ] **A curve is never drawn across a short segment break** (`map/TrackCurves`): the 1 s car with
-  4-10 s dropouts keeps a 22 m corner chord (bench) although the run now spans the breaks and the points
-  carry a heading. Allowing curves across a break of 15 s or less would conflict with the straight-join
-  rule of `continuousLineOf`; owner call.
+- [x] **A curve is never drawn across a short segment break** (closed 2026-10-12: `map/TrackCurves`
+  curves across a break of at most 15 s, the smoother's run horizon; bench, 1 s car with 4-10 s
+  dropouts: corner 22.3 -> 9.6 m, decision 0.9960, HOLDOUT unchanged). Longer breaks stay straight or
+  dashed joins.
 
-- [ ] **The raw view curves too** (smoothing off): `toTrackPoint` carries the stored Doppler bearing,
-  so `map/TrackCurves` curves raw fixes under the same guards. Vertices stay the raw fixes; whether the
-  owner wants strictly straight lines there is an owner call (make `TrackPresenter.present(smoothed =
-  false)` drop the bearing). With a broken bearing stream (stuck at 0, frozen, random) the raw view
-  keeps curving with it, under those guards only: the smoother's `BearingConsistency` verdict is not
-  applied there (it could strip the bearings of a trip it calls broken, at the cost of one O(n) check
-  per raw read, live view included).
+- [x] **The raw view curves too** (closed 2026-10-12, owner decision: the raw view draws strictly
+  straight lines; `TrackPresenter.straight` drops the stored bearing from every drawn raw point, live
+  view included, so `map/TrackCurves` never curves it). Original entry: `toTrackPoint` carried the
+  stored Doppler bearing, so raw fixes curved under the same guards, a broken bearing stream included.
 
-- [ ] **The live tail decides the bearing verdict on its own window** (`RobustTrackSmoother.smoothTail`,
-  `BearingConsistency`): a 60 s window of a real phone with streaks of bearings that disagree with its
-  positions can be called broken while the whole trip is not, so the live trace and the live totals
-  are smoothed speed-only there. Bench: live vs stored distance 0.07 -> 0.70 % at worst (Samsung A52,
-  Hervanta, 1 s), under the 2 % the pipeline tests allow; sound phones unaffected. A verdict carried
-  over from the frozen prefix would remove it.
+- [x] **The live tail decides the bearing verdict on its own window** (closed 2026-10-12: the live
+  drawing and totals carry the history's counts, `BearingTally`; live vs stored distance at worst
+  0.70 -> 0.13 % on TUNING, 0.36 -> 0.09 % held out, score unchanged). Original entry: a 60 s window of
+  a phone with streaks of bearings disagreeing with its positions was called broken while the whole
+  trip was not (Samsung A52, Hervanta, 1 s).
 
-- [ ] **Tight urban drives at 7 s measure short** (`BadBearingScenarios`, sound bearing: -5.1 %
-  distance): distance sums the chords between smoothed points, and a 4-fix roundabout or an 8 m corner
-  between two fixes 70 m apart is shorter as chords; the curves are display only. Not seen on the real
-  freeway drives (0.13 %); needs urban real data before any change.
+- [x] **Tight urban drives at 7 s measure short** (closed 2026-10-12: distance follows the drawn
+  curve, `HeadingCurves.lengthRatio`; sound urban drive at 7 s -5.1 -> -2.0 %, real drives at 7 s mean
+  error 0.134 -> 0.085 %, decision 0.9867, HOLDOUT 0.9937). The remaining -2 % is the 4-fix
+  roundabout, whose 90-degree steps exceed what one arc per pair can follow; no urban real data yet.
 
 - [x] **Ascent/descent over every stored fix** (closed 2026-10-12): measured on synthetic hours at 1 Hz
   with correlated vertical noise, the raw 3 m hysteresis read +1940 m on a flat walk (5 m noise, 10 s
