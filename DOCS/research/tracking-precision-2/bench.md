@@ -192,19 +192,26 @@ directories (comma-separated).
 - **Reported metrics, not in the composite: the rendered line (2026-10-14, `eval/RenderedLineMetrics.kt`;
   score formula, weights, floors and scenarios unchanged, so no re-baseline).** Every other metric reads
   the full line; the trip detail screen draws the presented points through its own render path
-  (`RenderedLineMetrics.tripDetailLine`, the production function the screen calls), which can differ
-  from it. Per case: `line_vertices`, `rendered_vertices`; `rendered_dev_max_m`, `rendered_dev_p99_m`
-  (distance from every full-line vertex to the rendered line around the same instant: what rendering
-  loses); `rendered_corner_mean_m`, `rendered_corner_p95_m`, `rendered_corner_max_m` (the corner metric
-  on the rendered line, to compare with `corner_*`); `rendered_cross_p95_m`, `rendered_cross_max_m`,
-  `line_cross_p95_m`, `line_cross_max_m` (both lines resampled every 5 m, distance of each sample to the
-  truth path within +-60 s: the offset between the vertices too). Aggregates sum the vertex counts and
-  take the max of the others (`line_corner_max_m` = max `corner_max_m`). Before the 2026-10-14
-  render fix the trip detail strided its points above 3000 (every Nth point, then curves between the
-  survivors): no bench trace reaches 3000 points, so run `20261014T084639Z-render-before` (all three
-  sets, numbers only) reads `rendered_dev_max_m` 0 everywhere; the defect was seen on the owner's 28k
-  point trip and is covered by `map/RenderedLineLongTripTest`. The composite would not see it either:
-  a rendering defect that only shows above 3000 points is a reported metric, not a scored one.
+  (`RenderedLineMetrics.tripDetailLine`, the production `renderedForDetail` then the renderer's curves),
+  which can differ from it. Per case: `line_vertices`, `rendered_vertices`; `rendered_dev_max_m`,
+  `rendered_dev_p99_m` (distance from every full-line vertex to the rendered line around the same
+  instant: what rendering loses); `rendered_corner_mean_m`, `rendered_corner_p95_m`,
+  `rendered_corner_max_m` (the corner metric on the rendered line, to compare with `corner_*`);
+  `rendered_cross_p95_m`, `rendered_cross_max_m`, `line_cross_p95_m`, `line_cross_max_m` (both lines
+  resampled every 5 m inside each segment, distance of each sample to the truth path between its drawn
+  segment's end times +-60 s, not at an interpolated time: a simplified segment can span a stop). These
+  cross figures depend on the vertex spacing (a longer segment widens the truth window), so compare
+  `rendered_cross_*` with `line_cross_*` of the same run only. Aggregates sum the vertex counts and take
+  the max of the others (`line_corner_max_m` = max `corner_max_m`).
+  **Before / after the render fix.** Before, the trip detail strided its points above 3000 (every Nth
+  point, then curves between the survivors). No bench trace reaches 3000 points, so run
+  `20261014T084639Z-render-before` (all three sets, numbers only) reads `rendered_dev_max_m` 0
+  everywhere: the defect was seen on the owner's 28k-point trip (28.6 m) and is covered by
+  `map/RenderedLineLongTripTest` (synthetic 8 h urban drive: stride 42.7 m, now 0.50 m). After
+  (`RenderedLine`, 0.5 m), run `20261014T092055Z-render-after`: `rendered_dev_max_m` at most 0.50 in
+  every cell, vertices -68 % at 1 s (TUNING car 27 999 to 9 037, walks about -90 %), -23 % (car) to
+  -49 % (walk) at 7 s; `rendered_corner_max_m` within 0.45 m of `corner_max_m` in every case; the
+  composite's six metrics identical to the before run (they read the full line).
 
 ## Known biases
 

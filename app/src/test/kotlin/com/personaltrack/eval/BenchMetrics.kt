@@ -209,12 +209,9 @@ internal object ShapeMetrics {
         return out.toDoubleArray()
     }
 
-    /** Points every [step] metres along each drawn segment with their interpolated times; a time of
-     *  -1 separates segments. */
-    fun resample(
-        drawn: DrawnPath,
-        step: Double = HEADING_STEP_METERS,
-    ): Triple<DoubleArray, DoubleArray, LongArray> {
+    /** Points every [HEADING_STEP_METERS] along each drawn segment with their interpolated times;
+     *  a time of -1 separates segments. */
+    private fun resample(drawn: DrawnPath): Triple<DoubleArray, DoubleArray, LongArray> {
         val e = ArrayList<Double>()
         val n = ArrayList<Double>()
         val t = ArrayList<Long>()
@@ -232,16 +229,16 @@ internal object ShapeMetrics {
                 carried = 0.0
                 continue
             }
-            val length = hypot(drawn.east[k] - drawn.east[k - 1], drawn.north[k] - drawn.north[k - 1])
-            var at = step - carried
-            while (at <= length) {
-                val f = at / length
+            val step = hypot(drawn.east[k] - drawn.east[k - 1], drawn.north[k] - drawn.north[k - 1])
+            var at = HEADING_STEP_METERS - carried
+            while (at <= step) {
+                val f = at / step
                 e += drawn.east[k - 1] + f * (drawn.east[k] - drawn.east[k - 1])
                 n += drawn.north[k - 1] + f * (drawn.north[k] - drawn.north[k - 1])
                 t += drawn.ts[k - 1] + (f * (drawn.ts[k] - drawn.ts[k - 1])).toLong()
-                at += step
+                at += HEADING_STEP_METERS
             }
-            carried = length - (at - step)
+            carried = step - (at - HEADING_STEP_METERS)
         }
         return Triple(e.toDoubleArray(), n.toDoubleArray(), t.toLongArray())
     }

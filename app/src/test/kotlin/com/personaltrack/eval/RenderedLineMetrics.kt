@@ -5,6 +5,8 @@ import com.personaltrack.map.TrackCurves
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.toTrackPoint
 import com.personaltrack.ui.history.renderedForDetail
+import kotlin.math.ceil
+import kotlin.math.hypot
 
 /**
  * Reported bench metrics (not part of the composite score) for the line the trip detail screen
@@ -18,7 +20,7 @@ import com.personaltrack.ui.history.renderedForDetail
  *   ([ShapeMetrics.corners]) on the rendered line, to compare with `corner_*` on the full line;
  * - `rendered_cross_p95_m`, `rendered_cross_max_m` and `line_cross_p95_m`, `line_cross_max_m`: both
  *   lines resampled every [CROSS_STEP_METERS] along each segment, distance from each sample to the
- *   truth path (+-60 s): the offset of what is drawn, between the vertices too.
+ *   truth path around its drawn segment's time span: the offset of what is drawn, between vertices too.
  */
 internal object RenderedLineMetrics {
     const val CROSS_STEP_METERS = 5.0
@@ -60,15 +62,31 @@ internal object RenderedLineMetrics {
         )
     }
 
-    /** Distance to the truth path of [path] resampled every [CROSS_STEP_METERS], where the truth covers it. */
+    /**
+     * Distance to the truth path of [path] resampled every [CROSS_STEP_METERS] inside each segment,
+     * where the truth covers the segment's ends. Each sample is matched against the truth between its
+     * drawn segment's two end times (+-60 s), not at a time interpolated along the segment: a simplified
+     * segment can span a stop, and time along it is then no longer proportional to distance.
+     */
     private fun cross(
         path: DrawnPath,
         truth: Truth,
     ): List<Double> {
-        val (e, n, t) = ShapeMetrics.resample(path, CROSS_STEP_METERS)
-        return t.indices.filter { t[it] >= 0 && truth.covers(t[it]) }.map {
-            truth.distanceToPath(e[it], n[it], t[it] - CROSS_WINDOW_MS, t[it] + CROSS_WINDOW_MS)
+        val out = ArrayList<Double>()
+        for (k in 1 until path.size) {
+            if (path.segment[k] != path.segment[k - 1]) continue
+            val (t0, t1) = path.ts[k - 1] to path.ts[k]
+            if (!truth.covers(t0) || !truth.covers(t1)) continue
+            val de = path.east[k] - path.east[k - 1]
+            val dn = path.north[k] - path.north[k - 1]
+            val samples = ceil(hypot(de, dn) / CROSS_STEP_METERS).toInt().coerceAtLeast(1)
+            for (j in 0 until samples) {
+                val f = j.toDouble() / samples
+                val e = path.east[k - 1] + f * de
+                out += truth.distanceToPath(e, path.north[k - 1] + f * dn, t0 - CROSS_WINDOW_MS, t1 + CROSS_WINDOW_MS)
+            }
         }
+        return out
     }
 
     private fun TrackRenderer.TrackPoint.toEntity() =
