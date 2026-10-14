@@ -116,18 +116,18 @@ class AltitudeTrackCalculatorTest {
     }
 
     @Test
-    fun `beyond the pair threshold, the point list is thinned before pairing`() {
+    fun `beyond the pair threshold, runs of pairs merge into fewer pieces`() {
         val longRun = (0 until 1_000).map { i -> point(lat = 45.0 + i * 0.0001, lon = 5.0, altitude = 100.0 + i) }
         val tracks = mapOf(1L to longRun)
 
         val segments = AltitudeTrackCalculator.altitudeSegments(tracks, pairThreshold = 10)
 
         assertTrue(segments.isNotEmpty())
-        assertTrue("expected thinning to cut well below the raw pair count, got ${segments.size}", segments.size < 999)
+        assertTrue("expected merging to fit the cap, got ${segments.size}", segments.size <= 10)
     }
 
     @Test
-    fun `thinning below the default cap matches SPEED's own threshold`() {
+    fun `the altitude cap is SPEED's own threshold`() {
         assertEquals(SpeedTrackCalculator.PAIR_THRESHOLD, 15_000)
     }
 

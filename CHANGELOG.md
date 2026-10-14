@@ -7,6 +7,13 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Trip detail: a long trip (over 3000 points, e.g. a 1 Hz drive of 50 min or more) no longer cuts
+  roundabouts and ramps on the map. The line was thinned to every Nth point before drawing (up to 29 m
+  off on a real 28k-point trip); it is now simplified within half a metre of the full smoothed line,
+  curves kept, and the split/crop preview follows the same line. The global map's lines above 200 000
+  points and the SPEED/ALTITUDE colourings above 15 000 pairs are bounded the same way (no corner cut
+  beyond 2 m and 0.5 m respectively) instead of a uniform stride.
 
 ## [0.24.0] - 2026-10-13
 ### Added

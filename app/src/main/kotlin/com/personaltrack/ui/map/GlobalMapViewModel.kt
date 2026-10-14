@@ -369,20 +369,12 @@ class GlobalMapViewModel(
         val recorded = presenter.mslCorrected(relevant)
         val smoothing = smoothingCache.tripwise(recorded)
         val drawn = if (smoothed) smoothing.smoothedPoints() else TrackPresenter.straight(recorded)
-        val tracksByTrip = TrackDownsampler.downsample(drawn).groupBy({ it.tripId }, { it.toTrackPoint() })
-        // A separate, more aggressive downsample for the HALO/camera-bounds-only view — see
-        // HEATMAP_POINT_THRESHOLD's doc. TrackDownsampler always keeps each segment's first and
-        // last fix, so the camera-bounds fit is unaffected by this thinning in practice.
-        //
-        // Deliberately NOT derived from `tracksByTrip` above (which would save a second full pass
-        // over `relevant`): SegmentThinning's per-run "every Nth index, plus that run's first/last"
-        // stride isn't composable — thinning an already-thinned run resets the local index base and
-        // re-anchors first/last on the intermediate result, so a 200k-threshold pass followed by a
-        // 25k-threshold pass over ITS output does not, in general, select the same points a single
-        // direct 25k-threshold pass over `relevant` would. The two thresholds also differ (200_000
-        // vs HEATMAP_POINT_THRESHOLD), so the two calls aren't even asking for the same density.
-        // Only stays a no-op-equivalent shortcut when `relevant.size <= DOWNSAMPLE_THRESHOLD` (then
-        // `tracksByTrip`'s pass is itself a no-op) — not worth a special-cased fast path for.
+        val tracksByTrip = TrackDownsampler.linesByTrip(drawn)
+        // A separate, density-preserving stride for the HALO/camera-bounds-only view — see
+        // HEATMAP_POINT_THRESHOLD's doc and TrackDownsampler's. It always keeps each segment's first
+        // and last fix, so the camera-bounds fit is unaffected by this thinning in practice. Never
+        // derived from `tracksByTrip`: those lines are simplified (a straight keeps only its ends),
+        // which is right for a line and wrong for a point density.
         val heatmapByTrip =
             TrackDownsampler
                 .downsample(drawn, threshold = HEATMAP_POINT_THRESHOLD)

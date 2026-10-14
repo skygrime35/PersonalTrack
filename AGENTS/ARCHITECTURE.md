@@ -103,6 +103,21 @@ straight lines) is drawn as a cubic Hermite curve, not a chord (`map/TrackCurves
 walking keeps chords): the point lists stay index-aligned. The SPEED/ALTITUDE pair layers draw the same
 curves (`TrackCurves.between`), and the distance measures them (`SmoothedTotals`).
 
+**Rendered line (point budgets without cut corners).** A long line is never thinned by a uniform
+stride (it cut a real roundabout by 29 m, `AGENTS/errors/map/2026-10-14-stride-thinning-cut-corners.md`):
+`map/RenderedLine.kt` adds the curves first, then simplifies the curved line within a tolerance in
+metres (`map/LineSimplifier.kt`: iterative Douglas-Peucker, chunked every 1024 vertices so the worst
+case stays linear), keeping both ends of every segment change (so dashed joins are judged on the same
+pairs), and raises the tolerance by 1.5x only while the line exceeds its vertex cap. Its points carry no
+heading, so the renderer's own `densify` leaves them alone. Uses: the trip detail and its split/crop
+preview halves (`renderedForDetail`, 0.5 m, cap 16 000; each half keeps its end points, so the preview
+ends on the recorded points either side of the cut), the global map's lines above 200 000 points
+(`TrackDownsampler.linesByTrip`, 2 m), and the SPEED/ALTITUDE pairs above 15 000
+(`map/ColoredRuns.kt`: runs of touching pairs whose values span a band merge into one piece, line
+simplified at 0.5 m, band doubled until it fits). Only the HALO heatmap keeps a stride
+(`TrackDownsampler.downsample`, `SegmentThinning`): it draws point density, which a stride preserves.
+The live record screen draws every point (no budget).
+
 `StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
 `SettingsRepository.hudMetrics` pick, but the two screens feed it different numbers:
 RecordScreen's is `RecordViewModel.liveSummary` (the current recording only), while
@@ -168,7 +183,7 @@ stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculat
 output — recorded geometry, sea-level altitudes — plus the stored smoothed totals, so the toggle never
 moves a number. Consumers: `HistoryViewModel` (trip detail and merge preview drawn; export recorded),
 `GlobalMapViewModel` (historical lines and the HUD totals from one per-trip smoothing per reload,
-memoized by `TripSmoothingCache` so only changed trips are re-smoothed, then `TrackDownsampler`), `StatsViewModel` (session card only).
+memoized by `TripSmoothingCache` so only changed trips are re-smoothed, then `TrackDownsampler.linesByTrip`), `StatsViewModel` (session card only).
 
 **The live trip: one shared, incremental producer.** `AppContainer.liveTrack` is
 `LiveTrackFeed.observe()` (`data/trips/`) shared with `stateIn(WhileSubscribed(5 s))`: it follows

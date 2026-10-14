@@ -21,20 +21,18 @@ import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.map.DirectionRenderer
 import com.personaltrack.map.HillshadeRenderer
+import com.personaltrack.map.RenderedLine
 import com.personaltrack.map.TrackRenderer
-import com.personaltrack.map.TrackThinning
 import com.personaltrack.ui.common.TrackMapState
 import com.personaltrack.ui.common.rememberWaypointTapEffect
 import com.personaltrack.ui.map.WaypointMarkerRenderer
 import com.personaltrack.ui.map.WaypointTap
 import com.personaltrack.ui.theme.LocalAppDarkTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
-import kotlin.math.ceil
-
-/** Points above which the map render/preview gets thinned — see [thinnedForPreview]. */
-internal const val PREVIEW_POINT_THRESHOLD = 3000
 
 /**
  * Minimum delay between two split/crop preview GeoJSON updates while dragging the slider — same
@@ -44,20 +42,15 @@ internal const val PREVIEW_POINT_THRESHOLD = 3000
 private const val PREVIEW_UPDATE_THROTTLE_MS = 200L
 
 /**
- * Thins [this] for what actually reaches the map's GeoJSON layer: the plain track render and the
- * live split/crop preview (rebuilt on entering edit mode, then updated on every slider drag frame —
- * the only map-render path in the app with no point-count guard). Reuses [TrackThinning]'s
- * per-segment uniform stride, the same technique [com.personaltrack.map.SpeedTrackCalculator] and
- * [com.personaltrack.map.AltitudeTrackCalculator] already apply above their own thresholds, so
- * segment boundaries and endpoints always survive. Split/crop INDICES (see [TripEditMath]) and the
- * timestamps used at confirm time are computed separately, straight off the full, untouched point
- * list — only the rendered preview is thinned, never the operation itself.
+ * [this] as the trip detail draws it, for the plain track render and the live split/crop preview:
+ * curves added, then simplified within [RenderedLine.DETAIL_TOLERANCE_METERS] under
+ * [RenderedLine.DETAIL_MAX_VERTICES] ([RenderedLine]), so the drawn line follows the full smoothed
+ * line within half a metre however long the trip. The first and last point of [this] are kept, so each
+ * half of a split or crop preview ends exactly on the recorded points either side of the cut. Split/crop
+ * INDICES (see [TripEditMath]) and the timestamps used at confirm time are computed separately, straight
+ * off the full, untouched point list: only the rendered preview is simplified, never the operation.
  */
-internal fun List<TrackRenderer.TrackPoint>.thinnedForPreview(threshold: Int = PREVIEW_POINT_THRESHOLD): List<TrackRenderer.TrackPoint> {
-    if (size <= threshold) return this
-    val stride = ceil(size.toDouble() / threshold).toInt().coerceAtLeast(2)
-    return TrackThinning.thin(this, stride)
-}
+internal fun List<TrackRenderer.TrackPoint>.renderedForDetail(): List<TrackRenderer.TrackPoint> = RenderedLine.of(this)
 
 @Composable
 internal fun TripHillshadeAndCameraEffects(
@@ -127,7 +120,7 @@ internal fun TripTrackSourceEffect(
                 if (points.isNotEmpty()) {
                     TrackRenderer.addTripTrack(
                         s,
-                        trackPoints.thinnedForPreview(),
+                        trackPoints.renderedForDetail(),
                         TrackRenderer.DEFAULT_OVERLAY_COLOR,
                         aboveRoads = tracesAboveRoads,
                     )
@@ -135,8 +128,8 @@ internal fun TripTrackSourceEffect(
             EditMode.SPLIT -> {
                 SplitPreviewRenderer.show(
                     s,
-                    trackPoints.take(splitIndex).thinnedForPreview(),
-                    trackPoints.drop(splitIndex).thinnedForPreview(),
+                    trackPoints.take(splitIndex).renderedForDetail(),
+                    trackPoints.drop(splitIndex).renderedForDetail(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
@@ -144,8 +137,8 @@ internal fun TripTrackSourceEffect(
                 val (kept, removed) = TripEditMath.keptAndRemoved(trackPoints, cropStartIndex, cropEndIndex)
                 SplitPreviewRenderer.show(
                     s,
-                    removed.thinnedForPreview(),
-                    kept.thinnedForPreview(),
+                    removed.renderedForDetail(),
+                    kept.renderedForDetail(),
                     aboveRoads = tracesAboveRoads,
                 )
             }
@@ -184,26 +177,19 @@ internal fun TripPreviewDragEffect(
             delay(PREVIEW_UPDATE_THROTTLE_MS - elapsedSinceLastRender)
         }
         lastPreviewRenderTs = System.currentTimeMillis()
-        when (editMode) {
-            EditMode.SPLIT -> {
-                SplitPreviewRenderer.update(
-                    s,
-                    trackPoints.take(splitIndex).thinnedForPreview(),
-                    trackPoints.drop(splitIndex).thinnedForPreview(),
-                    aboveRoads = tracesAboveRoads,
-                )
+        // The two halves are curved and simplified off the main thread (RenderedLine reads the whole
+        // trip, tens of thousands of points); a newer drag frame cancels this one there too.
+        val (first, second) =
+            withContext(Dispatchers.Default) {
+                when (editMode) {
+                    EditMode.SPLIT -> trackPoints.take(splitIndex).renderedForDetail() to trackPoints.drop(splitIndex).renderedForDetail()
+                    else -> {
+                        val (kept, removed) = TripEditMath.keptAndRemoved(trackPoints, cropStartIndex, cropEndIndex)
+                        removed.renderedForDetail() to kept.renderedForDetail()
+                    }
+                }
             }
-            EditMode.CROP -> {
-                val (kept, removed) = TripEditMath.keptAndRemoved(trackPoints, cropStartIndex, cropEndIndex)
-                SplitPreviewRenderer.update(
-                    s,
-                    removed.thinnedForPreview(),
-                    kept.thinnedForPreview(),
-                    aboveRoads = tracesAboveRoads,
-                )
-            }
-            EditMode.NONE -> Unit
-        }
+        SplitPreviewRenderer.update(s, first, second, aboveRoads = tracesAboveRoads)
     }
 }
 

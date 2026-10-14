@@ -58,4 +58,29 @@ class TrackDownsamplerTest {
         val result = TrackDownsampler.downsample(points, threshold = 100)
         assertEquals(points.size, result.size)
     }
+
+    @Test
+    fun `lines below the threshold are the trips' own points, grouped`() {
+        val points = pointsOf(tripId = 1, count = 50) + pointsOf(tripId = 2, count = 30)
+
+        val lines = TrackDownsampler.linesByTrip(points, threshold = 100)
+
+        assertEquals(listOf(50, 30), lines.values.map { it.size })
+    }
+
+    @Test
+    fun `lines above the threshold are simplified per trip within it, ends kept`() {
+        // A zigzag 0.0001 deg wide: nothing collapses at the overview tolerance until it is raised.
+        val zigzag =
+            (0 until 2_000).map { i ->
+                TrackPointEntity(tripId = 1, ts = i * 1_000L, lat = 45.0 + i * 0.0001, lon = 5.0 + (i % 2) * 0.0001, segment = 0)
+            }
+        val straight = (0 until 1_000).map { i -> TrackPointEntity(tripId = 2, ts = i * 1_000L, lat = 46.0 + i * 0.0001, lon = 5.0) }
+
+        val lines = TrackDownsampler.linesByTrip(zigzag + straight, threshold = 1_000)
+
+        assertTrue(lines.values.sumOf { it.size } <= 1_000)
+        assertEquals(2, lines.getValue(2L).size)
+        assertEquals(zigzag.last().ts, lines.getValue(1L).last().ts)
+    }
 }
