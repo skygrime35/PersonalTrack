@@ -175,6 +175,34 @@ internal object SmoothingModel {
      *  not their second-to-second noise. */
     const val STILL_ACCELERATION_SIGMA = 0.05
 
+    /**
+     * A stretch the Doppler reports still ([RunInputs.dopplerStill]) for at least this long is a parked
+     * receiver whose fixes wander, not a pause in a walk: inside it the position is held constant
+     * ([LONG_STILL_ACCELERATION_SIGMA], [LONG_STILL_SPEED_SIGMA_MPS]) and the drawn stop collapses to a
+     * point instead of following the wander. Real fused fixes indoors wander 4-9 m per axis over minutes
+     * at an optimistic 3.0 m accuracy, smoothly enough (1 s steps of 5-7 cm) to read as slow motion to
+     * [STILL_ACCELERATION_SIGMA]. The bound is five times the longest Doppler dip of a real walk (11 s),
+     * and sits at the end of the 40-60 s stops at whose ends a stiffer stillness applied to every
+     * Doppler-still window drew hooks on the bench's held-out walks (with the window's 3-fix margins a stop
+     * must last about 66 s at 1 Hz). Bench: 60 s and 90 s collapse the indoor stops alike; 60 s also
+     * calms the real 1 Hz walks' stops a little (TUNING walk heading jitter 6.46 -> 6.44 deg), held-out
+     * walks are unchanged either way.
+     */
+    const val LONG_STILL_MILLIS = 60_000L
+
+    /** A long stillness also needs the raw fixes to have moved less than this over every
+     *  [LONG_STILL_DRIFT_SPAN_MILLIS] of it (0.5 m/s): a device reporting a still Doppler while it moves
+     *  must not have its path collapsed. */
+    const val LONG_STILL_MAX_DRIFT_METERS = 30.0
+    const val LONG_STILL_DRIFT_SPAN_MILLIS = 60_000L
+
+    /** Acceleration sigma between two points of a long stillness: near zero, the position is a constant. */
+    const val LONG_STILL_ACCELERATION_SIGMA = 1.0e-5
+
+    /** Zero-velocity update inside a long stillness, whatever the Doppler reads (its 0.07 m/s bias at
+     *  rest is not a velocity). */
+    const val LONG_STILL_SPEED_SIGMA_MPS = 0.001
+
     /** A Doppler velocity change counts as a manoeuvre beyond this many sigmas of its own noise
      *  (about 2 % false alarms on a straight for a 2D Rayleigh-distributed noise norm). */
     const val MANEUVER_NOISE_FACTOR = 2.0

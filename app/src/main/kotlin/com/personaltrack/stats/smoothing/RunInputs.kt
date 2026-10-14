@@ -46,6 +46,17 @@ internal class RunInputs(capacity: Int) {
      */
     val dopplerStill = BooleanArray(capacity)
 
+    /**
+     * Part of a long stillness: a [dopplerStill] stretch lasting [SmoothingModel.LONG_STILL_MILLIS] or
+     * more whose raw fixes drift under [SmoothingModel.LONG_STILL_MAX_DRIFT_METERS] per
+     * [SmoothingModel.LONG_STILL_DRIFT_SPAN_MILLIS]. Its velocity reading is a pure zero-velocity update
+     * and [ProcessNoise] gives it a near-zero process noise: the position is the stop's robust mean.
+     */
+    val longStill = BooleanArray(capacity)
+
+    /** Each point's timestamp, ms. */
+    val timestamp = LongArray(capacity)
+
     /** Doppler speed (m/s) and its nominal variance. */
     val speed = DoubleArray(capacity)
     val speedVariance = DoubleArray(capacity)
@@ -110,6 +121,13 @@ internal class RunInputs(capacity: Int) {
             dopplerStill[k] = isDopplerStill(k)
             if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
         }
+        markLongStill()
+        for (k in 0 until length) {
+            if (!longStill[k]) continue
+            velocityKind[k] = VELOCITY_SPEED_ONLY
+            speed[k] = 0.0
+            speedVariance[k] = LONG_STILL_SPEED_VARIANCE
+        }
         ProcessNoise.load(this)
         for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
     }
@@ -130,6 +148,7 @@ internal class RunInputs(capacity: Int) {
             val millis = if (k == 0) 0L else point.ts - points[from + k - 1].ts
             stepSeconds[k] = if (k == 0) 0.0 else stepSeconds(millis)
             stationaryBridge[k] = millis > SmoothingModel.MAX_GAP_MILLIS
+            timestamp[k] = point.ts
             east[k] = plane.eastMeters(point.lon)
             north[k] = plane.northMeters(point.lat)
             val accuracy = point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
@@ -166,6 +185,32 @@ internal class RunInputs(capacity: Int) {
                 for (k in outer until length) positionWeight[k] = SmoothingModel.MIN_WEIGHT
                 break
             }
+        }
+    }
+
+    /** Writes [longStill]: the [dopplerStill] stretches that drift slowly enough and last long enough. */
+    private fun markLongStill() {
+        for (k in 0 until length) longStill[k] = dopplerStill[k]
+        var end = 0
+        for (k in 0 until length) {
+            if (!dopplerStill[k]) continue
+            end = max(end, k)
+            while (end < length - 1 && timestamp[end] - timestamp[k] < SmoothingModel.LONG_STILL_DRIFT_SPAN_MILLIS) end++
+            if (timestamp[end] - timestamp[k] < SmoothingModel.LONG_STILL_DRIFT_SPAN_MILLIS) break
+            if (hypot(east[end] - east[k], north[end] - north[k]) > SmoothingModel.LONG_STILL_MAX_DRIFT_METERS) {
+                for (m in k..end) longStill[m] = false
+            }
+        }
+        var from = 0
+        while (from < length) {
+            if (!longStill[from]) {
+                from++
+                continue
+            }
+            var to = from
+            while (to + 1 < length && longStill[to + 1]) to++
+            if (timestamp[to] - timestamp[from] < SmoothingModel.LONG_STILL_MILLIS) for (m in from..to) longStill[m] = false
+            from = to + 1
         }
     }
 
@@ -295,6 +340,8 @@ internal class RunInputs(capacity: Int) {
         /** Speed variance of the Doppler at either end of a stationary bridge, at most (see
          *  [SmoothingModel.STILL_SPEED_SIGMA_MPS]). */
         private const val STILL_SPEED_VARIANCE = SmoothingModel.STILL_SPEED_SIGMA_MPS * SmoothingModel.STILL_SPEED_SIGMA_MPS
+
+        private const val LONG_STILL_SPEED_VARIANCE = SmoothingModel.LONG_STILL_SPEED_SIGMA_MPS * SmoothingModel.LONG_STILL_SPEED_SIGMA_MPS
 
         const val VELOCITY_NONE: Byte = 0
 

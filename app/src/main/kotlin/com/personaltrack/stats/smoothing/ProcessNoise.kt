@@ -27,7 +27,8 @@ import kotlin.math.sqrt
  *    A stationary bridge ([RunInputs.stationaryBridge]) and a stop the Doppler reports throughout the
  *    window ([RunInputs.dopplerStill]) are still from the first pass: the first-pass test cannot see a
  *    stop whose fixes wander 20-60 m at an optimistic 3-8 m accuracy (they read as motion), the Doppler
- *    can.
+ *    can. Between two points of a long stillness ([RunInputs.longStill]) the process noise is near zero
+ *    ([SmoothingModel.LONG_STILL_ACCELERATION_SIGMA]): the stop is one position.
  */
 internal object ProcessNoise {
     /** Computes the regime and manoeuvre terms from the measurements already in [inputs]. */
@@ -72,7 +73,9 @@ internal object ProcessNoise {
             if (inputs.dopplerStill[k] || (smoothed != null && isStill(smoothed, first, last))) {
                 sigma = SmoothingModel.STILL_ACCELERATION_SIGMA
             }
-            if (k > 0) {
+            if (k > 0 && inputs.longStill[k - 1] && inputs.longStill[k]) {
+                inputs.processNoise[k] = LONG_STILL_NOISE
+            } else if (k > 0) {
                 val regime = if (inputs.stationaryBridge[k]) SmoothingModel.STILL_ACCELERATION_SIGMA else max(previousSigma, sigma)
                 inputs.processNoise[k] = max(regime * regime, inputs.maneuverNoise[k])
             }
@@ -80,6 +83,8 @@ internal object ProcessNoise {
         }
         inputs.processNoise[0] = 0.0
     }
+
+    private const val LONG_STILL_NOISE = SmoothingModel.LONG_STILL_ACCELERATION_SIGMA * SmoothingModel.LONG_STILL_ACCELERATION_SIGMA
 
     private fun isStill(
         smoothed: DoubleArray,

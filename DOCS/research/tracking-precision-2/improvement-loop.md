@@ -391,3 +391,15 @@ Baseline per FLP-like scenario (still drawn = drawn length while the truth stood
 | indoor stop 5 h, auto-pause off | 1093.8 | +207.51 | -4.13 | 37 | 13.56 |
 | walk, turnarounds and a slow leg | 30.3 | -0.09 | -4.29 | 1 | 2.89 |
 | car, urban U-turn and red light | 1.4 | -0.27 | +0.59 | 1 | 2.54 |
+
+| 1a | indoor still scribbles | `RunInputs.longStill`: a Doppler-still window of 90 s or more gets a pure zero-velocity update and a process noise of 1e-3 m/s^2 | SYNTHETIC 0.9825 | superseded: 55 min stop drawn while still 210 -> 48 m (distance +38.2 -> +5.1 %) |
+| 1b | same | 1a with 1e-4 m/s^2 | SYNTHETIC 0.9701 | superseded: 210 -> 17 m, distance error +4.1 % |
+| 1c | same | 1a with 1e-5 m/s^2 | SYNTHETIC 0.9631 / HOLDOUT 1.0002 | the stop is one point: 5 h stop 1094 -> 19 m (distance +207.5 -> -0.5 %), 55 min 210 -> 15 m (+38.2 -> +0.65 %); TUNING identical to baseline |
+| 1d | same | 1c with the bound lowered to 60 s | 0.9881 decision (TUNING 0.9988) / HOLDOUT 1.0002 | accepted: same collapse; real 1 Hz walks' stops calm a little (TUNING walk 1 s heading jitter 6.46 -> 6.44 deg, distance error 0.56 -> 0.54 %); held-out walks unchanged |
+| 1e | same | 1d with a ramp at the window ends | 0.9882 / 1.0002 | rejected: nothing gained over 1d, more code |
+| 1f | same | 1d plus the drift guard (raw fixes moved over 30 m in any 60 s: not a long stillness) | 0.9881 / 1.0002 | accepted, final state of item 1 (run `it1f`, `it1f-holdout`): hard constraints OK, no gap or spurious break added |
+
+Item 1 result (SYNTHETIC `walk-flp` 1 s): drawn while still 82 -> 65 m on average (210 -> 15 m and 1094 -> 19 m
+on the two indoor stops), distance error mean 82 -> 0.42 %, max 208 -> 0.65 %. Known side effect: the live
+distance (raw tail) still counts the wander until the trip is finalized, so `live_vs_final_max_abs_pct` on those two
+scenarios goes from 36 to 33 and 175 % (the live reading is the unsmoothed one by design).
