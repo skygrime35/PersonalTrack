@@ -425,3 +425,9 @@ Item 5, segment gap floor (baseline: state after step 3a, run `it3a`):
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 5 | 1 Hz indoor 7 s drops shred the GPX | `TrackPointProcessor.segmentGapMillis`: a hole is a gap past max(3 x interval, 15 s) | 0.9982 / 1.0000 | accepted: hard constraints OK, no moving gap or spurious break added; SYNTHETIC car 1 s corner mean 5.78 -> 4.70 m and p95 11.24 -> 9.58 m (the 9 s dropout is now bridged by a curve, not cut), walk 1 s corner p95 6.65 -> 5.33 m; zigzag +5.8 % (car 1 s) and +1.4 % (walk 1 s) on SYNTHETIC only; TUNING car 1 s zigzag 0.52 -> 0.53 (+1.4 %, under 5 %); intervals of 5 s and more are unchanged |
+
+Item 4, reversal hooks at walking turnarounds (baseline: state after step 5, runs `it5`, `it1f-holdout`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 4a | hook at a walking turnaround | in `ProcessNoise.load`, a Doppler dip under 0.5 m/s of at most 10 s between two readings whose headings differ by more than 120 degrees gets the manoeuvre noise of the full reversal (3 x (v1 + v2)^2 / dt) | 0.9994 / 0.9838 | rejected: no clean win. SYNTHETIC walk-flp 1 s 1.0 -> 0.983 (zigzag 5.41 %, heading jitter 4.02 deg, distance error 0.62 %), corner mean 2.85 m (-0.4 %); nothing improved on the real walks. The existing excess-change manoeuvre noise already sees the speed drop and the return, a second boost only loosens the line through the dip. Reverted, nothing kept |
