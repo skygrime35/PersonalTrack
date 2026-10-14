@@ -7,6 +7,13 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A stop of a minute or more reported by the Doppler is drawn as one point instead of a wandering cloud
+  (owner trip: 1,152 m of still drawn path became 194 m).
+- Distance and moving time no longer count the drift of a stop: owner trip distance 28.53 -> 27.48 km
+  and moving time 46.9 -> 44.6 min.
+- Indoor recordings at 1 Hz with 7 s drops are no longer cut into many GPX segments: a hole is a segment
+  break only past max(3 x interval, 15 s) (owner trip: 13 segments -> 5).
 
 ## [0.24.0] - 2026-10-13
 ### Added

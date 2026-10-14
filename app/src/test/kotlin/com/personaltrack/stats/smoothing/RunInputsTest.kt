@@ -45,7 +45,10 @@ class RunInputsTest {
                     tripId = 1L,
                     ts = BASE_TS + second * 1_000L,
                     lat = TEST_PLANE.latFromNorth(0.0),
-                    lon = TEST_PLANE.lonFromEast(1.3 * min(second, 20) + driftMps * (second - 20).coerceIn(0, seconds) + 1.3 * max(0, second - 20 - seconds)),
+                    lon =
+                        TEST_PLANE.lonFromEast(
+                            1.3 * min(second, 20) + driftMps * (second - 20).coerceIn(0, seconds) + 1.3 * max(0, second - 20 - seconds),
+                        ),
                     accuracyMeters = 3f,
                     speedMps = if (still) stillSpeed else 1.3f,
                     speedAccuracyMps = 0.5f,

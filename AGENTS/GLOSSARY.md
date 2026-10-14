@@ -341,6 +341,15 @@ time above. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, 
 every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a list mixing several
 trips once per trip, for the lines and the totals together.
 
+**Long stillness** — `RunInputs.longStill`: a run of at least 60 s (`LONG_STILL_MILLIS`) where the
+Doppler reads still (`dopplerStill`) and the raw fixes drift under 30 m per 60 s. Inside it the smoother
+applies a pure zero-velocity update (sigma 0.001 m/s) and a near-zero process noise (1e-5 m/s^2): the
+stop collapses to one position instead of wandering with the fixes.
+
+**Resting pair** — `SmoothedTotals.restingPairs`: a dense pair (2 s or less) whose Doppler reads under
+0.28 m/s at both ends, inside a run of such pairs lasting 15 s or more. Contributes neither distance nor
+moving time (a walker's Doppler dips to 0 for at most 11 s, so the run length separates a stop from a dip).
+
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level
 (MSL) — the number every topographic map and hiking sign uses. The gap between the two, the geoid
