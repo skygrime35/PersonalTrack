@@ -63,10 +63,23 @@ internal object BenchAggregate {
             "needles" to cases.sumOf { it.metrics["needles"] as Int },
             "needle_max_m" to cases.maxOf { it.metrics["needle_max_m"] as Double },
             "still_drawn_m" to cases.sumOf { it.metrics["still_drawn_m"] as Double },
+            "line_vertices" to cases.sumOf { it.metrics["line_vertices"] as Int },
+            "rendered_vertices" to cases.sumOf { it.metrics["rendered_vertices"] as Int },
+            "rendered_dev_max_m" to metricMax(cases, "rendered_dev_max_m"),
+            "line_corner_max_m" to metricMax(cases, "corner_max_m"),
+            "rendered_corner_max_m" to metricMax(cases, "rendered_corner_max_m"),
+            "line_cross_max_m" to metricMax(cases, "line_cross_max_m"),
+            "rendered_cross_max_m" to metricMax(cases, "rendered_cross_max_m"),
             "runtime_us_per_fix" to 1000.0 * runtime / cases.sumOf { it.delivered.size },
         )
     }
 }
+
+/** Largest known value of [metric] over [cases], NaN when none is known. */
+private fun metricMax(
+    cases: List<CaseResult>,
+    metric: String,
+): Double = cases.mapNotNull { (it.metrics[metric] as? Double)?.takeIf { v -> !v.isNaN() } }.maxOrNull() ?: Double.NaN
 
 /** Writes a run directory: results.json, summary.md and one CSV per case for the renderer. */
 internal class BenchReport(private val runDir: File, private val label: String, private val commit: String, private val manifest: String) {
@@ -176,14 +189,16 @@ internal class BenchMarkdown(private val label: String, private val commit: Stri
             "traces", "truth_km", "cross_rms_m", "cross_p95_m", "raw_cross_p95_m", "timed_rms_m", "corners", "corner_mean_m",
             "corner_p95_m", "zigzag_index_pct", "zigzag_pos_pct", "heading_jitter_rms_deg", "distance_err_mean_abs_pct",
             "distance_err_max_abs_pct", "live_vs_final_max_abs_pct", "moving_gaps", "spurious_breaks", "needles", "needle_max_m",
-            "still_drawn_m", "runtime_us_per_fix",
+            "still_drawn_m", "rendered_vertices", "rendered_dev_max_m", "line_corner_max_m", "rendered_corner_max_m",
+            "line_cross_max_m", "rendered_cross_max_m", "runtime_us_per_fix",
         )
     private val caseColumns =
         listOf(
             "truth_km", "truth_coverage", "stored", "cross_rms_m", "cross_p95_m", "cross_max_m", "raw_cross_p95_m", "corners",
             "corner_mean_m", "corner_max_m", "zigzag_index_pct", "heading_jitter_rms_deg", "distance_err_pct", "moving_time_err_pct",
             "live_vs_final_pct", "segments", "moving_gaps", "spurious_breaks", "needles", "needle_max_m", "still_drawn_m",
-            "runtime_us_per_fix",
+            "line_vertices", "rendered_vertices", "rendered_dev_max_m", "rendered_corner_max_m", "rendered_cross_p95_m",
+            "rendered_cross_max_m", "line_cross_max_m", "runtime_us_per_fix",
         )
 
     fun render(

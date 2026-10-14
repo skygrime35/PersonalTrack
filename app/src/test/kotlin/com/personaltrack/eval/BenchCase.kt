@@ -121,6 +121,7 @@ internal object BenchCase {
         metrics.putAll(totalsMetrics(truth, delivered, replay, truthMeters, first, last, coverage >= MIN_COVERAGE_FOR_TOTALS))
         metrics.putAll(gapMetrics(truth, delivered, replay.drawn, intervalSeconds * 1_000L))
         metrics.putAll(DrawnArtifacts.of(replay.drawn, truth))
+        metrics.putAll(RenderedLineMetrics.of(replay.drawn, replay.line, truth, marks))
         metrics["runtime_ms"] = runtimeMs
         metrics["runtime_us_per_fix"] = 1000.0 * runtimeMs / delivered.size
         return CaseResult(

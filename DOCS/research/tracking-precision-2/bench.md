@@ -189,6 +189,22 @@ directories (comma-separated).
   max(50 m, 3x the excursion's worst accuracy), the neighbours closer than half the shorter leg; value
   = the shorter leg) and `still_drawn_m` (drawn length over pairs across which the truth did not move).
   Aggregates sum them (max for `needle_max_m`).
+- **Reported metrics, not in the composite: the rendered line (2026-10-14, `eval/RenderedLineMetrics.kt`;
+  score formula, weights, floors and scenarios unchanged, so no re-baseline).** Every other metric reads
+  the full line; the trip detail screen draws the presented points through its own render path
+  (`RenderedLineMetrics.tripDetailLine`, the production function the screen calls), which can differ
+  from it. Per case: `line_vertices`, `rendered_vertices`; `rendered_dev_max_m`, `rendered_dev_p99_m`
+  (distance from every full-line vertex to the rendered line around the same instant: what rendering
+  loses); `rendered_corner_mean_m`, `rendered_corner_p95_m`, `rendered_corner_max_m` (the corner metric
+  on the rendered line, to compare with `corner_*`); `rendered_cross_p95_m`, `rendered_cross_max_m`,
+  `line_cross_p95_m`, `line_cross_max_m` (both lines resampled every 5 m, distance of each sample to the
+  truth path within +-60 s: the offset between the vertices too). Aggregates sum the vertex counts and
+  take the max of the others (`line_corner_max_m` = max `corner_max_m`). Before the 2026-10-14
+  render fix the trip detail strided its points above 3000 (every Nth point, then curves between the
+  survivors): no bench trace reaches 3000 points, so run `20261014T084639Z-render-before` (all three
+  sets, numbers only) reads `rendered_dev_max_m` 0 everywhere; the defect was seen on the owner's 28k
+  point trip and is covered by `map/RenderedLineLongTripTest`. The composite would not see it either:
+  a rendering defect that only shows above 3000 points is a reported metric, not a scored one.
 
 ## Known biases
 
