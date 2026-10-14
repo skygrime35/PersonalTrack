@@ -127,6 +127,14 @@ class TrackPointProcessorTest {
     }
 
     @Test
+    fun `at 1 Hz a drop of 7 s stays in the segment and one over 15 s is a hole`() {
+        processor.process(fix(45.0, 5.0, 0L), 1_000L)
+        assertEquals(0, requireNotNull(processor.process(fix(45.0, east(1.0), 7_000L), 1_000L)).segment)
+        assertEquals(0, requireNotNull(processor.process(fix(45.0, east(2.0), 22_000L), 1_000L)).segment)
+        assertEquals(1, requireNotNull(processor.process(fix(45.0, east(3.0), 38_000L), 1_000L)).segment)
+    }
+
+    @Test
     fun `refused fixes do not fabricate a break when the delivered cadence never stopped`() {
         processor.process(fix(45.0, 5.0, 0L), 1_000L)
         processor.process(fix(45.0, east(1.3), 1_000L), 1_000L)

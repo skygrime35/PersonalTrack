@@ -419,3 +419,9 @@ Item 3, still drift in the moving time (baseline: state after step 2d):
 |---|---|---|---|---|
 | 3a | moving time counts a stop's scribble | a resting pair (item 2d's rule: Doppler under 0.28 m/s at both ends inside a still run of 15 s or more) is not moving, whatever the smoothed line did over it | 1.0000 / 1.0000 (neutral: moving time is not in the composite) | accepted: TUNING drives moving-time error 0.30 -> 0.11, 0.24 -> 0.17, 0.14 -> 0.10 %; FLP 5 h scenario -4.13 -> -4.63 % (its walk's Doppler dips); no other cell changes |
 | 3b | slow-walk moving time (`TODO.md` §8) | 3a plus the rejected 4d candidate: a pair counts as moving from half the speed threshold when the Doppler reads 0.5 m/s or more at both ends | neutral | rejected again: slow walk 1 s -4.14 -> -2.64 % but eight real drives/walks at 1 s and 7 s get +0.06 to +0.47 points of moving time (US Pixel 4: 0.27 -> 0.49 %, 0.29 -> 0.58 %) and the synthetic urban drive without bearing 5.1 -> 7.3 %: the recalibrated still Doppler does not remove the cost on slow stop-and-go traffic, where the Doppler reads above 0.5 m/s at both ends of creeping pairs |
+
+Item 5, segment gap floor (baseline: state after step 3a, run `it3a`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 5 | 1 Hz indoor 7 s drops shred the GPX | `TrackPointProcessor.segmentGapMillis`: a hole is a gap past max(3 x interval, 15 s) | 0.9982 / 1.0000 | accepted: hard constraints OK, no moving gap or spurious break added; SYNTHETIC car 1 s corner mean 5.78 -> 4.70 m and p95 11.24 -> 9.58 m (the 9 s dropout is now bridged by a curve, not cut), walk 1 s corner p95 6.65 -> 5.33 m; zigzag +5.8 % (car 1 s) and +1.4 % (walk 1 s) on SYNTHETIC only; TUNING car 1 s zigzag 0.52 -> 0.53 (+1.4 %, under 5 %); intervals of 5 s and more are unchanged |

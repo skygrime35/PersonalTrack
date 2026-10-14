@@ -25,7 +25,7 @@ every fix the fused provider delivers is stored while not auto-paused (see **San
 
 **Segment** — an `Int` column on the point, not a table. It increments after every auto-pause or
 GPS gap. A segment break is declared when the gap between two stored points exceeds
-`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval (1 s in ultra-precision), on the
+`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval, at least `SEGMENT_GAP_FLOOR_MILLIS = 15 s` (so 1 Hz indoor drops of 7 s stay in the segment), on the
 resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
 distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
 a trip is drawn as one continuous line, a straight join across each break

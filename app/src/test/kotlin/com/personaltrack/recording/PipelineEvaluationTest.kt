@@ -94,7 +94,8 @@ class PipelineEvaluationTest {
     fun `a trace is only cut where fixes really stopped arriving`() {
         rows.forEach { row ->
             val name = row.track.scenario.name
-            val expected = if (row.track.scenario.gapSeconds != null && row.intervalMillis == 1_000L) 2 else 1
+            // The dropout (9 s) is under the segment gap floor (15 s): no cut at any interval.
+            val expected = 1
             val pause = row.track.scenario.stops.any { it.endInclusive - it.start > AUTO_PAUSE_SECONDS }
             assertTrue("$name segments ${row.current.segments}", row.current.segments == expected + (if (pause) 1 else 0))
         }
