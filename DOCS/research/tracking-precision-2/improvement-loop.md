@@ -365,3 +365,29 @@ still Doppler while moving would now be held still within 3 fixes of such readin
 traces: every real cell's offset and corners unchanged); the curve distance assumes the smoothed
 headings, so a pair the map curves wrongly is also measured wrongly (at most the arc / chord ratio of
 one pair, a few percent of it).
+
+## Indoor stillness and moving totals from a real FLP trip (2026-10-14, after 0.24.0)
+
+The owner's first preprod trip in ultra-precision (6.9 h, 28 155 fused fixes at 1 Hz, auto-pause off,
+two indoor stops of 55 min and 5 h; private analysis, aggregates only) showed three defects the
+synthetic stops had not: the smoothed line scribbles over each indoor stop (1152 m drawn while still),
+the distance counts that scribble (28.53 km against a Doppler reference of 27.22-27.52 km), and the
+moving time counts its fast moments (46.9 min against 42.2-43.9 min). Their cause is a provider unlike
+the bench's harsh model: indoor fixes wander slowly and smoothly at an optimistic constant 3.0 m, so
+they read as slow motion, while the Doppler at rest is a clean 0.07 m/s bias. Same protocol; step 0
+recalibrates the bench (`bench.md`, scenario addition of 2026-10-14), every later step is scored
+against its baseline: 0.24.0 replayed with the FLP-like scenarios, runs
+`20261014T084716Z-base-0.24.0-flp` (TUNING, SYNTHETIC) and `20261014T084915Z-base-0.24.0-flp-holdout`.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to a fused provider | FLP-like noise profile, four 1 Hz scenarios in cells of their own (`walk-flp`, `car-flp`) | re-baseline | baseline per scenario below |
+
+Baseline per FLP-like scenario (still drawn = drawn length while the truth stood still):
+
+| scenario | still drawn (m) | distance err (%) | moving-time err (%) | segments | cross p95 (m) |
+|---|---|---|---|---|---|
+| indoor stop 55 min, auto-pause off | 209.5 | +38.22 | -3.42 | 36 | 15.71 |
+| indoor stop 5 h, auto-pause off | 1093.8 | +207.51 | -4.13 | 37 | 13.56 |
+| walk, turnarounds and a slow leg | 30.3 | -0.09 | -4.29 | 1 | 2.89 |
+| car, urban U-turn and red light | 1.4 | -0.27 | +0.59 | 1 | 2.54 |

@@ -59,7 +59,12 @@ internal object BenchCase {
         val intervalMillis = intervalSeconds * 1_000L
         val delivered = if (trace.fixedIntervalSeconds != null) trace.fixes else resample(trace.fixes, intervalMillis)
         val started = System.nanoTime()
-        val replay = if (trace.prerecorded) presentStored(delivered) else replayCurrent(delivered, intervalMillis)
+        val replay =
+            if (trace.prerecorded) {
+                presentStored(delivered)
+            } else {
+                replayCurrent(delivered, intervalMillis, autoPause = trace.autoPause)
+            }
         val runtimeMs = (System.nanoTime() - started) / 1e6
         return measure(trace, intervalSeconds, delivered, replay, runtimeMs)
     }

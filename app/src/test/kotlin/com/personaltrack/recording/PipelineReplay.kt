@@ -40,14 +40,16 @@ internal class ReplayResult(
  * [TrackPresenter] for the drawn trace.
  *
  * [releaseDeparture] false emulates 0.21.0, which stored nothing of what was received while
- * auto-paused: only the resuming fix of an [FixPipeline.Outcome.stored] is kept.
+ * auto-paused: only the resuming fix of an [FixPipeline.Outcome.stored] is kept. [autoPause] is the
+ * user setting ([FixPipeline.autoPauseEnabled]).
  */
 internal fun replayCurrent(
     fixes: List<TrackPointEntity>,
     intervalMillis: Long,
     releaseDeparture: Boolean = true,
+    autoPause: Boolean = true,
 ): ReplayResult {
-    val pipeline = FixPipeline()
+    val pipeline = FixPipeline().apply { autoPauseEnabled = autoPause }
     val db = ArrayList<TrackPointEntity>()
     val dotLat = DoubleArray(fixes.size)
     val dotLon = DoubleArray(fixes.size)
