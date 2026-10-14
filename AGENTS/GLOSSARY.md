@@ -156,7 +156,8 @@ hillshade layer, not from another style.
 overlays, SPEED and ALTITUDE are gradient renderings (`map/GradientTrackRenderer.kt` with
 `map/SpeedColorScale.kt` and `map/AltitudeColorScale.kt`). HALO is capped at
 `HEATMAP_POINT_THRESHOLD = 25_000` points (`ui/map/GlobalMapViewModel.kt`); the global map
-downsamples above `DOWNSAMPLE_THRESHOLD = 200_000` (`ui/map/TrackDownsampler.kt`).
+bounds its lines above `DOWNSAMPLE_THRESHOLD = 200_000` vertices (**Rendered line**,
+`TrackDownsampler.linesByTrip`) and strides HALO's points (`TrackDownsampler.downsample`).
 
 **Offline area** — a downloadable region: `OfflineAreaEntity` (`data/db/Entities.kt`), table
 `offline_areas`, with a bounding box, a zoom range and **two independent contents**, each with
@@ -293,6 +294,14 @@ history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
 `ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`). Its
 output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced 0.20's `TrackSmoother` (now only a test baseline,
 `LegacyTrackSmoother`).
+
+**Rendered line** — `map/RenderedLine.kt`: what a map hands MapLibre for a long trip line, the
+presented points with their **Track curves**, then simplified within a tolerance in metres
+(`map/LineSimplifier.kt`, Douglas-Peucker) under a vertex cap that raises the tolerance only when
+exceeded; segment-change ends always kept. Trip detail and split/crop preview: 0.5 m, cap 16 000
+(`renderedForDetail`); global map above 200 000: 2 m. The SPEED/ALTITUDE counterpart is
+`map/ColoredRuns.kt` (runs of similar value merged). Replaced the uniform stride (`TrackThinning`,
+removed in 0.24.1).
 
 **Track curves** — `map/TrackCurves.kt` over `stats/smoothing/HeadingCurves.kt`: the vertices
 `continuousLineOf` (and each SPEED/ALTITUDE pair, `TrackCurves.between`) inserts between two drawn

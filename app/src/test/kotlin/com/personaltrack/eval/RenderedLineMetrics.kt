@@ -4,7 +4,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.map.TrackCurves
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.toTrackPoint
-import com.personaltrack.ui.history.thinnedForPreview
+import com.personaltrack.ui.history.renderedForDetail
 
 /**
  * Reported bench metrics (not part of the composite score) for the line the trip detail screen
@@ -27,7 +27,7 @@ internal object RenderedLineMetrics {
 
     /** The trip detail's render path, as `TripDetailMapEffects` runs it, then the renderer's curves. */
     fun tripDetailLine(points: List<TrackRenderer.TrackPoint>): List<TrackRenderer.TrackPoint> =
-        TrackCurves.densify(points.thinnedForPreview())
+        TrackCurves.densify(points.renderedForDetail())
 
     fun of(
         drawn: List<TrackPointEntity>,

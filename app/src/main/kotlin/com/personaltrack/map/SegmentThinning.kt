@@ -3,11 +3,9 @@ package com.personaltrack.map
 /**
  * Generic per-segment stride thinning: splits [points] into contiguous runs sharing the same
  * [segmentOf] value, then keeps every Nth point within each run plus that run's first and last
- * fix, so a thinned track never loses its segment boundaries or endpoints. Parameterized by
- * [segmentOf] rather than a fixed point type so it can back both [TrackThinning] (keyed on
- * [TrackRenderer.TrackPoint.segment]) and [com.personaltrack.ui.map.TrackDownsampler] (keyed on
- * [com.personaltrack.data.db.TrackPointEntity.segment]) — this app's only two point types that
- * carry a `segment` field — from a single implementation.
+ * fix. Only for point densities ([com.personaltrack.ui.map.TrackDownsampler.downsample], the HALO
+ * heatmap): a drawn line is bounded by [RenderedLine] instead, since a stride cuts every bend the
+ * dropped points carried.
  */
 internal object SegmentThinning {
     fun <T> thin(
