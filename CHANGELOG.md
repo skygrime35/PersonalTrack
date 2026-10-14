@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.0] - 2026-10-14
 ### Fixed
 - Trip detail: a long trip (over 3000 points, e.g. a 1 Hz drive of 50 min or more) no longer cuts
   roundabouts and ramps on the map. The line was thinned to every Nth point before drawing (up to 29 m
