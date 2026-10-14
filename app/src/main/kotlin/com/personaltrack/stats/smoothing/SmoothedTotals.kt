@@ -55,6 +55,18 @@ object SmoothedTotals {
      */
     const val MOVING_SPEED_MPS = 0.3
 
+    /** A Doppler reading under this at both ends of a pair is a receiver at rest (a phone lying still
+     *  reads 0.07 m/s with a maximum of 0.235 m/s in the owner's fused trip; a walk's median is 1.33). */
+    const val DOPPLER_STILL_MAX_MPS = 0.28f
+
+    /** The Doppler rule applies to dense pairs only: two readings 7 s apart say nothing of the 7 s
+     *  between them (a walker pausing at a crossing and moving off reads low at both ends). */
+    const val DOPPLER_STILL_MAX_PAIR_MILLIS = 2_000L
+
+    /** A run of still pairs counts as a stop from this duration: past the longest dip of a walking
+     *  Doppler (11 s), whose exact zeros would otherwise cost the walk its distance. */
+    const val DOPPLER_STILL_MIN_RUN_MILLIS = 15_000L
+
     /** Totals of one trip's points (ts-ascending), from one [RobustTrackSmoother.smooth]. */
     fun of(points: List<TrackPointEntity>): TripTotals = of(points, RobustTrackSmoother.smooth(points))
 
@@ -66,6 +78,7 @@ object SmoothedTotals {
         require(track.fromIndex == 0 && track.size == points.size) { "track does not cover the points" }
         var distance = 0.0
         var moving = 0L
+        val resting = restingPairs(points, 0)
         for (i in 1 until points.size) {
             val pair =
                 pairDistanceMeters(
@@ -78,8 +91,9 @@ object SmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            distance += pair
-            moving += pairMovingMillis(points[i - 1], points[i], pair)
+            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair)
+            distance += countedDistance(pair, resting[i])
+            moving += pairMoving
         }
         return TripTotals(distance, moving)
     }
@@ -127,9 +141,63 @@ object SmoothedTotals {
         pairDistanceMeters: Double,
     ): Long {
         val dt = movingTimeContributionMillis(b.ts - a.ts)
-        if (dt == 0L || a.speedMps == null || b.speedMps == null) return dt
+        if (!judged(a, b)) return dt
         return if (movedOver(pairDistanceMeters, dt)) dt else 0L
     }
+
+    /**
+     * The part of a pair's [pairDistanceMeters] that counts: none of it for a pair at rest (see
+     * [restingPairs]), all of it otherwise.
+     */
+    internal fun countedDistance(
+        pairDistanceMeters: Double,
+        resting: Boolean,
+    ): Double = if (resting) 0.0 else pairDistanceMeters
+
+    /**
+     * For each point [j] from [from] on, whether the pair ([j] - 1, [j]) is at rest: a pair of the dense
+     * kind (at most [DOPPLER_STILL_MAX_PAIR_MILLIS] apart) whose Doppler reads below
+     * [DOPPLER_STILL_MAX_MPS] at both ends, inside a run of such pairs lasting at least
+     * [DOPPLER_STILL_MIN_RUN_MILLIS]. The run length is what tells a stop from a dip of a walking Doppler
+     * (up to 11 s in the owner's fused trip, read at exactly 0 while the phone moved). The first entry of the
+     * result is the pair into [from]; a run begun before it is measured from [from] - 1.
+     */
+    internal fun restingPairs(
+        points: List<TrackPointEntity>,
+        from: Int,
+    ): BooleanArray {
+        val resting = BooleanArray(points.size - from)
+        var j = maxOf(1, from)
+        while (j < points.size) {
+            if (!stillPair(points[j - 1], points[j])) {
+                j++
+                continue
+            }
+            var end = j
+            while (end + 1 < points.size && stillPair(points[end], points[end + 1])) end++
+            if (points[end].ts - points[j - 1].ts >= DOPPLER_STILL_MIN_RUN_MILLIS) {
+                for (m in j..end) resting[m - from] = true
+            }
+            j = end + 1
+        }
+        return resting
+    }
+
+    private fun stillPair(
+        a: TrackPointEntity,
+        b: TrackPointEntity,
+    ): Boolean {
+        val dt = b.ts - a.ts
+        val speedA = a.speedMps
+        val speedB = b.speedMps
+        return dt in 1..DOPPLER_STILL_MAX_PAIR_MILLIS && speedA != null && speedB != null &&
+            speedA < DOPPLER_STILL_MAX_MPS && speedB < DOPPLER_STILL_MAX_MPS
+    }
+
+    private fun judged(
+        a: TrackPointEntity,
+        b: TrackPointEntity,
+    ) = movingTimeContributionMillis(b.ts - a.ts) > 0L && a.speedMps != null && b.speedMps != null
 
     /** True when [distanceMeters] covered in [dtMillis] is at least [MOVING_SPEED_MPS]. */
     internal fun movedOver(

@@ -47,6 +47,28 @@ class SmoothedTotalsTest {
     }
 
     @Test
+    fun `a stop the Doppler reports still for 15 s counts no distance, a 10 s dip of a walking Doppler does`() {
+        fun trip(dipSeconds: Int): List<TrackPointEntity> =
+            (0 until 60).map { second ->
+                val dip = second in 20 until 20 + dipSeconds
+                point(1.3 * second, second, speed = if (dip) 0.07f else 1.3f)
+            }
+        // The smoother itself slows the line through a dip: the walk keeps about 95 % of its length.
+        assertEquals(1.3 * 59, SmoothedTotals.of(trip(10)).distanceMeters, 5.0)
+        assertTrue(SmoothedTotals.of(trip(30)).distanceMeters < 1.3 * 59 - 25.0)
+    }
+
+    @Test
+    fun `resting pairs need dense pairs with a Doppler under the still bound at both ends`() {
+        val dense = (0 until 40).map { point(0.0, it, speed = 0.07f) }
+        assertTrue(SmoothedTotals.restingPairs(dense, 0).drop(1).all { it })
+        val sparse = (0 until 40).map { point(0.0, it * 7, speed = 0.07f) }
+        assertTrue(SmoothedTotals.restingPairs(sparse, 0).none { it })
+        val unknown = (0 until 40).map { point(0.0, it) }
+        assertTrue(SmoothedTotals.restingPairs(unknown, 0).none { it })
+    }
+
+    @Test
     fun `without Doppler, every gap up to a minute is moving time`() {
         val points = (0 until 50).map { point(0.0, it * 2) }
         assertEquals(98_000L, SmoothedTotals.of(points).movingTimeMillis)

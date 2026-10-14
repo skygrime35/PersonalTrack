@@ -403,3 +403,12 @@ Item 1 result (SYNTHETIC `walk-flp` 1 s): drawn while still 82 -> 65 m on averag
 on the two indoor stops), distance error mean 82 -> 0.42 %, max 208 -> 0.65 %. Known side effect: the live
 distance (raw tail) still counts the wander until the trip is finalized, so `live_vs_final_max_abs_pct` on those two
 scenarios goes from 36 to 33 and 175 % (the live reading is the unsmoothed one by design).
+
+Item 2, still drift in the distance (baseline: state after step 1f, runs `it1f`, `it1f-holdout`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | distance counts still drift | distance only on pairs that count as moving (smoothed speed >= 0.3 m/s) | 1.0088 / - | rejected: hard constraint, TUNING walk 7 s distance error 0.245 -> 0.519 % (+55 %): slow stretches of a real walk lose their distance; walk 1 s 0.54 -> 0.32 % |
+| 2b | same | none of a pair's distance when the Doppler reads under 0.28 m/s at both ends, whatever the interval | 1.0459 (SYNTHETIC 1.1385) | rejected: same violation (0.245 -> 0.464 %): two readings 7 s apart say nothing of the 7 s |
+| 2c | same | 2b for dense pairs only (2 s or less) | 1.0390 | rejected: SYNTHETIC walk-flp distance error 0.42 -> 5.82 %: its Doppler dips read exactly 0 for 1-11 s while moving, every pair in a dip was dropped |
+| 2d | same | 2c inside runs of still dense pairs lasting 15 s or more (`SmoothedTotals.restingPairs`; the walking dips last up to 11 s, a real stop's Doppler never exceeded 0.235 m/s) | 0.9955 / HOLDOUT 0.9838 | accepted: TUNING walk 1 s distance error 0.54 -> 0.33 %, HOLDOUT walk 1 s 0.66 -> 0.26 %, every other real cell identical; SYNTHETIC walk-flp 0.42 -> 0.65 % (55 min stop +0.65 -> -0.12 %, 5 h stop -0.51 -> -1.74 % i.e. 9 m of a 520 m trace), car-flp 0.27 -> 0.34 %; hard constraints OK |
