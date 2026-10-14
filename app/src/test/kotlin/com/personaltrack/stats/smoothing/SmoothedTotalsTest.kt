@@ -59,6 +59,14 @@ class SmoothedTotalsTest {
     }
 
     @Test
+    fun `a resting pair is no moving time however far the smoothed line moved over it`() {
+        val a = point(0.0, 0, speed = 0.07f)
+        val b = point(0.0, 1, speed = 0.07f)
+        assertEquals(1_000L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = false))
+        assertEquals(0L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = true))
+    }
+
+    @Test
     fun `resting pairs need dense pairs with a Doppler under the still bound at both ends`() {
         val dense = (0 until 40).map { point(0.0, it, speed = 0.07f) }
         assertTrue(SmoothedTotals.restingPairs(dense, 0).drop(1).all { it })

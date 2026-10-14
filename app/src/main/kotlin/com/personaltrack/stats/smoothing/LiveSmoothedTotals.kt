@@ -84,7 +84,7 @@ class LiveSmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], pairDistance)
+            val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], pairDistance, resting[i])
             val distance = SmoothedTotals.countedDistance(pairDistance, resting[i])
             if (i < unfrozen) {
                 frozenDistance += distance
@@ -134,7 +134,7 @@ class LiveSmoothedTotals {
                         track.lon[k],
                         track.headingDeg(k),
                     )
-                moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance)
+                moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance, resting[i - firstUnfrozen])
                 distance = SmoothedTotals.countedDistance(pairDistance, resting[i - firstUnfrozen])
             }
             freezing = freezing && buffer[i].ts <= cutoff

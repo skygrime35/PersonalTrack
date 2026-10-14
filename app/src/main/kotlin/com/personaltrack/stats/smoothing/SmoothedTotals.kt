@@ -91,7 +91,7 @@ object SmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair)
+            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair, resting[i])
             distance += countedDistance(pair, resting[i])
             moving += pairMoving
         }
@@ -139,9 +139,11 @@ object SmoothedTotals {
         a: TrackPointEntity,
         b: TrackPointEntity,
         pairDistanceMeters: Double,
+        resting: Boolean,
     ): Long {
         val dt = movingTimeContributionMillis(b.ts - a.ts)
         if (!judged(a, b)) return dt
+        if (resting) return 0L
         return if (movedOver(pairDistanceMeters, dt)) dt else 0L
     }
 
