@@ -16,6 +16,11 @@ import com.personaltrack.data.db.TrackPointEntity
  * [SmoothedTotals.of] of the same points agree to well under 1 % (`LiveSmoothedTotalsTest`,
  * `PipelineEvaluationTest`).
  *
+ * **Stops.** Each tail collapses a long stillness to its own window's mean, so two windows of one
+ * stop put it a few decimetres apart and every frozen pair would count that shift. A step inside a long
+ * stillness is a resting pair ([SmoothedTotals.restingPairs]) in the stored figure too, so the live
+ * value does not grow during a stop (`LiveTotalsIndoorStopTest`).
+ *
  * **Memory.** Only the tail, the overlap history smoothTail reads and the context the bearing tally
  * still needs ([BearingTally.neededFromTs]) are kept, trimmed after every append: a few hundred points
  * at 1 Hz, whatever the trip length.
@@ -71,7 +76,7 @@ class LiveSmoothedTotals {
         // The newest point is never older than the cutoff, so at least one point stays unfrozen.
         var unfrozen = 0
         while (points[unfrozen].ts <= cutoff) unfrozen++
-        val resting = SmoothedTotals.restingPairs(points, 0)
+        val resting = SmoothedTotals.restingPairs(points, track)
         for (i in 1 until points.size) {
             val pairDistance =
                 SmoothedTotals.pairDistanceMeters(
@@ -114,7 +119,7 @@ class LiveSmoothedTotals {
         var tailMoving = 0L
         var freezing = true
         var newlyFrozen = 0
-        val resting = SmoothedTotals.restingPairs(buffer, firstUnfrozen)
+        val resting = SmoothedTotals.restingPairs(buffer, track)
         for (k in 0 until track.size) {
             val i = firstUnfrozen + k
             var distance = 0.0

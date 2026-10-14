@@ -78,7 +78,7 @@ object SmoothedTotals {
         require(track.fromIndex == 0 && track.size == points.size) { "track does not cover the points" }
         var distance = 0.0
         var moving = 0L
-        val resting = restingPairs(points, 0)
+        val resting = restingPairs(points, track)
         for (i in 1 until points.size) {
             val pair =
                 pairDistanceMeters(
@@ -155,6 +155,24 @@ object SmoothedTotals {
         pairDistanceMeters: Double,
         resting: Boolean,
     ): Double = if (resting) 0.0 else pairDistanceMeters
+
+    /**
+     * For each point [track] covers (from its `fromIndex` on, [points] being the list it was computed
+     * from), whether the pair into it is at rest: a Doppler-still run ([restingPairs] of the points), or
+     * a step inside a long stillness the smoother collapsed ([SmoothedTrack.longStillStep]), whatever the
+     * interval. The second covers the sparse pairs of a stop (a fused provider indoors delivers 3-9 s
+     * apart at times), which the Doppler rule cannot judge: in a full smoothing their collapsed
+     * distance is already near zero, while a live tail ([LiveSmoothedTotals]) collapses each window to
+     * its own mean and would count the shift between two windows as distance.
+     */
+    internal fun restingPairs(
+        points: List<TrackPointEntity>,
+        track: SmoothedTrack,
+    ): BooleanArray {
+        val resting = restingPairs(points, track.fromIndex)
+        for (k in resting.indices) resting[k] = resting[k] || track.longStillStep[k]
+        return resting
+    }
 
     /**
      * For each point [j] from [from] on, whether the pair ([j] - 1, [j]) is at rest: a pair of the dense

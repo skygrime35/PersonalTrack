@@ -173,8 +173,11 @@ _(empty)_
   segment gap at 15 s; `improvement-loop.md`, "Indoor stillness"; ADR 0006 addendum). FLP indoor stops
   drawn while still 210 -> 15 m and 1094 -> 19 m, distance error mean 82 -> 0.42 %; owner trip still drawn 1,152 -> 194 m,
   distance 28.53 -> 27.48 km (reference 27.22-27.52), moving time 46.9 -> 44.6 min (reference
-  42.2-43.9, a residue stays). Known side effect: the live distance counts the raw tail's wander until
-  finalization (`live_vs_final_max_abs_pct` 36 -> 33 and 175 % on the two indoor stops).
+  42.2-43.9, a residue stays). The live-distance side effect is closed too (2026-10-14, step 6 of the
+  same pass): a step inside a long stillness is a resting pair (`SmoothedTrack.longStillStep`), so the
+  live tail stops counting the shift between two windows' collapse points; `live_vs_final_pct` on the
+  two indoor stops 2.70 -> 0.05 % and 2.26 -> 0.21 %, peak above the stored figure during the stops +5.3 and +3.9 -> at most +0.2 %
+  (`LiveTotalsIndoorStopTest`).
 
 - [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,

@@ -348,7 +348,9 @@ stop collapses to one position instead of wandering with the fixes.
 
 **Resting pair** — `SmoothedTotals.restingPairs`: a dense pair (2 s or less) whose Doppler reads under
 0.28 m/s at both ends, inside a run of such pairs lasting 15 s or more. Contributes neither distance nor
-moving time (a walker's Doppler dips to 0 for at most 11 s, so the run length separates a stop from a dip).
+moving time (a walker's Doppler dips to 0 for at most 11 s, so the run length separates a stop from a dip). Also
+resting, whatever its interval: a step between two points of one long stillness
+(`SmoothedTrack.longStillStep`), so a stop's sparse pairs count nothing in the live tail either.
 
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level

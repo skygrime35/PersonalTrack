@@ -14,6 +14,8 @@ bumped together by `scripts/bump.sh`.
   and moving time 46.9 -> 44.6 min.
 - Indoor recordings at 1 Hz with 7 s drops are no longer cut into many GPX segments: a hole is a segment
   break only past max(3 x interval, 15 s) (owner trip: 13 segments -> 5).
+- The live distance (notification, Record screen) no longer creeps up during a long indoor stop; it
+  stays within 0.2 % of the distance stored at stop (was up to +5 %).
 
 ## [0.24.0] - 2026-10-13
 ### Added

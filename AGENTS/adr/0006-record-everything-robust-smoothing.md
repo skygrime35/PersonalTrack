@@ -319,8 +319,11 @@ constant 3 m accuracy, Doppler near 0.07 m/s) showed three defects, fixed on the
 2. **Resting pairs** (`SmoothedTotals.restingPairs`): dense pairs with a still Doppler inside a run of 15 s
    or more contribute neither distance nor moving time. The run length, not the Doppler alone, is the
    discriminator: exact-zero Doppler also occurs while still (458 of 741 zeros in the owner trip) and a
-   walker's dips last at most 11 s. Live and final totals share the definition; the live raw tail still
-   counts the wander until finalization.
+   walker's dips last at most 11 s. A step between two points of one long stillness
+   (`SmoothedTrack.longStillStep`) is resting too, whatever its interval: each live tail window collapses
+   a stop to its own mean, and without it the shift between two windows counted on the stop's sparse
+   pairs (live distance +5.3 % above the stored one during the 55 min FLP stop, now under +0.2 %). Live
+   and final totals share the definition.
 3. **Segment gap floor**: `max(3 x interval, 15 s)` (`TrackPointProcessor.segmentGapMillis`), so 1 Hz
    indoor drops of 7 s no longer shred the GPX.
 

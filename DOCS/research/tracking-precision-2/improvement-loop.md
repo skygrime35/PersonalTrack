@@ -431,3 +431,18 @@ Item 4, reversal hooks at walking turnarounds (baseline: state after step 5, run
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 4a | hook at a walking turnaround | in `ProcessNoise.load`, a Doppler dip under 0.5 m/s of at most 10 s between two readings whose headings differ by more than 120 degrees gets the manoeuvre noise of the full reversal (3 x (v1 + v2)^2 / dt) | 0.9994 / 0.9838 | rejected: no clean win. SYNTHETIC walk-flp 1 s 1.0 -> 0.983 (zigzag 5.41 %, heading jitter 4.02 deg, distance error 0.62 %), corner mean 2.85 m (-0.4 %); nothing improved on the real walks. The existing excess-change manoeuvre noise already sees the speed drop and the return, a second boost only loosens the line through the dip. Reverted, nothing kept |
+
+Item 6, live distance during an indoor stop (baseline: state after step 5, run `it5`):
+
+The `live_vs_final_max_abs_pct` of 33 and 175 % noted under item 1 was measured before step 5: each 7 s
+drop started a new segment (37 per trace), and the live tail never saw a long stillness across them. At
+`it5` the two indoor stops still ended at +2.70 and +2.26 %. Replayed fix by fix against a one-shot total
+of the same points, the live distance ran up to +5.3 % (55 min) and +3.9 % (5 h) above it, all of it
+gained in the stop's 240 s slow-cadence stretch (fixes 3-8.6 s apart): each tail window collapses the
+stop to its own mean, the frozen pair joins the previous window's collapse point to the current one's,
+and the Doppler rule of step 2d judges dense pairs only, so every sparse pair counted that shift (a few
+decimetres). The full smoothing has one collapse point, hence a near-zero total.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 6a | live total grows during a stop | a step between two points of one long stillness (`SmoothedTrack.longStillStep`, from `RunInputs.longStill`) is a resting pair, whatever its interval, in the live and the stored totals alike | 1.0001 (TUNING 1.0000, SYNTHETIC 1.0002) / HOLDOUT 1.0000 (run `it6-live-still`) | accepted: `live_vs_final_pct` 55 min stop 2.70 -> 0.05 %, 5 h stop 2.26 -> 0.21 %; peak above the one-shot total during the stops +5.3 / +3.9 -> at most +0.2 % (`LiveTotalsIndoorStopTest`); every other case's live gap moves by under 0.21 points, all under 2 % (cells: HOLDOUT walk 7 s 0.48 -> 0.68 %, TUNING walk 7 s 0.15 -> 0.17 %, from real stops where a tail window misses the drift guard's earlier span and reads a long stillness the full trip does not: the live figure reads a little low there, never high; largest case Nantes A9 GP7 @7s -0.48 -> -0.68 %). The stored figure loses the collapse residual of the sparse still pairs: walk-flp distance error 0.65 -> 0.66 % (5 h stop -1.74 -> -1.76 %, 55 min -0.12 -> -0.13 %), the only component that moved; hard constraints OK. Rejected variant: sparse steps only, same stored change and a worse live gap (0.12 / 0.32 %) |
