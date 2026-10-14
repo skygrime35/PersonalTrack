@@ -92,6 +92,7 @@ object RobustTrackSmoother {
                 DoubleArray(size),
                 DoubleArray(size),
                 DoubleArray(size),
+                BooleanArray(size),
             )
         if (size == 0) return track
         val runner = RunSmoother(longestRunLength(points, windowStart))
@@ -254,6 +255,7 @@ object RobustTrackSmoother {
                 out.northVelocityMps[i] = state[k * stride + 3]
                 out.speedMps[i] = hypot(out.eastVelocityMps[i], out.northVelocityMps[i])
                 out.positionWeight[i] = inputs.positionWeight[k]
+                out.longStillStep[i] = k > 0 && inputs.longStill[k] && inputs.longStill[k - 1]
             }
         }
 

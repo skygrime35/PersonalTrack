@@ -161,6 +161,26 @@ directories (comma-separated).
   keep the 0.23.0 runs (the scenarios are synthetic only). Before: dense stops drawn 814 m (old trip) /
   282 m while still, the lone far fixes 3 needles (longest 94 m).
 
+- **Scenario addition (2026-10-14, FLP-like noise profile, score formula unchanged).** Every synthetic
+  scenario so far drew its fixes from a harsh model (white plus 30 s correlated noise, multipath
+  outliers, a Doppler with 0.3 m/s sigma at rest). A private analysis of a real 6.9 h trip through the
+  fused provider at 1 Hz (ultra-precision, aggregates only) found a different provider: at a standstill
+  the Doppler reads a constant 0.07 +- 0.04 m/s bias (max 0.235, never 0.3) with a course only from
+  0.1 m/s; indoor fixes wander slowly (4-9 m per axis, correlation time 100-1000 s, 1 s steps of
+  5-7 cm) at a constant reported 3.0 m; the walking Doppler dips to exactly 0 for 1-11 s; 12 % of the
+  pairs at rest are sub-second near-duplicates; the cadence fell to 3-8.6 s for 4 minutes indoors.
+  `stats/smoothing/FlpLikeTracks.kt` (`FlpProfile`, `FlpFixes`) models that provider (calibration
+  checked by `FlpLikeTracksTest`; the speed accuracy, absent from the trip's GPX, is assumed 0.5 m/s),
+  and `FlpLikeScenarios` adds four 1 Hz scenarios to SYNTHETIC: indoor stops of 55 min and 5 h with a
+  walk in and out (auto-pause off, as on that trip: `Scenario.autoPause`, replayed through
+  `replayCurrent(autoPause = ...)`), a walk with three turnarounds and a slow 0.8 m/s leg, and an urban
+  drive with a U-turn and a 40 s red light. They score as cells of their own (activity `walk-flp`,
+  `car-flp`), so the harsh cells stay comparable with every earlier run; the SYNTHETIC composite is the
+  mean of 8 cells from this addition on. Baseline: 0.24.0 (commit 86c4939) replayed with these
+  scenarios, runs `20261014T084716Z-base-0.24.0-flp` (TUNING, SYNTHETIC; FLP images) and
+  `20261014T084915Z-base-0.24.0-flp-holdout`. Before: the 55 min / 5 h stops draw 210 / 1094 m while
+  still (the real trip: 1152 m over its two stops) and measure +38 / +208 % of distance.
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

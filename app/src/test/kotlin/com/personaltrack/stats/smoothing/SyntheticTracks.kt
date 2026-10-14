@@ -72,6 +72,11 @@ internal class Scenario(
     /** For [prerecorded] fixes: a new `segment` after every gap longer than this (the old recorder's
      *  break rule); null keeps one segment. */
     val segmentGapSeconds: Int? = null,
+    /** Draw the fixes with the fused-provider-like error model ([FlpProfile], `FlpLikeTracks.kt`) instead
+     *  of the harsh one above; null keeps the harsh model. */
+    val flp: FlpProfile? = null,
+    /** The recorder's auto-pause setting the bench replays the scenario with. */
+    val autoPause: Boolean = true,
 ) {
     /** No fix at all at [second] ([gapSeconds], [extraGaps]). */
     fun isSilent(second: Int): Boolean = gapSeconds?.contains(second.toDouble()) == true || extraGaps.any { second.toDouble() in it }
@@ -263,7 +268,9 @@ internal fun generate(scenario: Scenario): SyntheticTrack {
         speed = max(0.0, speed + change)
         distance += speed * dt
     }
-    return drawFixes(scenario, random, denseEast, denseNorth, denseSpeed, denseHeading, denseArc)
+    val dense = DenseTruth(denseEast, denseNorth, denseSpeed, denseHeading, denseArc)
+    return scenario.flp?.let { FlpFixes(scenario, it, random, dense).draw() }
+        ?: drawFixes(scenario, random, denseEast, denseNorth, denseSpeed, denseHeading, denseArc)
 }
 
 private fun drawFixes(
@@ -355,6 +362,17 @@ private fun splitSegments(
 }
 
 internal const val BASE_TS = 1_700_000_000_000L
+
+/** The truth [generate] simulates at [STEPS_PER_SECOND] Hz, before any fix is drawn. */
+internal class DenseTruth(
+    val east: DoubleArray,
+    val north: DoubleArray,
+    val speed: DoubleArray,
+    val heading: DoubleArray,
+    val onArc: BooleanArray,
+)
+
+internal const val TRUTH_STEPS_PER_SECOND = STEPS_PER_SECOND
 
 /** The bearing a device with [Scenario.bearingFault] reports instead of the one it measured. */
 private class FaultyBearing(private val scenario: Scenario) {

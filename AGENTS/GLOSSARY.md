@@ -25,7 +25,7 @@ every fix the fused provider delivers is stored while not auto-paused (see **San
 
 **Segment** — an `Int` column on the point, not a table. It increments after every auto-pause or
 GPS gap. A segment break is declared when the gap between two stored points exceeds
-`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval (1 s in ultra-precision), on the
+`SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval, at least `SEGMENT_GAP_FLOOR_MILLIS = 15 s` (so 1 Hz indoor drops of 7 s stay in the segment), on the
 resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
 distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
 a trip is drawn as one continuous line, a straight join across each break
@@ -349,6 +349,17 @@ time above. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, 
 `LiveSmoothedTotals` (pairs older than 60 s frozen into a running total, the tail re-smoothed on
 every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a list mixing several
 trips once per trip, for the lines and the totals together.
+
+**Long stillness** — `RunInputs.longStill`: a run of at least 60 s (`LONG_STILL_MILLIS`) where the
+Doppler reads still (`dopplerStill`) and the raw fixes drift under 30 m per 60 s. Inside it the smoother
+applies a pure zero-velocity update (sigma 0.001 m/s) and a near-zero process noise (1e-5 m/s^2): the
+stop collapses to one position instead of wandering with the fixes.
+
+**Resting pair** — `SmoothedTotals.restingPairs`: a dense pair (2 s or less) whose Doppler reads under
+0.28 m/s at both ends, inside a run of such pairs lasting 15 s or more. Contributes neither distance nor
+moving time (a walker's Doppler dips to 0 for at most 11 s, so the run length separates a stop from a dip). Also
+resting, whatever its interval: a step between two points of one long stillness
+(`SmoothedTrack.longStillStep`), so a stop's sparse pairs count nothing in the live tail either.
 
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level

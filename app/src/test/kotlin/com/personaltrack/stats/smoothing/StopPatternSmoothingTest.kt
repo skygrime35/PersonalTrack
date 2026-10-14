@@ -33,4 +33,15 @@ class StopPatternSmoothingTest {
             assertTrue("${scenario.name}: drawn $drawn m of $raw m", drawn < 0.3 * raw)
         }
     }
+
+    @Test
+    fun `a long indoor stop of a fused provider collapses to a point`() {
+        val scenario = FlpLikeScenarios.scenarios().first { "55 min" in it.name }
+        val track = generate(scenario)
+        // The walk starts from rest outdoors: only the indoor stop after it is measured.
+        val indoor = BooleanArray(track.fixes.size) { track.stationary[it] && track.fixes[it].ts - BASE_TS > 60_000L }
+        val (raw, drawn) = stopLengths(track.fixes, indoor)
+        // 0.24.0 drew 210 m of the 55 minutes' wander (the raw fixes: 1.4 km).
+        assertTrue("drawn $drawn m of $raw m", drawn < 20.0)
+    }
 }

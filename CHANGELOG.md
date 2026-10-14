@@ -14,6 +14,14 @@ bumped together by `scripts/bump.sh`.
   curves kept, and the split/crop preview follows the same line. The global map's lines above 200 000
   points and the SPEED/ALTITUDE colourings above 15 000 pairs are bounded the same way (no corner cut
   beyond 2 m and 0.5 m respectively) instead of a uniform stride.
+- A stop of a minute or more reported by the Doppler is drawn as one point instead of a wandering cloud
+  (owner trip: 1,152 m of still drawn path became 194 m).
+- Distance and moving time no longer count the drift of a stop: owner trip distance 28.53 -> 27.48 km
+  and moving time 46.9 -> 44.6 min.
+- Indoor recordings at 1 Hz with 7 s drops are no longer cut into many GPX segments: a hole is a segment
+  break only past max(3 x interval, 15 s) (owner trip: 13 segments -> 5).
+- The live distance (notification, Record screen) no longer creeps up during a long indoor stop; it
+  stays within 0.2 % of the distance stored at stop (was up to +5 %).
 
 ## [0.24.0] - 2026-10-13
 ### Added

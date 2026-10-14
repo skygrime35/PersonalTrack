@@ -25,6 +25,10 @@ class SmoothedTrack internal constructor(
      *  to smooth). */
     val eastVelocityMps: DoubleArray,
     val northVelocityMps: DoubleArray,
+    /** The step into entry [i] joins two points of one long stillness ([RunInputs.longStill]), which the
+     *  smoother collapsed to one place: [SmoothedTotals] counts it as a resting pair. False for the first
+     *  point of a run, and for every point of a run too short to smooth. */
+    val longStillStep: BooleanArray,
 ) {
     val size: Int get() = lat.size
 

@@ -23,8 +23,8 @@ import com.personaltrack.stats.smoothing.LiveSmoothedTotals
  * a poor or multipath fix instead of deleting it.
  *
  * **Segments** break only on a real hole: a stored-to-stored gap longer than
- * [SEGMENT_GAP_MULTIPLIER] times the effective request interval (fixes stopped arriving, or arrived
- * past the ceiling), which also covers every auto-pause since a pause lasts at least two minutes, and
+ * [SEGMENT_GAP_MULTIPLIER] times the effective request interval, at least [SEGMENT_GAP_FLOOR_MILLIS]
+ * (fixes stopped arriving, or arrived past the ceiling), which also covers every auto-pause since a pause lasts at least two minutes, and
  * the resume of a completed trip ([seed]'s `forceSegmentBreakOnNextFix`).
  *
  * **Distance and moving time** are those of the smoothed geometry, maintained incrementally by
@@ -112,7 +112,7 @@ class TrackPointProcessor {
                 pendingOutlier = null
                 outlierStreak = 0
             }
-            continuesPrevious = !pendingSegmentBreak && fix.ts - previous.ts <= intervalMillis * SEGMENT_GAP_MULTIPLIER
+            continuesPrevious = !pendingSegmentBreak && fix.ts - previous.ts <= segmentGapMillis(intervalMillis)
             if (!continuesPrevious) currentSegment++
             pendingSegmentBreak = false
         }
@@ -212,8 +212,14 @@ class TrackPointProcessor {
          */
         const val MAX_ACCURACY_METERS = 100f
 
-        /** A stored-to-stored gap past this many effective request intervals is a hole (new segment). */
+        /** A stored-to-stored gap past this many effective request intervals is a hole (new segment)... */
         const val SEGMENT_GAP_MULTIPLIER = 3
+
+        /** ...but never one shorter than this: a fused provider at 1 Hz indoors skips 7 s at a time, which
+         *  three requested intervals (3 s) would shred into one-fix segments. */
+        const val SEGMENT_GAP_FLOOR_MILLIS = 15_000L
+
+        fun segmentGapMillis(intervalMillis: Long): Long = maxOf(intervalMillis * SEGMENT_GAP_MULTIPLIER, SEGMENT_GAP_FLOOR_MILLIS)
 
         /** Consecutive mutually consistent teleports after which the new position is accepted. */
         const val OUTLIER_RECOVERY_STREAK = 2

@@ -142,7 +142,9 @@ _(empty)_
   geometry alone) each fixed the walk (-4.1 % -> -0.1 to -2.6 %) only by drawing stops longer (21 ->
   24-46 m on the stop-and-go walk) or counting stop time as moving (+2 points on the urban drive, +0.5
   on real drives); the synthetic Doppler noise at rest overlaps the walk's dips (`improvement-loop.md`,
-  "TODO §8 pass", step 4). Needs real slow walks and stops.
+  "TODO §8 pass", step 4). **Re-evaluated 2026-10-14** under the recalibrated still Doppler (resting
+  pairs): rejected again, eight real drives/walks gain 0.06-0.47 points of moving time on creeping
+  pairs (`improvement-loop.md`, step 3b). Needs real slow walks and stops.
 
 - [x] **Bench zigzag index rewards cutting corners** (closed 2026-10-12: `zigzag_index_pct` is now the
   mean absolute window excess, weights unchanged, re-baselined on 0.23.0; curves on the car at 7 s now
@@ -164,6 +166,24 @@ _(empty)_
   entry: on the owner's backup 39.7 km of drawn path remained over Doppler-still pairs 15 s apart or
   less (fixes scattering 20-60 m at an optimistic 3-8 m accuracy); the stillness noise needed the first
   pass to find the receiver still, which the scatter prevented.
+
+- [x] **Long Doppler-still windows wandered, distance and moving time counted the drift** (closed
+  2026-10-14: `RunInputs.longStill` collapses a 60 s stillness to a point; `SmoothedTotals.restingPairs`
+  removes a stop's pairs from distance and moving time; `TrackPointProcessor.segmentGapMillis` floors the
+  segment gap at 15 s; `improvement-loop.md`, "Indoor stillness"; ADR 0006 addendum). FLP indoor stops
+  drawn while still 210 -> 15 m and 1094 -> 19 m, distance error mean 82 -> 0.42 %; owner trip still drawn 1,152 -> 194 m,
+  distance 28.53 -> 27.48 km (reference 27.22-27.52), moving time 46.9 -> 44.6 min (reference
+  42.2-43.9, a residue stays). The live-distance side effect is closed too (2026-10-14, step 6 of the
+  same pass): a step inside a long stillness is a resting pair (`SmoothedTrack.longStillStep`), so the
+  live tail stops counting the shift between two windows' collapse points; `live_vs_final_pct` on the
+  two indoor stops 2.70 -> 0.05 % and 2.26 -> 0.21 %, peak above the stored figure during the stops +5.3 and +3.9 -> at most +0.2 %
+  (`LiveTotalsIndoorStopTest`).
+
+- [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
+  manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,
+  heading jitter and distance, and improved no real walk; `improvement-loop.md`, step 4a). The hooks
+  remain visible at the ends of owner walks and in slow corners. Needs a different mechanism (a
+  velocity reset at the dip rather than more noise).
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three

@@ -2,7 +2,11 @@ package com.personaltrack.stats.smoothing
 
 import com.personaltrack.data.db.TrackPointEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 
 class RunInputsTest {
     /** Eastbound at [speed] m/s, one fix every [stepSeconds], with Doppler. */
@@ -26,6 +30,60 @@ class RunInputsTest {
                 )
             }
         return RunInputs(count).apply { load(points, 0, count, TEST_PLANE) }
+    }
+
+    /** At 1 Hz: [seconds] still (Doppler [stillSpeed], fixes drifting east at [driftMps]) between two walks. */
+    private fun stop(
+        seconds: Int,
+        stillSpeed: Float = 0.07f,
+        driftMps: Double = 0.0,
+    ): RunInputs {
+        val points =
+            (0 until seconds + 40).map { second ->
+                val still = second in 20 until 20 + seconds
+                TrackPointEntity(
+                    tripId = 1L,
+                    ts = BASE_TS + second * 1_000L,
+                    lat = TEST_PLANE.latFromNorth(0.0),
+                    lon =
+                        TEST_PLANE.lonFromEast(
+                            1.3 * min(second, 20) + driftMps * (second - 20).coerceIn(0, seconds) + 1.3 * max(0, second - 20 - seconds),
+                        ),
+                    accuracyMeters = 3f,
+                    speedMps = if (still) stillSpeed else 1.3f,
+                    speedAccuracyMps = 0.5f,
+                    bearingDeg = if (still) null else 90f,
+                )
+            }
+        return RunInputs(points.size).apply { load(points, 0, points.size, TEST_PLANE) }
+    }
+
+    @Test
+    fun `a stop the Doppler reports still for over a minute is a long stillness, held by a pure zero-velocity update`() {
+        val inputs = stop(seconds = 120)
+
+        val long = (0 until inputs.length).filter { inputs.longStill[it] }
+        assertEquals(23..136, long.first()..long.last())
+        assertEquals(long.size, long.last() - long.first() + 1)
+        long.forEach {
+            assertEquals(RunInputs.VELOCITY_SPEED_ONLY, inputs.velocityKind[it])
+            assertEquals(0.0, inputs.speed[it], 0.0)
+        }
+        assertEquals(SmoothingModel.LONG_STILL_ACCELERATION_SIGMA.pow(2), inputs.processNoise[80], 1e-15)
+    }
+
+    @Test
+    fun `a stop under a minute keeps the regular stillness`() {
+        val inputs = stop(seconds = 50)
+
+        assertTrue((0 until inputs.length).none { inputs.longStill[it] })
+    }
+
+    @Test
+    fun `a still Doppler on fixes that keep moving is no long stillness`() {
+        val inputs = stop(seconds = 300, driftMps = 1.3)
+
+        assertTrue((0 until inputs.length).none { inputs.longStill[it] })
     }
 
     @Test

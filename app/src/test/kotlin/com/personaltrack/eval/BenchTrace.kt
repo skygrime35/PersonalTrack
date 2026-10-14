@@ -6,6 +6,7 @@ import com.personaltrack.recording.PipelineEvaluationTest
 import com.personaltrack.stats.smoothing.BASE_TS
 import com.personaltrack.stats.smoothing.BadBearingScenarios
 import com.personaltrack.stats.smoothing.BreakPatternScenarios
+import com.personaltrack.stats.smoothing.FlpLikeScenarios
 import com.personaltrack.stats.smoothing.Scenario
 import com.personaltrack.stats.smoothing.StopPatternScenarios
 import com.personaltrack.stats.smoothing.TEST_PLANE
@@ -31,6 +32,8 @@ internal class BenchTrace(
     /** [fixes] are a trip as an older recorder stored it: presented as stored, not replayed through
      *  the current recorder ([Scenario.prerecorded]). */
     val prerecorded: Boolean = false,
+    /** The recorder's auto-pause setting for the replay ([Scenario.autoPause]); real traces keep it on. */
+    val autoPause: Boolean = true,
 )
 
 internal object BenchTraces {
@@ -58,13 +61,13 @@ internal object BenchTraces {
     }
 
     /** The scenarios `PipelineEvaluationTest` replays, then the bad-bearing ones
-     *  ([BadBearingScenarios]), the break patterns ([BreakPatternScenarios]) and the stop patterns
-     *  ([StopPatternScenarios]), as bench traces
-     *  (truth at 10 Hz). */
+     *  ([BadBearingScenarios]), the break patterns ([BreakPatternScenarios]), the stop patterns
+     *  ([StopPatternScenarios]) and the fused-provider-like ones ([FlpLikeScenarios], activity suffixed
+     *  `-flp` so they score as cells of their own), as bench traces (truth at 10 Hz). */
     fun synthetic(): List<BenchTrace> =
         (
             PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios() + BreakPatternScenarios.scenarios() +
-                StopPatternScenarios.scenarios()
+                StopPatternScenarios.scenarios() + FlpLikeScenarios.scenarios()
         ).map(::synthetic)
 
     fun synthetic(scenario: Scenario): BenchTrace {
@@ -82,7 +85,7 @@ internal object BenchTraces {
                     name.startsWith("car") -> "car"
                     name.startsWith("bike") -> "bike"
                     else -> "walk"
-                },
+                } + if (scenario.flp != null) "-flp" else "",
             environment = "synthetic",
             phone = "model",
             provider = "model",
@@ -91,6 +94,7 @@ internal object BenchTraces {
             truthCsv = null,
             fixedIntervalSeconds = scenario.intervalSeconds,
             prerecorded = scenario.prerecorded,
+            autoPause = scenario.autoPause,
         )
     }
 

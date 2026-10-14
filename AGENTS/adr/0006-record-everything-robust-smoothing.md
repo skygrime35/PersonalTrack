@@ -307,3 +307,26 @@ Owner backup, 0.23.0 -> this pass (private replay of the stored trips through th
 aggregates only): needles 17 -> 10 (the 10 left: 5 at driving speed, possibly real; 4 next to a fix
 reporting motion or no speed; 1 three-fix run with a fix without speed), drawn length over pairs whose
 Doppler reads still at both ends 55.4 -> 34.5 km, of which dense (15 s or less) 39.7 -> 18.8 km.
+
+## Addendum (2026-10-14): indoor stillness and moving totals from a real FLP trip
+
+A real 9 h trip recorded with the fused provider (indoor stops of 55 min and 5 h, fixes wandering with a
+constant 3 m accuracy, Doppler near 0.07 m/s) showed three defects, fixed on the bench protocol
+(`DOCS/research/tracking-precision-2/improvement-loop.md`, "Indoor stillness"):
+
+1. **Long stillness** (`RunInputs.longStill`): 60 s of Doppler-still readings with raw drift under 30 m
+   per 60 s gets a pure zero-velocity update and a process noise of 1e-5 m/s^2, so the stop is one point.
+2. **Resting pairs** (`SmoothedTotals.restingPairs`): dense pairs with a still Doppler inside a run of 15 s
+   or more contribute neither distance nor moving time. The run length, not the Doppler alone, is the
+   discriminator: exact-zero Doppler also occurs while still (458 of 741 zeros in the owner trip) and a
+   walker's dips last at most 11 s. A step between two points of one long stillness
+   (`SmoothedTrack.longStillStep`) is resting too, whatever its interval: each live tail window collapses
+   a stop to its own mean, and without it the shift between two windows counted on the stop's sparse
+   pairs (live distance +5.3 % above the stored one during the 55 min FLP stop, now under +0.2 %). Live
+   and final totals share the definition.
+3. **Segment gap floor**: `max(3 x interval, 15 s)` (`TrackPointProcessor.segmentGapMillis`), so 1 Hz
+   indoor drops of 7 s no longer shred the GPX.
+
+Rejected: distance only on moving pairs (broke slow real walks), the slow-walk moving time (again), and
+extra manoeuvre noise at walking reversals. Owner trip (aggregates): still drawn 1,152 -> 194 m, distance
+28.53 -> 27.48 km, moving time 46.9 -> 44.6 min, recorder segments 13 -> 5.

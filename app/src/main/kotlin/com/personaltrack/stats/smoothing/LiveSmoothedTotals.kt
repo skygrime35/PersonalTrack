@@ -16,6 +16,11 @@ import com.personaltrack.data.db.TrackPointEntity
  * [SmoothedTotals.of] of the same points agree to well under 1 % (`LiveSmoothedTotalsTest`,
  * `PipelineEvaluationTest`).
  *
+ * **Stops.** Each tail collapses a long stillness to its own window's mean, so two windows of one
+ * stop put it a few decimetres apart and every frozen pair would count that shift. A step inside a long
+ * stillness is a resting pair ([SmoothedTotals.restingPairs]) in the stored figure too, so the live
+ * value does not grow during a stop (`LiveTotalsIndoorStopTest`).
+ *
  * **Memory.** Only the tail, the overlap history smoothTail reads and the context the bearing tally
  * still needs ([BearingTally.neededFromTs]) are kept, trimmed after every append: a few hundred points
  * at 1 Hz, whatever the trip length.
@@ -71,8 +76,9 @@ class LiveSmoothedTotals {
         // The newest point is never older than the cutoff, so at least one point stays unfrozen.
         var unfrozen = 0
         while (points[unfrozen].ts <= cutoff) unfrozen++
+        val resting = SmoothedTotals.restingPairs(points, track)
         for (i in 1 until points.size) {
-            val distance =
+            val pairDistance =
                 SmoothedTotals.pairDistanceMeters(
                     points[i - 1],
                     track.lat[i - 1],
@@ -83,7 +89,8 @@ class LiveSmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], distance)
+            val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], pairDistance, resting[i])
+            val distance = SmoothedTotals.countedDistance(pairDistance, resting[i])
             if (i < unfrozen) {
                 frozenDistance += distance
                 frozenMoving += moving
@@ -112,6 +119,7 @@ class LiveSmoothedTotals {
         var tailMoving = 0L
         var freezing = true
         var newlyFrozen = 0
+        val resting = SmoothedTotals.restingPairs(buffer, track)
         for (k in 0 until track.size) {
             val i = firstUnfrozen + k
             var distance = 0.0
@@ -120,7 +128,7 @@ class LiveSmoothedTotals {
                 val previousLat = if (k == 0) frozenLat else track.lat[k - 1]
                 val previousLon = if (k == 0) frozenLon else track.lon[k - 1]
                 val previousHeading = if (k == 0) frozenHeading else track.headingDeg(k - 1)
-                distance =
+                val pairDistance =
                     SmoothedTotals.pairDistanceMeters(
                         buffer[i - 1],
                         previousLat,
@@ -131,7 +139,8 @@ class LiveSmoothedTotals {
                         track.lon[k],
                         track.headingDeg(k),
                     )
-                moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], distance)
+                moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance, resting[i - firstUnfrozen])
+                distance = SmoothedTotals.countedDistance(pairDistance, resting[i - firstUnfrozen])
             }
             freezing = freezing && buffer[i].ts <= cutoff
             if (freezing) {

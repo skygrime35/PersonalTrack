@@ -365,3 +365,84 @@ still Doppler while moving would now be held still within 3 fixes of such readin
 traces: every real cell's offset and corners unchanged); the curve distance assumes the smoothed
 headings, so a pair the map curves wrongly is also measured wrongly (at most the arc / chord ratio of
 one pair, a few percent of it).
+
+## Indoor stillness and moving totals from a real FLP trip (2026-10-14, after 0.24.0)
+
+The owner's first preprod trip in ultra-precision (6.9 h, 28 155 fused fixes at 1 Hz, auto-pause off,
+two indoor stops of 55 min and 5 h; private analysis, aggregates only) showed three defects the
+synthetic stops had not: the smoothed line scribbles over each indoor stop (1152 m drawn while still),
+the distance counts that scribble (28.53 km against a Doppler reference of 27.22-27.52 km), and the
+moving time counts its fast moments (46.9 min against 42.2-43.9 min). Their cause is a provider unlike
+the bench's harsh model: indoor fixes wander slowly and smoothly at an optimistic constant 3.0 m, so
+they read as slow motion, while the Doppler at rest is a clean 0.07 m/s bias. Same protocol; step 0
+recalibrates the bench (`bench.md`, scenario addition of 2026-10-14), every later step is scored
+against its baseline: 0.24.0 replayed with the FLP-like scenarios, runs
+`20261014T084716Z-base-0.24.0-flp` (TUNING, SYNTHETIC) and `20261014T084915Z-base-0.24.0-flp-holdout`.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to a fused provider | FLP-like noise profile, four 1 Hz scenarios in cells of their own (`walk-flp`, `car-flp`) | re-baseline | baseline per scenario below |
+
+Baseline per FLP-like scenario (still drawn = drawn length while the truth stood still):
+
+| scenario | still drawn (m) | distance err (%) | moving-time err (%) | segments | cross p95 (m) |
+|---|---|---|---|---|---|
+| indoor stop 55 min, auto-pause off | 209.5 | +38.22 | -3.42 | 36 | 15.71 |
+| indoor stop 5 h, auto-pause off | 1093.8 | +207.51 | -4.13 | 37 | 13.56 |
+| walk, turnarounds and a slow leg | 30.3 | -0.09 | -4.29 | 1 | 2.89 |
+| car, urban U-turn and red light | 1.4 | -0.27 | +0.59 | 1 | 2.54 |
+
+| 1a | indoor still scribbles | `RunInputs.longStill`: a Doppler-still window of 90 s or more gets a pure zero-velocity update and a process noise of 1e-3 m/s^2 | SYNTHETIC 0.9825 | superseded: 55 min stop drawn while still 210 -> 48 m (distance +38.2 -> +5.1 %) |
+| 1b | same | 1a with 1e-4 m/s^2 | SYNTHETIC 0.9701 | superseded: 210 -> 17 m, distance error +4.1 % |
+| 1c | same | 1a with 1e-5 m/s^2 | SYNTHETIC 0.9631 / HOLDOUT 1.0002 | the stop is one point: 5 h stop 1094 -> 19 m (distance +207.5 -> -0.5 %), 55 min 210 -> 15 m (+38.2 -> +0.65 %); TUNING identical to baseline |
+| 1d | same | 1c with the bound lowered to 60 s | 0.9881 decision (TUNING 0.9988) / HOLDOUT 1.0002 | accepted: same collapse; real 1 Hz walks' stops calm a little (TUNING walk 1 s heading jitter 6.46 -> 6.44 deg, distance error 0.56 -> 0.54 %); held-out walks unchanged |
+| 1e | same | 1d with a ramp at the window ends | 0.9882 / 1.0002 | rejected: nothing gained over 1d, more code |
+| 1f | same | 1d plus the drift guard (raw fixes moved over 30 m in any 60 s: not a long stillness) | 0.9881 / 1.0002 | accepted, final state of item 1 (run `it1f`, `it1f-holdout`): hard constraints OK, no gap or spurious break added |
+
+Item 1 result (SYNTHETIC `walk-flp` 1 s): drawn while still 82 -> 65 m on average (210 -> 15 m and 1094 -> 19 m
+on the two indoor stops), distance error mean 82 -> 0.42 %, max 208 -> 0.65 %. Known side effect: the live
+distance (raw tail) still counts the wander until the trip is finalized, so `live_vs_final_max_abs_pct` on those two
+scenarios goes from 36 to 33 and 175 % (the live reading is the unsmoothed one by design).
+
+Item 2, still drift in the distance (baseline: state after step 1f, runs `it1f`, `it1f-holdout`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | distance counts still drift | distance only on pairs that count as moving (smoothed speed >= 0.3 m/s) | 1.0088 / - | rejected: hard constraint, TUNING walk 7 s distance error 0.245 -> 0.519 % (+55 %): slow stretches of a real walk lose their distance; walk 1 s 0.54 -> 0.32 % |
+| 2b | same | none of a pair's distance when the Doppler reads under 0.28 m/s at both ends, whatever the interval | 1.0459 (SYNTHETIC 1.1385) | rejected: same violation (0.245 -> 0.464 %): two readings 7 s apart say nothing of the 7 s |
+| 2c | same | 2b for dense pairs only (2 s or less) | 1.0390 | rejected: SYNTHETIC walk-flp distance error 0.42 -> 5.82 %: its Doppler dips read exactly 0 for 1-11 s while moving, every pair in a dip was dropped |
+| 2d | same | 2c inside runs of still dense pairs lasting 15 s or more (`SmoothedTotals.restingPairs`; the walking dips last up to 11 s, a real stop's Doppler never exceeded 0.235 m/s) | 0.9955 / HOLDOUT 0.9838 | accepted: TUNING walk 1 s distance error 0.54 -> 0.33 %, HOLDOUT walk 1 s 0.66 -> 0.26 %, every other real cell identical; SYNTHETIC walk-flp 0.42 -> 0.65 % (55 min stop +0.65 -> -0.12 %, 5 h stop -0.51 -> -1.74 % i.e. 9 m of a 520 m trace), car-flp 0.27 -> 0.34 %; hard constraints OK |
+
+Item 3, still drift in the moving time (baseline: state after step 2d):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 3a | moving time counts a stop's scribble | a resting pair (item 2d's rule: Doppler under 0.28 m/s at both ends inside a still run of 15 s or more) is not moving, whatever the smoothed line did over it | 1.0000 / 1.0000 (neutral: moving time is not in the composite) | accepted: TUNING drives moving-time error 0.30 -> 0.11, 0.24 -> 0.17, 0.14 -> 0.10 %; FLP 5 h scenario -4.13 -> -4.63 % (its walk's Doppler dips); no other cell changes |
+| 3b | slow-walk moving time (`TODO.md` §8) | 3a plus the rejected 4d candidate: a pair counts as moving from half the speed threshold when the Doppler reads 0.5 m/s or more at both ends | neutral | rejected again: slow walk 1 s -4.14 -> -2.64 % but eight real drives/walks at 1 s and 7 s get +0.06 to +0.47 points of moving time (US Pixel 4: 0.27 -> 0.49 %, 0.29 -> 0.58 %) and the synthetic urban drive without bearing 5.1 -> 7.3 %: the recalibrated still Doppler does not remove the cost on slow stop-and-go traffic, where the Doppler reads above 0.5 m/s at both ends of creeping pairs |
+
+Item 5, segment gap floor (baseline: state after step 3a, run `it3a`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 5 | 1 Hz indoor 7 s drops shred the GPX | `TrackPointProcessor.segmentGapMillis`: a hole is a gap past max(3 x interval, 15 s) | 0.9982 / 1.0000 | accepted: hard constraints OK, no moving gap or spurious break added; SYNTHETIC car 1 s corner mean 5.78 -> 4.70 m and p95 11.24 -> 9.58 m (the 9 s dropout is now bridged by a curve, not cut), walk 1 s corner p95 6.65 -> 5.33 m; zigzag +5.8 % (car 1 s) and +1.4 % (walk 1 s) on SYNTHETIC only; TUNING car 1 s zigzag 0.52 -> 0.53 (+1.4 %, under 5 %); intervals of 5 s and more are unchanged |
+
+Item 4, reversal hooks at walking turnarounds (baseline: state after step 5, runs `it5`, `it1f-holdout`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 4a | hook at a walking turnaround | in `ProcessNoise.load`, a Doppler dip under 0.5 m/s of at most 10 s between two readings whose headings differ by more than 120 degrees gets the manoeuvre noise of the full reversal (3 x (v1 + v2)^2 / dt) | 0.9994 / 0.9838 | rejected: no clean win. SYNTHETIC walk-flp 1 s 1.0 -> 0.983 (zigzag 5.41 %, heading jitter 4.02 deg, distance error 0.62 %), corner mean 2.85 m (-0.4 %); nothing improved on the real walks. The existing excess-change manoeuvre noise already sees the speed drop and the return, a second boost only loosens the line through the dip. Reverted, nothing kept |
+
+Item 6, live distance during an indoor stop (baseline: state after step 5, run `it5`):
+
+The `live_vs_final_max_abs_pct` of 33 and 175 % noted under item 1 was measured before step 5: each 7 s
+drop started a new segment (37 per trace), and the live tail never saw a long stillness across them. At
+`it5` the two indoor stops still ended at +2.70 and +2.26 %. Replayed fix by fix against a one-shot total
+of the same points, the live distance ran up to +5.3 % (55 min) and +3.9 % (5 h) above it, all of it
+gained in the stop's 240 s slow-cadence stretch (fixes 3-8.6 s apart): each tail window collapses the
+stop to its own mean, the frozen pair joins the previous window's collapse point to the current one's,
+and the Doppler rule of step 2d judges dense pairs only, so every sparse pair counted that shift (a few
+decimetres). The full smoothing has one collapse point, hence a near-zero total.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 6a | live total grows during a stop | a step between two points of one long stillness (`SmoothedTrack.longStillStep`, from `RunInputs.longStill`) is a resting pair, whatever its interval, in the live and the stored totals alike | 1.0001 (TUNING 1.0000, SYNTHETIC 1.0002) / HOLDOUT 1.0000 (run `it6-live-still`) | accepted: `live_vs_final_pct` 55 min stop 2.70 -> 0.05 %, 5 h stop 2.26 -> 0.21 %; peak above the one-shot total during the stops +5.3 / +3.9 -> at most +0.2 % (`LiveTotalsIndoorStopTest`); every other case's live gap moves by under 0.21 points, all under 2 % (cells: HOLDOUT walk 7 s 0.48 -> 0.68 %, TUNING walk 7 s 0.15 -> 0.17 %, from real stops where a tail window misses the drift guard's earlier span and reads a long stillness the full trip does not: the live figure reads a little low there, never high; largest case Nantes A9 GP7 @7s -0.48 -> -0.68 %). The stored figure loses the collapse residual of the sparse still pairs: walk-flp distance error 0.65 -> 0.66 % (5 h stop -1.74 -> -1.76 %, 55 min -0.12 -> -0.13 %), the only component that moved; hard constraints OK. Rejected variant: sparse steps only, same stored change and a worse live gap (0.12 / 0.32 %) |
