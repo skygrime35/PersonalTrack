@@ -18,6 +18,7 @@
     <string name="record_resume_new_trip">Neue Strecke</string>
     <string name="record_resume_other">Andere Strecke fortsetzen…</string>
     <string name="record_resume_picker_title">Strecke zum Fortsetzen auswählen</string>
+    <string name="record_resume_picker_empty">Keine Strecke zum Fortsetzen</string>
     <string name="record_approximate_location_warning">Präziser Standort ist deaktiviert — Spuren werden ungenau sein.</string>
     <string name="record_battery_optimization_reminder">Die Akkuoptimierung kann die Aufzeichnung unterbrechen.</string>
 
