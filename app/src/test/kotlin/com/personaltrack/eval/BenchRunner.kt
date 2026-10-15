@@ -15,7 +15,7 @@ import java.io.File
  * - `bench.label`, `bench.commit`: recorded in the reports;
  * - `bench.sets`: comma list among TUNING, HOLDOUT, SYNTHETIC (default: all three);
  * - `bench.intervals`: comma list of request intervals in seconds for the real traces (default
- *   1,7: ultra-precision and the default setting);
+ *   1,3,7: ultra-precision, the owner's 3 s setting and the default);
  * - `bench.only`: optional substring filter on trace ids.
  */
 internal class BenchRunner(
@@ -50,7 +50,7 @@ internal class BenchRunner(
                 label = System.getProperty("bench.label") ?: "run",
                 commit = System.getProperty("bench.commit") ?: "unknown",
                 sets = (System.getProperty("bench.sets") ?: "TUNING,HOLDOUT,SYNTHETIC").split(',').map { it.trim().uppercase() }.toSet(),
-                intervals = (System.getProperty("bench.intervals") ?: "1,7").split(',').map { it.trim().toInt() },
+                intervals = (System.getProperty("bench.intervals") ?: "1,3,7").split(',').map { it.trim().toInt() },
                 only = System.getProperty("bench.only")?.takeIf { it.isNotBlank() },
             )
         }

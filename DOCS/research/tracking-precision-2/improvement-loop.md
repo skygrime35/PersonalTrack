@@ -446,3 +446,19 @@ decimetres). The full smoothing has one collapse point, hence a near-zero total.
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 6a | live total grows during a stop | a step between two points of one long stillness (`SmoothedTrack.longStillStep`, from `RunInputs.longStill`) is a resting pair, whatever its interval, in the live and the stored totals alike | 1.0001 (TUNING 1.0000, SYNTHETIC 1.0002) / HOLDOUT 1.0000 (run `it6-live-still`) | accepted: `live_vs_final_pct` 55 min stop 2.70 -> 0.05 %, 5 h stop 2.26 -> 0.21 %; peak above the one-shot total during the stops +5.3 / +3.9 -> at most +0.2 % (`LiveTotalsIndoorStopTest`); every other case's live gap moves by under 0.21 points, all under 2 % (cells: HOLDOUT walk 7 s 0.48 -> 0.68 %, TUNING walk 7 s 0.15 -> 0.17 %, from real stops where a tail window misses the drift guard's earlier span and reads a long stillness the full trip does not: the live figure reads a little low there, never high; largest case Nantes A9 GP7 @7s -0.48 -> -0.68 %). The stored figure loses the collapse residual of the sparse still pairs: walk-flp distance error 0.65 -> 0.66 % (5 h stop -1.74 -> -1.76 %, 55 min -0.12 -> -0.13 %), the only component that moved; hard constraints OK. Rejected variant: sparse steps only, same stored change and a worse live gap (0.12 / 0.32 %) |
+
+## 3 s cadence with auto-pause from a real FLP trip (2026-10-15, after 0.25.1)
+
+The owner's second preprod trip (0.25.1, 9.5 h, 1 055 fused fixes every 3 s, auto-pause on, eight
+segments; private analysis, aggregates only) showed defects no earlier run could: three false auto-pause
+resumes indoors (segments 1, 2 and 6: 127 fixes, 116 m of smoothed scribble around home), a moving time
+about 5.6 % above its Doppler reference, walking reversal hooks of 4-6 m, and a speed accuracy reported in
+two kinds (a credible 0.1-0.5 m/s, and a pessimistic 0.1-rounded 0.4-4.1 m/s). Same protocol; step 0 adds
+the cadence and the setting to the bench (`bench.md`, interval and scenario addition of 2026-10-15), every
+later step is scored against its baseline: 0.25.1 + the test fix (commit 63dd3fd) replayed with that set,
+run `20261015T201117Z-base-0.25.1-3s` (all three sets, images). The decision score averages every cell, 3 s
+ones included; the "1 s and 7 s cells" line is the composite on the frozen cell set of every earlier run.
+
+| step | item | change | decision / HOLDOUT (1 s and 7 s cells) | result |
+|---|---|---|---|---|
+| 0 | bench blind to 3 s and to auto-pause on FLP fixes | real traces at 1, 3 and 7 s; four FLP-like 3 s scenarios with auto-pause on, one an indoor stop with a 2-fix Doppler glitch | re-baseline (1 s and 7 s cells 1.0000 against `it6-live-still`) | glitch stop: 3 segments, 62.9 m drawn while still, distance +7.1 %; 3 s moving-time error +1.9 / +3.0 % (FLP drives), -5.0 % (FLP walk) |

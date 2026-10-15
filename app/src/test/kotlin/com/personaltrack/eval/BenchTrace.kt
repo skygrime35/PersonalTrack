@@ -62,12 +62,12 @@ internal object BenchTraces {
 
     /** The scenarios `PipelineEvaluationTest` replays, then the bad-bearing ones
      *  ([BadBearingScenarios]), the break patterns ([BreakPatternScenarios]), the stop patterns
-     *  ([StopPatternScenarios]) and the fused-provider-like ones ([FlpLikeScenarios], activity suffixed
-     *  `-flp` so they score as cells of their own), as bench traces (truth at 10 Hz). */
+     *  ([StopPatternScenarios]) and the fused-provider-like ones ([FlpLikeScenarios], at 1 Hz and 3 s, activity
+     *  suffixed `-flp` so they score as cells of their own), as bench traces (truth at 10 Hz). */
     fun synthetic(): List<BenchTrace> =
         (
             PipelineEvaluationTest.scenarios() + BadBearingScenarios.scenarios() + BreakPatternScenarios.scenarios() +
-                StopPatternScenarios.scenarios() + FlpLikeScenarios.scenarios()
+                StopPatternScenarios.scenarios() + FlpLikeScenarios.scenarios() + FlpLikeScenarios.scenarios3s()
         ).map(::synthetic)
 
     fun synthetic(scenario: Scenario): BenchTrace {
