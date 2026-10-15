@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Default trip names (`yyyy-MM-dd HH:mm`) are formatted in the device's time zone instead of UTC; trips created from now on are named in local time, existing names are unchanged.
 
 ## [0.25.1] - 2026-10-15
 ### Added
