@@ -18,9 +18,6 @@
     <string name="waypoint_sheet_remove_media">Quitar contenido multimedia</string>
     <string name="waypoint_media_title_label">Título</string>
     <string name="waypoint_media_description_label">Descripción</string>
-    <string name="waypoint_media_add_photo">Añadir foto</string>
-    <string name="waypoint_media_add_video">Añadir vídeo</string>
-    <string name="waypoint_media_from_gallery">Desde la galería</string>
     <string name="waypoint_sheet_delete">Eliminar</string>
     <string name="waypoint_delete_dialog_title">¿Eliminar punto de referencia?</string>
     <string name="waypoint_delete_dialog_text">Este punto de referencia y sus fotos/vídeos se eliminarán permanentemente. No se puede deshacer.</string>
