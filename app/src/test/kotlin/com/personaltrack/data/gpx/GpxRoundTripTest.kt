@@ -169,4 +169,93 @@ class GpxRoundTripTest {
         assertEquals(2, accuracies.length)
         assertEquals("3", accuracies.item(0).textContent)
     }
+
+    @Test
+    fun `all six extension fields round-trip`() {
+        val trip = TripEntity(id = 1, name = "Full", startTs = 0L, endTs = 0L)
+        val points =
+            listOf(
+                TrackPointEntity(
+                    tripId = 1,
+                    ts = 0L,
+                    lat = 45.0,
+                    lon = 5.0,
+                    altitude = 100.0,
+                    speedMps = 1.5f,
+                    bearingDeg = 90f,
+                    accuracyMeters = 4f,
+                    verticalAccuracyMeters = 2.25f,
+                    speedAccuracyMps = 0.0001f,
+                    provider = "fused",
+                    segment = 0,
+                ),
+            )
+
+        val out = ByteArrayOutputStream()
+        GpxWriter.writeTrip(trip, points, emptyList(), out)
+        val xml = out.toString(Charsets.UTF_8.name())
+
+        assertTrue(xml.contains("<pt:verticalAccuracy>2.25</pt:verticalAccuracy>"))
+        assertTrue(xml.contains("<pt:speedAccuracy>0.0001</pt:speedAccuracy>"))
+        assertTrue(xml.contains("<pt:provider>fused</pt:provider>"))
+        assertFalse(xml.contains("E-"))
+
+        val outcome = GpxParser.parse(ByteArrayInputStream(out.toByteArray()))
+        check(outcome is GpxParseOutcome.Success) { "expected Success, got $outcome" }
+        val parsed = outcome.result.trips.single().points.single()
+        assertEquals(1.5f, parsed.speedMps!!, 0.0001f)
+        assertEquals(90f, parsed.course!!, 0.0001f)
+        assertEquals(4f, parsed.accuracyMeters!!, 0.0001f)
+        assertEquals(2.25f, parsed.verticalAccuracyMeters!!, 0.0001f)
+        assertEquals(0.0001f, parsed.speedAccuracyMps!!, 0.0000001f)
+        assertEquals("fused", parsed.provider)
+    }
+
+    @Test
+    fun `a subset of the new extensions round-trips and writes only the recorded tags`() {
+        val trip = TripEntity(id = 1, name = "Subset", startTs = 0L)
+        val points =
+            listOf(
+                TrackPointEntity(tripId = 1, ts = 0L, lat = 45.0, lon = 5.0, verticalAccuracyMeters = 3f, segment = 0),
+                TrackPointEntity(tripId = 1, ts = 1_000L, lat = 45.0, lon = 5.0, provider = "gps", segment = 0),
+            )
+
+        val out = ByteArrayOutputStream()
+        GpxWriter.writeTrip(trip, points, emptyList(), out)
+        val xml = out.toString(Charsets.UTF_8.name())
+
+        assertFalse(xml.contains("pt:speedAccuracy"))
+        assertFalse(xml.contains("pt:accuracy"))
+        assertFalse(xml.contains("gpxtpx:speed"))
+        assertTrue(xml.contains("<pt:verticalAccuracy>3</pt:verticalAccuracy>"))
+        assertTrue(xml.contains("<pt:provider>gps</pt:provider>"))
+
+        val outcome = GpxParser.parse(ByteArrayInputStream(out.toByteArray()))
+        check(outcome is GpxParseOutcome.Success) { "expected Success, got $outcome" }
+        val parsed = outcome.result.trips.single().points
+        assertEquals(3f, parsed[0].verticalAccuracyMeters!!, 0.0001f)
+        assertNull(parsed[0].provider)
+        assertNull(parsed[1].verticalAccuracyMeters)
+        assertEquals("gps", parsed[1].provider)
+    }
+
+    @Test
+    fun `provider text with markup characters is escaped and stays well-formed`() {
+        val provider = "a&b <c> \"d\" 'e'"
+        val trip = TripEntity(id = 1, name = "Escaped", startTs = 0L)
+        val points = listOf(TrackPointEntity(tripId = 1, ts = 0L, lat = 45.0, lon = 5.0, provider = provider, segment = 0))
+
+        val out = ByteArrayOutputStream()
+        GpxWriter.writeTrip(trip, points, emptyList(), out)
+
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(out.toByteArray()))
+        val providers = document.getElementsByTagNameNS("https://personaltrack.local/gpx/1", "provider")
+        assertEquals(1, providers.length)
+        assertEquals(provider, providers.item(0).textContent)
+
+        val outcome = GpxParser.parse(ByteArrayInputStream(out.toByteArray()))
+        check(outcome is GpxParseOutcome.Success) { "expected Success, got $outcome" }
+        assertEquals(provider, outcome.result.trips.single().points.single().provider)
+    }
 }

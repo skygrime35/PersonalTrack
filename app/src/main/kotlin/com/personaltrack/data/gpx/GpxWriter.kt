@@ -19,7 +19,9 @@ import java.util.TimeZone
  * Per trackpoint, when recorded, the speed and course go into the Garmin TrackPointExtension v2
  * (`gpxtpx:speed` m/s, `gpxtpx:course` degrees) and the horizontal accuracy into the PersonalTrack
  * element `pt:accuracy` (metres). Accuracy is not `<hdop>`: HDOP is unitless, the accuracy is a radius
- * in metres. Extensions come last in each `<trkpt>`, after `<ele>` and `<time>`.
+ * in metres. The vertical accuracy (`pt:verticalAccuracy`, metres), speed accuracy (`pt:speedAccuracy`,
+ * m/s) and location provider (`pt:provider`, escaped text) follow, each only when recorded. Extensions
+ * come last in each `<trkpt>`, after `<ele>` and `<time>`.
  *
  * Serializes what it is handed and decides nothing: callers pass the recorded points run through
  * [com.personaltrack.stats.TrackPresenter.mslCorrected] (see
@@ -31,6 +33,9 @@ object GpxWriter {
     const val SPEED_TAG = "gpxtpx:speed"
     const val COURSE_TAG = "gpxtpx:course"
     const val ACCURACY_TAG = "pt:accuracy"
+    const val VERTICAL_ACCURACY_TAG = "pt:verticalAccuracy"
+    const val SPEED_ACCURACY_TAG = "pt:speedAccuracy"
+    const val PROVIDER_TAG = "pt:provider"
 
     private const val GARMIN_TRACKPOINT_NS = "http://www.garmin.com/xmlschemas/TrackPointExtension/v2"
     private const val PERSONALTRACK_NS = "https://personaltrack.local/gpx/1"
@@ -124,7 +129,7 @@ object GpxWriter {
         out.append("      </trkpt>\n")
     }
 
-    /** Emits `<extensions>` only when at least one of speed, course or accuracy is recorded. */
+    /** Emits `<extensions>` only when at least one per-point extension value is recorded. */
     private fun writeExtensions(
         point: TrackPointEntity,
         out: Appendable,
@@ -132,7 +137,10 @@ object GpxWriter {
         val speed = point.speedMps?.takeIf { it.isFinite() }
         val course = point.bearingDeg?.takeIf { it.isFinite() }
         val accuracy = point.accuracyMeters?.takeIf { it.isFinite() }
-        if (speed == null && course == null && accuracy == null) return
+        val verticalAccuracy = point.verticalAccuracyMeters?.takeIf { it.isFinite() }
+        val speedAccuracy = point.speedAccuracyMps?.takeIf { it.isFinite() }
+        val provider = point.provider?.takeIf { it.isNotBlank() }
+        if (listOf(speed, course, accuracy, verticalAccuracy, speedAccuracy, provider).all { it == null }) return
         out.append("        <extensions>\n")
         if (speed != null || course != null) {
             out.append("          <gpxtpx:TrackPointExtension>\n")
@@ -141,6 +149,11 @@ object GpxWriter {
             out.append("          </gpxtpx:TrackPointExtension>\n")
         }
         accuracy?.let { out.append("          <$ACCURACY_TAG>").append(plain(it)).append("</$ACCURACY_TAG>\n") }
+        verticalAccuracy?.let {
+            out.append("          <$VERTICAL_ACCURACY_TAG>").append(plain(it)).append("</$VERTICAL_ACCURACY_TAG>\n")
+        }
+        speedAccuracy?.let { out.append("          <$SPEED_ACCURACY_TAG>").append(plain(it)).append("</$SPEED_ACCURACY_TAG>\n") }
+        provider?.let { out.append("          <$PROVIDER_TAG>").append(escape(it)).append("</$PROVIDER_TAG>\n") }
         out.append("        </extensions>\n")
     }
 

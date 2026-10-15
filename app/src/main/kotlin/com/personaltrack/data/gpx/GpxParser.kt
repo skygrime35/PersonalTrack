@@ -11,8 +11,9 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * One parsed GPX <trkpt> — `ts` is null when the file carried no <time>. `speedMps`, `course` (degrees)
- * and `accuracyMeters` come from the optional extensions written by [GpxWriter]; null when absent.
+ * One parsed GPX <trkpt> — `ts` is null when the file carried no <time>. `speedMps`, `course` (degrees),
+ * `accuracyMeters`, `verticalAccuracyMeters`, `speedAccuracyMps` and `provider` come from the optional
+ * extensions written by [GpxWriter]; null when absent.
  */
 data class GpxPoint(
     val ts: Long?,
@@ -23,6 +24,9 @@ data class GpxPoint(
     val speedMps: Float? = null,
     val course: Float? = null,
     val accuracyMeters: Float? = null,
+    val verticalAccuracyMeters: Float? = null,
+    val speedAccuracyMps: Float? = null,
+    val provider: String? = null,
 )
 
 /** One parsed GPX <wpt>. */
@@ -156,6 +160,9 @@ object GpxParser {
         var speed: Float? = null
         var course: Float? = null
         var accuracy: Float? = null
+        var verticalAccuracy: Float? = null
+        var speedAccuracy: Float? = null
+        var provider: String? = null
         var event = parser.next()
         while (!(event == XmlPullParser.END_TAG && parser.name == "trkpt")) {
             if (event == XmlPullParser.START_TAG) {
@@ -165,12 +172,15 @@ object GpxParser {
                     GpxWriter.SPEED_TAG -> speed = readText(parser).toFloatOrNull()
                     GpxWriter.COURSE_TAG -> course = readText(parser).toFloatOrNull()
                     GpxWriter.ACCURACY_TAG -> accuracy = readText(parser).toFloatOrNull()
+                    GpxWriter.VERTICAL_ACCURACY_TAG -> verticalAccuracy = readText(parser).toFloatOrNull()
+                    GpxWriter.SPEED_ACCURACY_TAG -> speedAccuracy = readText(parser).toFloatOrNull()
+                    GpxWriter.PROVIDER_TAG -> provider = readText(parser).ifBlank { null }
                 }
             }
             event = parser.next()
         }
         if (lat == null || lon == null) return null
-        return GpxPoint(ts, lat, lon, ele, segmentIndex, speed, course, accuracy)
+        return GpxPoint(ts, lat, lon, ele, segmentIndex, speed, course, accuracy, verticalAccuracy, speedAccuracy, provider)
     }
 
     private fun parseWaypoint(parser: XmlPullParser): GpxWaypoint {

@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Added
+- GPX export/import: per-point `pt:verticalAccuracy`, `pt:speedAccuracy` and `pt:provider`, when recorded.
 
 ## [0.25.0] - 2026-10-14
 ### Fixed
