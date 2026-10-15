@@ -1,0 +1,57 @@
+---
+symptom: "Auto-pause resumes indoors while the phone lies still: short segments of indoor scribble around a stop, distance and moving time counted while stationary (3 s interval, fused provider)"
+domain: recording
+status: fixed
+first_seen: 2026-10-15
+last_seen: 2026-10-15
+---
+# False auto-pause resumes indoors
+
+## Symptom
+Owner's preprod trip of 2026-10-15 (0.25.1, a fix every 3 s, auto-pause on, fused provider; private
+analysis, aggregates only): eight segments where three trips and stops were expected. Three of them
+(127 fixes, 116 m of smoothed scribble) started at home while the phone lay still, two more were short
+blips (in a shop, and at home before the recording stopped). Each resumed the pause on a provider glitch:
+2-3 fixes reading 2-4 m/s (with a pessimistic speed accuracy of 2.7-4.1 m/s) while the positions jumped
+15-45 m, then exact zeros as the positions drifted back; or a drift past the radius on fixes whose own
+Doppler read 0. After a resume, everything until the next pause (2 min later) was stored, and since 0.25
+the held fixes too.
+
+## Location
+`recording/AutoPauseDetector.kt` (resume rules), `recording/FixPipeline.kt` (`departure`).
+
+## Why it matters
+The resume rules were the re-anchor rules: two fixes over 1 m/s, or one fix past twice the drift radius.
+At 3 s two fixes are 6 s, within a glitch's length; the Doppler median of 5 readings (15 s at 3 s) is
+outvoted by a 3-fix burst, so it no longer vetoes the drift. A false resume costs a scribble, a segment
+break on the map, distance (+1.2 % on the trip) and moving time (+5 %).
+
+## Attempts
+- 2026-10-15: a paused resume confirmed over 8 s (a Doppler streak of 3 fixes over 1 m/s, or a drift
+  streak past the radius with 2 fixes past twice it, broken by any fix reading a still Doppler), the
+  departure released from the last held fix within the radius, or from the last still one when none is.
+  The glitches no longer resume, but the bench's real walks regressed past the hard constraints (TUNING
+  walk 1 s corner mean +6.0 %, heading jitter +6.2 %): during the 8 s confirmation a walker leaving round a
+  bend came back within the radius, and the release started there, cutting the start of the departure.
+- 2026-10-15: the departure anchored at the first fix of the confirming streak: walks restored. The
+  release from the last still fix when none is within the radius cut real departures whose Doppler read
+  under 0.5 m/s as the walker set off (OnePlus Nord 2 and Xiaomi 11 at Hervanta: a break added, cross p95
+  10.3 -> 11.7 m at 7 s): dropped. Two more variants (release from the last still fix within the radius;
+  a Doppler streak of moving readings) changed many more real cases both ways: dropped.
+
+## Fix
+`AutoPauseDetector`: while paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS` (8 s): at least
+3 consecutive fixes over 1 m/s, or consecutive fixes past the radius that no still Doppler vetoes (its
+own reading under 0.5 m/s, or the median) with at least 2 past twice the radius. Before a pause the
+reactive rules stay (they only postpone a pause; stricter, they would pause stop-and-go traffic).
+`FixPipeline.departure` starts at the last held fix within the radius at or before the first fix of the
+confirming streak (`departureStartMillis`). Bench: the new FLP glitch stop (3 s, auto-pause on) 3 -> 2
+segments, 62.9 -> 2.2 m drawn while still, distance +7.1 -> +1.7 %; hard constraints held. Owner trip
+replay: 8 -> 3 segments, every false resume gone, both real departures kept (joins 11.6 and 12.6 m from
+the stop). Tests: `AutoPauseDetectorTest`, `FixPipelineTest`.
+
+## Recurrences
+
+## Links
+ADR 0006 addendum of 2026-10-15, `DOCS/research/tracking-precision-2/improvement-loop.md` ("3 s cadence
+with auto-pause", item 1), `DOCS/research/tracking-precision-2/bench.md` (scenario addition of 2026-10-15).

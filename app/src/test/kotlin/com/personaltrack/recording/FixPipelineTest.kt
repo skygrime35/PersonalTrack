@@ -92,28 +92,44 @@ class FixPipelineTest {
         // Paused by now. One more jitter fix at the stop, then a brisk walk away: 17.5 m per fix, so the
         // first one is already past the 15 m drift radius.
         pipeline.onFix(fix(1.0, 147_000L, speed = 0.05f), 7_000L)
-        val departure = (1..3).map { pipeline.onFix(fix(17.5 * it, 147_000L + it * 7_000L, speed = 2.5f), 7_000L) }
+        val departure = (1..4).map { pipeline.onFix(fix(17.5 * it, 147_000L + it * 7_000L, speed = 2.5f), 7_000L) }
 
-        assertTrue(departure[0].autoPaused && departure[0].stored.isEmpty())
-        val resumed = departure[1]
+        assertTrue(departure.take(2).all { it.autoPaused && it.stored.isEmpty() })
+        // Three Doppler fixes over 14 s confirm the departure (8 s at least while paused).
+        val resumed = departure[2]
         assertTrue(!resumed.autoPaused)
-        // The last fix at the stop (1 m), then the first walking fix (17.5 m), then the resuming one.
-        assertEquals(listOf(147_000L, 154_000L, 161_000L), resumed.stored.map { it.point.ts })
+        // The last fix at the stop (1 m), then the walking fixes (17.5, 35 m), then the resuming one.
+        assertEquals(listOf(147_000L, 154_000L, 161_000L, 168_000L), resumed.stored.map { it.point.ts })
         assertEquals(1, resumed.stored.map { it.segment }.distinct().size)
         assertTrue(resumed.stored.first().segment > db.last().segment)
-        assertEquals(1, departure[2].stored.size)
+        assertEquals(1, departure[3].stored.size)
     }
 
     @Test
     fun `the held fixes are bounded, and all of them are released when none is still at the stop`() {
         (0..20).forEach { pipeline.onFix(fix(0.0, it * 7_000L, speed = 0.05f), 7_000L) }
-        // A quiet Doppler vetoes a drift resume: a long creep away stays paused, every fix off the stop.
+        // The stop's quiet Doppler median vetoes a drift resume: a long creep away without any speed stays
+        // paused, every fix off the stop and none reading still.
         val creep = FixPipeline.MAX_HELD_FIXES + 30
-        (1..creep).forEach { pipeline.onFix(fix(20.0 + it, (20 + it) * 7_000L, speed = 0.05f), 7_000L) }
-        val resumed = (1..2).map { pipeline.onFix(fix(20.0 + creep + it, (20 + creep + it) * 7_000L, speed = 1.4f), 7_000L) }.last()
+        (1..creep).forEach { pipeline.onFix(fix(20.0 + it, (20 + it) * 7_000L, speed = null), 7_000L) }
+        val resumed = (1..3).map { pipeline.onFix(fix(20.0 + creep + it, (20 + creep + it) * 7_000L, speed = 1.4f), 7_000L) }.last()
 
         assertTrue(!resumed.autoPaused)
         assertEquals(FixPipeline.MAX_HELD_FIXES + 1, resumed.stored.size)
+    }
+
+    @Test
+    fun `the departure starts at the last fix at the stop before the streak that confirmed the resume`() {
+        (0..45).forEach { pipeline.onFix(fix(0.0, it * 3_000L, speed = 0.05f), 3_000L) }
+        // A slow start round a bend: out to 16 m, back within the radius at 12 m, then away; the Doppler
+        // streak that confirms the resume starts at the 16 m fix, after which the walker is back at 12 m.
+        val east = listOf(5.0, 16.0, 12.0, 20.0, 25.0, 30.0)
+        val outcomes = east.mapIndexed { i, e -> pipeline.onFix(fix(e, 138_000L + i * 3_000L, speed = if (i == 0) 0.4f else 1.3f), 3_000L) }
+
+        // Resumed on the 4th fast fix (9 s after the streak began); the release starts at the 5 m fix,
+        // not at the 12 m one inside the streak.
+        val resumed = outcomes.first { it.stored.isNotEmpty() }
+        assertEquals(listOf(138_000L, 141_000L, 144_000L, 147_000L, 150_000L), resumed.stored.map { it.point.ts })
     }
 
     @Test

@@ -7,6 +7,10 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Auto-pause no longer resumes indoors on a burst of false speed readings: once paused, movement must be
+  confirmed for 8 seconds (owner trip at 3 s: three false resumes at home, 116 m of indoor scribble and
+  their segment breaks are gone; the real departures still start from the stop).
 
 ## [0.25.1] - 2026-10-15
 ### Added

@@ -55,11 +55,17 @@ movement. On the pause edge the jitter stored while waiting out the delay is pur
 before the last point the smoothed geometry shows moving). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
 15.0, ADAPTIVE_ACCURACY_MULTIPLIER = 1.5 * accuracy)`, sustained
 `DEFAULT_PAUSE_AFTER_MILLIS = 120_000L`; Doppler path `DOPPLER_STATIONARY_MPS = 0.5` /
-`DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds, resume needing
-`DOPPLER_RESUME_STREAK = 2` (or `DRIFT_RESUME_STREAK = 2`).
+`DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds; before a pause, a re-anchor
+needs `DOPPLER_RESUME_STREAK = 2` fixes over 1 m/s, 2 fixes in the band past the radius
+(`DRIFT_RESUME_STREAK = 2`) or one past twice the radius. **Resume confirmation** (since 2026-10-15):
+once paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS = 8_000L`, either at least
+`PAUSED_DOPPLER_RESUME_STREAK = 3` consecutive fixes over 1 m/s, or consecutive fixes past the radius, none
+reading a still Doppler (its own under 0.5 m/s, or the median), at least 2 of them past twice the radius: a
+duration, so the same at every interval, longer than the provider's indoor glitches (2-3 fixes at 3 s).
 
 **Departure** — the fixes received during an auto-pause from the last one still within the stop's
-drift radius (`AutoPauseDetector.isWithinDriftRadius`) up to the fix that confirms the resume.
+drift radius (`AutoPauseDetector.isWithinDriftRadius`) at or before the first fix of the streak that
+confirmed the resume (`AutoPauseDetector.departureStartMillis`), up to the fix that confirms it.
 `FixPipeline` holds back the last `MAX_HELD_FIXES = 120` paused fixes and stores the departure first on
 resume, in the new segment, so the trace leaves from the stop instead of starting at the confirming
 fix (0.21.0 lost about 100 m there for a car pulling away at 7 s).
