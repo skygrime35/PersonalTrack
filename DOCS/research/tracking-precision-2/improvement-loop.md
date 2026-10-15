@@ -485,3 +485,9 @@ Owner trip 2026-10-15 after item 2 (same replay): moving time 35.79 -> 35.62 min
 min, +5.3 %). Most of the 3 s excess was the false resumes of item 1: their indoor fixes, stored at 3 s,
 carried a smoothed wander over 0.3 m/s. The 2026-10-13 trip at 1 s: 44.60 min, unchanged to 0.01 min
 (its stop edges are 1 s pairs).
+
+Item 3, the speed accuracy's two kinds (baseline: state after step 2a, run `it2a-c2`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 3a | the fused provider reports its speed accuracy in two kinds: a continuous 0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s (87 % of the owner's 3 s fixes, median 1.5 m/s where the Doppler's own second-difference scatter on steady driving reads 0.41 m/s) | candidate B of the analysis: a 0.1-rounded speed accuracy is capped at the 1.0 m/s fallback (`RunInputs.loadVelocity`) | 1.0000 (every TUNING and SYNTHETIC cell identical) / 1.0002 | rejected (not better under the protocol): only HOLDOUT walk cells move, walk 1 s heading jitter +1.4 % (cell 1.0018), 3 s and 7 s -0.1 to -0.3 %; owner trip at 3 s distance 24.510 -> 24.529 km (Doppler reference 24.391 km), moving time 35.62 -> 35.32 min, drawn while still 135 -> 127 m: no clear gain, and the bench holds no real trace of that provider. Reverted |

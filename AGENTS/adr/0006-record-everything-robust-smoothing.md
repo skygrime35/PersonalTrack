@@ -365,3 +365,7 @@ stays printed, so earlier runs remain comparable).
    cadence-independent run (15 s and 3 still readings at any interval) cost the real walks at 7 s their
    distance (+44 % error, hard constraint), and applied to moving time alone it did not help the FLP-like
    3 s cells (walk -4.7 -> -5.1 to -7.0 %, drive unchanged); `TODO.md` §8.
+3. **The speed accuracy stays as reported.** The fused provider reports two kinds (a continuous
+   0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s that overstates the Doppler's measured scatter of 0.41 m/s
+   about 3.7 times); capping the rounded kind at the 1.0 m/s fallback left every TUNING cell identical,
+   worsened the held-out walks a little (HOLDOUT 1.0002) and moved the owner's trip both ways: rejected.
