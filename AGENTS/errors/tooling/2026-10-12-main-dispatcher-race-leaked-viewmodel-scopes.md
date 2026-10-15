@@ -57,7 +57,8 @@ probe recorded 0.
 - 2026-08-31 (b3497ba): `GlobalMapViewModel.historical` reverted to its own Room subscription so
   construction under `UnconfinedTestDispatcher` does not pull the IO load eagerly. Same: one path
   closed, the scope still leaked.
-- 2026-10-15: instrumentation above confirmed the leak, then the fix below.
+- 2026-10-15: instrumentation above confirmed the leak, then the fix below. First full-suite runs with
+  it: 2 green, the third failed on the unrelated `RecordViewModelTest` race described under Fix.
 
 ## Fix
 
@@ -72,6 +73,11 @@ collector scopes became rule scopes. Production change, behaviour identical: `Ap
 optional `liveTrackScope` (default the former `SupervisorJob() + Dispatchers.Main.immediate`) so
 `RecordViewModelTest` can stop the shared live-track feed with the test. Never fixed by retries or
 `@Ignore`.
+
+Separate race found by the verification runs (third full run, 2026-10-15), not a dispatcher leak:
+`RecordViewModelTest` "lastCompletedTrip mirrors the newest entry of resumableTrips" failed
+`expected:<2> but was:<1>`: it awaited `resumableTrips` then read `lastCompletedTrip`, a second
+`stateIn` hop updated on the Room thread just after. It now awaits `lastCompletedTrip` itself.
 
 ## Recurrences
 

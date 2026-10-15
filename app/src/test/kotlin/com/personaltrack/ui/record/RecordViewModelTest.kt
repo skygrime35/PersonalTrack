@@ -303,10 +303,14 @@ class RecordViewModelTest {
 
             val olderId = container.tripDao.insertTrip(TripEntity(startTs = 0L, endTs = 1_000L, state = TripState.COMPLETED))
             awaitCondition { viewModel.resumableTrips.value.size == 1 }
+            // lastCompletedTrip is a second stateIn hop off resumableTrips, updated on the Room thread
+            // just after it: await it too, or a loaded host reads it one emission behind.
+            awaitCondition { viewModel.lastCompletedTrip.value?.id == olderId }
             assertEquals(olderId, viewModel.lastCompletedTrip.value?.id)
 
             val newerId = container.tripDao.insertTrip(TripEntity(startTs = 5_000L, endTs = 6_000L, state = TripState.COMPLETED))
             awaitCondition { viewModel.resumableTrips.value.size == 2 }
+            awaitCondition { viewModel.lastCompletedTrip.value?.id == newerId }
             assertEquals(newerId, viewModel.lastCompletedTrip.value?.id)
         }
 
