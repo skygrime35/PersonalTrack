@@ -40,7 +40,11 @@ private const val LIVE_TRACK_STOP_TIMEOUT_MILLIS = 5_000L
  * and settings. Engines (recording, map, stats) receive their dependencies
  * from here — never construct their own database instance.
  */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    /** Carries [liveTrack]'s sharing: process-long in production; a test passes a scope it cancels at its end. */
+    private val liveTrackScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) {
     private val appContext = context.applicationContext
     val database: PersonalTrackDatabase = PersonalTrackDatabase.build(context)
     val settings: SettingsRepository = SettingsRepository(context)
@@ -93,7 +97,7 @@ class AppContainer(context: Context) {
         LiveTrackFeed(tripDao, settings.smoothedTracksEnabled, trackPresenter)
             .observe()
             .stateIn(
-                CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                liveTrackScope,
                 SharingStarted.WhileSubscribed(LIVE_TRACK_STOP_TIMEOUT_MILLIS),
                 LiveTrack.NONE,
             )

@@ -15,22 +15,19 @@ import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,32 +52,32 @@ class GlobalMapViewModelTest {
     // scheduler. Kept separate, it's simply discarded with the test instance — nothing to hang.
     private val mainScheduler = TestCoroutineScheduler()
 
+    @get:Rule
+    val main = MainDispatcherRule(UnconfinedTestDispatcher(mainScheduler))
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        main.closeAtEnd(db::close)
         // RecordingControllerImpl.state is RecordingState.snapshot itself (see its own doc) — safe to
         // construct directly against this fresh, empty db, same rationale as RecordViewModelTest's own
         // real AppContainer.recordingController.
         val recordingController = RecordingControllerImpl(application, db.tripDao())
-        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
+        viewModel = main.register(GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController))
         // The live trip is only pulled while uiState is observed (see GlobalMapViewModel.liveState),
         // exactly as GlobalMapScreen always observes it.
-        collectorScope = CoroutineScope(UnconfinedTestDispatcher(mainScheduler) + SupervisorJob())
+        collectorScope = main.scope()
         collectorScope.launch { viewModel.uiState.collect {} }
     }
 
     @After
     fun tearDown() {
-        collectorScope.cancel()
-        db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
-        Dispatchers.resetMain()
     }
 
     private suspend fun completeTrip(

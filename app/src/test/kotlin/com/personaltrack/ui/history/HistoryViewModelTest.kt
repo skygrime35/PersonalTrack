@@ -9,21 +9,17 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
 import com.personaltrack.data.settings.SettingsRepository
-import kotlinx.coroutines.DelicateCoroutinesApi
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,34 +31,33 @@ import java.util.concurrent.TimeUnit
 /**
  * Exercises [HistoryViewModel]'s delegation to [com.personaltrack.data.trips.TripOperations] —
  * rename/delete/split/crop — plus the refusal messages it pushes through [HistoryViewModel.events].
- * [UnconfinedTestDispatcher] as the Main dispatcher lets the `withContext(Dispatchers.IO)` inside
+ * [kotlinx.coroutines.test.UnconfinedTestDispatcher] as the Main dispatcher lets the `withContext(Dispatchers.IO)` inside
  * each call resume its continuation (and any onDone callback) on the real IO thread that finished
  * the work, so a [CountDownLatch] on that callback is enough to synchronize — no Robolectric main
  * looper idling needed.
  */
-@OptIn(DelicateCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HistoryViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    /** Off-Main collectors, as `GlobalScope` gave them, but cancelled and awaited at test end. */
+    private val background = main.scope(Dispatchers.Default)
+
     private lateinit var db: PersonalTrackDatabase
     private lateinit var settings: SettingsRepository
     private lateinit var viewModel: HistoryViewModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        main.closeAtEnd(db::close)
         settings = SettingsRepository(application)
-        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao(), settings)
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
-        Dispatchers.resetMain()
+        viewModel = main.register(HistoryViewModel(application, db.tripDao(), db.waypointDao(), settings))
     }
 
     /**
@@ -145,7 +140,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -207,7 +202,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -247,7 +242,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -318,7 +313,7 @@ class HistoryViewModelTest {
     fun `activeTrip emits the RECORDING trip and null when completed`() {
         // stateIn(WhileSubscribed) only starts collecting the DAO flow once someone subscribes —
         // keep a collector alive for the whole test so `.value` reflects the DB in real time.
-        val job = GlobalScope.launch { viewModel.activeTrip.collect {} }
+        val job = background.launch { viewModel.activeTrip.collect {} }
         runBlocking {
             assertNull(viewModel.activeTrip.value)
 
@@ -366,7 +361,7 @@ class HistoryViewModelTest {
             val raw = db.tripDao().getPoints(tripId)
             settings.setSmoothedTracksEnabled(true)
 
-            val job = GlobalScope.launch { viewModel.observePoints(tripId).collect { emissions.add(it) } }
+            val job = background.launch { viewModel.observePoints(tripId).collect { emissions.add(it) } }
             try {
                 awaitCondition { emissions.lastOrNull()?.let { it.size == raw.size && it != raw } == true }
                 val smoothed = emissions.last()
@@ -395,7 +390,7 @@ class HistoryViewModelTest {
             val raw = db.tripDao().getPoints(tripId)
             settings.setSmoothedTracksEnabled(true)
 
-            val job = GlobalScope.launch { viewModel.events.collect { messages.add(it) } }
+            val job = background.launch { viewModel.events.collect { messages.add(it) } }
             try {
                 viewModel.exportGpx(tripId, Uri.fromFile(file))
                 awaitCondition { messages.isNotEmpty() }

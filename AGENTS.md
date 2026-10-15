@@ -265,6 +265,10 @@ vocabulary: `AGENTS/GLOSSARY.md`.
   `OfflineAreaManager` before imitating that pattern.
 - Engines (`recording/`, `stats/`, `data/gpx`) keep their logic in pure, JVM-testable classes;
   Android glue stays thin. New logic follows that split.
+- A unit test that uses `Dispatchers.Main` (any ViewModel) goes through `MainDispatcherRule`
+  (`app/src/test/.../testing/`): `register` every ViewModel, launch collectors in its `scope()`, close
+  Room via `closeAtEnd` — never a bare `setMain`/`resetMain` (record
+  `AGENTS/errors/tooling/2026-10-12-main-dispatcher-race-leaked-viewmodel-scopes.md`).
 
 ## Known, accepted UX limitations
 
