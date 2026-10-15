@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.2] - 2026-10-15
 ### Fixed
 - Default trip names (`yyyy-MM-dd HH:mm`) are formatted in the device's time zone instead of UTC; trips created from now on are named in local time, existing names are unchanged.
 - Auto-pause no longer resumes indoors on a burst of false speed readings: once paused, movement must be
