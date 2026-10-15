@@ -369,3 +369,9 @@ stays printed, so earlier runs remain comparable).
    0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s that overstates the Doppler's measured scatter of 0.41 m/s
    about 3.7 times); capping the rounded kind at the 1.0 m/s fallback left every TUNING cell identical,
    worsened the held-out walks a little (HOLDOUT 1.0002) and moved the owner's trip both ways: rejected.
+4. **Reversal hooks stay** (`TODO.md` §8): a velocity reset (velocity variance alone on one step) at a
+   Doppler dip between opposite bearings, or at a start from rest, gave no clean bench win (FLP-like walk
+   at 3 s heading jitter +5 to +150 %, FLP-like drive at 3 s 1.054, real walks 1.001-1.002) and did not
+   shrink the synthetic hooks: their overshoot is not carried momentum.
+
+Not changed: the request, priority and sensors (battery unchanged), the composite score.

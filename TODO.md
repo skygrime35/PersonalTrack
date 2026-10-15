@@ -192,7 +192,12 @@ _(empty)_
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,
   heading jitter and distance, and improved no real walk; `improvement-loop.md`, step 4a). The hooks
   remain visible at the ends of owner walks and in slow corners. Needs a different mechanism (a
-  velocity reset at the dip rather than more noise).
+  velocity reset at the dip rather than more noise). **Velocity reset tried 2026-10-15** (`improvement-loop.md`,
+  "3 s cadence with auto-pause", steps 4a-4d): velocity variance alone at a dip between opposite bearings,
+  or at a start from rest, gave no clean win (FLP-like walk at 3 s heading jitter +5 to +150 %, real
+  walks 1.001-1.002) and the synthetic hooks grew slightly (2.68 -> 2.84 m): the overshoot is not carried
+  momentum. Needs a bench metric of the hook itself on real walks with turnarounds (none in the datasets)
+  before another mechanism.
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three

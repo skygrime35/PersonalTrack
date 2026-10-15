@@ -491,3 +491,18 @@ Item 3, the speed accuracy's two kinds (baseline: state after step 2a, run `it2a
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 3a | the fused provider reports its speed accuracy in two kinds: a continuous 0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s (87 % of the owner's 3 s fixes, median 1.5 m/s where the Doppler's own second-difference scatter on steady driving reads 0.41 m/s) | candidate B of the analysis: a 0.1-rounded speed accuracy is capped at the 1.0 m/s fallback (`RunInputs.loadVelocity`) | 1.0000 (every TUNING and SYNTHETIC cell identical) / 1.0002 | rejected (not better under the protocol): only HOLDOUT walk cells move, walk 1 s heading jitter +1.4 % (cell 1.0018), 3 s and 7 s -0.1 to -0.3 %; owner trip at 3 s distance 24.510 -> 24.529 km (Doppler reference 24.391 km), moving time 35.62 -> 35.32 min, drawn while still 135 -> 127 m: no clear gain, and the bench holds no real trace of that provider. Reverted |
+
+Item 4, reversal hooks (`TODO.md` §8; baseline: state after step 2a, run `it2a-c2`). A velocity reset
+injects velocity variance alone on one step (`ConstantVelocityRts.predict`, no position noise), unlike
+step 4a of the 2026-10-14 pass, which raised the white-acceleration noise and loosened the position too.
+Hook size measured on the FLP-like turnaround walk (largest distance of a drawn point within 20 s of a
+truth reversal to the truth path within 30 s): 2.68 / 1.28 m at 1 s, 2.07 / 3.58 m at 3 s before.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 4a | hook at a walking turnaround | velocity reset `(v_before + v_after)^2` on the step into a Doppler dip (under 0.5 m/s, at most 15 s) between two bearings more than 120 deg apart | 1.0058 (SYNTHETIC 1.0192) / - | rejected: SYNTHETIC walk-flp 3 s heading jitter 2.85 -> 7.13 deg; no real trace has such a dip (TUNING identical) |
+| 4b | same | 4a with `max(v_before, v_after)^2` | SYNTHETIC FLP cells 0.9993 / - | rejected: walk-flp 3 s heading jitter +5.2 % (cell 1.0004), walk-flp 1 s 0.9966; the hooks grow a little (2.68 -> 2.84 m at 1 s, 2.07 -> 2.15 m at 3 s): the overshoot is not carried momentum |
+| 4c | hook at a start from rest | velocity reset `v^2` on the step into the first Doppler reading of 1 m/s or more after three still readings | 1.0010 / - | rejected: SYNTHETIC car-flp 3 s 1.054 (heading jitter +7.4 %, corner p95 +5.1 %) |
+| 4d | same | 4c at walking speeds only (1-2.5 m/s) | 1.0000 (TUNING 1.0003; 1 s and 7 s cells 1.0003) / - | rejected: no clean win, TUNING walk 1 s 1.0020 and walk 7 s 1.0010 against walk-flp 1 s 0.9942 |
+
+Four consecutive rejections on item 4: the loop stops (protocol). The hooks stay open in `TODO.md` §8.
