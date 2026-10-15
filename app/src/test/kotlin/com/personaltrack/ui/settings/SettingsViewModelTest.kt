@@ -7,20 +7,13 @@ import com.personaltrack.core.HudMetric
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -35,22 +28,14 @@ class SettingsViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     @get:Rule
+    val main = MainDispatcherRule(testDispatcher)
+
+    @get:Rule
     val tmpFolder = TemporaryFolder()
 
     // The preferencesDataStore delegate is a process-wide singleton; each test gets its own store.
     // Scoped to testDispatcher (not Dispatchers.IO) so advanceUntilIdle() deterministically flushes writes.
-    private val dataStoreScope = CoroutineScope(testDispatcher + SupervisorJob())
-
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-        dataStoreScope.cancel()
-    }
+    private val dataStoreScope = main.scope()
 
     private fun newSettingsRepository(context: Context): SettingsRepository {
         val store =
@@ -65,14 +50,14 @@ class SettingsViewModelTest {
         settings: SettingsRepository,
     ): SettingsViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return SettingsViewModel(settings, BackupManager(context, database))
+        return main.register(SettingsViewModel(settings, BackupManager(context, database)))
     }
 
     @Test
     fun `setIntervalSeconds and setAutoPauseEnabled write through to SettingsRepository`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -84,15 +69,13 @@ class SettingsViewModelTest {
             viewModel.setAutoPauseEnabled(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.autoPauseEnabled.first { !it })
-
-            database.close()
         }
 
     @Test
     fun `setMap3dEnabled writes through to SettingsRepository's map3dEnabled flow`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -101,15 +84,13 @@ class SettingsViewModelTest {
             viewModel.setMap3dEnabled(true)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(true, settings.map3dEnabled.first { it })
-
-            database.close()
         }
 
     @Test
     fun `setHudMetrics writes through to SettingsRepository's hudMetrics flow`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -119,15 +100,13 @@ class SettingsViewModelTest {
             viewModel.setHudMetrics(newMetrics)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(newMetrics, settings.hudMetrics.first { it == newMetrics })
-
-            database.close()
         }
 
     @Test
     fun `setLegendShowUnits writes through to SettingsRepository's legendShowUnits flow`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -136,15 +115,13 @@ class SettingsViewModelTest {
             viewModel.setLegendShowUnits(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.legendShowUnits.first { !it })
-
-            database.close()
         }
 
     @Test
     fun `setMapMenuLabels writes through to SettingsRepository's mapMenuLabels flow`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -153,15 +130,13 @@ class SettingsViewModelTest {
             viewModel.setMapMenuLabels(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.mapMenuLabels.first { !it })
-
-            database.close()
         }
 
     @Test
     fun `setSmoothedTracksEnabled writes through to SettingsRepository's smoothedTracksEnabled flow`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             val settings = newSettingsRepository(context)
             val viewModel = newViewModel(database, settings)
 
@@ -170,15 +145,13 @@ class SettingsViewModelTest {
             viewModel.setSmoothedTracksEnabled(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.smoothedTracksEnabled.first { !it })
-
-            database.close()
         }
 
     @Test
     fun `exportBackup emits ExportSuccess`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             database.openHelper.writableDatabase
             val viewModel = newViewModel(database, newSettingsRepository(context))
 
@@ -191,14 +164,13 @@ class SettingsViewModelTest {
             assertTrue(events.any { it is SettingsEvent.ExportSuccess })
 
             job.cancel()
-            database.close()
         }
 
     @Test
     fun `restoreBackup on an invalid archive emits RestoreInvalid, not a crash`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = PersonalTrackDatabase.build(context)
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
             database.openHelper.writableDatabase
             val viewModel = newViewModel(database, newSettingsRepository(context))
 
@@ -211,6 +183,5 @@ class SettingsViewModelTest {
             assertTrue(events.any { it is SettingsEvent.RestoreInvalid })
 
             job.cancel()
-            database.close()
         }
 }

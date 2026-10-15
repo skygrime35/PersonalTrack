@@ -11,19 +11,17 @@ import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.Granularity
-import kotlinx.coroutines.CoroutineScope
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,27 +44,31 @@ import java.time.ZoneId
  */
 @RunWith(RobolectricTestRunner::class)
 class StatsViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: StatsViewModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, liveSampleMillis = 0L)
+        main.closeAtEnd(db::close)
+        viewModel = newViewModel()
     }
 
     @After
     fun tearDown() {
-        db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
-        Dispatchers.resetMain()
     }
+
+    private fun newViewModel(tripId: Long? = null): StatsViewModel =
+        main.register(StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = tripId, liveSampleMillis = 0L))
 
     private suspend fun seedCompletedTrip(distanceMeters: Double): Long =
         db.tripDao().insertTrip(
@@ -363,7 +365,7 @@ class StatsViewModelTest {
             seedPoint(tripId, ts = 0L, lat = 45.0, lon = 5.0)
             seedPoint(tripId, ts = 5_000L, lat = 45.01, lon = 5.0)
 
-            val sessionViewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = tripId, liveSampleMillis = 0L)
+            val sessionViewModel = newViewModel(tripId)
             awaitCondition { sessionViewModel.sessionSummary.value != null }
 
             val summary = sessionViewModel.sessionSummary.value!!
@@ -378,7 +380,7 @@ class StatsViewModelTest {
     @Test
     fun `sessionSummary is null for a tripId that doesn't exist`() =
         runBlocking {
-            val sessionViewModel = StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = 999L, liveSampleMillis = 0L)
+            val sessionViewModel = newViewModel(999L)
             awaitCondition { sessionViewModel.state.value is StatsUiState.Loaded }
             delay(50)
             assertEquals(null, sessionViewModel.sessionSummary.value)
@@ -399,7 +401,7 @@ class StatsViewModelTest {
                 )
 
             val sessionViewModel =
-                StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
+                newViewModel(recordingTripId)
             val observer = observe(sessionViewModel)
             try {
                 awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
@@ -428,7 +430,7 @@ class StatsViewModelTest {
                     movingTimeMillis = 5_000L,
                 )
             val sessionViewModel =
-                StatsViewModel(db.tripDao(), RecordingState.snapshot, tripId = recordingTripId, liveSampleMillis = 0L)
+                newViewModel(recordingTripId)
             val observer = observe(sessionViewModel)
             awaitCondition { sessionViewModel.sessionSummary.value?.live == true }
 
@@ -454,8 +456,7 @@ class StatsViewModelTest {
 
     /** The live session card only pulls the shared live trip while observed — StatsScreen always
      *  observes it; a bare `.value` read does not count. */
-    private fun observe(viewModel: StatsViewModel): Job =
-        CoroutineScope(Dispatchers.Unconfined).launch { viewModel.sessionSummary.collect {} }
+    private fun observe(viewModel: StatsViewModel): Job = main.scope(Dispatchers.Unconfined).launch { viewModel.sessionSummary.collect {} }
 
     private suspend fun awaitCondition(
         timeoutMs: Long = 5_000,

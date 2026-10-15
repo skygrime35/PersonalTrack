@@ -8,19 +8,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -33,22 +26,14 @@ class SettingsRepositoryTest {
     private val testDispatcher = StandardTestDispatcher()
 
     @get:Rule
+    val main = MainDispatcherRule(testDispatcher)
+
+    @get:Rule
     val tmpFolder = TemporaryFolder()
 
     // The preferencesDataStore delegate is a process-wide singleton; each test gets its own store.
     // Scoped to testDispatcher (not Dispatchers.IO) so advanceUntilIdle() deterministically flushes writes.
-    private val dataStoreScope = CoroutineScope(testDispatcher + SupervisorJob())
-
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-        dataStoreScope.cancel()
-    }
+    private val dataStoreScope = main.scope()
 
     @Test
     fun `coerceInterval maps legacy and current values to the nearest current choice`() {
