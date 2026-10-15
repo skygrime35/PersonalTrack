@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.personaltrack.R
 import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.MapMode
+import com.personaltrack.ui.common.MediaActionRow
 import com.personaltrack.ui.common.PinStyle
 import com.personaltrack.ui.common.WaypointAdvancedSection
 import com.personaltrack.ui.common.WaypointShapeSaver
@@ -115,7 +116,7 @@ internal fun MarkPointContent(
             },
         )
         MediaDraftList(drafts, onDraftsChange, onDiscardCapture)
-        MediaActionRow(hasFix = hasFix, onPhoto = onPhoto, onVideo = onVideo, onGallery = onGallery)
+        MediaActionRow(enabled = hasFix, onPhoto = onPhoto, onVideo = onVideo, onGallery = onGallery)
         // Gated on the fix like every other control here: without one there are no coordinates to
         // relocate from, and Save stays disabled anyway (SPECS must-have 6).
         if (hasFix) {
