@@ -180,6 +180,14 @@ _(empty)_
   two indoor stops 2.70 -> 0.05 % and 2.26 -> 0.21 %, peak above the stored figure during the stops +5.3 and +3.9 -> at most +0.2 %
   (`LiveTotalsIndoorStopTest`).
 
+- [ ] **Resting pairs only exist at 1 Hz** (`SmoothedTotals.DOPPLER_STILL_MAX_PAIR_MILLIS` = 2 s): at the 3 s
+  and 7 s settings a stop's Doppler-still pairs never rest, so its smoothed wander can count as distance
+  and moving time (a long stillness still collapses through `longStillStep`). Evaluated 2026-10-15
+  (`improvement-loop.md`, "3 s cadence with auto-pause", steps 2b-2d): a cadence-independent run (15 s or
+  30 s and 3 still readings) broke real walks' distance at 7 s (+44 %, hard constraint) and, on moving time
+  alone, worsened the FLP-like walk at 3 s (-4.7 -> -5.1 to -7.0 %) for gains at 7 s only. Needs a walk
+  model whose slow turnarounds next to Doppler dips are checked against real 3 s walks.
+
 - [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,
   heading jitter and distance, and improved no real walk; `improvement-loop.md`, step 4a). The hooks

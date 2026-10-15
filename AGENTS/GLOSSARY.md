@@ -43,7 +43,9 @@ along it. A shorter join stays solid. Shows where the path is unknown without le
 `movingTimeContributionMillis(delta)` returns the delta only when `0 <= delta <= 60 s`. Since 0.21 a
 pair within that gate counts only while the smoothed geometry moved over it at
 `SmoothedTotals.MOVING_SPEED_MPS = 0.3` or more (a point without Doppler speed falls back to the gap
-gate alone), so a stop shorter than the auto-pause delay is not moving time. Defined once in
+gate alone), so a stop shorter than the auto-pause delay is not moving time; a **stop-edge pair** (one
+end under 0.3 m/s smoothed, the other at `STOP_EDGE_MOVING_MPS = 2.0` or more, since 2026-10-15) counts
+half its time, the start or stop lying inside it, half way on average. Defined once in
 `stats/smoothing/SmoothedTotals.kt` (see **Smoothed totals**) — never reimplement it locally.
 
 **Max-gap rule** — the 60-second cap above. A pause longer than that contributes zero to moving

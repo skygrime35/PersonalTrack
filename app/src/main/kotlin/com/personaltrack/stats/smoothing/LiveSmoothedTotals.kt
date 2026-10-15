@@ -46,6 +46,7 @@ class LiveSmoothedTotals {
     private var frozenLat = 0.0
     private var frozenLon = 0.0
     private var frozenHeading: Float? = null
+    private var frozenSpeed = 0.0
 
     /** The bearing counts of the history before each tail's window ([BearingTally]). */
     private val tally = BearingTally()
@@ -66,6 +67,7 @@ class LiveSmoothedTotals {
         firstUnfrozen = 0
         frozenDistance = 0.0
         frozenHeading = null
+        frozenSpeed = 0.0
         tally.reset()
         frozenMoving = 0L
         distanceMeters = 0.0
@@ -89,7 +91,15 @@ class LiveSmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val moving = SmoothedTotals.pairMovingMillis(points[i - 1], points[i], pairDistance, resting[i])
+            val moving =
+                SmoothedTotals.pairMovingMillis(
+                    points[i - 1],
+                    points[i],
+                    pairDistance,
+                    resting[i],
+                    track.speedMps[i - 1],
+                    track.speedMps[i],
+                )
             val distance = SmoothedTotals.countedDistance(pairDistance, resting[i])
             if (i < unfrozen) {
                 frozenDistance += distance
@@ -102,6 +112,7 @@ class LiveSmoothedTotals {
             frozenLat = track.lat[unfrozen - 1]
             frozenLon = track.lon[unfrozen - 1]
             frozenHeading = track.headingDeg(unfrozen - 1)
+            frozenSpeed = track.speedMps[unfrozen - 1]
         }
         val windowStart = RobustTrackSmoother.tailWindowStart(points, unfrozen)
         tally.advance(points, windowStart)
@@ -128,6 +139,7 @@ class LiveSmoothedTotals {
                 val previousLat = if (k == 0) frozenLat else track.lat[k - 1]
                 val previousLon = if (k == 0) frozenLon else track.lon[k - 1]
                 val previousHeading = if (k == 0) frozenHeading else track.headingDeg(k - 1)
+                val previousSpeed = if (k == 0) frozenSpeed else track.speedMps[k - 1]
                 val pairDistance =
                     SmoothedTotals.pairDistanceMeters(
                         buffer[i - 1],
@@ -139,8 +151,10 @@ class LiveSmoothedTotals {
                         track.lon[k],
                         track.headingDeg(k),
                     )
-                moving = SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance, resting[i - firstUnfrozen])
-                distance = SmoothedTotals.countedDistance(pairDistance, resting[i - firstUnfrozen])
+                val pairResting = resting[i - firstUnfrozen]
+                moving =
+                    SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance, pairResting, previousSpeed, track.speedMps[k])
+                distance = SmoothedTotals.countedDistance(pairDistance, pairResting)
             }
             freezing = freezing && buffer[i].ts <= cutoff
             if (freezing) {
@@ -149,6 +163,7 @@ class LiveSmoothedTotals {
                 frozenLat = track.lat[k]
                 frozenLon = track.lon[k]
                 frozenHeading = track.headingDeg(k)
+                frozenSpeed = track.speedMps[k]
                 newlyFrozen++
             } else {
                 tailDistance += distance

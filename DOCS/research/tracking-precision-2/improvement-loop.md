@@ -475,3 +475,13 @@ two real departures (home, shop) kept, their joins 11.6 and 12.6 m from the stop
 segment (two fixes at 7.3 and 4.0 m/s with 23-33 m accuracy, then zeros 55 m away, 30 s before the
 recording stopped) no longer resumes either; whether the owner had left is unknown. The 2026-10-13 trip
 (auto-pause off) is unchanged.
+| 2a | moving time high at 3 s and 7 s (stop edges) | candidate C2 of the analysis: a moving pair with one end under 0.3 m/s smoothed and the other at 2 m/s or more counts half its time, in `SmoothedTotals` and `LiveSmoothedTotals` alike | 0.9951 / 1.0003 (neutral: moving time is not in the composite) | accepted (run `it2a-c2`): moving-time error mean, TUNING car 3 s +0.75 -> +0.40 %, 7 s +1.27 -> +0.13 % (mean absolute 1.27 -> 0.60), HOLDOUT car 3 s +0.65 -> +0.26 %, 7 s +0.92 -> -0.06 %, SYNTHETIC car-flp 3 s +2.44 -> +0.40 %, car-flp 1 s +0.59 -> +0.35 %, car 7 s +4.97 -> +2.62 %, bike 7 s +0.05 -> -0.54 %; every walk cell unchanged; distance and shape untouched |
+| 2b | resting pairs never apply at 3 or 7 s (`DOPPLER_STILL_MAX_PAIR_MILLIS` = 2 s) | a cadence-independent run: still pairs of any interval up to 15 s, a run resting from 15 s and 3 still readings, for distance and moving time | 0.9959 / 1.0097 | rejected: TUNING walk 7 s distance error 0.245 -> 0.463 % (+44 %, hard constraint), SYNTHETIC walk-flp 3 s distance -0.78 -> -3.61 %: a real or FLP-like walk's slow stretches and turnarounds next to a Doppler dip read still for 15 s at a sparse cadence |
+| 2c | same | 2b for moving time only (distance keeps the dense rule) | 0.9951 / 1.0003 | rejected on the FLP 3 s cells: walk-flp 3 s moving time -4.73 -> -6.97 %, car-flp 3 s unchanged (+0.40 %); elsewhere TUNING walk 7 s +1.06 -> +0.85 %, SYNTHETIC walk 7 s (dense indoor stops) +9.65 -> +2.94 %; owner trip at 3 s 35.62 -> 34.87 min (Doppler references 35.37-36.27) |
+| 2d | same | 2c with a 30 s run for sparse pairs | 0.9951 / 1.0003 | rejected on the FLP 3 s cells: walk-flp 3 s -4.73 -> -5.06 %, car-flp 3 s unchanged; the gains are at 7 s (TUNING walk +1.06 -> +0.85 %, three real 3-7 s cases 0.3-1.2 points closer); owner trip at 3 s 35.62 -> 35.07 min. The dense rule stays; left open (`TODO.md` §8) |
+
+Owner trip 2026-10-15 after item 2 (same replay): moving time 35.79 -> 35.62 min (Doppler references
+35.37 min with a 31-fix median over 0.3 m/s, 36.27 min with either end over 0.5 m/s; before item 1 38.18
+min, +5.3 %). Most of the 3 s excess was the false resumes of item 1: their indoor fixes, stored at 3 s,
+carried a smoothed wander over 0.3 m/s. The 2026-10-13 trip at 1 s: 44.60 min, unchanged to 0.01 min
+(its stop edges are 1 s pairs).

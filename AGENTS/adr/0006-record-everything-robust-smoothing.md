@@ -355,3 +355,13 @@ stays printed, so earlier runs remain comparable).
    HOLDOUT 1.0003 (one frozen-position A52 case, flagged in the log); owner trip replay 8 -> 3 segments,
    real departures kept 11.6 and 12.6 m from the stop. Rejected: releasing from the last still held fix
    when none lies within the radius (real walkers read under 0.5 m/s as they set off).
+2. **A stop-edge pair counts half its time** (`SmoothedTotals.pairMovingMillis`, `STOP_EDGE_MOVING_MPS`,
+   live and stored alike): a moving pair whose smoothed speed is under 0.3 m/s at one end and 2 m/s or
+   more at the other holds the start (or the stop) somewhere inside, half way on average; counting all of
+   it added half an interval per stop edge. Bench moving-time error, real drives at 7 s +1.27 -> +0.13 %
+   (held out +0.92 -> -0.06 %), at 3 s +0.75 -> +0.40 %, FLP-like drives at 3 s +2.44 -> +0.40 %; walks
+   unchanged (the 2 m/s bound keeps a walker's start whole: without it the FLP-like walk lost moving time).
+   The pair-duration bound of resting pairs (2 s, so no resting pair at 3 or 7 s) was kept: a
+   cadence-independent run (15 s and 3 still readings at any interval) cost the real walks at 7 s their
+   distance (+44 % error, hard constraint), and applied to moving time alone it did not help the FLP-like
+   3 s cells (walk -4.7 -> -5.1 to -7.0 %, drive unchanged); `TODO.md` §8.
