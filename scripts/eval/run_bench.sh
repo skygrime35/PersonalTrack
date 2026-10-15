@@ -9,7 +9,7 @@
 #   GNSS_RUNS        where run directories are created     (/home/ubuntu/data/gnss-bench/runs)
 #   GNSS_VENV        Python venv for the renderer          (/home/ubuntu/data/gnss-bench/venv)
 #   BENCH_SETS       TUNING,HOLDOUT,SYNTHETIC subset       (all three)
-#   BENCH_INTERVALS  request intervals in seconds          (1,7)
+#   BENCH_INTERVALS  request intervals in seconds          (1,3,7)
 #   BENCH_ONLY       substring filter on trace ids         (none)
 #   BENCH_RENDER     all | real | none                     (real)
 #   BENCH_BASELINE   comma list of baseline run directories: print the composite score (score_bench.py)
@@ -34,7 +34,7 @@ mkdir -p "$run"
 
 gradle=("$repo/gradlew" --no-daemon -q -p "$repo" :app:testDebugUnitTest --tests com.personaltrack.eval.BenchRunnerTest
     "-Pbench.runDir=$run" "-Pbench.manifest=$data/manifest.json" "-Pbench.label=$label" "-Pbench.commit=$commit"
-    "-Pbench.sets=${BENCH_SETS:-TUNING,HOLDOUT,SYNTHETIC}" "-Pbench.intervals=${BENCH_INTERVALS:-1,7}"
+    "-Pbench.sets=${BENCH_SETS:-TUNING,HOLDOUT,SYNTHETIC}" "-Pbench.intervals=${BENCH_INTERVALS:-1,3,7}"
     "-Pbench.only=${BENCH_ONLY:-}")
 started=$(date +%s)
 if [[ -n "${GRADLE_LOCK:-}" ]]; then flock "$GRADLE_LOCK" "${gradle[@]}"; else "${gradle[@]}"; fi

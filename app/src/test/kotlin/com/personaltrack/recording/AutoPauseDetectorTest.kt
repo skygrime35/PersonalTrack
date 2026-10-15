@@ -34,10 +34,62 @@ class AutoPauseDetectorTest {
     }
 
     @Test
-    fun `resumes immediately once drift exceeds the threshold`() {
+    fun `a paused detector resumes once a drift past twice the radius has lasted 8 s`() {
         detector.onFix(45.0, 5.0, 0L)
         assertTrue(detector.onFix(45.0, 5.0, 130_000L))
-        assertFalse(detector.onFix(45.0, 5.01, 131_000L))
+        assertTrue(detector.onFix(45.0, 5.01, 131_000L))
+        assertTrue(detector.onFix(45.0, 5.0101, 135_000L))
+        assertFalse(detector.onFix(45.0, 5.0102, 139_000L))
+    }
+
+    @Test
+    fun `before a pause one fix past twice the radius still re-anchors at once`() {
+        detector.onFix(45.0, 5.0, 0L)
+        assertFalse(detector.onFix(45.0, 5.01, 100_000L))
+        assertFalse(detector.onFix(45.0, 5.01, 219_000L))
+    }
+
+    // --- Paused: a provider glitch does not resume (2026-10-15 owner trip, 3 s interval) -----------------
+
+    private fun pausedAt3s(): Long {
+        var ts = 0L
+        while (!detector.onFix(45.0, 5.0, ts, accuracyMeters = 3f, speedMps = 0.07f)) ts += 3_000L
+        return ts
+    }
+
+    @Test
+    fun `a 3-fix Doppler glitch with jumping positions then exact zeros does not resume a pause`() {
+        var ts = pausedAt3s()
+        // 2-4 m/s for 6 s while the positions jump 15, 31 and 45 m, then exact zeros 44-35 m away.
+        val glitch = listOf(15.0 to 2.0f, 31.0 to 3.2f, 45.0 to 4.2f, 44.0 to 0f, 44.0 to 0f, 39.0 to 0f, 35.0 to 0f, 35.0 to 0f)
+        glitch.forEach { (east, speed) ->
+            ts += 3_000L
+            assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(east), ts, accuracyMeters = 3.5f, speedMps = speed))
+        }
+    }
+
+    @Test
+    fun `a walk away from a pause at 3 s resumes within 4 fixes`() {
+        var ts = pausedAt3s()
+        val paused =
+            (1..4).map {
+                ts += 3_000L
+                detector.onFix(45.0, 5.0 + lonOffsetMeters(4.0 * it), ts, accuracyMeters = 3f, speedMps = 1.3f)
+            }
+        assertEquals(listOf(true, true, true, false), paused)
+    }
+
+    @Test
+    fun `while paused a fix reading a still Doppler breaks the drift streak`() {
+        var ts = pausedAt3s()
+        // Past twice the radius for 9 s, but the third fix reads 0: no resume until the streak restarts.
+        val speeds = listOf(1.5f, 0.8f, 0f, 0.8f, 0.8f, 0.8f, 0.8f)
+        val paused =
+            speeds.mapIndexed { i, speed ->
+                ts += 3_000L
+                detector.onFix(45.0, 5.0 + lonOffsetMeters(40.0 + i), ts, accuracyMeters = 3f, speedMps = speed)
+            }
+        assertEquals(listOf(true, true, true, true, true, true, false), paused)
     }
 
     @Test
@@ -225,17 +277,17 @@ class AutoPauseDetectorTest {
         detector.onFix(45.0, 5.0, 0L, accuracyMeters = 15f, speedMps = 0.1f)
         assertTrue(detector.onFix(45.0, 5.0, 120_001L, accuracyMeters = 15f, speedMps = 0.1f))
 
-        // Clear move away: the doppler median still carries the stop's near-zero history, so this uses
-        // two consecutive strong readings (route B) rather than relying on drift alone.
+        // Clear move away: three strong Doppler readings over 8 s confirm the departure from the pause.
         detector.onFix(45.0, 5.01, 121_000L, accuracyMeters = 8f, speedMps = 3.0f)
-        val resumed = detector.onFix(45.0, 5.011, 122_000L, accuracyMeters = 8f, speedMps = 3.0f)
+        detector.onFix(45.0, 5.0105, 125_000L, accuracyMeters = 8f, speedMps = 3.0f)
+        val resumed = detector.onFix(45.0, 5.011, 129_000L, accuracyMeters = 8f, speedMps = 3.0f)
         assertFalse(resumed)
-        assertEquals(122_000L, detector.anchorTimestampMillis)
+        assertEquals(129_000L, detector.anchorTimestampMillis)
 
         // Second stop at the NEW location: candidate-stationary state builds up fresh from its own
-        // anchor (t=122_000), unaffected by the first stop's now-irrelevant anchor at t=0.
-        assertFalse(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 123_000L, accuracyMeters = 8f, speedMps = 0.1f))
-        assertEquals(122_000L, detector.anchorTimestampMillis)
-        assertTrue(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 242_001L, accuracyMeters = 8f, speedMps = 0.1f))
+        // anchor (t=129_000), unaffected by the first stop's now-irrelevant anchor at t=0.
+        assertFalse(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 130_000L, accuracyMeters = 8f, speedMps = 0.1f))
+        assertEquals(129_000L, detector.anchorTimestampMillis)
+        assertTrue(detector.onFix(45.0, 5.011 + lonOffsetMeters(4.0), 249_001L, accuracyMeters = 8f, speedMps = 0.1f))
     }
 }

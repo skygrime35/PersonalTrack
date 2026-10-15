@@ -446,3 +446,83 @@ decimetres). The full smoothing has one collapse point, hence a near-zero total.
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 6a | live total grows during a stop | a step between two points of one long stillness (`SmoothedTrack.longStillStep`, from `RunInputs.longStill`) is a resting pair, whatever its interval, in the live and the stored totals alike | 1.0001 (TUNING 1.0000, SYNTHETIC 1.0002) / HOLDOUT 1.0000 (run `it6-live-still`) | accepted: `live_vs_final_pct` 55 min stop 2.70 -> 0.05 %, 5 h stop 2.26 -> 0.21 %; peak above the one-shot total during the stops +5.3 / +3.9 -> at most +0.2 % (`LiveTotalsIndoorStopTest`); every other case's live gap moves by under 0.21 points, all under 2 % (cells: HOLDOUT walk 7 s 0.48 -> 0.68 %, TUNING walk 7 s 0.15 -> 0.17 %, from real stops where a tail window misses the drift guard's earlier span and reads a long stillness the full trip does not: the live figure reads a little low there, never high; largest case Nantes A9 GP7 @7s -0.48 -> -0.68 %). The stored figure loses the collapse residual of the sparse still pairs: walk-flp distance error 0.65 -> 0.66 % (5 h stop -1.74 -> -1.76 %, 55 min -0.12 -> -0.13 %), the only component that moved; hard constraints OK. Rejected variant: sparse steps only, same stored change and a worse live gap (0.12 / 0.32 %) |
+
+## 3 s cadence with auto-pause from a real FLP trip (2026-10-15, after 0.25.1)
+
+The owner's second preprod trip (0.25.1, 9.5 h, 1 055 fused fixes every 3 s, auto-pause on, eight
+segments; private analysis, aggregates only) showed defects no earlier run could: three false auto-pause
+resumes indoors (segments 1, 2 and 6: 127 fixes, 116 m of smoothed scribble around home), a moving time
+about 5.6 % above its Doppler reference, walking reversal hooks of 4-6 m, and a speed accuracy reported in
+two kinds (a credible 0.1-0.5 m/s, and a pessimistic 0.1-rounded 0.4-4.1 m/s). Same protocol; step 0 adds
+the cadence and the setting to the bench (`bench.md`, interval and scenario addition of 2026-10-15), every
+later step is scored against its baseline: 0.25.1 + the test fix (commit 63dd3fd) replayed with that set,
+run `20261015T201117Z-base-0.25.1-3s` (all three sets, images). The decision score averages every cell, 3 s
+ones included; the "1 s and 7 s cells" line is the composite on the frozen cell set of every earlier run.
+
+| step | item | change | decision / HOLDOUT (1 s and 7 s cells) | result |
+|---|---|---|---|---|
+| 0 | bench blind to 3 s and to auto-pause on FLP fixes | real traces at 1, 3 and 7 s; four FLP-like 3 s scenarios with auto-pause on, one an indoor stop with a 2-fix Doppler glitch | re-baseline (1 s and 7 s cells 1.0000 against `it6-live-still`) | glitch stop: 3 segments, 62.9 m drawn while still, distance +7.1 %; 3 s moving-time error +1.9 / +3.0 % (FLP drives), -5.0 % (FLP walk) |
+| 1a | false auto-pause resumes indoors | while paused, a resume needs a streak lasting 8 s: 3 Doppler fixes over 1 m/s, or fixes past the radius (none reading a still Doppler, own or median) with 2 past twice it; the departure released from the last held fix within the radius, else from the last still one | 0.9955 / 1.0096 | rejected: TUNING walk 1 s corner mean +6.0 %, heading jitter +6.2 % (hard constraint). During the 8 s confirmation a walker leaving round a bend came back within the radius, and the release started there |
+| 1b | same | 1a with the departure taken at or before the first fix of the confirming streak (`AutoPauseDetector.departureStartMillis`) | Hervanta subset only | the walk regressions vanish; the "last still fix" release still cuts real departures (OnePlus Nord 2 at 7 s cross p95 10.30 -> 11.71 m, a break added on the Xiaomi 11 at 1 and 3 s: their Doppler reads under 0.5 m/s as the walker sets off): that part is dropped |
+| 1d | same | 1b without the still-fix release (all held fixes when none is within the radius, as before) | 0.9951 (TUNING 1.0001, SYNTHETIC 0.9834; 1 s and 7 s cells 0.9997) / 1.0003 | accepted (run `it1d-resume`): glitch stop 3 -> 2 segments, drawn while still 62.9 -> 2.2 m, distance error +7.05 -> +1.69 %, cross p95 7.18 -> 3.78 m; a real drive (Pixel 4 XL, 2020-05-21, 1 s) loses a resume while the truth stood still (segments 3 -> 2, drawn while still 13.3 -> 3.1 m); synthetic 4 min stop at 1 s distance +1.16 -> +0.25 %. No gap or spurious break added. HOLDOUT +0.0003, one case: Samsung A52 at Hervanta S3 at 1 s (the bench's frozen-position phone), heading jitter 6.51 -> 7.27 deg, from three fixes within 0.3 m of the stop no longer stored before a departure whose Doppler streak broke on a reading of exactly 1.00 m/s; kept as within noise of a known-broken device (protocol deviation, flagged) |
+| 1e, 1f | same | 1d with the release from the last still fix within the radius (e); a Doppler streak of moving readings (0.5 m/s or more) with 3 over 1 m/s (f) | Hervanta subset only | rejected: 18 and 12 cases changed both ways (Samsung A52 S4 at 1 s heading jitter 26.5 -> 37.1 / 35.0 deg) against 1 for 1d |
+| 1g | departure cut short on the owner trip (below) | 1d plus 2a, the departure extended back over the held fixes just before its start that read a moving Doppler | 0.9941 / 0.9998 | rejected: TUNING walk 1 s heading jitter +16.1 % (hard constraint; Samsung A52 S4 at 1 s 26.5 -> 35.0 deg, its frozen positions before the departure pulled in) |
+
+Owner trip 2026-10-15 after item 1 (replay of its stored fixes through the recorder at 3 s with
+auto-pause, private, aggregates only): segments 8 -> 3, stored fixes 1 020 -> 871, drawn length over
+Doppler-still pairs 229 -> 135 m, distance 24.68 -> 24.51 km (Doppler reference 24.39 km: +1.20 -> +0.49 %),
+moving time 38.18 -> 35.79 min (Doppler reference 36.27 min: +5.3 -> -1.3 %); every false resume gone, the
+two real departures (home, shop) kept, their joins 11.6 and 12.6 m from the stop. One cost: leaving the
+shop, the owner walked 17.8 m (3 fixes, Doppler 0.8-1.0 m/s) back into the radius of the anchor the
+pause began at (the car); the confirming Doppler streak starts at the first fix back inside, so the
+departure starts there and those 17.8 m are a straight 12.6 m join instead (step 1g, which kept them,
+broke a real walk). The trip's last
+segment (two fixes at 7.3 and 4.0 m/s with 23-33 m accuracy, then zeros 55 m away, 30 s before the
+recording stopped) no longer resumes either; whether the owner had left is unknown. The 2026-10-13 trip
+(auto-pause off) is unchanged.
+| 2a | moving time high at 3 s and 7 s (stop edges) | candidate C2 of the analysis: a moving pair with one end under 0.3 m/s smoothed and the other at 2 m/s or more counts half its time, in `SmoothedTotals` and `LiveSmoothedTotals` alike | 0.9951 / 1.0003 (neutral: moving time is not in the composite) | accepted (run `it2a-c2`): moving-time error mean, TUNING car 3 s +0.75 -> +0.40 %, 7 s +1.27 -> +0.13 % (mean absolute 1.27 -> 0.60), HOLDOUT car 3 s +0.65 -> +0.26 %, 7 s +0.92 -> -0.06 %, SYNTHETIC car-flp 3 s +2.44 -> +0.40 %, car-flp 1 s +0.59 -> +0.35 %, car 7 s +4.97 -> +2.62 %, bike 7 s +0.05 -> -0.54 %; every walk cell unchanged; distance and shape untouched |
+| 2b | resting pairs never apply at 3 or 7 s (`DOPPLER_STILL_MAX_PAIR_MILLIS` = 2 s) | a cadence-independent run: still pairs of any interval up to 15 s, a run resting from 15 s and 3 still readings, for distance and moving time | 0.9959 / 1.0097 | rejected: TUNING walk 7 s distance error 0.245 -> 0.463 % (+44 %, hard constraint), SYNTHETIC walk-flp 3 s distance -0.78 -> -3.61 %: a real or FLP-like walk's slow stretches and turnarounds next to a Doppler dip read still for 15 s at a sparse cadence |
+| 2c | same | 2b for moving time only (distance keeps the dense rule) | 0.9951 / 1.0003 | rejected on the FLP 3 s cells: walk-flp 3 s moving time -4.73 -> -6.97 %, car-flp 3 s unchanged (+0.40 %); elsewhere TUNING walk 7 s +1.06 -> +0.85 %, SYNTHETIC walk 7 s (dense indoor stops) +9.65 -> +2.94 %; owner trip at 3 s 35.62 -> 34.87 min (Doppler references 35.37-36.27) |
+| 2d | same | 2c with a 30 s run for sparse pairs | 0.9951 / 1.0003 | rejected on the FLP 3 s cells: walk-flp 3 s -4.73 -> -5.06 %, car-flp 3 s unchanged; the gains are at 7 s (TUNING walk +1.06 -> +0.85 %, three real 3-7 s cases 0.3-1.2 points closer); owner trip at 3 s 35.62 -> 35.07 min. The dense rule stays; left open (`TODO.md` §8) |
+
+Owner trip 2026-10-15 after item 2 (same replay): moving time 35.79 -> 35.62 min (Doppler references
+35.37 min with a 31-fix median over 0.3 m/s, 36.27 min with either end over 0.5 m/s; before item 1 38.18
+min, +5.3 %). Most of the 3 s excess was the false resumes of item 1: their indoor fixes, stored at 3 s,
+carried a smoothed wander over 0.3 m/s. The 2026-10-13 trip at 1 s: 44.60 min, unchanged to 0.01 min
+(its stop edges are 1 s pairs).
+
+Item 3, the speed accuracy's two kinds (baseline: state after step 2a, run `it2a-c2`):
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 3a | the fused provider reports its speed accuracy in two kinds: a continuous 0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s (87 % of the owner's 3 s fixes, median 1.5 m/s where the Doppler's own second-difference scatter on steady driving reads 0.41 m/s) | candidate B of the analysis: a 0.1-rounded speed accuracy is capped at the 1.0 m/s fallback (`RunInputs.loadVelocity`) | 1.0000 (every TUNING and SYNTHETIC cell identical) / 1.0002 | rejected (not better under the protocol): only HOLDOUT walk cells move, walk 1 s heading jitter +1.4 % (cell 1.0018), 3 s and 7 s -0.1 to -0.3 %; owner trip at 3 s distance 24.510 -> 24.529 km (Doppler reference 24.391 km), moving time 35.62 -> 35.32 min, drawn while still 135 -> 127 m: no clear gain, and the bench holds no real trace of that provider. Reverted |
+
+Item 4, reversal hooks (`TODO.md` §8; baseline: state after step 2a, run `it2a-c2`). A velocity reset
+injects velocity variance alone on one step (`ConstantVelocityRts.predict`, no position noise), unlike
+step 4a of the 2026-10-14 pass, which raised the white-acceleration noise and loosened the position too.
+Hook size measured on the FLP-like turnaround walk (largest distance of a drawn point within 20 s of a
+truth reversal to the truth path within 30 s): 2.68 / 1.28 m at 1 s, 2.07 / 3.58 m at 3 s before.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 4a | hook at a walking turnaround | velocity reset `(v_before + v_after)^2` on the step into a Doppler dip (under 0.5 m/s, at most 15 s) between two bearings more than 120 deg apart | 1.0058 (SYNTHETIC 1.0192) / - | rejected: SYNTHETIC walk-flp 3 s heading jitter 2.85 -> 7.13 deg; no real trace has such a dip (TUNING identical) |
+| 4b | same | 4a with `max(v_before, v_after)^2` | SYNTHETIC FLP cells 0.9993 / - | rejected: walk-flp 3 s heading jitter +5.2 % (cell 1.0004), walk-flp 1 s 0.9966; the hooks grow a little (2.68 -> 2.84 m at 1 s, 2.07 -> 2.15 m at 3 s): the overshoot is not carried momentum |
+| 4c | hook at a start from rest | velocity reset `v^2` on the step into the first Doppler reading of 1 m/s or more after three still readings | 1.0010 / - | rejected: SYNTHETIC car-flp 3 s 1.054 (heading jitter +7.4 %, corner p95 +5.1 %) |
+| 4d | same | 4c at walking speeds only (1-2.5 m/s) | 1.0000 (TUNING 1.0003; 1 s and 7 s cells 1.0003) / - | rejected: no clean win, TUNING walk 1 s 1.0020 and walk 7 s 1.0010 against walk-flp 1 s 0.9942 |
+
+Four consecutive rejections on item 4: the loop stops (protocol). The hooks stay open in `TODO.md` §8.
+
+**Final state of the pass** (run `20261015T212758Z-final-autopause-3s`, all three sets, images; scored
+against `20261015T201117Z-base-0.25.1-3s`): decision 0.9951 (TUNING 1.0001, SYNTHETIC 0.9834), on the 1 s
+and 7 s cells 0.9997, HOLDOUT 1.0003 (1 s and 7 s cells 1.0004; the A52 case of step 1d), no hard constraint
+violated, no moving gap or spurious break added. Done: steps 0 (bench), 1d (paused resume confirmed over
+8 s), 2a (stop-edge pairs). Rejected: 2b-2d (cadence-independent resting pairs, `TODO.md` §8), 3a (rounded
+speed accuracy), 4a-4d (velocity reset at reversals and starts, `TODO.md` §8). Moving-time error mean per
+cell, base -> final: TUNING car 1 / 3 / 7 s +0.32 / +0.75 / +1.27 -> +0.25 / +0.40 / +0.13 %, HOLDOUT car
++0.23 / +0.65 / +0.92 -> +0.20 / +0.26 / -0.06 %, SYNTHETIC car-flp 1 / 3 s +0.59 / +2.44 -> +0.35 / +0.40 %,
+walks unchanged; the glitch stop's moving time -4.44 % (+0.83 % before, its false segment offsetting the
+FLP-like walk's usual -4 to -5 %). Images of the glitch stop before and after:
+`synthetic-walk-FLP-like-indoor-stop-15-min-with-a-Doppler-glitch-auto-pause-on@3s.png` in both runs.
+Risks: the 8 s confirmation was set on one owner trip and a synthetic glitch; a provider glitch lasting
+more than 8 s with Doppler over 1 m/s would still resume (none seen); a walker who comes back into the
+stop's radius during the confirmation loses the part of the departure before it (17.8 m on the owner trip).

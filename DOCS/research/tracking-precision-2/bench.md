@@ -18,7 +18,7 @@ Output: `/home/ubuntu/data/gnss-bench/runs/<UTC stamp>-<label>/` with `results.j
 its metrics, its three worst corners and zigzag windows, all aggregates), `summary.md` (the same as
 tables), `tracks/<trace>@<interval>s.csv` (every delivered fix, stored flag, drawn position,
 segment; the line's curve vertices as `stored` 2 rows without a raw position) and `images/<trace>@<interval>s.png`. Knobs (environment variables of `run_bench.sh`):
-`BENCH_SETS` (TUNING, HOLDOUT, SYNTHETIC), `BENCH_INTERVALS` (default `1,7`), `BENCH_ONLY` (trace id
+`BENCH_SETS` (TUNING, HOLDOUT, SYNTHETIC), `BENCH_INTERVALS` (default `1,3,7`), `BENCH_ONLY` (trace id
 substring), `BENCH_RENDER` (`real`, `all`, `none`), `GRADLE_LOCK`. A tuning loop should iterate on
 `BENCH_SETS=TUNING,SYNTHETIC` and look at HOLDOUT only to confirm a change. A full run takes about
 35 MB (7 MB with `BENCH_RENDER=none`) and nothing prunes old runs: the host keeps 3 GB free, so a
@@ -35,9 +35,10 @@ so `testDebugUnitTest` neither reads the datasets nor touches the network.
   with its segment rule), `TripFinalizer` at stop, then the production `TrackPresenter`
   (`RobustTrackSmoother`, the "Smoothed tracks" default) for the drawn trace. Same code as
   `RecordingService.handleFix`; only Room is a list.
-- **Intervals**: every real trace at 1 s (ultra-precision) and 7 s (the default). The logs are 1 Hz;
-  7 s keeps a fix once 6.5 s have elapsed since the last kept one, what `setMinUpdateIntervalMillis`
-  delivers. The synthetic scenarios keep their own interval.
+- **Intervals**: every real trace at 1 s (ultra-precision), 3 s (since 2026-10-15, the owner's setting)
+  and 7 s (the default). The logs are 1 Hz; 7 s keeps a fix once 6.5 s have elapsed since the last kept
+  one (3 s once 2.5 s have), what `setMinUpdateIntervalMillis` delivers. The synthetic scenarios keep
+  their own interval.
 - **Provider caveat**: the app records the fused provider. google-2020 logs carry `Fix,FLP` (used,
   except one drive with GPS only); the two pedestrian datasets only log the GPS provider, which the
   fused provider usually passes through outdoors but may smooth or gate differently.
@@ -180,6 +181,25 @@ directories (comma-separated).
   scenarios, runs `20261014T084716Z-base-0.24.0-flp` (TUNING, SYNTHETIC; FLP images) and
   `20261014T084915Z-base-0.24.0-flp-holdout`. Before: the 55 min / 5 h stops draw 210 / 1094 m while
   still (the real trip: 1152 m over its two stops) and measure +38 / +208 % of distance.
+
+- **Interval and scenario addition (2026-10-15, 3 s cadence with auto-pause, score formula unchanged).**
+  The owner's second preprod trip (0.25.1, 9.5 h, a fix every 3 s, auto-pause on; private analysis,
+  aggregates only) recorded three false auto-pause resumes indoors and a moving time 5.6 % high: a cadence
+  and a setting the bench never replayed. `BENCH_INTERVALS` defaults to `1,3,7` (every real trace at 3 s
+  too: TUNING and HOLDOUT gain car and walk 3 s cells), and `FlpLikeScenarios.scenarios3s()` adds four
+  FLP-like scenarios at 3 s with auto-pause on: the turnaround walk, the U-turn drive, an urban drive with
+  three red lights, and a 15 min indoor stop where, once paused, the provider reads a 2-fix Doppler glitch
+  (2.5 then 3.5 m/s at 3.5-3.8 m accuracy, positions jumping 15 then 30 m) followed by exact zeros while
+  the positions drift back (the real trip's pattern; `FlpFixes` now applies a scenario's `FixEdit`s).
+  They pool into new `walk-flp` and `car-flp` 3 s cells. **Comparability**: the composite formula is
+  unchanged and the decision score now averages every cell, 3 s ones included; `score_bench.py` also
+  prints the composite over the 1 s and 7 s cells alone (`composite DECISION (1 s and 7 s cells)`), the
+  exact cell and scenario set of every earlier run (no 1 s or 7 s scenario was added or changed), so a
+  run before and after this addition is compared on that line. Baseline: 0.25.1 + the test fix (commit
+  63dd3fd) replayed with this set, run `20261015T201117Z-base-0.25.1-3s` (all three sets, images); its
+  1 s and 7 s cells score 1.0000 against the previous accepted state (`20261014T210640Z-it6-live-still`).
+  Before: the glitch stop draws 3 segments and 62.9 m while still (distance +7.1 %); the 3 s cells read a
+  moving-time error of +1.9 / +3.0 % on the FLP drives and -5.0 % on the FLP walk.
 
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its

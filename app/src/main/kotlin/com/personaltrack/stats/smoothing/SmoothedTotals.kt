@@ -55,6 +55,10 @@ object SmoothedTotals {
      */
     const val MOVING_SPEED_MPS = 0.3
 
+    /** Smoothed speed at the moving end of a stop-edge pair from which it counts half its time
+     *  ([pairMovingMillis]). */
+    const val STOP_EDGE_MOVING_MPS = 2.0
+
     /** A Doppler reading under this at both ends of a pair is a receiver at rest (a phone lying still
      *  reads 0.07 m/s with a maximum of 0.235 m/s in the owner's fused trip; a walk's median is 1.33). */
     const val DOPPLER_STILL_MAX_MPS = 0.28f
@@ -91,7 +95,7 @@ object SmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair, resting[i])
+            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair, resting[i], track.speedMps[i - 1], track.speedMps[i])
             distance += countedDistance(pair, resting[i])
             moving += pairMoving
         }
@@ -134,17 +138,29 @@ object SmoothedTotals {
         return Geo.plausibleDistanceMeters(aLat, aLon, a.ts, bLat, bLon, b.ts)
     }
 
-    /** Moving time credited to the consecutive pair ([a], [b]) whose [pairDistanceMeters] is given. */
+    /**
+     * Moving time credited to the consecutive pair ([a], [b]) whose [pairDistanceMeters] is given, the
+     * smoothed geometry moving at [aSpeedMps] and [bSpeedMps] at its ends. A moving pair at a stop's edge
+     * (one end under [MOVING_SPEED_MPS], the other already at [STOP_EDGE_MOVING_MPS] or more) counts half
+     * its time: the start (or the stop) lies somewhere inside the pair, half way on average, and counting
+     * all of it added half an interval per stop edge, which a 3 s or 7 s cadence turns into a few percent
+     * of a drive's moving time (bench: FLP-like drives at 3 s +2.4 -> +0.4 %, real drives at 7 s +1.3 ->
+     * +0.1 %). Under [STOP_EDGE_MOVING_MPS] a walker's pair keeps its full time: halving there too cost
+     * the FLP-like walk moving time it already lacks (-4.1 -> -4.9 % at 1 s).
+     */
     internal fun pairMovingMillis(
         a: TrackPointEntity,
         b: TrackPointEntity,
         pairDistanceMeters: Double,
         resting: Boolean,
+        aSpeedMps: Double,
+        bSpeedMps: Double,
     ): Long {
         val dt = movingTimeContributionMillis(b.ts - a.ts)
         if (!judged(a, b)) return dt
-        if (resting) return 0L
-        return if (movedOver(pairDistanceMeters, dt)) dt else 0L
+        if (resting || !movedOver(pairDistanceMeters, dt)) return 0L
+        val stopEdge = minOf(aSpeedMps, bSpeedMps) < MOVING_SPEED_MPS && maxOf(aSpeedMps, bSpeedMps) >= STOP_EDGE_MOVING_MPS
+        return if (stopEdge) dt / 2 else dt
     }
 
     /**

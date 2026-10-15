@@ -157,15 +157,40 @@ internal class FlpFixes(
                 bearing = (Math.toDegrees(atan2(ve, vn)) + 2.0 * random.nextGaussian() + 720.0) % 360.0
             }
         }
-        return TrackPointEntity(
-            tripId = 1L,
-            ts = BASE_TS + second * 1_000L,
-            lat = TEST_PLANE.latFromNorth(north),
-            lon = TEST_PLANE.lonFromEast(east),
-            accuracyMeters = (if (indoor) INDOOR_ACCURACY else accuracy).toFloat(),
-            speedMps = speed.toFloat(),
-            speedAccuracyMps = profile.speedAccuracy.toFloat(),
-            bearingDeg = bearing?.toFloat(),
+        val fix =
+            TrackPointEntity(
+                tripId = 1L,
+                ts = BASE_TS + second * 1_000L,
+                lat = TEST_PLANE.latFromNorth(north),
+                lon = TEST_PLANE.lonFromEast(east),
+                accuracyMeters = (if (indoor) INDOOR_ACCURACY else accuracy).toFloat(),
+                speedMps = speed.toFloat(),
+                speedAccuracyMps = profile.speedAccuracy.toFloat(),
+                bearingDeg = bearing?.toFloat(),
+            )
+        return scenario.edits.firstOrNull { it.second == second }?.let { edited(fix, it, east, north) } ?: fix
+    }
+
+    /** [fix] moved by [edit]'s offset, with its accuracy and speed when given; an edited speed reports the
+     *  course of the offset's direction (east of north) from [COURSE_MIN_SPEED], as the provider would. */
+    private fun edited(
+        fix: TrackPointEntity,
+        edit: FixEdit,
+        east: Double,
+        north: Double,
+    ): TrackPointEntity {
+        val speed = edit.speed
+        return fix.copy(
+            lat = TEST_PLANE.latFromNorth(north + edit.north),
+            lon = TEST_PLANE.lonFromEast(east + edit.east),
+            accuracyMeters = edit.accuracy?.toFloat() ?: fix.accuracyMeters,
+            speedMps = speed?.toFloat() ?: fix.speedMps,
+            bearingDeg =
+                if (speed == null) {
+                    fix.bearingDeg
+                } else {
+                    Math.toDegrees(atan2(edit.east, edit.north)).toFloat().takeIf { speed >= COURSE_MIN_SPEED }
+                },
         )
     }
 

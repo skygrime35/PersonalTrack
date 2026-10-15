@@ -8,7 +8,8 @@ Cells are the (set, activity, interval) aggregates of results.json. Each compone
 the weighted mean of its known components, a set's score the mean of its cells. Prints the scores,
 the decision score (0.7 TUNING + 0.3 SYNTHETIC when both are present) and every hard-constraint
 violation: a moving or spurious gap more than the baseline in a cell, or a TUNING component more
-than 5 % worse than the baseline.
+than 5 % worse than the baseline. Since the 3 s cells were added (2026-10-15) it also prints the
+composite over the 1 s and 7 s cells alone, the cell set every run before that addition was scored on.
 """
 import json
 import math
@@ -26,6 +27,8 @@ COMPONENTS = {
 GAP_METRICS = ("moving_gaps", "spurious_breaks")
 TOLERANCE = 1.05
 DECISION_WEIGHTS = {"TUNING": 0.7, "SYNTHETIC": 0.3}
+# The cells' intervals before the 3 s addition of 2026-10-15.
+FROZEN_INTERVALS = (1, 7)
 
 
 def cells(path):
@@ -72,9 +75,11 @@ def main():
     for path in sys.argv[2:]:
         base.update(cells(path))
     scores, violations, ratios = score(run, base)
-    by_set = {}
+    by_set, frozen = {}, {}
     for key, value in scores.items():
         by_set.setdefault(key[0], []).append(value)
+        if key[2] in FROZEN_INTERVALS:
+            frozen.setdefault(key[0], []).append(value)
     print("| cell | score | " + " | ".join(COMPONENTS) + " |")
     print("|---" * (len(COMPONENTS) + 2) + "|")
     for key, value in scores.items():
@@ -86,6 +91,13 @@ def main():
     if all(name in set_scores for name in DECISION_WEIGHTS):
         decision = sum(weight * set_scores[name] for name, weight in DECISION_WEIGHTS.items())
         print(f"composite DECISION: {decision:.4f}")
+    if frozen != by_set:
+        frozen_scores = {name: sum(values) / len(values) for name, values in frozen.items()}
+        for name, value in sorted(frozen_scores.items()):
+            print(f"composite {name} (1 s and 7 s cells): {value:.4f}")
+        if all(name in frozen_scores for name in DECISION_WEIGHTS):
+            decision = sum(weight * frozen_scores[name] for name, weight in DECISION_WEIGHTS.items())
+            print(f"composite DECISION (1 s and 7 s cells): {decision:.4f}")
     print("hard constraints: " + ("OK" if not violations else f"{len(violations)} violation(s)"))
     for line in violations:
         print(f"  VIOLATION {line}")

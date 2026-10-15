@@ -330,3 +330,48 @@ constant 3 m accuracy, Doppler near 0.07 m/s) showed three defects, fixed on the
 Rejected: distance only on moving pairs (broke slow real walks), the slow-walk moving time (again), and
 extra manoeuvre noise at walking reversals. Owner trip (aggregates): still drawn 1,152 -> 194 m, distance
 28.53 -> 27.48 km, moving time 46.9 -> 44.6 min, recorder segments 13 -> 5.
+
+## Addendum (2026-10-15): a 3 s trip with auto-pause on a fused provider
+
+The owner's second preprod trip (0.25.1, 9.5 h, a fix every 3 s, auto-pause on; private analysis,
+aggregates only) showed what the 1 s trip without auto-pause could not. Same bench protocol
+(`DOCS/research/tracking-precision-2/improvement-loop.md`, "3 s cadence with auto-pause"), after an
+interval and scenario addition: every real trace also at 3 s, and FLP-like 3 s scenarios with auto-pause
+on, one an indoor stop with a provider glitch (`bench.md`; the composite over the frozen 1 s and 7 s cells
+stays printed, so earlier runs remain comparable).
+
+1. **A paused detector resumes only on movement confirmed over 8 s** (`AutoPauseDetector`,
+   `RESUME_CONFIRM_MILLIS`). Indoors the provider read 2-3 fixes at 2-4 m/s while the positions jumped
+   15-45 m, then exact zeros: the reactive rules (two fixes over 1 m/s, one fix past twice the radius)
+   resumed three times at home and stored the indoor wander (127 fixes, 116 m of scribble, a segment break
+   each). Once paused, a resume needs at least 3 fixes over 1 m/s, or fixes past the radius that no still
+   Doppler vetoes (the fix's own reading, not only the median) with 2 past twice it, either streak lasting
+   8 s: a duration, the same at every interval. Before a pause the reactive rules stay, since they only
+   postpone it. The departure (ADR addendum of 2026-10-12) starts at the last held fix within the radius
+   at or before the first fix of the confirming streak (`departureStartMillis`): with the confirmation
+   taking longer, a walker leaving round a bend could be back inside the radius meanwhile, and the bench's
+   walks lost their start (TUNING walk 1 s corner mean +6 %, rejected first version). Bench: glitch stop
+   drawn while still 62.9 -> 2.2 m, distance +7.1 -> +1.7 %; decision 0.9951 (1 s and 7 s cells 0.9997),
+   HOLDOUT 1.0003 (one frozen-position A52 case, flagged in the log); owner trip replay 8 -> 3 segments,
+   real departures kept 11.6 and 12.6 m from the stop. Rejected: releasing from the last still held fix
+   when none lies within the radius (real walkers read under 0.5 m/s as they set off).
+2. **A stop-edge pair counts half its time** (`SmoothedTotals.pairMovingMillis`, `STOP_EDGE_MOVING_MPS`,
+   live and stored alike): a moving pair whose smoothed speed is under 0.3 m/s at one end and 2 m/s or
+   more at the other holds the start (or the stop) somewhere inside, half way on average; counting all of
+   it added half an interval per stop edge. Bench moving-time error, real drives at 7 s +1.27 -> +0.13 %
+   (held out +0.92 -> -0.06 %), at 3 s +0.75 -> +0.40 %, FLP-like drives at 3 s +2.44 -> +0.40 %; walks
+   unchanged (the 2 m/s bound keeps a walker's start whole: without it the FLP-like walk lost moving time).
+   The pair-duration bound of resting pairs (2 s, so no resting pair at 3 or 7 s) was kept: a
+   cadence-independent run (15 s and 3 still readings at any interval) cost the real walks at 7 s their
+   distance (+44 % error, hard constraint), and applied to moving time alone it did not help the FLP-like
+   3 s cells (walk -4.7 -> -5.1 to -7.0 %, drive unchanged); `TODO.md` §8.
+3. **The speed accuracy stays as reported.** The fused provider reports two kinds (a continuous
+   0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s that overstates the Doppler's measured scatter of 0.41 m/s
+   about 3.7 times); capping the rounded kind at the 1.0 m/s fallback left every TUNING cell identical,
+   worsened the held-out walks a little (HOLDOUT 1.0002) and moved the owner's trip both ways: rejected.
+4. **Reversal hooks stay** (`TODO.md` §8): a velocity reset (velocity variance alone on one step) at a
+   Doppler dip between opposite bearings, or at a start from rest, gave no clean bench win (FLP-like walk
+   at 3 s heading jitter +5 to +150 %, FLP-like drive at 3 s 1.054, real walks 1.001-1.002) and did not
+   shrink the synthetic hooks: their overshoot is not carried momentum.
+
+Not changed: the request, priority and sensors (battery unchanged), the composite score.

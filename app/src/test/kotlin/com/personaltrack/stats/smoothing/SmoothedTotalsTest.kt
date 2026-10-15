@@ -62,8 +62,19 @@ class SmoothedTotalsTest {
     fun `a resting pair is no moving time however far the smoothed line moved over it`() {
         val a = point(0.0, 0, speed = 0.07f)
         val b = point(0.0, 1, speed = 0.07f)
-        assertEquals(1_000L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = false))
-        assertEquals(0L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = true))
+        assertEquals(1_000L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = false, 1.0, 1.0))
+        assertEquals(0L, SmoothedTotals.pairMovingMillis(a, b, 1.0, resting = true, 1.0, 1.0))
+    }
+
+    @Test
+    fun `a moving pair at a stop edge counts half its time, from the driving speed only`() {
+        val a = point(0.0, 0, speed = 0.1f)
+        val b = point(0.0, 3, speed = 4.0f)
+        assertEquals(1_500L, SmoothedTotals.pairMovingMillis(a, b, 6.0, resting = false, 0.1, 4.0))
+        assertEquals(1_500L, SmoothedTotals.pairMovingMillis(b, a.copy(ts = b.ts + 3_000L), 6.0, resting = false, 4.0, 0.1))
+        // A walker setting off (1.3 m/s) and a pair moving throughout keep their full time.
+        assertEquals(3_000L, SmoothedTotals.pairMovingMillis(a, b, 2.0, resting = false, 0.1, 1.3))
+        assertEquals(3_000L, SmoothedTotals.pairMovingMillis(a, b, 12.0, resting = false, 3.0, 4.0))
     }
 
     @Test

@@ -75,8 +75,14 @@ class FixPipeline(
 
     /**
      * The held fixes from the departure on: from the last one still within the stop's drift radius
-     * (inclusive, so the new run starts at the stop itself), or all of them when none is. The pause
-     * resumes only once movement is confirmed (two Doppler fixes, or a drift past twice the radius),
+     * (inclusive, so the new run starts at the stop itself) up to the first fix of the streak that
+     * confirmed the resume ([AutoPauseDetector.departureStartMillis]: since the confirmation takes 8 s, a
+     * walker leaving slowly or round a bend can be back within the radius in the meantime, and the
+     * departure must not start there); all of them when none is. Starting instead from the last held fix
+     * reading a still Doppler when none is within the radius was tried and rejected (2026-10-15): real
+     * walkers' Doppler reads under 0.5 m/s as they set off, and the bench's Hervanta walks lost the start
+     * of their departures. The pause resumes only once movement is confirmed (see [AutoPauseDetector], over
+     * 8 s since 2026-10-15),
      * and 0.21.0 stored nothing before that confirmation: the walk or drive from the stop to the
      * resuming fix (about 100 m for a car pulling away at the default 7 s interval, in the
      * `TraceContinuityTest` replay) was missing from the trace and from the distance. The segment
@@ -85,7 +91,8 @@ class FixPipeline(
      * time, as any travel does.
      */
     private fun departure(): List<TrackPointProcessor.RawFix> {
-        val start = held.indexOfLast { it.atStop }.coerceAtLeast(0)
+        val since = autoPause.departureStartMillis
+        val start = held.indexOfLast { it.atStop && it.fix.ts <= since }.coerceAtLeast(0)
         return held.drop(start).map { it.fix }
     }
 
@@ -125,7 +132,7 @@ class FixPipeline(
 
     companion object {
         /** Held-back fixes kept while paused: 2 min at 1 s, 14 min at 7 s, far more than a departure
-         *  takes to confirm (two fixes by Doppler, about 20-50 s by drift at a slow walk). */
+         *  takes to confirm (8 s and three fixes by Doppler, about 20-50 s by drift at a slow walk). */
         const val MAX_HELD_FIXES = 120
     }
 }

@@ -9,6 +9,11 @@ bumped together by `scripts/bump.sh`.
 ## [Unreleased]
 ### Fixed
 - Default trip names (`yyyy-MM-dd HH:mm`) are formatted in the device's time zone instead of UTC; trips created from now on are named in local time, existing names are unchanged.
+- Auto-pause no longer resumes indoors on a burst of false speed readings: once paused, movement must be
+  confirmed for 8 seconds (owner trip at 3 s: three false resumes at home, 116 m of indoor scribble and
+  their segment breaks are gone; the real departures still start from the stop).
+- Moving time no longer counts the whole interval at each start and stop of a drive: at 3 s or 7 s a
+  drive's moving time read 1-2.5 % high on the bench, now within 0.4 %.
 
 ## [0.25.1] - 2026-10-15
 ### Added

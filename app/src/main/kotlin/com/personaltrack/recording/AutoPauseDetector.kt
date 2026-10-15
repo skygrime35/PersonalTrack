@@ -28,6 +28,19 @@ import com.personaltrack.core.Geo
  * still vetoes both the immediate and the streak path — a lone drift spike never overrides a quiet
  * Doppler reading.
  *
+ * **Resuming from a pause is stricter than re-anchoring** (since 2026-10-15). Indoors the fused provider
+ * sometimes reads a burst of 2-4 m/s for 2-3 fixes with the positions jumping 15-45 m, then exact zeros
+ * while the positions drift back; at a 3 s interval the 2-fix Doppler streak lasted 6 s and one fix past
+ * twice the radius re-anchored, so a real trip resumed three times at home and stored its indoor wander.
+ * While paused, movement must therefore be *confirmed over [RESUME_CONFIRM_MILLIS]*: a Doppler streak of
+ * at least [PAUSED_DOPPLER_RESUME_STREAK] fixes lasting that long, or a drift streak (consecutive fixes
+ * past the radius, none reading a still Doppler of its own or by the median) lasting that long with at
+ * least [DRIFT_RESUME_STREAK] fixes past twice the radius. A duration rather than a count of fixes: a
+ * glitch is a time phenomenon of the provider's filter, and two fixes mean 1 s at ultra-precision but 14 s
+ * at 7 s. The later confirmation costs no trace, since [FixPipeline] stores the departure it held back.
+ * Before the pause the reactive rules stay: they only re-anchor, i.e. postpone a pause, and a stricter
+ * re-anchor would pause stop-and-go traffic between short moves.
+ *
  * This detector only decides *pausing* (and the purge of the jitter stored while waiting for it,
  * see [anchorTimestampMillis]; and, through [isWithinDriftRadius], where a departure from the pause
  * began). Since 0.21 it no longer decides what is stored before the pause:
@@ -35,8 +48,9 @@ import com.personaltrack.core.Geo
  * shredded a slow walk into single-point segments (ADR 0006).
  *
  * The Doppler median contradiction also still blocks resuming outright, and — independently — two
- * consecutive fixes reporting real Doppler speed (> [DOPPLER_RESUME_MPS]) resume on their own even if
- * the position itself has not visibly drifted yet (GPS position lagging behind a real velocity
+ * consecutive fixes reporting real Doppler speed (> [DOPPLER_RESUME_MPS]) re-anchor on their own before a
+ * pause (a paused detector needs the confirmation above) even if the position itself has not visibly
+ * drifted yet (GPS position lagging behind a real velocity
  * reading). Because drift is always measured from the fixed anchor (not fix-to-fix), any sustained real
  * movement — even slow walking — accumulates drift past the radius, then past the ambiguous band, well
  * within [pauseAfterMillis], so genuine motion is never permanently mistaken for standing still; see
@@ -50,10 +64,19 @@ class AutoPauseDetector(
     private var anchorLon: Double? = null
     private var anchorTs: Long = 0L
     private var highSpeedStreak: Int = 0
+    private var highSpeedSinceTs: Long = 0L
     private var driftStreak: Int = 0
+    private var departureSinceTs: Long = 0L
+    private var departureFixes: Int = 0
+    private var departureBeyondBand: Int = 0
     private val recentSpeedsMps = ArrayDeque<Double>()
 
     var isPaused: Boolean = false
+        private set
+
+    /** Timestamp of the first fix of the streak that confirmed the last resume from a pause: where
+     *  [FixPipeline] looks for the departure among the fixes it held (see the class doc). */
+    var departureStartMillis: Long = 0L
         private set
 
     /** Timestamp of the current stationary anchor — the point storage should be truncated back to
@@ -92,11 +115,17 @@ class AutoPauseDetector(
         val ambiguousMovement = drift > adaptiveDriftThreshold && drift < ambiguousBandUpperBound && !stationaryByDoppler
 
         driftStreak = if (ambiguousMovement) driftStreak + 1 else 0
-        highSpeedStreak = if (speedMps != null && speedMps > DOPPLER_RESUME_MPS) highSpeedStreak + 1 else 0
-        val resumesByDrift = obviousMovement || driftStreak >= DRIFT_RESUME_STREAK
-        val resumesByDoppler = highSpeedStreak >= DOPPLER_RESUME_STREAK
+        countHighSpeed(speedMps, ts)
+        val stillFix = speedMps != null && speedMps < DOPPLER_STATIONARY_MPS
+        countDeparture(drift > adaptiveDriftThreshold && !stationaryByDoppler && !stillFix, drift >= ambiguousBandUpperBound, ts)
+        val resumes =
+            if (isPaused) {
+                confirmedDepartureSince(ts)?.also { departureStartMillis = it } != null
+            } else {
+                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK || highSpeedStreak >= DOPPLER_RESUME_STREAK
+            }
 
-        if (resumesByDrift || resumesByDoppler) {
+        if (resumes) {
             confirmResume(lat, lon, ts)
         } else if (ts - anchorTs >= pauseAfterMillis) {
             isPaused = true
@@ -127,7 +156,50 @@ class AutoPauseDetector(
         isPaused = false
         highSpeedStreak = 0
         driftStreak = 0
+        departureFixes = 0
+        departureBeyondBand = 0
         recentSpeedsMps.clear()
+    }
+
+    private fun countHighSpeed(
+        speedMps: Float?,
+        ts: Long,
+    ) {
+        if (speedMps == null || speedMps <= DOPPLER_RESUME_MPS) {
+            highSpeedStreak = 0
+            return
+        }
+        if (highSpeedStreak == 0) highSpeedSinceTs = ts
+        highSpeedStreak++
+    }
+
+    /** The paused departure streak: consecutive fixes past the drift radius that no still Doppler vetoes. */
+    private fun countDeparture(
+        pastRadius: Boolean,
+        pastBand: Boolean,
+        ts: Long,
+    ) {
+        if (!pastRadius) {
+            departureFixes = 0
+            departureBeyondBand = 0
+            return
+        }
+        if (departureFixes == 0) departureSinceTs = ts
+        departureFixes++
+        if (pastBand) departureBeyondBand++
+    }
+
+    /** While paused, movement confirmed over [RESUME_CONFIRM_MILLIS] by the Doppler or by the drift: the
+     *  first fix of the confirming streak (the earlier one when both confirm), or null. */
+    private fun confirmedDepartureSince(ts: Long): Long? {
+        val byDoppler = highSpeedStreak >= PAUSED_DOPPLER_RESUME_STREAK && ts - highSpeedSinceTs >= RESUME_CONFIRM_MILLIS
+        val byDrift = departureBeyondBand >= DRIFT_RESUME_STREAK && ts - departureSinceTs >= RESUME_CONFIRM_MILLIS
+        return when {
+            byDoppler && byDrift -> minOf(highSpeedSinceTs, departureSinceTs)
+            byDoppler -> highSpeedSinceTs
+            byDrift -> departureSinceTs
+            else -> null
+        }
     }
 
     private fun anchor(
@@ -153,6 +225,8 @@ class AutoPauseDetector(
         anchor(lat, lon, ts)
         highSpeedStreak = 0
         driftStreak = 0
+        departureFixes = 0
+        departureBeyondBand = 0
         isPaused = false
     }
 
@@ -186,5 +260,11 @@ class AutoPauseDetector(
          *  a fix at or beyond it is unambiguous movement and re-anchors immediately. */
         const val AMBIGUOUS_BAND_MULTIPLIER = 2.0
         const val DRIFT_RESUME_STREAK = 2
+
+        /** While paused, how long a Doppler or drift streak must last to resume (see the class doc). */
+        const val RESUME_CONFIRM_MILLIS = 8_000L
+
+        /** While paused, the fewest fixes over [DOPPLER_RESUME_MPS] a Doppler resume needs. */
+        const val PAUSED_DOPPLER_RESUME_STREAK = 3
     }
 }
