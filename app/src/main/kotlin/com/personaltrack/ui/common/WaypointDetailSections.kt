@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -196,30 +195,20 @@ private fun SheetAddMediaButtons(
     launchPickFromGallery: () -> Unit,
 ) {
     val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedButton(onClick = {
+    MediaActionRow(
+        enabled = true,
+        onPhoto = {
             val capture = WaypointCapture.preparePhoto(context)
             state.pendingCapture = PendingCapture(WaypointMediaType.PHOTO, capture.relativePath)
             launchTakePicture(capture.uri)
-        }) {
-            Text(stringResource(R.string.waypoint_media_add_photo))
-        }
-        OutlinedButton(onClick = {
+        },
+        onVideo = {
             val capture = WaypointCapture.prepareVideo(context)
             state.pendingCapture = PendingCapture(WaypointMediaType.VIDEO, capture.relativePath)
             launchCaptureVideo(capture.uri)
-        }) {
-            Text(stringResource(R.string.waypoint_media_add_video))
-        }
-        OutlinedButton(onClick = {
-            launchPickFromGallery()
-        }) {
-            Text(stringResource(R.string.waypoint_media_from_gallery))
-        }
-    }
+        },
+        onGallery = launchPickFromGallery,
+    )
 }
 
 @Composable

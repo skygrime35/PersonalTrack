@@ -42,16 +42,20 @@ fun ResumeTripPicker(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.record_resume_picker_title)) },
         text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(trips, key = { it.id }) { trip ->
-                    ResumeTripRow(
-                        trip = trip,
-                        distance = fmt.distance(trip.distanceMeters),
-                        onClick = { onSelect(trip.id) },
-                    )
+            if (trips.isEmpty()) {
+                Text(stringResource(R.string.record_resume_picker_empty))
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(trips, key = { it.id }) { trip ->
+                        ResumeTripRow(
+                            trip = trip,
+                            distance = fmt.distance(trip.distanceMeters),
+                            onClick = { onSelect(trip.id) },
+                        )
+                    }
                 }
             }
         },

@@ -18,6 +18,7 @@
     <string name="record_resume_new_trip">New trip</string>
     <string name="record_resume_other">Resume another trip…</string>
     <string name="record_resume_picker_title">Choose a trip to resume</string>
+    <string name="record_resume_picker_empty">No trip to resume</string>
     <string name="record_approximate_location_warning">Precise location is off — tracks will be inaccurate.</string>
     <string name="record_battery_optimization_reminder">Battery optimization may interrupt recording.</string>
 

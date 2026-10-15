@@ -9,6 +9,10 @@ bumped together by `scripts/bump.sh`.
 ## [Unreleased]
 ### Added
 - GPX export/import: per-point `pt:verticalAccuracy`, `pt:speedAccuracy` and `pt:provider`, when recorded.
+### Changed
+- UX polish: the waypoint edit sheet's media buttons match the mark-point sheet (same icons and labels);
+  trip detail shows one Cancel while Split or Crop is open (the active toggle is disabled); the
+  Resume-another-trip dialog shows "No trip to resume" when there is no completed trip.
 
 ## [0.25.0] - 2026-10-14
 ### Fixed

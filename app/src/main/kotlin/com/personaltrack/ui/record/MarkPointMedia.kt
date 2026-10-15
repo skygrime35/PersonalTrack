@@ -9,9 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,14 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,11 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
@@ -161,38 +153,6 @@ internal fun MediaDraftRow(
 }
 
 @Composable
-internal fun MediaActionRow(
-    hasFix: Boolean,
-    onPhoto: () -> Unit,
-    onVideo: () -> Unit,
-    onGallery: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MediaActionButton(
-            icon = Icons.Filled.PhotoCamera,
-            label = stringResource(R.string.record_mark_add_photo),
-            enabled = hasFix,
-            onClick = onPhoto,
-        )
-        MediaActionButton(
-            icon = Icons.Filled.Videocam,
-            label = stringResource(R.string.record_mark_add_video),
-            enabled = hasFix,
-            onClick = onVideo,
-        )
-        MediaActionButton(
-            icon = Icons.Filled.PhotoLibrary,
-            label = stringResource(R.string.record_mark_from_gallery),
-            enabled = hasFix,
-            onClick = onGallery,
-        )
-    }
-}
-
-@Composable
 internal fun SheetButtons(
     saveEnabled: Boolean,
     onCancel: () -> Unit,
@@ -210,30 +170,6 @@ internal fun SheetButtons(
         ) {
             Text(stringResource(R.string.record_mark_save))
         }
-    }
-}
-
-/** One of the three compact media actions on the sheet's single action row: icon + short label, equal widths. */
-@Composable
-private fun RowScope.MediaActionButton(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        modifier = Modifier.weight(1f),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text(
-            label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp),
-        )
     }
 }
 

@@ -18,9 +18,6 @@
     <string name="waypoint_sheet_remove_media">Retirer le média</string>
     <string name="waypoint_media_title_label">Titre</string>
     <string name="waypoint_media_description_label">Description</string>
-    <string name="waypoint_media_add_photo">Ajouter une photo</string>
-    <string name="waypoint_media_add_video">Ajouter une vidéo</string>
-    <string name="waypoint_media_from_gallery">Depuis la galerie</string>
     <string name="waypoint_sheet_delete">Supprimer</string>
     <string name="waypoint_delete_dialog_title">Supprimer le repère ?</string>
     <string name="waypoint_delete_dialog_text">Ce repère et ses photos/vidéos seront définitivement supprimés. Cette action est irréversible.</string>

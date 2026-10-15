@@ -18,6 +18,7 @@
     <string name="record_resume_new_trip">Nouveau trajet</string>
     <string name="record_resume_other">Reprendre un autre trajet…</string>
     <string name="record_resume_picker_title">Choisir un trajet à reprendre</string>
+    <string name="record_resume_picker_empty">Aucun trajet à reprendre</string>
     <string name="record_approximate_location_warning">La localisation précise est désactivée — les traces seront imprécises.</string>
     <string name="record_battery_optimization_reminder">L\'optimisation de la batterie peut interrompre l\'enregistrement.</string>
 

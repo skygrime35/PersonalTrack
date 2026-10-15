@@ -49,6 +49,16 @@ internal val EditModeSaver: Saver<EditMode, String> =
         restore = { EditMode.valueOf(it) },
     )
 
+/**
+ * A mode toggle is enabled unless it is the active mode: while a mode is open, its Confirm/Cancel row
+ * is the one way out, so the active toggle must not offer a second Cancel.
+ */
+internal fun editModeButtonEnabled(
+    canEdit: Boolean,
+    editMode: EditMode,
+    target: EditMode,
+): Boolean = canEdit && editMode != target
+
 @Composable
 internal fun EditActionsRow(
     editMode: EditMode,
@@ -56,13 +66,19 @@ internal fun EditActionsRow(
     onSelectMode: (EditMode) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onSelectMode(EditMode.SPLIT) }, enabled = canEdit) {
+        TextButton(
+            onClick = { onSelectMode(EditMode.SPLIT) },
+            enabled = editModeButtonEnabled(canEdit, editMode, EditMode.SPLIT),
+        ) {
             Icon(Icons.Filled.ContentCut, contentDescription = null)
-            Text(stringResource(if (editMode == EditMode.SPLIT) R.string.history_cancel else R.string.history_split))
+            Text(stringResource(R.string.history_split))
         }
-        TextButton(onClick = { onSelectMode(EditMode.CROP) }, enabled = canEdit) {
+        TextButton(
+            onClick = { onSelectMode(EditMode.CROP) },
+            enabled = editModeButtonEnabled(canEdit, editMode, EditMode.CROP),
+        ) {
             Icon(Icons.Filled.Crop, contentDescription = null)
-            Text(stringResource(if (editMode == EditMode.CROP) R.string.history_cancel else R.string.history_crop))
+            Text(stringResource(R.string.history_crop))
         }
     }
 }

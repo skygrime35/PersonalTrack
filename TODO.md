@@ -29,12 +29,13 @@
 
 ## §1 App
 
-- [ ] **UX polish seen on the 0.24.0 emulator pass** (pre-existing, not regressions): the waypoint
-  edit sheet's media buttons are text-only while the mark-point sheet's carry icons and other labels
-  (`ui/common/WaypointDetailSheet` vs `ui/record/MarkPointContent`); in trip detail Split/Crop mode
-  "Cancel" shows twice (the toggled Split/Crop button and the Confirm/Cancel row,
-  `ui/history/TripDetailEditBar`); the Resume-trip dialog has no empty-state text when there is no
-  completed trip. Owner to confirm the wanted look before changing.
+- [x] **UX polish seen on the 0.24.0 emulator pass** (pre-existing, not regressions; closed 2026-10-15,
+  owner-approved look, no emulator check): the waypoint edit sheet's media buttons now reuse the
+  mark-point sheet's `MediaActionRow` (`ui/common/MediaActionRow`, icons and labels); trip detail
+  Split/Crop shows one Cancel (the active toggle is disabled, its Confirm/Cancel row stays,
+  `ui/history/TripDetailEditBar`); the Resume-trip picker shows "No trip to resume" when there is no
+  completed trip (`ui/record/ResumeTripPicker`). Unit test: `EditModeButtonTest`; no Compose UI test
+  (`ui-test-junit4` is not a project dependency).
 
 ## §2 Map
 
