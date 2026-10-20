@@ -53,7 +53,7 @@ class FixPipeline(
         val display = displayGate.update(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)
         if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) return Outcome(display, wasAutoPaused, null, emptyList())
 
-        val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps)
+        val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, fix.speedAccuracyMps)
         val justPaused = paused && !wasAutoPaused
         val justResumed = !paused && wasAutoPaused
         wasAutoPaused = paused

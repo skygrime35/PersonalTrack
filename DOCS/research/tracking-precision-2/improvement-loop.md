@@ -526,3 +526,35 @@ FLP-like walk's usual -4 to -5 %). Images of the glitch stop before and after:
 Risks: the 8 s confirmation was set on one owner trip and a synthetic glitch; a provider glitch lasting
 more than 8 s with Doppler over 1 m/s would still resume (none seen); a walker who comes back into the
 stop's radius during the confirmation loses the part of the departure before it (17.8 m on the owner trip).
+
+## Paused resumes and the speed accuracy from a real FLP trip (2026-10-20, after 0.25.2)
+
+The owner's third preprod trip (0.25.2, 23 h span, 953 fused fixes every 3 s, auto-pause on, nine stored
+segments; private analysis, aggregates only) resumed four times at home after the 8 s confirmation of
+2026-10-15: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, each fix reporting a speed accuracy of 2.7-7.6
+m/s, i.e. at or above its speed, with the positions within or just past the radius; all four confirmed on
+the Doppler streak. Over the trip's real walking (1-2.5 m/s) the speed accuracy is under the speed for 91 %
+of the fixes (speed accuracy p50 0.24 m/s), and every run of 3-5 readings within their accuracy falls in the
+home evening, while the phone lay indoors. Step 0 adds the pattern and two guards to the bench (`bench.md`, scenario addition of 2026-10-20);
+baseline run `20261020T163016Z-base-0.25.2-uncertain` (85aa38d with the scenarios, all three sets, images).
+Owner-trip validation: the three owner trips replayed through the recorder (10-13 at 1 s without auto-pause,
+10-15 and 10-19 at 3 s with it), against the Doppler references of the analysis.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to uncertain Doppler bursts | three FLP-like 3 s scenarios, `FixEdit.speedAccuracy` | re-baseline (1 s and 7 s cells 1.0000 against `base-0.25.2`) | burst stop 5 segments, 131 m drawn while still, distance +13.1 %; walker resumes at 390 s (moving gap 1, spurious 1) |
+| 1a | false resumes on uncertain bursts | while paused, a reading with speed <= its speed accuracy does not count toward (and breaks) the Doppler streak, and vetoes the drift streak like a still reading | 0.9972 (TUNING 1.0000, SYNTHETIC 0.9908) / 1.0000 | superseded: burst stop 5 -> 2 segments, still drawn 131 -> 3.7 m, distance +13.1 -> -1.3 %, cross p95 20.6 -> 3.9 m; but the car pulling away loses about 4 m of its departure (distance -0.00 -> -0.28 %, moving time -3.7 -> -5.7 %: the Doppler departure starts at the first certain reading), and a walker whose readings stay uncertain resumes only once they recover (never, if they do not) |
+| 1b | same | 1a, but past twice the radius an uncertain reading counts toward the drift streak, which then lasts 16 s | 0.9972 / 1.0000 | superseded: same bench (the walker recovers at 390 s on the bench too); in the probe the walker resumes on the drift 33 s before recovering; the car's lost metres remain |
+| 1c | same | 1b, uncertain readings neutral in the Doppler streak (neither count nor break it), and a Doppler departure starting at the first fix of the run of readings over 1 m/s, uncertain ones included | 0.9958 (TUNING 1.0000, SYNTHETIC 0.9862; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261020T165624Z-it1c-uncertain`): burst stop as 1a, car pulling away identical to the baseline, walker resumes on the drift at 357 s (`PausedResumeScenarioTest`); no real trace changes in any cell (TUNING and HOLDOUT 1.0000), no gap or spurious break added; the only component worse than baseline is the walk-flp 3 s heading jitter (2.75 -> 2.85 deg, +3.7 %: the burst stop's walk out, now one segment instead of five, is scored where its scribble was not; SYNTHETIC is not under the 5 % hard constraint) |
+
+Owner trips after step 1c (private replay, aggregates only): 2026-10-19 at 3 s: segments 8 -> 4, stored fixes
+922 -> 777, distance 14.315 -> 13.940 km (Doppler reference 13.990 km: +2.32 -> -0.36 %), moving time 42.53 ->
+35.65 min (references 35.46-38.49 min: +10.5 % over the higher one -> +0.5 % over the lower one), drawn while
+still 171 -> 24 m, no needle; the four home resumes gone and the real departures (home on foot, the second
+walk, the car the next day) kept with the same joins (13.2, 24.8 m); the overnight join is 6.9 m. 2026-10-15
+and 2026-10-13: identical to the baseline (3 and 1 segments, 24.510 and 27.476 km, 35.62 and 44.60 min). Images
+(analysis folder, `validation/19/images/`): `sig_01_home_evening.png` (home area before / after: 145 indoor
+fixes no longer stored, the scribble gone), `sig_e3_seg3.png`, `sig_e4_seg4.png`, `sig_e6_seg6.png` (the false
+resumes: segment 4's 81 stored indoor fixes, none after), `sig_d1_seg1_leave_home.png`, `sig_d8_seg8_walk_to_car.png` (real departures, unchanged).
+The analysis agent's candidate (1a) and 1c give the same owner-trip figures: the owner's bursts lie within twice
+the radius and resume on the Doppler only.

@@ -201,6 +201,21 @@ directories (comma-separated).
   Before: the glitch stop draws 3 segments and 62.9 m while still (distance +7.1 %); the 3 s cells read a
   moving-time error of +1.9 / +3.0 % on the FLP drives and -5.0 % on the FLP walk.
 
+- **Scenario addition (2026-10-20, paused resumes and the speed accuracy, score formula unchanged).** The
+  owner's third preprod trip (0.25.2, a fix every 3 s, auto-pause on; private analysis, aggregates only)
+  resumed four times indoors on bursts of 4-5 fixes at 1.0-2.4 m/s lasting 9-15 s, past the 8 s
+  confirmation, each with a speed accuracy of 2.7-7.6 m/s (at or above the speed). `FixEdit` gains a
+  `speedAccuracy`, and `PausedResumeScenarios` (through `FlpLikeScenarios.scenarios3s()`) adds three FLP-like
+  3 s scenarios with auto-pause on: a 15 min indoor stop with four such bursts (3-5 fixes at 1.2-2.5 m/s,
+  rounded speed accuracy 3.5-6.9 m/s, positions jumping 15-35 m north then south, then exact zeros coming
+  back), and two guards: a car parked 4 min pulling away at 1.2 then 2 m/s under a rounded speed accuracy of
+  0.9-1.6 m/s, and a walker leaving a building at 1.2 m/s whose first 90 s read a rounded 1.5-1.9 m/s. They
+  pool into the `walk-flp` and `car-flp` 3 s cells; the 1 s and 7 s cells are unchanged (composite over them
+  1.0000 against `20261020T161733Z-base-0.25.2`, develop 85aa38d). Baseline: 85aa38d with these scenarios,
+  run `20261020T163016Z-base-0.25.2-uncertain` (all three sets, images). Before: the burst stop draws 5
+  segments and 131 m while still (distance +13.1 %); the walker reads a moving gap and a spurious break (the
+  bench's own split of its departure join, 35 m: the resume waits for the accuracy to recover at 390 s).
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

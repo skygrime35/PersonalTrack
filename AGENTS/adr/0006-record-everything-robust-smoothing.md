@@ -375,3 +375,28 @@ stays printed, so earlier runs remain comparable).
    shrink the synthetic hooks: their overshoot is not carried momentum.
 
 Not changed: the request, priority and sensors (battery unchanged), the composite score.
+
+## Addendum (2026-10-20): a paused resume weighs the Doppler by its own accuracy
+
+The owner's third preprod trip (0.25.2, 3 s, auto-pause on; private analysis, aggregates only) still resumed
+four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than the 8 s confirmation of
+2026-10-15, each reporting a speed accuracy of 2.7-7.6 m/s, at or above the speed. Same bench protocol
+(`improvement-loop.md`, "Paused resumes and the speed accuracy"), after a scenario addition (`bench.md`,
+2026-10-20: an indoor stop with four such bursts, and two guards).
+
+1. **While paused, a Doppler reading within its own accuracy is no evidence of movement**
+   (`AutoPauseDetector`, the speed accuracy now passed by `FixPipeline`; nothing changes when it is null).
+   Such an *uncertain* reading does not count toward the Doppler streak and does not break it; within twice
+   the radius it vetoes the drift streak like a still reading; past twice the radius it still counts, the
+   drift streak then lasting `UNCERTAIN_RESUME_CONFIRM_MILLIS` (16 s), so a walker leaving a building under a
+   large rounded speed accuracy still resumes, while a burst whose positions jump 15-35 m and come back
+   cannot. A Doppler departure starts at the first fix of the run of readings over 1 m/s, uncertain ones
+   included, so a car pulling away under a rounded accuracy keeps its first metres. Before a pause nothing
+   changes (the reactive re-anchor only postpones a pause). Bench: burst stop 5 -> 2 segments, drawn while
+   still 131 -> 3.7 m, distance +13.1 -> -1.3 %; every real cell identical (TUNING and HOLDOUT 1.0000),
+   decision 0.9958; owner trip 8 -> 4 segments, distance +2.3 -> -0.4 % against the Doppler, moving time
+   back within its references. Rejected first version: an uncertain reading vetoing the drift everywhere and
+   breaking the Doppler streak, which held a walker under a lasting large accuracy paused, and cut the start
+   of a slow pull-away.
+
+Not changed: the request, priority and sensors, the composite score, the pre-pause rules.

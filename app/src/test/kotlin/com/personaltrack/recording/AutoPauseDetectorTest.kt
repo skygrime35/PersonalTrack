@@ -92,6 +92,84 @@ class AutoPauseDetectorTest {
         assertEquals(listOf(true, true, true, true, true, true, false), paused)
     }
 
+    // --- Paused: a Doppler reading within its own accuracy is no evidence (2026-10-19 owner trip, 3 s) -------
+
+    @Test
+    fun `a 5-fix burst whose speed accuracy exceeds its speed does not resume a pause, without it it does`() {
+        // 1.4-2.5 m/s over 12 s, the positions within the radius: only the Doppler streak could resume.
+        val burst = listOf(1.6f to 3.9f, 2.1f to 4.0f, 2.5f to 4.3f, 1.9f to 4.4f, 1.4f to 3.8f)
+        var ts = pausedAt3s()
+        burst.forEach { (speed, speedAccuracy) ->
+            ts += 3_000L
+            assertTrue(detector.onFix(45.0, 5.0, ts, accuracyMeters = 5f, speedMps = speed, speedAccuracyMps = speedAccuracy))
+        }
+        val unqualified = AutoPauseDetector(driftThresholdMeters = 15.0, pauseAfterMillis = 120_000L)
+        var t = 0L
+        while (!unqualified.onFix(45.0, 5.0, t, accuracyMeters = 3f, speedMps = 0.07f)) t += 3_000L
+        val paused =
+            burst.map {
+                    (speed, _) ->
+                unqualified.onFix(45.0, 5.0, t + 3_000L, accuracyMeters = 5f, speedMps = speed).also { t += 3_000L }
+            }
+        assertEquals(listOf(true, true, true, false, false), paused)
+    }
+
+    @Test
+    fun `an uncertain reading neither counts toward nor breaks the Doppler streak, and starts the departure`() {
+        var ts = pausedAt3s()
+        val start = ts + 3_000L
+        // A car pulling away: 1.2 m/s under a rounded 1.4-1.5 m/s accuracy, then readings above theirs.
+        val readings = listOf(1.2f to 1.5f, 1.2f to 1.4f, 1.3f to 0.9f, 1.4f to 1.5f, 2.2f to 1.1f, 2.1f to 1.3f, 2.1f to 1.0f)
+        val paused =
+            readings.map { (speed, speedAccuracy) ->
+                ts += 3_000L
+                detector.onFix(45.0, 5.0, ts, accuracyMeters = 3f, speedMps = speed, speedAccuracyMps = speedAccuracy)
+            }
+        // Certain readings at +9, +15, +18 s: three of them over 9 s confirm on the 6th fix.
+        assertEquals(listOf(true, true, true, true, true, false, false), paused)
+        assertEquals(start, detector.departureStartMillis)
+    }
+
+    @Test
+    fun `within twice the radius an uncertain reading vetoes the drift streak like a still one`() {
+        var ts = pausedAt3s()
+        // 20-28 m away (radius 15 m, band 30 m) for 12 s, every reading uncertain: no resume.
+        listOf(20.0, 24.0, 28.0, 26.0, 22.0).forEach { east ->
+            ts += 3_000L
+            assertTrue(detector.onFix(45.0, 5.0 + lonOffsetMeters(east), ts, accuracyMeters = 3f, speedMps = 1.2f, speedAccuracyMps = 1.6f))
+        }
+    }
+
+    @Test
+    fun `past twice the radius uncertain readings still resume on the drift, after 16 s instead of 8`() {
+        var ts = pausedAt3s()
+        // A walker leaving a building at 1.2 m/s, every reading under a rounded 1.6 m/s accuracy.
+        val paused =
+            (0 until 10).map { i ->
+                ts += 3_000L
+                detector.onFix(
+                    45.0,
+                    5.0 + lonOffsetMeters(32.0 + 3.6 * i),
+                    ts,
+                    accuracyMeters = 3f,
+                    speedMps = 1.2f,
+                    speedAccuracyMps = 1.6f,
+                )
+            }
+        // The stop's still Doppler median vetoes the first two fixes; the streak starts on the third (+9 s)
+        // and lasts 16 s on the ninth (+27 s).
+        assertEquals(List(8) { true } + listOf(false, false), paused)
+    }
+
+    @Test
+    fun `before a pause an uncertain reading still re-anchors`() {
+        detector.onFix(45.0, 5.0, 0L, accuracyMeters = 3f, speedMps = 0.07f)
+        detector.onFix(45.0, 5.0, 60_000L, accuracyMeters = 3f, speedMps = 1.6f, speedAccuracyMps = 4f)
+        detector.onFix(45.0, 5.0, 63_000L, accuracyMeters = 3f, speedMps = 1.6f, speedAccuracyMps = 4f)
+        // Re-anchored at 63 s: still running 120 s after the first fix.
+        assertFalse(detector.onFix(45.0, 5.0, 130_000L, accuracyMeters = 3f, speedMps = 0.07f))
+    }
+
     @Test
     fun `small drift under threshold does not reset the pause`() {
         detector.onFix(45.0, 5.0, 0L)

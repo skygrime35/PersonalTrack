@@ -171,7 +171,7 @@ internal class FlpFixes(
         return scenario.edits.firstOrNull { it.second == second }?.let { edited(fix, it, east, north) } ?: fix
     }
 
-    /** [fix] moved by [edit]'s offset, with its accuracy and speed when given; an edited speed reports the
+    /** [fix] moved by [edit]'s offset, with its accuracy, speed and speed accuracy when given; an edited speed reports the
      *  course of the offset's direction (east of north) from [COURSE_MIN_SPEED], as the provider would. */
     private fun edited(
         fix: TrackPointEntity,
@@ -185,6 +185,7 @@ internal class FlpFixes(
             lon = TEST_PLANE.lonFromEast(east + edit.east),
             accuracyMeters = edit.accuracy?.toFloat() ?: fix.accuracyMeters,
             speedMps = speed?.toFloat() ?: fix.speedMps,
+            speedAccuracyMps = edit.speedAccuracy?.toFloat() ?: fix.speedAccuracyMps,
             bearingDeg =
                 if (speed == null) {
                     fix.bearingDeg
