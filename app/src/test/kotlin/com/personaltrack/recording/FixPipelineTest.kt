@@ -132,6 +132,51 @@ class FixPipelineTest {
         assertEquals(listOf(138_000L, 141_000L, 144_000L, 147_000L, 150_000L), resumed.stored.map { it.point.ts })
     }
 
+    // --- Service restart on a recording trip (probable restart on the 2026-10-19 owner trip) -------------
+
+    private val lastStored = fix(0.0, 1_000_000L, speed = 0f).toPoint(4).copy(tripId = 1L)
+
+    private fun restarted(): FixPipeline =
+        FixPipeline().apply {
+            adoptSeeded(TrackPointProcessor().apply { seed(listOf(lastStored)) })
+            resumeAfterRestart(lastStored)
+        }
+
+    @Test
+    fun `a restart at a stop long after the last point starts paused and stores no phantom segment`() {
+        val restarted = restarted()
+        // 40 min later, 3 minutes of still fixes jittering round the stop at 3 s.
+        val outcomes = (0 until 60).map { restarted.onFix(fix(3.0 * (it % 3), 3_400_000L + it * 3_000L, speed = 0f), 3_000L) }
+        assertTrue(outcomes.all { it.autoPaused && it.stored.isEmpty() && it.pauseAnchorTs == null })
+    }
+
+    @Test
+    fun `without the restart seed the same stop stores fixes before pausing`() {
+        val fresh = FixPipeline().apply { adoptSeeded(TrackPointProcessor().apply { seed(listOf(lastStored)) }) }
+        val outcomes = (0 until 60).map { fresh.onFix(fix(3.0 * (it % 3), 3_400_000L + it * 3_000L, speed = 0f), 3_000L) }
+        assertTrue(outcomes.count { it.stored.isNotEmpty() } >= 40)
+        assertEquals(1, outcomes.count { it.pauseAnchorTs != null })
+    }
+
+    @Test
+    fun `a restarted recorder resumes on a departure, stored from the stop in a new segment`() {
+        val restarted = restarted()
+        restarted.onFix(fix(2.0, 3_400_000L, speed = 0f), 3_000L)
+        val walk = (1..5).map { restarted.onFix(fix(4.0 * it, 3_400_000L + it * 3_000L, speed = 1.3f), 3_000L) }
+        val resumed = walk.first { !it.autoPaused }
+        // From the first walking fix (4 m, still within the stop's radius, where the confirming streak began).
+        assertEquals(3_403_000L, resumed.stored.first().point.ts)
+        assertTrue(resumed.stored.all { it.segment == 5 })
+    }
+
+    @Test
+    fun `a restart within the pause delay, or with auto-pause off, records at once`() {
+        val soon = restarted()
+        assertTrue(soon.onFix(fix(1.0, 1_000_000L + 60_000L, speed = 0f), 3_000L).stored.isNotEmpty())
+        val off = restarted().apply { autoPauseEnabled = false }
+        assertTrue(off.onFix(fix(1.0, 3_400_000L, speed = 0f), 3_000L).stored.isNotEmpty())
+    }
+
     @Test
     fun `onPurged re-seeds the processor from what the purge left`() {
         (0 until 5).forEach { pipeline.onFix(fix(10.0 * it, it * 7_000L, speed = 1.4f), 7_000L) }

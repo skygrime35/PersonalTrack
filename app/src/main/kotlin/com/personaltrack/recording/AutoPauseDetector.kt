@@ -170,6 +170,19 @@ class AutoPauseDetector(
         return Geo.haversineMeters(anchorLatitude, anchorLongitude, lat, lon) <= radius
     }
 
+    /**
+     * Starts paused, anchored at [lat]/[lon]/[ts]: a recording service restarted on a trip whose last stored
+     * point is older than a pause would have been paused had it lived (see [FixPipeline.resumeAfterRestart]).
+     */
+    fun seedPaused(
+        lat: Double,
+        lon: Double,
+        ts: Long,
+    ) {
+        confirmResume(lat, lon, ts)
+        isPaused = true
+    }
+
     fun reset() {
         anchorLat = null
         anchorLon = null

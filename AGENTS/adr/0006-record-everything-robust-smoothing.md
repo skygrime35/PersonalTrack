@@ -376,7 +376,7 @@ stays printed, so earlier runs remain comparable).
 
 Not changed: the request, priority and sensors (battery unchanged), the composite score.
 
-## Addendum (2026-10-20): a paused resume weighs the Doppler by its own accuracy
+## Addendum (2026-10-20): paused resumes, the Doppler accuracy and a restarted service
 
 The owner's third preprod trip (0.25.2, 3 s, auto-pause on; private analysis, aggregates only) still resumed
 four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than the 8 s confirmation of
@@ -398,5 +398,15 @@ four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than 
    back within its references. Rejected first version: an uncertain reading vetoing the drift everywhere and
    breaking the Doppler streak, which held a walker under a lasting large accuracy paused, and cut the start
    of a slow pull-away.
+
+2. **A restarted recording service starts paused at a stop** (`FixPipeline.resumeAfterRestart`, called by
+   `RecordingService.beginRecording` except on a user's resume). A fresh detector after a sticky restart
+   stored two minutes of jitter before pausing, and the purge left a phantom segment of a few points with a
+   dashed join on each side (owner trip 2026-10-19: a 4-fix segment 38 min after the previous one, its first
+   fix without speed). When the first fix comes `RESTART_PAUSED_GAP_MILLIS` (120 s, the pause delay) or more
+   after the trip's last stored point, the detector starts paused, anchored at that point; a departure then
+   resumes and is stored from the stop as after any pause. Not bench-scored (the bench replays one
+   uninterrupted service); unit tests in `FixPipelineTest`. The race of such a restart with the orphan
+   recovery stays open (`TODO.md` §3).
 
 Not changed: the request, priority and sensors, the composite score, the pre-pause rules.

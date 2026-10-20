@@ -207,6 +207,14 @@ points already persisted. On next `AppContainer` init, `recoverOrphanTripIfAny()
 finalizes it from disk (validated live in the emulator proof session). Corollary: a
 process death *ends* the session — recording does not resume by itself.
 
+Except when it races: `RecordingService` is `START_STICKY`, and a sticky restart creates the process, so
+`AppContainer` launches the orphan recovery (IO) while the restarted service's `beginRecording` reads the
+active trip (main). If the service reads first, it keeps recording into that trip while the recovery marks it
+`COMPLETED` underneath (`TODO.md` §3). On such a restart, `FixPipeline.resumeAfterRestart` starts the
+auto-pause detector paused, anchored at the trip's last stored point, when the first fix comes 120 s or more
+after it (not on a user's resume): a fresh detector would store two minutes of jitter at the stop and leave a
+phantom segment of a few points (the probable cause of a 4-fix segment on the owner's 2026-10-19 trip).
+
 ## Offline maps
 
 An offline area has two independent contents, each with its own state column on

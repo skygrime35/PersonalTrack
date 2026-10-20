@@ -139,6 +139,9 @@ class RecordingService : LifecycleService() {
         val persisted = app.container.tripDao.getPoints(trip.id)
         val forceBreak = preSeededForThisTrip && preSeeded.resumed
         pipeline.adoptSeeded(withContext(Dispatchers.Default) { TrackPointProcessor().apply { seed(persisted, forceBreak) } })
+        // A restart on a trip already recording (process death, STICKY restart) starts auto-paused when its
+        // last point is old enough (see FixPipeline.resumeAfterRestart); a user's resume starts running.
+        if (!forceBreak) pipeline.resumeAfterRestart(persisted.lastOrNull())
 
         val notification = buildOngoingNotification(elapsedMillis = 0L, distanceMeters = processor.currentDistanceMeters, paused = false)
         ServiceCompat.startForeground(
