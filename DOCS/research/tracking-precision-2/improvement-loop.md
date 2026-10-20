@@ -526,3 +526,51 @@ FLP-like walk's usual -4 to -5 %). Images of the glitch stop before and after:
 Risks: the 8 s confirmation was set on one owner trip and a synthetic glitch; a provider glitch lasting
 more than 8 s with Doppler over 1 m/s would still resume (none seen); a walker who comes back into the
 stop's radius during the confirmation loses the part of the departure before it (17.8 m on the owner trip).
+
+## Paused resumes and the speed accuracy from a real FLP trip (2026-10-20, after 0.25.2)
+
+The owner's third preprod trip (0.25.2, 23 h span, 953 fused fixes every 3 s, auto-pause on, nine stored
+segments; private analysis, aggregates only) resumed four times at home after the 8 s confirmation of
+2026-10-15: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, each fix reporting a speed accuracy of 2.7-7.6
+m/s, i.e. at or above its speed, with the positions within or just past the radius; all four confirmed on
+the Doppler streak. Over the trip's real walking (1-2.5 m/s) the speed accuracy is under the speed for 91 %
+of the fixes (speed accuracy p50 0.24 m/s), and every run of 3-5 readings within their accuracy falls in the
+home evening, while the phone lay indoors. Step 0 adds the pattern and two guards to the bench (`bench.md`, scenario addition of 2026-10-20);
+baseline run `20261020T163016Z-base-0.25.2-uncertain` (85aa38d with the scenarios, all three sets, images).
+Owner-trip validation: the three owner trips replayed through the recorder (10-13 at 1 s without auto-pause,
+10-15 and 10-19 at 3 s with it), against the Doppler references of the analysis.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to uncertain Doppler bursts | three FLP-like 3 s scenarios, `FixEdit.speedAccuracy` | re-baseline (1 s and 7 s cells 1.0000 against `base-0.25.2`) | burst stop 5 segments, 131 m drawn while still, distance +13.1 %; the guards resume (the speed accuracy ignored); the walker's departure join reads a moving gap and a spurious break (35 m of truth across it: its first stored fix, the last within the stop's radius, carries the 20 m position error the walker brings out of the building), in every later run too |
+| 1a | false resumes on uncertain bursts | while paused, a reading with speed <= its speed accuracy does not count toward (and breaks) the Doppler streak, and vetoes the drift streak like a still reading | 0.9972 (TUNING 1.0000, SYNTHETIC 0.9908) / 1.0000 | superseded: burst stop 5 -> 2 segments, still drawn 131 -> 3.7 m, distance +13.1 -> -1.3 %, cross p95 20.6 -> 3.9 m; but the car pulling away loses about 4 m of its departure (distance -0.00 -> -0.28 %, moving time -3.7 -> -5.7 %: the Doppler departure starts at the first certain reading), and a walker whose readings stay uncertain resumes only once they recover (never, if they do not) |
+| 1b | same | 1a, but past twice the radius an uncertain reading counts toward the drift streak, which then lasts 16 s | 0.9972 / 1.0000 | superseded: same bench (the walker's stored departure starts at the last fix within the radius whenever it resumes); 1a resumes the walker only once its accuracy recovers (390 s), 1b on the drift at 357 s; the car's lost metres remain |
+| 1c | same | 1b, uncertain readings neutral in the Doppler streak (neither count nor break it), and a Doppler departure starting at the first fix of the run of readings over 1 m/s, uncertain ones included | 0.9958 (TUNING 1.0000, SYNTHETIC 0.9862; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261020T165624Z-it1c-uncertain`): burst stop as 1a, car pulling away identical to the baseline, walker resumes on the drift at 357 s (`PausedResumeScenarioTest`); no real trace changes in any cell (TUNING and HOLDOUT 1.0000), no gap or spurious break added; the only component worse than baseline is the walk-flp 3 s heading jitter (2.75 -> 2.85 deg, +3.7 %: the burst stop's walk out, now one segment instead of five, is scored where its scribble was not; SYNTHETIC is not under the 5 % hard constraint) |
+
+Owner trips after step 1c (private replay, aggregates only): 2026-10-19 at 3 s: segments 8 -> 4, stored fixes
+922 -> 777, distance 14.315 -> 13.940 km (Doppler reference 13.990 km: +2.32 -> -0.36 %), moving time 42.53 ->
+35.65 min (references 35.46-38.49 min: +10.5 % over the higher one -> +0.5 % over the lower one), drawn while
+still 171 -> 24 m, no needle; the four home resumes gone and the real departures (home on foot, the second
+walk, the car the next day) kept with the same joins (13.2, 24.8 m); the overnight join is 6.9 m. 2026-10-15
+and 2026-10-13: identical to the baseline (3 and 1 segments, 24.510 and 27.476 km, 35.62 and 44.60 min). Images
+(analysis folder, `validation/19/images/`): `sig_01_home_evening.png` (home area before / after: 145 indoor
+fixes no longer stored, the scribble gone), `sig_e3_seg3.png`, `sig_e4_seg4.png`, `sig_e6_seg6.png` (the false
+resumes: segment 4's 81 stored indoor fixes, none after), `sig_d1_seg1_leave_home.png`, `sig_d8_seg8_walk_to_car.png` (real departures, unchanged).
+The analysis agent's candidate (1a) and 1c give the same owner-trip figures: the owner's bursts lie within twice
+the radius and resume on the Doppler only.
+
+Item 2, departure offset after a poor first fix (baseline: step 1c plus the scenario addition of 2026-10-20,
+run `20261020T192939Z-base-it1c-poorfirst`). On the owner's trip two departures on foot are drawn up to 9.2 and
+7.5 m off the polyline of their own fixes (second fix on) over their first 45 s (1.9 and 4.0 m on the
+2026-10-15 trip): the first fix is poor (16.5 m against 6-8 m next), the first Doppler bearings point 40-60 deg
+off the path at a claimed 0.2-0.3 m/s, and the phone's walking Doppler reads about 8.5 % low.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | departure offset | floor on the speed accuracy at walking speeds (2.5 m/s or less): `max(reported, 0.3 + 0.08 x speed)` | 1.0025 (TUNING 1.0034) / 1.0008 | rejected: TUNING walk 1 s heading jitter 6.44 -> 7.37 deg (+13.9 %, hard constraint), HOLDOUT walk 1 s cross p95 +3.7 %; owner departures 9.2 / 7.5 -> 6.9 / 5.0 m (2026-10-15: 1.9 -> 1.5 m) |
+| 2b | same | 2a only within the first 30 s of a run | 1.0005 (TUNING 1.0007; 1 s and 7 s cells 0.9996) / 0.9992 | rejected (no clean win): TUNING walk 3 s 1.0068 (heading jitter +0.8 %, distance error +3.8 %), held-out walks better (7 s 0.9903); owner departures 9.2 / 7.5 -> 7.0 / 5.2 m; the new scenario's heading jitter 7.28 -> 7.12 deg, nothing else |
+| 2c | same | a run's first fix with an accuracy over twice the median of the next five: position variance x100 (an initial weight alone is rewritten by the first reweighting) | owner trips only | rejected without a bench run: no change on the targeted departures (9.2 / 7.5 m): that fix's 16.5 m accuracy already weighs it out; the offset comes from the confident early bearings, not from the first fix |
+
+Three rejections: item 2 stops here (protocol). The offset stays a `TODO.md` §8 entry (reversal and departure
+hooks): a speed-accuracy floor wide enough to help (0.3 + 0.08 x speed) loosens real 1 Hz walks, and one confined
+to departures buys 2 m on the owner's departures for no bench gain.

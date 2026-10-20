@@ -63,7 +63,14 @@
 
 ## §3 Recording
 
-_(empty)_
+- [ ] **Orphan recovery races a sticky service restart** (`RecordingControllerImpl.recoverOrphanTripIfAny`,
+  `RecordingService.beginRecording`): a `START_STICKY` restart creates the process, whose `AppContainer`
+  finalizes the `RECORDING` trip on IO while the service adopts it on main. If the service reads first, it
+  goes on inserting points into a trip the recovery has just marked `COMPLETED` (with an `endTs` and totals
+  from the points so far); the owner's 2026-10-19 trip kept recording after a probable restart. Owed: decide
+  whether a sticky restart resumes (skip the recovery while the service is starting) or ends the session
+  (the service stops when the recovery ran), then test the chosen order. Found 2026-10-20 while seeding the
+  restarted detector paused (`FixPipeline.resumeAfterRestart`).
 
 ## §4 Data
 
@@ -197,7 +204,13 @@ _(empty)_
   or at a start from rest, gave no clean win (FLP-like walk at 3 s heading jitter +5 to +150 %, real
   walks 1.001-1.002) and the synthetic hooks grew slightly (2.68 -> 2.84 m): the overshoot is not carried
   momentum. Needs a bench metric of the hook itself on real walks with turnarounds (none in the datasets)
-  before another mechanism.
+  before another mechanism. **Departure offsets, 2026-10-20** (`improvement-loop.md`, "Paused resumes and the
+  speed accuracy", item 2): on the owner's 2026-10-19 trip two departures on foot are drawn up to 9.2 and 7.5 m
+  off their own fixes for their first 30-45 s, after a poor first fix and Doppler bearings 40-60 deg off the path
+  at a claimed 0.2-0.3 m/s (the phone's walking Doppler also reads about 8.5 % low). A speed-accuracy floor at
+  walking speeds (0.3 + 0.08 x speed) cut them to 6.9 / 5.0 m but broke the real 1 Hz walks' heading jitter
+  (+13.9 %); confined to a run's first 30 s it cut them to 7.0 / 5.2 m with no bench gain; down-weighting the poor
+  first fix changed nothing. Same need: a measure of the hook on real departures before another mechanism.
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three

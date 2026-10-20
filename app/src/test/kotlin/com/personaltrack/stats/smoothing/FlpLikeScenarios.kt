@@ -45,7 +45,9 @@ internal object FlpLikeScenarios {
      * lights, and an indoor stop long enough to auto-pause where the provider reads a 2-fix Doppler glitch
      * (2.5 then 3.5 m/s at 3.5-3.8 m accuracy, the positions jumping 15 then 30 m) followed by exact zeros
      * with the positions slowly coming back: a real trip resumed on such a glitch and stored its indoor
-     * wander; the glitch must not resume the pause.
+     * wander; the glitch must not resume the pause. Since the scenario addition of 2026-10-20 ([PausedResumeScenarios]):
+     * an indoor stop with four Doppler bursts whose speed accuracy exceeds their speed, a car pulling away
+     * slowly under a rounded speed accuracy, and a walker leaving a building under a large one.
      */
     fun scenarios3s(): List<Scenario> =
         listOf(
@@ -71,7 +73,7 @@ internal object FlpLikeScenarios {
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
             glitchStop(),
-        )
+        ) + PausedResumeScenarios.scenarios()
 
     private fun glitchStop(): Scenario {
         val stop = WALK_IN_SECONDS.toDouble()..(WALK_IN_SECONDS + GLITCH_STOP_SECONDS).toDouble()

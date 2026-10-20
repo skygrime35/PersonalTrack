@@ -201,6 +201,33 @@ directories (comma-separated).
   Before: the glitch stop draws 3 segments and 62.9 m while still (distance +7.1 %); the 3 s cells read a
   moving-time error of +1.9 / +3.0 % on the FLP drives and -5.0 % on the FLP walk.
 
+- **Scenario addition (2026-10-20, paused resumes and the speed accuracy, score formula unchanged).** The
+  owner's third preprod trip (0.25.2, a fix every 3 s, auto-pause on; private analysis, aggregates only)
+  resumed four times indoors on bursts of 4-5 fixes at 1.0-2.4 m/s lasting 9-15 s, past the 8 s
+  confirmation, each with a speed accuracy of 2.7-7.6 m/s (at or above the speed). `FixEdit` gains a
+  `speedAccuracy`, and `PausedResumeScenarios` (through `FlpLikeScenarios.scenarios3s()`) adds three FLP-like
+  3 s scenarios with auto-pause on: a 15 min indoor stop with four such bursts (3-5 fixes at 1.2-2.5 m/s,
+  rounded speed accuracy 3.5-6.9 m/s, positions jumping 15-35 m north then south, then exact zeros coming
+  back), and two guards: a car parked 4 min pulling away at 1.2 then 2 m/s under a rounded speed accuracy of
+  0.9-1.6 m/s, and a walker leaving a building at 1.2 m/s whose first 90 s read a rounded 1.5-1.9 m/s. They
+  pool into the `walk-flp` and `car-flp` 3 s cells; the 1 s and 7 s cells are unchanged (composite over them
+  1.0000 against `20261020T161733Z-base-0.25.2`, develop 85aa38d). Baseline: 85aa38d with these scenarios,
+  run `20261020T163016Z-base-0.25.2-uncertain` (all three sets, images). Before: the burst stop draws 5
+  segments and 131 m while still (distance +13.1 %); the walker's departure join reads a moving gap and a spurious
+  break (35 m of truth across it: its first stored fix, the last within the stop's radius, carries the position error
+  the walker brings out of the building).
+
+- **Scenario addition (2026-10-20, a departure after a poor first fix, score formula unchanged).** The same trip
+  drew its departures on foot 7-13 m off the fixes for about 30 s after a poor first fix (16.5 m against 6-8 m
+  next), the phone's walking Doppler reading about 8.5 % low while claiming 0.2-0.3 m/s. `FlpProfile` gains
+  `movingSpeedScale`, and `PausedResumeScenarios` a fourth 3 s scenario with auto-pause on: 4 min standing, then
+  a walk at 1.4 m/s read 8.5 % low at a 0.25 m/s speed accuracy, the departure's first two fixes 12 and 6 m to
+  the right at 16.5 and 8.9 m accuracy with bearings 59 deg off. It pools into the `walk-flp` 3 s cell.
+  Baseline: the state after the 2026-10-20 resume fix with it, run `20261020T192939Z-base-it1c-poorfirst` (all
+  three sets, images; 1 s and 7 s cells 1.0000 against `it1c-uncertain`). Caveat: it reproduces the defect only
+  weakly (cross max 6.4 m, a hook of a few metres at the start): the departure starts from the stop's own fixes, and
+  two bad bearings do not pull the line as far as the owner's departure did.
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

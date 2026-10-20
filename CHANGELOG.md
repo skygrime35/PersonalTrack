@@ -7,6 +7,13 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Auto-pause no longer resumes indoors on a longer burst of false speed readings: once paused, a speed reading
+  no larger than its own reported accuracy is not taken as movement (owner trip at 3 s: four false resumes at
+  home gone, 8 -> 4 segments, drawn length while still 171 -> 24 m, moving time +10.5 % -> within the Doppler
+  references). A car pulling away or a walker leaving a building under a poor speed accuracy still resumes.
+- A recording service restarted by the system at a stop (two minutes or more after the trip's last point)
+  starts auto-paused instead of storing a short phantom segment of standstill points.
 
 ## [0.25.2] - 2026-10-15
 ### Fixed

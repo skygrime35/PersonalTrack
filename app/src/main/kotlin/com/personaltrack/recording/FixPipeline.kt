@@ -46,6 +46,23 @@ class FixPipeline(
     /** Fixes received while paused, oldest first, each flagged with whether it was still at the stop. */
     private val held = ArrayDeque<HeldFix>()
 
+    /** The trip's last stored point when the service restarted on it, until the first fix ([resumeAfterRestart]). */
+    private var restartAnchor: TrackPointEntity? = null
+
+    /**
+     * The recording service (re)started on an existing trip whose last stored point is [lastStored]. A fresh
+     * [AutoPauseDetector] starts running: it anchors on the first fix, stores two minutes of stationary jitter
+     * and only then pauses and purges, which leaves a phantom segment of a few points wherever a restart
+     * happens at a stop (a probable mid-trip restart on the owner's 2026-10-19 trip: 4 fixes, two dashed
+     * joins). So, on the first fix, when auto-pause is on and that fix comes [RESTART_PAUSED_GAP_MILLIS] or
+     * more after [lastStored] (a gap a living recorder would have spent paused), the detector starts paused,
+     * anchored at [lastStored]: nothing is stored until a departure is confirmed, and that departure is
+     * stored from the stop as after any pause. A shorter gap, or no point yet, changes nothing.
+     */
+    fun resumeAfterRestart(lastStored: TrackPointEntity?) {
+        restartAnchor = lastStored
+    }
+
     fun onFix(
         fix: TrackPointProcessor.RawFix,
         intervalMillis: Long,
@@ -53,7 +70,8 @@ class FixPipeline(
         val display = displayGate.update(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)
         if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) return Outcome(display, wasAutoPaused, null, emptyList())
 
-        val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps)
+        restartAnchor?.let { seedAfterRestart(it, fix.ts) }
+        val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, fix.speedAccuracyMps)
         val justPaused = paused && !wasAutoPaused
         val justResumed = !paused && wasAutoPaused
         wasAutoPaused = paused
@@ -66,6 +84,16 @@ class FixPipeline(
         held.clear()
         val stored = (released + fix).mapNotNull { processor.process(it, intervalMillis) }
         return Outcome(display, false, null, stored)
+    }
+
+    private fun seedAfterRestart(
+        lastStored: TrackPointEntity,
+        ts: Long,
+    ) {
+        restartAnchor = null
+        if (!autoPauseEnabled || ts - lastStored.ts < RESTART_PAUSED_GAP_MILLIS) return
+        autoPause.seedPaused(lastStored.lat, lastStored.lon, lastStored.ts)
+        wasAutoPaused = true
     }
 
     private fun hold(fix: TrackPointProcessor.RawFix) {
@@ -134,5 +162,9 @@ class FixPipeline(
         /** Held-back fixes kept while paused: 2 min at 1 s, 14 min at 7 s, far more than a departure
          *  takes to confirm (8 s and three fixes by Doppler, about 20-50 s by drift at a slow walk). */
         const val MAX_HELD_FIXES = 120
+
+        /** Gap since the last stored point past which a restarted service starts paused ([resumeAfterRestart]):
+         *  the detector's own pause delay. */
+        const val RESTART_PAUSED_GAP_MILLIS = AutoPauseDetector.DEFAULT_PAUSE_AFTER_MILLIS
     }
 }

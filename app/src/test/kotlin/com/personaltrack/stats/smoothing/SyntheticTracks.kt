@@ -82,13 +82,15 @@ internal class Scenario(
     fun isSilent(second: Int): Boolean = gapSeconds?.contains(second.toDouble()) == true || extraGaps.any { second.toDouble() in it }
 }
 
-/** The fix of [second] moved by ([east], [north]) metres, reported with [accuracy] and [speed] when given. */
+/** The fix of [second] moved by ([east], [north]) metres, reported with [accuracy], [speed] and [speedAccuracy]
+ *  when given. */
 internal class FixEdit(
     val second: Int,
     val east: Double,
     val north: Double,
     val accuracy: Double? = null,
     val speed: Double? = null,
+    val speedAccuracy: Double? = null,
 )
 
 /**
@@ -321,7 +323,7 @@ private fun drawFixes(
                 lon = TEST_PLANE.lonFromEast(denseEast[k] + error.east + (edit?.east ?: 0.0)),
                 accuracyMeters = (edit?.accuracy ?: error.accuracy).toFloat(),
                 speedMps = (edit?.speed ?: measuredSpeed).toFloat(),
-                speedAccuracyMps = speedAccuracy.takeUnless { scenario.prerecorded },
+                speedAccuracyMps = (edit?.speedAccuracy?.toFloat() ?: speedAccuracy).takeUnless { scenario.prerecorded },
                 bearingDeg = if (scenario.prerecorded || edit?.speed != null) null else bearing?.toFloat(),
             )
         truthEast += denseEast[k]

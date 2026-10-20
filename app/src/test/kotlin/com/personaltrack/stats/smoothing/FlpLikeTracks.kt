@@ -45,6 +45,8 @@ internal class FlpProfile(
     /** Per-axis Doppler noise while moving. */
     val movingDopplerSigma: Double = 0.1,
     val speedAccuracy: Double = 0.5,
+    /** The moving Doppler's scale against the truth: 1 reads true, under 1 under-reads. */
+    val movingSpeedScale: Double = 1.0,
     /** The outdoor accuracy regimes of a car (more 7.6 and 12.1 m) instead of a pedestrian's. */
     val driving: Boolean = false,
 )
@@ -150,8 +152,9 @@ internal class FlpFixes(
                 north = hold[1]
             }
         } else {
-            val ve = trueSpeed * sin(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
-            val vn = trueSpeed * cos(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
+            val read = trueSpeed * profile.movingSpeedScale
+            val ve = read * sin(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
+            val vn = read * cos(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
             speed = hypot(ve, vn)
             if (speed >= COURSE_MIN_SPEED) {
                 bearing = (Math.toDegrees(atan2(ve, vn)) + 2.0 * random.nextGaussian() + 720.0) % 360.0
@@ -171,7 +174,7 @@ internal class FlpFixes(
         return scenario.edits.firstOrNull { it.second == second }?.let { edited(fix, it, east, north) } ?: fix
     }
 
-    /** [fix] moved by [edit]'s offset, with its accuracy and speed when given; an edited speed reports the
+    /** [fix] moved by [edit]'s offset, with its accuracy, speed and speed accuracy when given; an edited speed reports the
      *  course of the offset's direction (east of north) from [COURSE_MIN_SPEED], as the provider would. */
     private fun edited(
         fix: TrackPointEntity,
@@ -185,6 +188,7 @@ internal class FlpFixes(
             lon = TEST_PLANE.lonFromEast(east + edit.east),
             accuracyMeters = edit.accuracy?.toFloat() ?: fix.accuracyMeters,
             speedMps = speed?.toFloat() ?: fix.speedMps,
+            speedAccuracyMps = edit.speedAccuracy?.toFloat() ?: fix.speedAccuracyMps,
             bearingDeg =
                 if (speed == null) {
                     fix.bearingDeg

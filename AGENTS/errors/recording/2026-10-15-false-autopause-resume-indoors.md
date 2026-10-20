@@ -3,7 +3,7 @@ symptom: "Auto-pause resumes indoors while the phone lies still: short segments 
 domain: recording
 status: fixed
 first_seen: 2026-10-15
-last_seen: 2026-10-15
+last_seen: 2026-10-19
 ---
 # False auto-pause resumes indoors
 
@@ -39,6 +39,11 @@ break on the map, distance (+1.2 % on the trip) and moving time (+5 %).
   10.3 -> 11.7 m at 7 s): dropped. Two more variants (release from the last still fix within the radius;
   a Doppler streak of moving readings) changed many more real cases both ways: dropped.
 
+- 2026-10-20: a paused reading with speed <= its speed accuracy excluded from the Doppler streak (breaking
+  it) and vetoing the drift streak everywhere: the bursts no longer resume, but a slow pull-away lost the
+  metres before its first certain reading, and a walker whose readings stayed uncertain could not resume
+  until they recovered (never, if they did not). Refined (below).
+
 ## Fix
 `AutoPauseDetector`: while paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS` (8 s): at least
 3 consecutive fixes over 1 m/s, or consecutive fixes past the radius that no still Doppler vetoes (its
@@ -50,8 +55,22 @@ segments, 62.9 -> 2.2 m drawn while still, distance +7.1 -> +1.7 %; hard constra
 replay: 8 -> 3 segments, every false resume gone, both real departures kept (joins 11.6 and 12.6 m from
 the stop). Tests: `AutoPauseDetectorTest`, `FixPipelineTest`.
 
+2026-10-20 (recurrence): while paused, an *uncertain* reading (speed <= its reported speed accuracy) is
+neutral for the Doppler streak, vetoes the drift streak within twice the radius, and past it counts toward a
+drift streak that must then last `UNCERTAIN_RESUME_CONFIRM_MILLIS` (16 s); a Doppler departure starts at the
+first fix of its run of readings over 1 m/s. `FixPipeline` passes `speedAccuracyMps`. Bench: new burst stop 5
+-> 2 segments, 131 -> 3.7 m drawn while still; guards (slow car pull-away, walker under a large accuracy) keep
+their resume and departure; real cells identical. Owner trip 2026-10-19 replay: 8 -> 4 segments, the four
+home resumes gone. Tests: `AutoPauseDetectorTest`, `PausedResumeScenarioTest`.
+
 ## Recurrences
+- 2026-10-19 (owner's preprod trip, 0.25.2, 3 s, auto-pause on): four false resumes at home past the 8 s
+  confirmation, on bursts of 4-5 fixes at 1.0-2.4 m/s lasting 9-15 s whose reported speed accuracy (2.7-7.6
+  m/s) was at or above the speed; 8 stored segments where 4 were expected. Attempts and fix below (dated
+  2026-10-20).
 
 ## Links
 ADR 0006 addendum of 2026-10-15, `DOCS/research/tracking-precision-2/improvement-loop.md` ("3 s cadence
-with auto-pause", item 1), `DOCS/research/tracking-precision-2/bench.md` (scenario addition of 2026-10-15).
+with auto-pause", item 1), `DOCS/research/tracking-precision-2/bench.md` (scenario addition of 2026-10-15). Recurrence: ADR 0006 addendum
+of 2026-10-20, `improvement-loop.md` ("Paused resumes and the speed accuracy"), `bench.md` (scenario addition of
+2026-10-20).
