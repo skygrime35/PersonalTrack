@@ -558,3 +558,19 @@ fixes no longer stored, the scribble gone), `sig_e3_seg3.png`, `sig_e4_seg4.png`
 resumes: segment 4's 81 stored indoor fixes, none after), `sig_d1_seg1_leave_home.png`, `sig_d8_seg8_walk_to_car.png` (real departures, unchanged).
 The analysis agent's candidate (1a) and 1c give the same owner-trip figures: the owner's bursts lie within twice
 the radius and resume on the Doppler only.
+
+Item 2, departure offset after a poor first fix (baseline: step 1c plus the scenario addition of 2026-10-20,
+run `20261020T192939Z-base-it1c-poorfirst`). On the owner's trip two departures on foot are drawn up to 9.2 and
+7.5 m off the polyline of their own fixes (second fix on) over their first 45 s (1.9 and 4.0 m on the
+2026-10-15 trip): the first fix is poor (16.5 m against 6-8 m next), the first Doppler bearings point 40-60 deg
+off the path at a claimed 0.2-0.3 m/s, and the phone's walking Doppler reads about 8.5 % low.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | departure offset | floor on the speed accuracy at walking speeds (2.5 m/s or less): `max(reported, 0.3 + 0.08 x speed)` | 1.0025 (TUNING 1.0034) / 1.0008 | rejected: TUNING walk 1 s heading jitter 6.44 -> 7.37 deg (+13.9 %, hard constraint), HOLDOUT walk 1 s cross p95 +3.7 %; owner departures 9.2 / 7.5 -> 6.9 / 5.0 m (2026-10-15: 1.9 -> 1.5 m) |
+| 2b | same | 2a only within the first 30 s of a run | 1.0005 (TUNING 1.0007; 1 s and 7 s cells 0.9996) / 0.9992 | rejected (no clean win): TUNING walk 3 s 1.0068 (heading jitter +0.8 %, distance error +3.8 %), held-out walks better (7 s 0.9903); owner departures 9.2 / 7.5 -> 7.0 / 5.2 m; the new scenario's heading jitter 7.28 -> 7.12 deg, nothing else |
+| 2c | same | a run's first fix with an accuracy over twice the median of the next five: position variance x100 (an initial weight alone is rewritten by the first reweighting) | owner trips only | rejected without a bench run: no change on the targeted departures (9.2 / 7.5 m): that fix's 16.5 m accuracy already weighs it out; the offset comes from the confident early bearings, not from the first fix |
+
+Three rejections: item 2 stops here (protocol). The offset stays a `TODO.md` §8 entry (reversal and departure
+hooks): a speed-accuracy floor wide enough to help (0.3 + 0.08 x speed) loosens real 1 Hz walks, and one confined
+to departures buys 2 m on the owner's departures for no bench gain.

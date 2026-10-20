@@ -217,6 +217,17 @@ directories (comma-separated).
   break (35 m of truth across it: its first stored fix, the last within the stop's radius, carries the position error
   the walker brings out of the building).
 
+- **Scenario addition (2026-10-20, a departure after a poor first fix, score formula unchanged).** The same trip
+  drew its departures on foot 7-13 m off the fixes for about 30 s after a poor first fix (16.5 m against 6-8 m
+  next), the phone's walking Doppler reading about 8.5 % low while claiming 0.2-0.3 m/s. `FlpProfile` gains
+  `movingSpeedScale`, and `PausedResumeScenarios` a fourth 3 s scenario with auto-pause on: 4 min standing, then
+  a walk at 1.4 m/s read 8.5 % low at a 0.25 m/s speed accuracy, the departure's first two fixes 12 and 6 m to
+  the right at 16.5 and 8.9 m accuracy with bearings 59 deg off. It pools into the `walk-flp` 3 s cell.
+  Baseline: the state after the 2026-10-20 resume fix with it, run `20261020T192939Z-base-it1c-poorfirst` (all
+  three sets, images; 1 s and 7 s cells 1.0000 against `it1c-uncertain`). Caveat: it reproduces the defect only
+  weakly (cross max 6.4 m, a hook of a few metres at the start): the departure starts from the stop's own fixes, and
+  two bad bearings do not pull the line as far as the owner's departure did.
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

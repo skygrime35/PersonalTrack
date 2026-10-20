@@ -12,12 +12,16 @@ package com.personaltrack.stats.smoothing
  *   each followed by exact zeros while the positions come back. None may resume.
  * - **Car pulling away**: parked 4 min (paused), then 15 m at 1.2 m/s and 20 m at 2 m/s before the street,
  *   under a rounded speed accuracy of 0.9-1.6 m/s for the first 39 s. Must resume and keep its departure.
+ * - **Start from rest after a poor first fix** (addition of 2026-10-20, departure offset): 4 min standing
+ *   outdoors (paused), then a walk at 1.4 m/s whose Doppler under-reads by 8.5 % while claiming 0.25 m/s, as
+ *   the owner's phone does on foot; the departure's first two fixes land 12 and 6 m to the right of the path
+ *   at a 16 and 9 m accuracy, their Doppler bearings 59 deg right of it. The drawn start must follow the path.
  * - **Walker leaving a building**: 5 min indoors (paused), then a walk at 1.2 m/s whose first 90 s read a
  *   rounded speed accuracy of 1.5-1.9 m/s, above every reading of the speed. Must resume on its drift
  *   before the accuracy recovers.
  */
 internal object PausedResumeScenarios {
-    fun scenarios(): List<Scenario> = listOf(burstStop(), carPullAway(), walkerLeaving())
+    fun scenarios(): List<Scenario> = listOf(burstStop(), carPullAway(), walkerLeaving(), poorFirstFixDeparture())
 
     private class Burst(
         val start: Int,
@@ -98,6 +102,26 @@ internal object PausedResumeScenarios {
         )
     }
 
+    private fun poorFirstFixDeparture(): Scenario {
+        val first = STANDING_SECONDS + 3
+        return Scenario(
+            "walk, FLP-like 4 min standing then leaving after a poor first fix, auto-pause on @3s",
+            listOf(Straight(150.0, 1.4), Arc(4.0, 90.0, 1.2), Straight(250.0, 1.4)),
+            STANDING_SECONDS + 320,
+            3,
+            0.1,
+            3_291L,
+            stops = listOf(0.0..STANDING_SECONDS.toDouble()),
+            edits =
+                listOf(
+                    FixEdit(first, 10.3, 6.2, accuracy = 16.5, speed = 1.2),
+                    FixEdit(first + 3, 5.1, 3.1, accuracy = 8.9, speed = 1.25),
+                ),
+            flp = FlpProfile(speedAccuracy = 0.25, movingSpeedScale = 0.915),
+        )
+    }
+
+    private const val STANDING_SECONDS = 240
     private const val WALK_IN_SECONDS = 200
     private const val STOP_SECONDS = 900
     private const val WALK_OUT_SECONDS = 200

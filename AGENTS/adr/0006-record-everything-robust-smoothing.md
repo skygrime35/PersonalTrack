@@ -409,4 +409,9 @@ four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than 
    uninterrupted service); unit tests in `FixPipelineTest`. The race of such a restart with the orphan
    recovery stays open (`TODO.md` §3).
 
+3. **Departure offsets on foot stay** (`TODO.md` §8): a floor on the speed accuracy at walking speeds, everywhere
+   or within a run's first 30 s, and a weaker poor first fix were rejected on the bench (TUNING walk 1 s heading
+   jitter +13.9 %; no clean win; no effect), after a scenario addition (`bench.md`, departure after a poor first
+   fix).
+
 Not changed: the request, priority and sensors, the composite score, the pre-pause rules.
