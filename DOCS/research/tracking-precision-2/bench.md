@@ -213,8 +213,9 @@ directories (comma-separated).
   pool into the `walk-flp` and `car-flp` 3 s cells; the 1 s and 7 s cells are unchanged (composite over them
   1.0000 against `20261020T161733Z-base-0.25.2`, develop 85aa38d). Baseline: 85aa38d with these scenarios,
   run `20261020T163016Z-base-0.25.2-uncertain` (all three sets, images). Before: the burst stop draws 5
-  segments and 131 m while still (distance +13.1 %); the walker reads a moving gap and a spurious break (the
-  bench's own split of its departure join, 35 m: the resume waits for the accuracy to recover at 390 s).
+  segments and 131 m while still (distance +13.1 %); the walker's departure join reads a moving gap and a spurious
+  break (35 m of truth across it: its first stored fix, the last within the stop's radius, carries the position error
+  the walker brings out of the building).
 
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
