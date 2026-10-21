@@ -315,7 +315,8 @@ toggle says — a display preference never redefines a stored measurement.
 bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
 `smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
 history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
-`ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`). Its
+`ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`); under a second apart,
+their Doppler vectors too (`RunInputs.velocityInflation`, since 2026-10-21; 1 at 1 Hz). Its
 output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced 0.20's `TrackSmoother` (now only a test baseline,
 `LegacyTrackSmoother`).
 

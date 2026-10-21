@@ -239,6 +239,13 @@ _(empty)_
   (`FakeBearing`; owner hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m). What remains (6.8 m at that arrival, a 2.7 m/s
   reading at a 9.6 m fix) and the hooks without a placeholder stay open here.
 
+- [ ] **A biased Doppler bearing on a walk pulls the line off its fixes** (2026-10-21 day trip, `improvement-loop.md`,
+  "Moving time, dense drift and a pull-away", item 2): the fused provider's walking bearings read 15-30 deg off the path for
+  40 s; the line follows them and the robust reweighting then down-weights the fixes it has left. The sub-second part is
+  fixed (`RunInputs.velocityInflation`, 18.2 -> 12.9 m); the remaining 12.9 m is the bias at the 1 Hz balance, which real
+  1 Hz walks need tight (inflating there: TUNING heading jitter +19 %). Needs a bearing-bias estimate per stream window, or a
+  reweighting that does not turn a persistent position residual against the positions.
+
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three
   qualify, `IsolatedFixes`; owner's backup needles 17 -> 10, the rest at driving speed or next to a fix

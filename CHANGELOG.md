@@ -13,6 +13,9 @@ bumped together by `scripts/bump.sh`.
   without speed no longer interrupts a stop (owner's day trip: 77.1 -> 72.7 min against a Doppler reference of 71.8 min,
   72.8 min counting the Doppler dips the positions crossed; ultra-precision trip of 2026-10-13: 44.6 -> 42.8 min). An
   indoor stop broken by network fixes no longer draws a scribble or counts distance (bench: +4.7 -> -0.2 %).
+- A walk recorded in ultra-precision while the phone delivers 2-3 fixes a second no longer drifts beside its own fixes:
+  the extra fixes' headings, biased the same way, no longer outweigh their positions (owner's day trip: 18.2 -> 12.9 m;
+  bench walk with a 15 degree heading bias: 12.9 -> 5.1 m).
 
 ## [0.25.8] - 2026-10-21
 ### Fixed

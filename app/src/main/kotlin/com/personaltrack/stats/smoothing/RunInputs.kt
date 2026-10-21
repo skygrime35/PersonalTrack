@@ -32,6 +32,16 @@ internal class RunInputs(capacity: Int) {
      *  nominal variance. */
     val correlationInflation = DoubleArray(capacity)
 
+    /**
+     * Factor (>= 1) on a Doppler vector's variances, for fixes closer together than a second: 1 at 1 s and beyond, close to
+     * [correlationInflation] below (`c - (E - 1) E / c`, E = [SmoothingModel.ERROR_CORRELATION_SECONDS]: 5.0 at 0.5 s, 8.3
+     * at 0.33 s). The fused provider's 2-3 Hz extras carry the bearing error of the same filter state (15-30 deg off the path
+     * for 40 s on the owner's day trip): counted as independent, the Doppler outweighed fixes inflated for the same
+     * correlation and drew the walk up to 18 m beside its own 3-4 m fixes. At 1 Hz it stays 1: inflating there too loosened
+     * real walks (TUNING heading jitter +19 %).
+     */
+    val velocityInflation = DoubleArray(capacity)
+
     /** One of [VELOCITY_NONE], [VELOCITY_DOPPLER], [VELOCITY_SPEED_ONLY]. */
     val velocityKind = ByteArray(capacity)
 
@@ -127,7 +137,12 @@ internal class RunInputs(capacity: Int) {
             speedVariance[k] = LONG_STILL_SPEED_VARIANCE
         }
         ProcessNoise.load(this)
-        for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
+        for (k in 0 until length) {
+            val inflation = correlationInflation(k)
+            correlationInflation[k] = inflation
+            val e = SmoothingModel.ERROR_CORRELATION_SECONDS
+            velocityInflation[k] = max(1.0, inflation - (e - 1.0) * e / inflation)
+        }
     }
 
     /** Positions, Doppler readings and initial weights only: what [BearingConsistency] reads. */

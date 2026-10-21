@@ -671,3 +671,19 @@ counting the still runs of up to 20 s whose positions the receiver crossed at ha
 | 10-19, 3 s | 35.43 -> 35.26 | 35.46-38.49 (38.74) | -0.43 -> -0.43 % | FAIL (under, -0.1 %) -> FAIL (-0.6 %) |
 | 10-21 night, 3 s | 11.37 -> 11.37 | 10.66-11.55 (11.71) | +1.80 -> +1.80 % | PASS -> PASS |
 | 10-21 day | 77.11 -> 72.73 | 67.36-71.79 (72.80) | +0.97 -> +0.83 % | FAIL -> FAIL (+1.3 % over "either", -0.1 % under the crossing-aware one) |
+
+Item 2, sub-second walking drift (baseline: step 1g, run `20261021T211239Z-it1g-nullresting`). On the trip's 2-3 Hz walk
+the bearings read 15-30 deg off the chord for 40 s; the smoothed line followed them up to 18.2 m from 3-4 m fixes, whose
+robust weights fell to 0.2-0.3 once it had left them. Factor c = `correlationInflation` (positions), E = 3 s.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | the Doppler of correlated walking fixes counted as independent (candidate A) | Doppler speed and cross-track variances x c | 1.0048 (TUNING 1.0073) / 1.0099 | rejected: TUNING walk 1 s heading jitter 6.44 -> 7.70 deg (+18.8 %, hard constraint); the 2-3 Hz walk cross p95 8.60 -> 3.12 m, max 12.94 -> 5.01 m |
+| 2b | same, sub-second only (A1 of the analysis) | x max(1, c / E): 1 at 1 Hz, 2.5 at 0.4 s | 1.0001 / 1.0000 | rejected (not better): 2-3 Hz walk p95 3.06 m but max 7.49 m, the other FLP 1 s walks slightly worse. Why A1 is not enough: it restores at 2.5 Hz exactly the 1 Hz balance (positions x3 against the Doppler x1 per second), under which a 15 deg bias still pulls the line (trip 16.9 m) |
+| 2c | same, the bearing only | cross-track variance x c | 1.0055 (TUNING 1.0082) / 1.0053 | rejected: TUNING walk 1 s heading jitter +22.4 % (hard constraint) |
+| 2e | same, close to c below 1 s and 1 at 1 Hz | x max(1, c - (E - 1)) | 0.9999 / 1.0000 | superseded: 2-3 Hz walk p95 3.05 m, max 5.47 m; trip 18.2 -> 14.1 m |
+| 2h | same | x max(1, c - (E - 1) E / c) (`RunInputs.velocityInflation`: 5.0 at 0.5 s, 6.7 at 0.4 s, 8.3 at 0.33 s) | 0.9997 (TUNING 1.0000, SYNTHETIC 0.9991; 1 s and 7 s cells 0.9997) / 1.0000 | accepted (run `20261021T214453Z-it2h-doppler-inflation-subsecond-full`): 2-3 Hz walk cross p95 8.60 -> 3.10 m, max 12.94 -> 5.14 m, heading jitter 1.82 -> 1.19 deg, distance -0.71 -> -1.52 %; walk-flp 1 s 0.9876, car-flp 1 s 1.0035 (the pull-away's walking-speed start, cross p95 5.55 -> 5.78 m); every real case identical; trip 18.2 -> 12.9 m (one episode), 10-13 distance +1.11 -> +1.10 % |
+
+The trip's walk still runs 12.9 m off for a few seconds: the bias itself, not the density, which the robust reweighting turns
+against the fixes once the line has left them. Not pursued further (a bias estimate on the bearing stream would be a new
+mechanism, `TODO.md` §8).

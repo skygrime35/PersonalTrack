@@ -479,6 +479,17 @@ min against the Doppler references 67.36-71.79, and drawn defects over 10 m. Sam
    stop-and-go walk -2.3 -> -3.6 % (its stops are truth stops; the model's dips already under-read it); composite
    unchanged.
 
+3. **Sub-second Doppler vectors are correlated too** (`RunInputs.velocityInflation`). At 2-3 Hz the fused extras repeat
+   the same filter's bearing error (15-30 deg off the path for 40 s on the trip): the positions were inflated for their
+   correlation, the Doppler not, so the line followed the bearing and the robust reweighting then down-weighted the fixes
+   it had left (weights 0.2-0.3), up to 18.2 m beside 3-4 m fixes. The Doppler variances now take `c - (E - 1) E / c`
+   (c = the positions' factor, E = 3 s): 1 at 1 Hz, close to c under a second. Inflating by c everywhere (candidate A of
+   the analysis) or the cross-track part alone loosened the real 1 Hz walks (TUNING heading jitter +19 %, +22 %: hard
+   constraint); the 1 Hz-relative factor (A1, `max(1, c / E)`) only restores the 1 Hz balance, under which a 15 deg
+   bias still drifts (bench 7.5 m, trip 16.9 m). Bench: 2-3 Hz walk cross p95 8.60 -> 3.10 m, max 12.94 -> 5.14 m;
+   decision 0.9997, HOLDOUT 1.0000, every real case identical. Trip: 18.2 -> 12.9 m; what remains is the bearing bias
+   itself, which the robust reweighting turns against the fixes once the line has left them.
+
 Rejected: uncertain zeros (exact zeros under a speed accuracy of 1 m/s or more) as still pairs of the resting run at any
 interval, now measured: the 3 s indoor stop's walk out rests (distance -0.2 -> -2.4 %), and the day trip reads such zeros
 inside real walking. Owner trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting

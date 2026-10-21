@@ -14,15 +14,16 @@ class RunInputsTest {
         speed: Double,
         stepSeconds: Int,
         count: Int = 20,
+        stepMillis: Long = stepSeconds * 1_000L,
     ): RunInputs {
         val points =
             (0 until count).map {
-                val second = it * stepSeconds
+                val millis = it * stepMillis
                 TrackPointEntity(
                     tripId = 1L,
-                    ts = BASE_TS + second * 1_000L,
+                    ts = BASE_TS + millis,
                     lat = TEST_PLANE.latFromNorth(0.0),
-                    lon = TEST_PLANE.lonFromEast(speed * second),
+                    lon = TEST_PLANE.lonFromEast(speed * millis / 1_000.0),
                     accuracyMeters = 4f,
                     speedMps = speed.toFloat(),
                     speedAccuracyMps = 0.3f,
@@ -109,6 +110,19 @@ class RunInputsTest {
         val inputs = run(speed = 1.3, stepSeconds = 1)
 
         (0 until inputs.length).forEach { assertEquals(SmoothingModel.ERROR_CORRELATION_SECONDS, inputs.correlationInflation[it], 1e-9) }
+    }
+
+    @Test
+    fun `the Doppler of sub-second walking fixes is inflated nearly as much as their positions, at 1 Hz not at all`() {
+        val dense = run(speed = 1.3, stepSeconds = 0, stepMillis = 400L)
+        (1 until dense.length - 1).forEach {
+            assertEquals(7.5, dense.correlationInflation[it], 1e-9)
+            assertEquals(7.5 - 2.0 * 3.0 / 7.5, dense.velocityInflation[it], 1e-9)
+        }
+        val oneHertz = run(speed = 1.3, stepSeconds = 1)
+        (0 until oneHertz.length).forEach { assertEquals(1.0, oneHertz.velocityInflation[it], 0.0) }
+        val driving = run(speed = 15.0, stepSeconds = 0, stepMillis = 400L)
+        (0 until driving.length).forEach { assertEquals(1.0, driving.velocityInflation[it], 0.0) }
     }
 
     @Test
