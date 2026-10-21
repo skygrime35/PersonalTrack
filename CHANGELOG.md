@@ -7,6 +7,12 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Moving time no longer counts a vehicle's short stops (a light, a bus stop) or the pairs around the phone's fixes without
+  speed: a stop whose positions confirm the Doppler's zeros counts no moving time at any recording interval, and a fix
+  without speed no longer interrupts a stop (owner's day trip: 77.1 -> 72.7 min against a Doppler reference of 71.8 min,
+  72.8 min counting the Doppler dips the positions crossed; ultra-precision trip of 2026-10-13: 44.6 -> 42.8 min). An
+  indoor stop broken by network fixes no longer draws a scribble or counts distance (bench: +4.7 -> -0.2 %).
 
 ## [0.25.8] - 2026-10-21
 ### Fixed

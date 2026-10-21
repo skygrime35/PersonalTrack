@@ -207,7 +207,16 @@ _(empty)_
   the FLP-like walk's dips report the profile's accuracy), owner trips -9 m and -9 s on one trip; rejected as
   unmeasured where it could hurt (2-3 such zeros per owner trip fall inside movement). The indoor start that
   motivated it is handled by the purge instead (`StationaryPurgeAnchor`, segment that never left its first point).
-  Needs a walk model whose dips carry the provider's rounded speed accuracy.
+  Needs a walk model whose dips carry the provider's rounded speed accuracy. **Day trip, 2026-10-21**
+  (`improvement-loop.md`, "Moving time, dense drift and a pull-away", item 1): moving time is now cadence-independent
+  through the positions, not the Doppler alone: a run of still readings bounded by moving ones within 45 s, whose raw
+  fixes on either side lie closer than half the Doppler's travel over the span, counts no moving time (`ShortStops`;
+  real drives at 1-3 s 0.1-0.3 points closer, the owner's day trip 74.2 -> 72.9 min); applied to distance too it cost the
+  held-out walks (HOLDOUT 1.0023), so distance keeps the dense rule. Uncertain zeros rejected again on a measured case:
+  the 3 s indoor-stop scenario lost its walk out (distance -0.2 -> -2.4 %), and on the day trip exact zeros under a
+  1-3.8 m/s speed accuracy also fall inside real walking (an arrival, a walk out of a shop). Open: the day trip still
+  measures 72.7 min against a Doppler "either" reference of 71.8 min; the difference is the Doppler dips the positions
+  crossed at travel speed (a reference counting them reads 72.8 min), which the app counts as moving on purpose.
 
 - [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,

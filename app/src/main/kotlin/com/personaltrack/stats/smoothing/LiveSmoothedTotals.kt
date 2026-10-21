@@ -48,6 +48,9 @@ class LiveSmoothedTotals {
     private var frozenHeading: Float? = null
     private var frozenSpeed = 0.0
 
+    /** Whether a stored point of the trip carried a Doppler speed ([SmoothedTotals.carriesDoppler]). */
+    private var dopplerKnown = false
+
     /** The bearing counts of the history before each tail's window ([BearingTally]). */
     private val tally = BearingTally()
 
@@ -72,6 +75,7 @@ class LiveSmoothedTotals {
         frozenMoving = 0L
         distanceMeters = 0.0
         movingTimeMillis = 0L
+        dopplerKnown = SmoothedTotals.carriesDoppler(points)
         if (points.isEmpty()) return
         val track = RobustTrackSmoother.smooth(points)
         val cutoff = points.last().ts - FREEZE_AGE_MILLIS
@@ -79,6 +83,7 @@ class LiveSmoothedTotals {
         var unfrozen = 0
         while (points[unfrozen].ts <= cutoff) unfrozen++
         val resting = SmoothedTotals.restingPairs(points, track)
+        val stopped = ShortStops.pairs(points, 0)
         for (i in 1 until points.size) {
             val pairDistance =
                 SmoothedTotals.pairDistanceMeters(
@@ -96,9 +101,10 @@ class LiveSmoothedTotals {
                     points[i - 1],
                     points[i],
                     pairDistance,
-                    resting[i],
+                    resting[i] || stopped[i],
                     track.speedMps[i - 1],
                     track.speedMps[i],
+                    dopplerKnown,
                 )
             val distance = SmoothedTotals.countedDistance(pairDistance, resting[i])
             if (i < unfrozen) {
@@ -124,6 +130,7 @@ class LiveSmoothedTotals {
     /** Adds the newest stored [point] (ts after every point already seen) and refreshes the totals. */
     fun append(point: TrackPointEntity) {
         buffer.add(point)
+        dopplerKnown = dopplerKnown || point.speedMps != null
         val track = RobustTrackSmoother.smoothTail(buffer, firstUnfrozen, tally)
         val cutoff = point.ts - FREEZE_AGE_MILLIS
         var tailDistance = 0.0
@@ -131,6 +138,7 @@ class LiveSmoothedTotals {
         var freezing = true
         var newlyFrozen = 0
         val resting = SmoothedTotals.restingPairs(buffer, track)
+        val stopped = ShortStops.pairs(buffer, firstUnfrozen)
         for (k in 0 until track.size) {
             val i = firstUnfrozen + k
             var distance = 0.0
@@ -153,7 +161,15 @@ class LiveSmoothedTotals {
                     )
                 val pairResting = resting[i - firstUnfrozen]
                 moving =
-                    SmoothedTotals.pairMovingMillis(buffer[i - 1], buffer[i], pairDistance, pairResting, previousSpeed, track.speedMps[k])
+                    SmoothedTotals.pairMovingMillis(
+                        buffer[i - 1],
+                        buffer[i],
+                        pairDistance,
+                        pairResting || stopped[i - firstUnfrozen],
+                        previousSpeed,
+                        track.speedMps[k],
+                        dopplerKnown,
+                    )
                 distance = SmoothedTotals.countedDistance(pairDistance, pairResting)
             }
             freezing = freezing && buffer[i].ts <= cutoff

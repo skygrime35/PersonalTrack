@@ -645,3 +645,29 @@ it; the 10-21 day trip with its stored settings), against the Doppler references
 |---|---|---|---|---|
 | 0 | bench blind to short held stops, null-speed extras, 2-3 Hz drift and a lagging Doppler at a pull-away | four FLP-like 1 s scenarios (`DayTripScenarios`), five `FlpProfile` knobs | re-baseline (TUNING and HOLDOUT 1.0000 against `base-0.25.8`) | stop-and-go drive moving time +2.32 %, walk -2.32 %; 2-3 Hz walk cross p95 8.60 m, max 12.94 m; pull-away cross p95 5.55 m, corner 6.14 m |
 | 0b | no scenario holds fixes without speed inside a stop | an FLP-like 3 s indoor stop with uncertain zeros and runs of 4 and 9 fixes without speed, then a walk out on uncertain zeros (`DayTripScenarios.scenarios3s()`) | re-baseline, run `20261021T204936Z-base-0.25.8-daytrip-b` (1 s and 7 s cells 1.0000) | that stop: moving time +12.90 %, distance +4.66 %, still drawn 41.5 m, cross max 10.6 m |
+
+Item 1, moving time (baseline: step 0b, run `20261021T204936Z-base-0.25.8-daytrip-b`). On the trip, the moving time over
+the Doppler "either" reference came from pairs touching a fix without speed (3.56 min counted whole, 0.48 in the
+reference), still pairs counted moving (3.34 min: short vehicle stops at 1 Hz, sparse stops at 3 s and 7 s) and, inside
+those, Doppler dips the positions crossed at travel speed (real motion the reference misses: 15 runs, 1.0 min).
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 1a | pairs touching a fix without speed count their whole time (candidate B of the analysis) | a pair with one end carrying a speed is judged on the geometry | 1.0000, every case identical (run `it1a-onend`, against step 0) | superseded by 1b; day trip 77.11 -> 76.01 min (the analysis's replay) |
+| 1b | same, pairs between two fixes without speed (network fixes 6-10 s apart indoors) | a pair is judged on the geometry whenever the trip carries a Doppler speed (`SmoothedTotals.carriesDoppler`; live, once one stored point did) | 1.0000 / 1.0000, one case | accepted (run `it1b-dopplerknown`): network-fix stop moving time +12.90 -> +8.35 %; day 77.11 -> 75.66 min |
+| 1c | a fix without speed breaks the Doppler stillness around it (candidate B2's geometry side) | `RunInputs.dopplerStill` over readings (3 readings either side), a fix without speed still when the nearest reading on each side is | 0.9982 (TUNING 1.0000, SYNTHETIC 0.9941; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `it1c-nullstill`): network-fix stop cross p95 7.11 -> 4.66 m, max 10.56 -> 5.12 m, zigzag 11.44 -> 5.86 %, distance +4.66 -> -0.23 %, moving time +12.90 -> -0.76 %, still drawn 41.5 -> 21.5 m; every other case identical; day 75.66 -> 74.15 min, the 3-minute episode 3.05 -> 1.0 min and 132 -> 72 m |
+| 1d | short stops at 1 Hz and stops at 3 s / 7 s counted as moving (`TODO.md` §8, resting pairs) | `ShortStops`: a run of still readings bounded by moving ones within 45 s whose raw fixes either side lie closer than half the bounding speeds' travel over the span rests (distance and moving time) | 0.9985 (TUNING 0.9982, SYNTHETIC 0.9993) / 1.0023 | rejected (HOLDOUT above the accepted state): distance 0.00-0.08 points lower on 50 real cases, HOLDOUT walk 1 s 1.0114 |
+| 1e | same | 1d on moving time only | 0.9982 / 1.0000 (composite identical to 1c) | accepted (run `it1e-shortstops-moving`): moving-time error of real cases 1.11 -> 0.99 %, 1.25 -> 1.08, 0.42 -> 0.32, 0.85 -> 0.69, 0.17 -> 0.04, 0.60 -> 0.40, 0.49 -> 0.23, 0.28 -> 0.11 (Nantes A52 1 s), one worse (SF-2 Mi8 7 s -0.53 -> -0.84); stop-and-go drive +2.32 -> +0.17 %; stop-and-go walk -2.32 -> -3.60 % (truth stops removed; the model's dips under-read the walk 3-4 %); day 74.15 -> 72.91 min, 10-13 44.60 -> 42.84 |
+| 1f | uncertain zeros (`TODO.md` §8) | exact zeros under a speed accuracy of 1 m/s or more at both ends of a pair up to 15 s apart are still pairs of the 15 s resting run | 0.9987 / - | rejected: network-fix stop distance -0.23 -> -2.44 % (its walk out on uncertain zeros rests); day -0.15 min; on the trip such zeros also fall inside real walking (an arrival at 0.9-1.8 m/s, a walk out of a shop at 3.1-3.8 m/s) |
+| 1g | a fix without speed breaks a dense resting run (candidate B2) | `restingPairs` passes over a fix without speed (not both ends) | identical to 1e / 1.0000 | accepted (run `it1g-nullresting`): day 72.91 -> 72.73 min |
+
+Owner trips after item 1 (recorder replay; moving time against the references both / either end at 0.5 m/s, and a third
+counting the still runs of up to 20 s whose positions the receiver crossed at half its bounding Doppler speed or more):
+
+| trip | moving time | references | distance vs Doppler | stop criterion (moving time) |
+|---|---|---|---|---|
+| 10-13, 1 s, no auto-pause | 44.60 -> 42.78 min | 40.66-41.94 (42.57) | +1.29 -> +1.13 % | FAIL -> FAIL (+2.0 % over "either", +0.5 % over the crossing-aware one) |
+| 10-15, 3 s | 35.62 -> 34.72 | 32.24-36.27 (36.42) | +0.49 -> +0.49 % | PASS -> PASS |
+| 10-19, 3 s | 35.43 -> 35.26 | 35.46-38.49 (38.74) | -0.43 -> -0.43 % | FAIL (under, -0.1 %) -> FAIL (-0.6 %) |
+| 10-21 night, 3 s | 11.37 -> 11.37 | 10.66-11.55 (11.71) | +1.80 -> +1.80 % | PASS -> PASS |
+| 10-21 day | 77.11 -> 72.73 | 67.36-71.79 (72.80) | +0.97 -> +0.83 % | FAIL -> FAIL (+1.3 % over "either", -0.1 % under the crossing-aware one) |

@@ -37,6 +37,7 @@ class RunInputsTest {
         seconds: Int,
         stillSpeed: Float = 0.07f,
         driftMps: Double = 0.0,
+        withoutSpeed: Set<Int> = emptySet(),
     ): RunInputs {
         val points =
             (0 until seconds + 40).map { second ->
@@ -50,8 +51,15 @@ class RunInputsTest {
                             1.3 * min(second, 20) + driftMps * (second - 20).coerceIn(0, seconds) + 1.3 * max(0, second - 20 - seconds),
                         ),
                     accuracyMeters = 3f,
-                    speedMps = if (still) stillSpeed else 1.3f,
-                    speedAccuracyMps = 0.5f,
+                    speedMps =
+                        if (second in withoutSpeed) {
+                            null
+                        } else if (still) {
+                            stillSpeed
+                        } else {
+                            1.3f
+                        },
+                    speedAccuracyMps = if (second in withoutSpeed) null else 0.5f,
                     bearingDeg = if (still) null else 90f,
                 )
             }
@@ -70,6 +78,16 @@ class RunInputsTest {
             assertEquals(0.0, inputs.speed[it], 0.0)
         }
         assertEquals(SmoothingModel.LONG_STILL_ACCELERATION_SIGMA.pow(2), inputs.processNoise[80], 1e-15)
+    }
+
+    @Test
+    fun `fixes without speed are passed over by the Doppler stillness, not a break in it`() {
+        val inputs = stop(seconds = 120, withoutSpeed = setOf(50, 80, 81, 82, 83, 84, 85, 86, 87, 88, 15))
+
+        assertTrue((23..136).all { inputs.dopplerStill[it] })
+        assertEquals(23..136, (0 until inputs.length).filter { inputs.longStill[it] }.let { it.first()..it.last() })
+        // Between two walking readings a fix without speed is not still.
+        assertTrue(!inputs.dopplerStill[15])
     }
 
     @Test
