@@ -77,7 +77,7 @@ internal object FlpLikeScenarios {
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
             glitchStop(),
-        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios()
+        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios() + DayTripScenarios.scenarios3s()
 
     private fun glitchStop(): Scenario {
         val stop = WALK_IN_SECONDS.toDouble()..(WALK_IN_SECONDS + GLITCH_STOP_SECONDS).toDouble()

@@ -644,3 +644,4 @@ it; the 10-21 day trip with its stored settings), against the Doppler references
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 0 | bench blind to short held stops, null-speed extras, 2-3 Hz drift and a lagging Doppler at a pull-away | four FLP-like 1 s scenarios (`DayTripScenarios`), five `FlpProfile` knobs | re-baseline (TUNING and HOLDOUT 1.0000 against `base-0.25.8`) | stop-and-go drive moving time +2.32 %, walk -2.32 %; 2-3 Hz walk cross p95 8.60 m, max 12.94 m; pull-away cross p95 5.55 m, corner 6.14 m |
+| 0b | no scenario holds fixes without speed inside a stop | an FLP-like 3 s indoor stop with uncertain zeros and runs of 4 and 9 fixes without speed, then a walk out on uncertain zeros (`DayTripScenarios.scenarios3s()`) | re-baseline, run `20261021T204936Z-base-0.25.8-daytrip-b` (1 s and 7 s cells 1.0000) | that stop: moving time +12.90 %, distance +4.66 %, still drawn 41.5 m, cross max 10.6 m |

@@ -17,6 +17,41 @@ package com.personaltrack.stats.smoothing
 internal object DayTripScenarios {
     fun scenarios(): List<Scenario> = listOf(stopAndGoWalk(), stopAndGoDrive(), denseBiasedWalk(), pullAway())
 
+    /**
+     * At 3 s with auto-pause off: a 3-minute indoor stop whose Doppler reads exact zeros under a 0.1-rounded speed accuracy of
+     * 3.1-6.4 m/s, interrupted by two runs of fixes without speed at 17-52 m (network fixes scattered 6-20 m), then a walk out
+     * whose first three fixes still read exact zeros under that accuracy (the day trip's 16:55 shop visit: 3 min of moving
+     * time and 84 m counted while standing, a 24 m scribble).
+     */
+    fun scenarios3s(): List<Scenario> = listOf(networkFixStop())
+
+    private fun networkFixStop(): Scenario {
+        val stopEnd = NETWORK_STOP_FROM + NETWORK_STOP_SECONDS
+        val zeros =
+            (NETWORK_STOP_FROM + 3 until stopEnd step 3).map {
+                FixEdit(it, 0.0, 0.0, accuracy = 5.5, speed = 0.0, speedAccuracy = 3.1 + 3.3 * ((it / 3) % 7) / 6.0)
+            }
+        val network =
+            NETWORK_OFFSETS.mapIndexed { i, (east, north) ->
+                val second = NETWORK_STOP_FROM + if (i < 4) 12 + 3 * i else 96 + 3 * (i - 4)
+                FixEdit(second, east, north, accuracy = 17.0 + 35.0 * ((i * 7) % 10) / 9.0, noSpeed = true)
+            }
+        val leaving = (1..3).map { FixEdit(stopEnd + 3 * it, 0.0, 0.0, speed = 0.0, speedAccuracy = 3.5) }
+        val stop = NETWORK_STOP_FROM.toDouble()..stopEnd.toDouble()
+        return Scenario(
+            "walk, FLP-like 3 min indoor stop with uncertain zeros and runs of fixes without speed, auto-pause off @3s",
+            listOf(Straight(150.0, 1.2), Straight(250.0, 1.2)),
+            stopEnd + 210,
+            3,
+            0.1,
+            3_401L,
+            stops = listOf(stop),
+            edits = zeros.filter { z -> network.none { it.second == z.second } } + network + leaving,
+            flp = FlpProfile(indoor = listOf(stop), speedAccuracy = 0.25),
+            autoPause = false,
+        )
+    }
+
     private fun stopAndGoWalk(): Scenario =
         Scenario(
             "walk, FLP-like stop-and-go with short held stops and null-speed extras, auto-pause off @1s",
@@ -80,6 +115,15 @@ internal object DayTripScenarios {
     private fun lagging(second: Int) = FixEdit(second, 0.0, 0.0, accuracy = 3.5, speed = 0.04, speedAccuracy = 0.1)
 
     private const val NULL_EXTRA_SHARE = 0.011
+    private const val NETWORK_STOP_FROM = 120
+    private const val NETWORK_STOP_SECONDS = 198
+
+    /** Offsets (east, north; m) of the network fixes: four, then nine, as on the trip. */
+    private val NETWORK_OFFSETS =
+        listOf(
+            6.0 to 14.0, -9.0 to 18.0, 4.0 to -12.0, 12.0 to 6.0,
+            -15.0 to -6.0, 8.0 to 16.0, -6.0 to -18.0, 20.0 to 2.0, -12.0 to 9.0, 3.0 to -14.0, 16.0 to -9.0, -18.0 to 4.0, 7.0 to 12.0,
+        )
     private const val STOP_FROM_SECONDS = 19.0
     private const val STOP_TO_SECONDS = 79.0
     private const val LAGGING_SECONDS = 5

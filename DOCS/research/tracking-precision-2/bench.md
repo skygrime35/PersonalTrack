@@ -263,7 +263,14 @@ directories (comma-separated).
   `20261021T202545Z-base-0.25.8-daytrip` (all three sets, images); against `20261021T195323Z-base-0.25.8` (the same code
   without them, itself identical to `it2-fake-bearing`) every TUNING and HOLDOUT cell is 1.0000. Before: the drive's short
   stops count +2.3 % of moving time, the 2-3 Hz walk draws cross p95 8.6 m and cross max 12.9 m (raw p95 3.2 m), the
-  pull-away holds at the stop then runs about 5 m beside the fixes (cross p95 5.6 m, corner 6.1 m).
+  pull-away holds at the stop then runs about 5 m beside the fixes (cross p95 5.6 m, corner 6.1 m). **Completed the same
+  day** (`improvement-loop.md`, step 0b): no scenario held the trip's 3-minute indoor episode, so the fixes without speed
+  could not be scored where they matter; `DayTripScenarios.scenarios3s()` adds an FLP-like 3 s walk (auto-pause off) with a
+  3-minute indoor stop read as exact zeros under a rounded 3.1-6.4 m/s speed accuracy, broken by runs of 4 and 9 fixes
+  without speed at 17-52 m scattered 6-20 m, then a walk out whose first three fixes still read exact zeros under 3.5 m/s.
+  It pools into the `walk-flp` 3 s cell (1 s and 7 s cells unchanged, 1.0000). Baseline for item 1 on:
+  `20261021T204936Z-base-0.25.8-daytrip-b` (all three sets, images). Before: that stop counts +12.9 % of moving time and
+  +4.7 % of distance, 41.5 m drawn while still, cross max 10.6 m.
 
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
