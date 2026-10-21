@@ -50,6 +50,10 @@ class TrackPresenter(
 
     private val geoid: Geoid? by lazy(geoidSource)
 
+    /** Resolves the geoid now (the 2 MB parse, off the main thread), so the first correction does not
+     *  pay it. True when a grid is available. */
+    fun warmUp(): Boolean = geoid != null
+
     /**
      * [points] with every known altitude converted from ellipsoid height to MSL, everything else
      * untouched. Pointwise, so any list works, including one mixing several trips. Without a geoid

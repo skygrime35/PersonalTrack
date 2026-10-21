@@ -26,9 +26,14 @@ class LiveGradientGate<S, K : Any>(
      * The rate limit itself. The caller asks it whether a draw is due (and waits out
      * [LiveRenderGate.Decision.RenderAfter]'s remaining window when it isn't) before calling
      * [render]. Fewer than two points can't produce a single gradient segment, so such a draw never
-     * arms the window.
+     * arms the window; only growth by less than a window of recording waits for it (see [LiveRenderGate]).
      */
-    val timing = LiveRenderGate<List<TrackRenderer.TrackPoint>>(minRefreshIntervalMs) { it.size < 2 }
+    val timing =
+        LiveRenderGate<List<TrackRenderer.TrackPoint>>(
+            minRefreshIntervalMs,
+            drawsNothing = { it.size < 2 },
+            reachMs = { it.lastOrNull()?.ts },
+        )
 
     private var lastKey: K? = null
 

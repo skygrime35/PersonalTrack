@@ -73,7 +73,13 @@ internal fun rememberLiveRenderGates(style: Style?): LiveRenderGates {
             }
         }
     val liveTrackGate: LiveRenderGate<List<TrackRenderer.TrackPoint>> =
-        remember(style) { LiveRenderGate(TRACK_RENDER_THROTTLE_MS) { it.size < 2 } }
+        remember(style) {
+            LiveRenderGate<List<TrackRenderer.TrackPoint>>(
+                TRACK_RENDER_THROTTLE_MS,
+                drawsNothing = { it.size < 2 },
+                reachMs = { it.lastOrNull()?.ts },
+            )
+        }
     return LiveRenderGates(speedGate, altitudeGate, liveTrackGate)
 }
 

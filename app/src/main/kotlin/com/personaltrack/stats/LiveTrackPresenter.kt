@@ -54,7 +54,8 @@ data class LiveTrack(
  * emitted lists are fresh copies (n references, no per-point work): consumers keep them while this
  * instance mutates its own buffers.
  *
- * Not thread-safe; one instance per collection (see [com.personaltrack.data.trips.LiveTrackFeed]).
+ * Not thread-safe. One instance per feed, kept across that feed's collections so a screen coming back
+ * finds the frozen prefix still there (see [com.personaltrack.data.trips.LiveTrackFeed]).
  */
 class LiveTrackPresenter(
     /** [TrackPresenter.mslCorrected] in production; injectable so tests can count the work done. */
@@ -87,6 +88,9 @@ class LiveTrackPresenter(
     /** Null until the first re-smoothing of the current trip and mode. */
     private var lastResmoothMillis: Long? = null
 
+    /** A stored suffix was purged since the last re-smoothing: the next [update] re-smooths at once. */
+    private var editPending = false
+
     /**
      * The presentation of [points] (one trip, ts-ascending, as `TripDao.observePoints` emits them)
      * for [tripId]. [nowMillis] is any monotonic clock; it only drives the re-smoothing throttle.
@@ -97,24 +101,11 @@ class LiveTrackPresenter(
         smoothed: Boolean,
         nowMillis: Long,
     ): LiveTrack {
-        if (tripId != this.tripId || smoothed != this.smoothed) reset(tripId, smoothed)
-        if (tripId == null) return LiveTrack.NONE
-
-        val previousSize = lastInput.size
-        val unchanged = unchangedPrefixLength(lastInput, points)
-        truncate(recorded, unchanged)
-        truncate(straight, unchanged)
-        recorded.addAll(mslCorrected(points.subList(unchanged, points.size)))
-        straight.addAll(TrackPresenter.straight(recorded.subList(straight.size, recorded.size)))
-        lastInput = points
+        if (!ingest(tripId, points, smoothed)) return LiveTrack.NONE
         val recordedSnapshot = recorded.toList()
         if (!smoothed) return LiveTrack(tripId, recordedSnapshot, straight.toList())
 
-        val edited = unchanged < previousSize
-        if (edited) bearingTally.reset()
-        truncate(frozen, unchanged)
-        val lastRun = lastResmoothMillis
-        if (edited || lastRun == null || nowMillis - lastRun >= RESMOOTH_INTERVAL_MILLIS) {
+        if (resmoothDue(nowMillis)) {
             resmoothTail(nowMillis)
         } else {
             tail.addAll(straight.subList(frozen.size + tail.size, straight.size))
@@ -127,10 +118,69 @@ class LiveTrackPresenter(
         return LiveTrack(tripId, recordedSnapshot, drawn)
     }
 
+    /**
+     * What to draw while the [update] that follows with the same arguments smooths a long tail: the
+     * frozen prefix, then the stored fixes after it, straight (altitude-corrected, bearings dropped,
+     * like a fix appended between two re-smoothings). Costs no smoothing, and the corrections it
+     * makes are the ones that [update] then reuses. Null when that [update] would be cheap anyway:
+     * smoothing off, no re-smoothing due, or fewer than [PREVIEW_MIN_POINTS] points to re-smooth.
+     *
+     * The long tail only happens when the frozen prefix is missing: the first presentation of a trip
+     * (a cold start in the middle of a long recording) or right after the smoothing toggle.
+     */
+    fun preview(
+        tripId: Long?,
+        points: List<TrackPointEntity>,
+        smoothed: Boolean,
+        nowMillis: Long,
+    ): LiveTrack? {
+        if (!ingest(tripId, points, smoothed) || !smoothed || !resmoothDue(nowMillis)) return null
+        if (recorded.size - frozen.size < PREVIEW_MIN_POINTS) return null
+        val drawn =
+            ArrayList<TrackPointEntity>(straight.size).apply {
+                addAll(frozen)
+                addAll(straight.subList(frozen.size, straight.size))
+            }
+        return LiveTrack(tripId, recorded.toList(), drawn)
+    }
+
+    /**
+     * Brings [recorded] and [straight] up to [points], resetting on a new trip or mode; false when
+     * nothing is recording. Only points past the unchanged prefix are corrected; a purged suffix also
+     * truncates the frozen prefix and marks a re-smoothing as due.
+     */
+    private fun ingest(
+        tripId: Long?,
+        points: List<TrackPointEntity>,
+        smoothed: Boolean,
+    ): Boolean {
+        if (tripId != this.tripId || smoothed != this.smoothed) reset(tripId, smoothed)
+        if (tripId == null) return false
+        val previousSize = lastInput.size
+        val unchanged = unchangedPrefixLength(lastInput, points)
+        truncate(recorded, unchanged)
+        truncate(straight, unchanged)
+        recorded.addAll(mslCorrected(points.subList(unchanged, points.size)))
+        straight.addAll(TrackPresenter.straight(recorded.subList(straight.size, recorded.size)))
+        lastInput = points
+        if (unchanged < previousSize) {
+            editPending = true
+            bearingTally.reset()
+            truncate(frozen, unchanged)
+        }
+        return true
+    }
+
+    private fun resmoothDue(nowMillis: Long): Boolean {
+        val lastRun = lastResmoothMillis
+        return editPending || lastRun == null || nowMillis - lastRun >= RESMOOTH_INTERVAL_MILLIS
+    }
+
     /** Re-smooths everything after the frozen prefix, then freezes what aged out. */
     private fun resmoothTail(nowMillis: Long) {
         tail.clear()
         lastResmoothMillis = nowMillis
+        editPending = false
         if (recorded.isEmpty()) return
         val cutoffTs = recorded.last().ts - FREEZE_AGE_MILLIS
         for (point in smoothTail(recorded, frozen.size)) {
@@ -150,6 +200,7 @@ class LiveTrackPresenter(
         frozen.clear()
         tail.clear()
         lastResmoothMillis = null
+        editPending = false
         bearingTally.reset()
     }
 
@@ -186,5 +237,9 @@ class LiveTrackPresenter(
 
         /** Floor between two re-smoothings of the tail; new points are appended raw in between. */
         const val RESMOOTH_INTERVAL_MILLIS = 5_000L
+
+        /** From this many points to re-smooth, [preview] offers the straight track first: a few hundred
+         *  milliseconds of smoothing on a phone, the most a first trace should wait for. */
+        const val PREVIEW_MIN_POINTS = 2_000
     }
 }

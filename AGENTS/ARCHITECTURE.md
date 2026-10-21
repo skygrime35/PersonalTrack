@@ -188,13 +188,32 @@ memoized by `TripSmoothingCache` so only changed trips are re-smoothed, then `Tr
 
 **The live trip: one shared, incremental producer.** `AppContainer.liveTrack` is
 `LiveTrackFeed.observe()` (`data/trips/`) shared with `stateIn(WhileSubscribed(5 s))`: it follows
-the trip that is `RECORDING` in Room, samples its points at 1 s and runs them through one
+the trip that is `RECORDING` in Room, throttles its points to one update per second (the first input
+of a collection at once, never held back a period like a `sample`) and runs them through one
 `LiveTrackPresenter` (`stats/`), emitting `LiveTrack(tripId, recorded, drawn)`. A smoothed point at
 least `FREEZE_AGE_MILLIS` (60 s) older than the newest point is frozen and never recomputed; only the
 tail is re-smoothed (`RobustTrackSmoother.smoothTail`, which re-runs 60 s, at least 10 points, of
 frozen history first so the tail joins the frozen line within 1 m of a one-shot smoothing), at most
 once per `RESMOOTH_INTERVAL_MILLIS` (5 s), new points being appended unsmoothed in between; a purged
 suffix truncates and re-smooths at once. The live dot is the raw fix.
+
+**Coming back to a running recording.** The presenter belongs to the feed, not to a collection: when
+the feed restarts after its stop timeout, the frozen prefix is still there and the catch-up
+re-smooths only what was recorded meanwhile plus the unfrozen minute (no O(trip) work before the
+first frame). That state (the trip's rows and presented copies, about twice what the last `LiveTrack` holds, a
+few MB for 8 h at 1 s) stays in memory while the feed is stopped and goes with the first presentation
+that sees the trip ended. What stays O(trip) is Room's own query of every point, on a
+restart as on every insert (`TripDao.observePoints`, TODO §4). Meanwhile a returning subscriber gets the `StateFlow`'s last value at once, so the screen
+draws the last track it had, then the catch-up. The record screen's upload throttle
+(`map/LiveRenderGate`, 5 s) only throttles growth (`reachMs`, the newest fix's time): a catch-up
+reaching a whole window of recording past the drawn track, and a re-presentation of the drawn span
+(the smoothed twin of a preview, a toggle, a purge), draw at once; without that rule the catch-up
+waited out the window the cached draw had just armed (the 5 to 8 s "trace appears late" of 0.25.7,
+`AGENTS/errors/map/2026-10-21-live-trace-late-on-reopen.md`). When the pending smoothing is long
+(`LiveTrackPresenter.PREVIEW_MIN_POINTS`, 2000 points: the first presentation of a long trip, a cold
+start mid-recording), the feed emits the straight track first (`LiveTrackPresenter.preview`) and the
+smoothed one when ready. `MainActivity` parses the EGM96 grid off the main thread at start
+(`AppContainer.warmUpTrackPresenter`).
 `RecordViewModel` (drawn points and its live summary, both `WhileSubscribed`), `GlobalMapViewModel`
 (`liveState`, collected once) and `StatsViewModel` (session card) share it; the two ViewModels whose
 state is written by an `init` collector pull it only while their screen observes that state
