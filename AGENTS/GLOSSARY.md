@@ -348,6 +348,11 @@ straight line between those neighbours. Drawn on that line at its own time, weig
 exported and shown raw (smoothing off) unchanged. Without it the continuous line
 (`continuousLineOf`) drew it as an out-and-back needle.
 
+**Fake bearing** (since 2026-10-21) — `stats/smoothing/FakeBearing.kt`: the fused provider's placeholder
+bearing, exactly 90.0 on a fix without speed or on the first fix of a segment after another, then carried unchanged by
+the next fixes with a speed until another bearing (or none) appears. The smoother reads such a fix as speed only; the
+stored bearing stays as received. Per fix, by signature, unlike the broken bearing stream below.
+
 **Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
 measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each
 bearing (one per 5 s at most) is checked against the bracket of two raw-position chord headings around

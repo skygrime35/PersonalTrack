@@ -154,7 +154,7 @@ internal class RunInputs(capacity: Int) {
             val accuracy = point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
             val sigma = max(accuracy, SmoothingModel.MIN_ACCURACY_METERS)
             positionVariance[k] = sigma * sigma
-            loadVelocity(k, point)
+            loadVelocity(k, point, FakeBearing.isFake(points, from + k))
             positionWeight[k] = 1.0
             velocityWeight[k] = 1.0
         }
@@ -303,9 +303,11 @@ internal class RunInputs(capacity: Int) {
         return distance / seconds > Geo.MAX_PLAUSIBLE_SPEED_MPS
     }
 
+    /** [fakeBearing]: the fix's bearing is the fused provider's placeholder ([FakeBearing]), used as no bearing. */
     private fun loadVelocity(
         k: Int,
         point: TrackPointEntity,
+        fakeBearing: Boolean,
     ) {
         val measuredSpeed = point.speedMps?.toDouble()?.takeIf { it.isFinite() && it >= 0.0 }
         if (measuredSpeed == null) {
@@ -319,7 +321,7 @@ internal class RunInputs(capacity: Int) {
             )
         speed[k] = measuredSpeed
         speedVariance[k] = speedSigma * speedSigma
-        val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() }
+        val bearing = point.bearingDeg?.toDouble()?.takeIf { it.isFinite() && !fakeBearing }
         if (bearing == null || measuredSpeed < SmoothingModel.BEARING_MIN_SPEED_MPS) {
             velocityKind[k] = VELOCITY_SPEED_ONLY
             return

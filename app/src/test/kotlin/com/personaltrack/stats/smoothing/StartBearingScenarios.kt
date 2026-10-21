@@ -73,10 +73,29 @@ internal object StartBearingScenarios {
             0.1,
             3_313L,
             stops = listOf(STOP_FROM_SECONDS.toDouble()..STOP_TO_SECONDS.toDouble()),
-            edits = placeholderChain(arrival, 4) + placeholderChain(departure, 3),
+            edits = arrivalChain(arrival) + departureChain(departure),
             flp = FlpProfile(speedAccuracy = 0.25),
         )
     }
+
+    /** The owner trip's walking arrival: a fix without speed reading 90.0, then three keeping it with the trip's speeds,
+     *  speed accuracies and accuracies (a 2.7 m/s reading among them). */
+    private fun arrivalChain(second: Int): List<FixEdit> =
+        listOf(
+            FixEdit(second, 0.0, 0.0, accuracy = 3.1, noSpeed = true, bearing = PLACEHOLDER_BEARING),
+            FixEdit(second + 3, 0.0, 0.0, accuracy = 5.3, speed = 0.69, speedAccuracy = 0.89, bearing = PLACEHOLDER_BEARING),
+            FixEdit(second + 6, 0.0, 0.0, accuracy = 5.3, speed = 0.12, speedAccuracy = 0.23, bearing = PLACEHOLDER_BEARING),
+            FixEdit(second + 9, 0.0, 0.0, accuracy = 9.6, speed = 2.7, speedAccuracy = 0.25, bearing = PLACEHOLDER_BEARING),
+        )
+
+    /** The owner trip's walking departure: a 90.0 bearing on the first fix with a speed (1.6 m/s, 3.8 m), here opened by a
+     *  fix without speed, then one more fix keeping it. */
+    private fun departureChain(second: Int): List<FixEdit> =
+        listOf(
+            FixEdit(second, 0.0, 0.0, accuracy = 3.1, noSpeed = true, bearing = PLACEHOLDER_BEARING),
+            FixEdit(second + 3, 0.0, 0.0, accuracy = 3.8, speed = 1.6, speedAccuracy = 0.43, bearing = PLACEHOLDER_BEARING),
+            FixEdit(second + 6, 0.0, 0.0, bearing = PLACEHOLDER_BEARING),
+        )
 
     /** A fix without speed reading 90.0 at [second], then [length] - 1 fixes keeping 90.0 with their own speed. */
     private fun placeholderChain(

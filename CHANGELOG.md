@@ -12,6 +12,9 @@ bumped together by `scripts/bump.sh`.
   and nothing since the first fix left the stop or read a confident speed, the stored jitter goes back to that
   first fix (owner trip: 23 fixes, 27.5 m and 41 s of moving time removed; distance +2.1 -> +1.8 % against the
   Doppler, moving time back within its references).
+- The smoothed trace no longer draws hooks at walking arrivals and departures where the phone reports a placeholder
+  heading (exactly 90 degrees, east) right after a fix without speed: those headings are ignored, the speed is kept
+  (owner trip: hooks of 10.8, 7.0 and 3.2 m down to 6.8, 5.2 and 1.6 m).
 
 ## [0.25.6] - 2026-10-21
 ### Changed

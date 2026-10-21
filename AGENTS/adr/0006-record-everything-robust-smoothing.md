@@ -435,3 +435,19 @@ stop, two eastward-drive guards).
    moving time 12.05 -> 11.37 min (references 10.66-11.55); 10-19 loses its 3-fix indoor start; 10-13 and 10-15
    unchanged. Rejected: counting a pair of exact-zero readings under a speed accuracy of 1 m/s or more as a resting pair at
    any cadence (no bench trace holds one, 9 m on one owner trip; `TODO.md` §8).
+
+2. **The fused provider's placeholder bearing is no bearing** (`stats/smoothing/FakeBearing`, read by `RunInputs` and the
+   raw copy of a short run). A bearing of exactly 90.0 whose chain of exact 90.0 bearings goes back to a fix without speed
+   or to the first fix of a segment after another is used as no bearing: the fix is a speed-only reading. On the owner trip
+   16 of 224 bearings read exactly 90.0 (26 deg median off the chord heading, 1 deg for the others); too few to break the
+   stream verdict ([BearingConsistency], 0 rejected of 88), they steered 7-11 m hooks at walking stop edges. A 90.0 reached
+   from another bearing is kept (an integer-rounded real eastward heading); no chord test overrides the signature, the
+   chords at a walking stop edge being too short for their accuracy; the list's first point is not a segment opener (a
+   live tail's buffer does not start the trip). Read time only: the stored bearing and the GPX keep the value received.
+   Bench (scenario calibrated on the owner's arrival speeds and accuracies first, its first version drawing no hook):
+   placeholder walk cross max 6.9 -> 3.2 m, heading jitter 10.3 -> 2.3 deg; the eastward-drive guard whose genuine
+   heading reads exactly 90.0 after a fix without speed is unchanged to 0.001 deg; every real cell identical; decision
+   0.9986, HOLDOUT 1.0000. Owner trips: 10-21 hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m (arrival, departure, car park),
+   distance -3 m; the other three trips draw identically.
+
+Not changed: the request, priority and sensors, the composite score, the stored data.

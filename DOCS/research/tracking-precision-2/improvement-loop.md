@@ -610,3 +610,22 @@ reads under 0.5 m/s at both ends):
 Both changed trips started indoors at home: their first segment keeps its first fix only (10-21: 23 fixes, 27.5 m, 40.7 s
 of moving time; 10-19: 3 fixes, 9.8 m, 13 s). Image (analysis folder): `images/x3_start_c3.png` (the 10-21 start, develop
 draws a 25 m scribble through 23 indoor fixes, C3 keeps the first fix and the join to the departure).
+
+Item 2, the placeholder bearing (baseline: state after step 1a).
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 2a | placeholder 90.0 bearing hooks at walking stop edges | candidate A of the analysis (`FakeBearing`): a bearing of exactly 90.0 whose chain of exact 90.0 bearings goes back to a fix without speed or to the first fix of a segment after another is no bearing (speed-only reading), in `RunInputs` and the raw copy of a short run | 1.0000 (SYNTHETIC 1.0001) / - on the first scenario version | not decided: the first placeholder scenario drew no hook to remove (cross max 3.5 m, unchanged by 2a); 2a improved its zigzag, heading jitter and still drawn length but lost 0.3 points of distance (-2.66 -> -2.97 %), the FLP-like walk's under-reading no longer offset by the hook's length |
+| 0b | the placeholder scenario reproduces no hook | its chains take the owner's values: arrival = a fix without speed at 3.1 m, then 0.69 / 0.12 / 2.7 m/s at 5.3 / 5.3 / 9.6 m (speed accuracy 0.89 / 0.23 / 0.25); departure = a fix without speed, then 1.6 m/s at 3.8 m (0.43) and one more fix | re-baseline, run `20261021T070048Z-base-it1-placeholder2` (step 1a code; every other case identical to `it1-c3-start`) | placeholder walk cross max 6.9 m, heading jitter 10.3 deg, still drawn 18.1 m |
+| 2b | same | 2a against the calibrated scenario | 0.9986 (TUNING 1.0000, SYNTHETIC 0.9952; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261021T071228Z-it2-fake-bearing`): placeholder walk cross max 6.86 -> 3.18 m, heading jitter 10.30 -> 2.32 deg, still drawn 18.1 -> 7.2 m, zigzag 9.04 -> 8.87 %, distance error -0.14 -> -0.26 %; guard with a genuine eastward heading reading exactly 90.0 after a fix without speed: heading jitter 1.995 -> 1.996 deg, nothing else moves (the guard's first three fixes at exactly 90.0 open the trip and are not judged); guard with real bearings near 90 identical; every real case identical (no bench trace carries the placeholder); no gap or spurious break added |
+
+Owner trips after step 2b: 10-13, 10-15 and 10-19 draw identically (their placeholder chains are a lone fix without
+speed, whose bearing was never used, or fall in a pause); 10-21 (recorder replay after step 1a) distance 9.147 -> 9.144 km,
+moving time unchanged, bearings tested by the stream verdict 88 -> 89 (0 rejected, verdict unchanged). Hook = the largest
+distance from a drawn-line vertex to the raw polyline over a placeholder chain's fixes and two either side: arrival on
+foot 10.8 -> 6.8 m, departure on foot 7.0 -> 5.2 m, car park 3.2 -> 1.6 m (the analysis measured the car park on one fix's
+offset instead and found it 6.9 -> 8.5 m: the drawn point at that fix moves toward the raw fix behind it). Images
+(analysis folder): `images/x1_arrival_b90.png` (the arrival: develop's line swings 8-10 m east of the fixes into a hook,
+candidate A follows them), `images/x2_departure_b90.png` (the departure: develop starts with a 10 m out-and-back spike to
+the south-west, A starts at the fixes), `images/d2_carpark.png` (the car park, develop). The analysis's candidate A and
+2b give byte-identical drawn lines.

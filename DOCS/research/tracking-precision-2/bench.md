@@ -242,7 +242,10 @@ directories (comma-separated).
   `20261020T192939Z-base-it1c-poorfirst`). Baseline: develop d8819f2 (0.25.6) with these scenarios, run
   `20261021T061746Z-base-0.25.6-startbearing` (all three sets, images). Before: the indoor start draws 29.3 m while still
   (distance +7.1 %, cross p95 18.5 m); the placeholder walk's cross max is 3.5 m (its synthetic fixes are more accurate
-  than the owner's 5-9 m, so the hook is smaller).
+  than the owner's 5-9 m, so the hook is smaller). **Calibrated the same day** (`improvement-loop.md`, step 0b): that walk
+  drew no hook to remove, so its chains now take the owner's speeds and accuracies (arrival 0.69 / 0.12 / 2.7 m/s at 5.3-9.6
+  m; departure 1.6 m/s at 3.8 m); baseline for the placeholder item `20261021T070048Z-base-it1-placeholder2` (cross max 6.9
+  m, heading jitter 10.3 deg; every other case as before).
 
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its

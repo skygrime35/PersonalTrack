@@ -218,6 +218,10 @@ _(empty)_
   walking speeds (0.3 + 0.08 x speed) cut them to 6.9 / 5.0 m but broke the real 1 Hz walks' heading jitter
   (+13.9 %); confined to a run's first 30 s it cut them to 7.0 / 5.2 m with no bench gain; down-weighting the poor
   first fix changed nothing. Same need: a measure of the hook on real departures before another mechanism.
+  **Placeholder bearing, 2026-10-21** (`improvement-loop.md`, "An indoor start and a placeholder bearing", step 2): part
+  of the owner's stop-edge hooks came from the fused provider's 90.0 placeholder bearing, now ignored
+  (`FakeBearing`; owner hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m). What remains (6.8 m at that arrival, a 2.7 m/s
+  reading at a 9.6 m fix) and the hooks without a placeholder stay open here.
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three
