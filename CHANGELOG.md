@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.5] - 2026-10-21
 ### Fixed
 - Stopping a trip right as auto-pause cleaned up its stationary points can no longer delete points from the
   finished trip: the cleanup is skipped once the trip is no longer recording, so stored distance and moving
