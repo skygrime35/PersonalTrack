@@ -629,3 +629,18 @@ offset instead and found it 6.9 -> 8.5 m: the drawn point at that fix moves towa
 candidate A follows them), `images/x2_departure_b90.png` (the departure: develop starts with a 10 m out-and-back spike to
 the south-west, A starts at the fixes), `images/d2_carpark.png` (the car park, develop). The analysis's candidate A and
 2b give byte-identical drawn lines.
+
+## Moving time, dense drift and a pull-away from a real day trip (2026-10-21, after 0.25.8)
+
+The owner's fifth preprod trip (0.25.7, recording logic identical to 0.25.8; 10.6 h, 11 887 fused fixes: 3 s then 7 s
+with auto-pause on until midday, then auto-pause off, 7 s, ultra 1 Hz with 2-3 Hz sub-second extras, 3 s; private analysis,
+aggregates only) failed the agreed stop criterion: moving time 77.11 min against the Doppler references 67.36-71.79 (both /
+either end of a pair at 0.5 m/s or more), and drawn defects over 10 m (a 14.4 m cut boarding a bus, up to 18.2 m of drift
+on a 2-3 Hz walk, a 24 m scribble during a 3-minute indoor episode). Step 0 adds the patterns to the bench (`bench.md`,
+scenario addition of 2026-10-21, day trip); baseline run `20261021T202545Z-base-0.25.8-daytrip`. Owner-trip validation:
+the five owner trips replayed through the recorder (10-13 at 1 s without auto-pause; 10-15, 10-19, 10-21 night at 3 s with
+it; the 10-21 day trip with its stored settings), against the Doppler references of each analysis.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to short held stops, null-speed extras, 2-3 Hz drift and a lagging Doppler at a pull-away | four FLP-like 1 s scenarios (`DayTripScenarios`), five `FlpProfile` knobs | re-baseline (TUNING and HOLDOUT 1.0000 against `base-0.25.8`) | stop-and-go drive moving time +2.32 %, walk -2.32 %; 2-3 Hz walk cross p95 8.60 m, max 12.94 m; pull-away cross p95 5.55 m, corner 6.14 m |
