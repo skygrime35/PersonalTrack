@@ -63,14 +63,14 @@
 
 ## §3 Recording
 
-- [ ] **Orphan recovery races a sticky service restart** (`RecordingControllerImpl.recoverOrphanTripIfAny`,
+- [x] **Orphan recovery races a sticky service restart** (`RecordingControllerImpl.recoverOrphanTripIfAny`,
   `RecordingService.beginRecording`): a `START_STICKY` restart creates the process, whose `AppContainer`
-  finalizes the `RECORDING` trip on IO while the service adopts it on main. If the service reads first, it
-  goes on inserting points into a trip the recovery has just marked `COMPLETED` (with an `endTs` and totals
-  from the points so far); the owner's 2026-10-19 trip kept recording after a probable restart. Owed: decide
-  whether a sticky restart resumes (skip the recovery while the service is starting) or ends the session
-  (the service stops when the recovery ran), then test the chosen order. Found 2026-10-20 while seeding the
-  restarted detector paused (`FixPipeline.resumeAfterRestart`).
+  finalized the `RECORDING` trip on IO while the service adopted it on main; if the service read first, it
+  went on inserting points into a trip the recovery had just marked `COMPLETED`. Fixed 2026-10-20: a sticky
+  restart resumes. `ActiveTripLock` orders the two (the recovery skips a trip while a service is alive in the
+  process, the service reads its trip under the same lock), the recovery waits a 10 s grace and runs once per
+  process, and a point insert or a finalization only applies while the trip is still `RECORDING`
+  (`AGENTS/errors/recording/2026-10-20-orphan-recovery-races-sticky-restart.md`).
 
 ## §4 Data
 

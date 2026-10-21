@@ -70,7 +70,7 @@ class RecordViewModelTest {
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         // The shared live-track feed's sharing scope is the rule's, so it stops with the test.
-        container = AppContainer(application, liveTrackScope = main.scope(Dispatchers.Main.immediate))
+        container = AppContainer(application, liveTrackScope = main.scope(Dispatchers.Main.immediate), orphanRecoveryGraceMillis = 0L)
         // The live track follows the trip that is RECORDING in Room (AppContainer.liveTrack): the
         // container's own orphan recovery must be done before a test inserts one, or it may finalize it.
         runBlocking { (container.recordingController as RecordingControllerImpl).orphanRecoveryJob.join() }

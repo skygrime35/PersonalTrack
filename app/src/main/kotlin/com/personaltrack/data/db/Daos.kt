@@ -55,6 +55,29 @@ interface TripDao {
     @Insert
     suspend fun insertPoints(points: List<TrackPointEntity>)
 
+    /** The recorder's only write path for a fix: inserts [point] only while its trip is still RECORDING,
+     *  checked in the same transaction, so a trip finalized meanwhile (user stop, orphan recovery) never
+     *  receives a point its stored totals did not count. False when refused. */
+    @Transaction
+    suspend fun insertPointIfRecording(point: TrackPointEntity): Boolean {
+        if (getTrip(point.tripId)?.state != TripState.RECORDING) return false
+        insertPoint(point)
+        return true
+    }
+
+    /** Finalizes trip [id] in one transaction with the point read [finalize] derives it from, and only
+     *  while it is still RECORDING: a point insert lands either before (counted) or after (refused by
+     *  [insertPointIfRecording]), never in between. False when the trip is absent or already COMPLETED. */
+    @Transaction
+    suspend fun completeRecordingTrip(
+        id: Long,
+        finalize: (TripEntity, List<TrackPointEntity>) -> TripEntity,
+    ): Boolean {
+        val trip = getTrip(id)?.takeIf { it.state == TripState.RECORDING } ?: return false
+        updateTrip(finalize(trip, getPoints(id)).copy(state = TripState.COMPLETED))
+        return true
+    }
+
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY ts ASC")
     suspend fun getPoints(tripId: Long): List<TrackPointEntity>
 
