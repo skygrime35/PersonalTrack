@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.6] - 2026-10-21
 ### Changed
 - Waypoints are shown on the maps by default (Record and global map). An earlier "hidden" choice is reset
   once to shown; after that, the map toggle is respected as before.
