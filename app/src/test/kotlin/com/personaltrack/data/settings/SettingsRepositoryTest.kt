@@ -114,7 +114,7 @@ class SettingsRepositoryTest {
         }
 
     @Test
-    fun `showWaypoints defaults to false and round-trips true`() =
+    fun `showWaypoints defaults to true when unset and round-trips false`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store =
@@ -123,11 +123,34 @@ class SettingsRepositoryTest {
                 }
             val settings = SettingsRepository(context, store)
 
-            assertEquals(false, settings.showWaypoints.first())
-
-            settings.setShowWaypoints(true)
-            testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(true, settings.showWaypoints.first())
+
+            settings.setShowWaypoints(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, settings.showWaypoints.first())
+        }
+
+    @Test
+    fun `showWaypoints resets a stored false to true once and keeps a later user choice`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val showWaypointsKey = booleanPreferencesKey("show_waypoints")
+            val markerKey = booleanPreferencesKey("show_waypoints_default_v2")
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            // An install that stored "hidden" before the default changed.
+            store.edit { it[showWaypointsKey] = false }
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(true, SettingsRepository(context, store).showWaypoints.first())
+            assertEquals(true, store.data.first()[markerKey])
+
+            // The user hides them again: the marker is set, so the reset does not run again.
+            SettingsRepository(context, store).setShowWaypoints(false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(false, SettingsRepository(context, store).showWaypoints.first())
         }
 
     @Test

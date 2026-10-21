@@ -154,17 +154,18 @@ class RecordViewModelTest {
         }
 
     @Test
-    fun `showWaypoints defaults to false and toggleWaypoints flips it back and forth`() =
+    fun `showWaypoints defaults to true and toggleWaypoints flips it back and forth`() =
         runBlocking {
-            awaitCondition { !viewModel.showWaypoints.value }
-
-            viewModel.toggleWaypoints()
             awaitCondition { viewModel.showWaypoints.value }
             assertTrue(viewModel.showWaypoints.value)
 
             viewModel.toggleWaypoints()
             awaitCondition { !viewModel.showWaypoints.value }
             assertTrue(!viewModel.showWaypoints.value)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.showWaypoints.value }
+            assertTrue(viewModel.showWaypoints.value)
         }
 
     @Test

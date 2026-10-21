@@ -12,6 +12,9 @@ import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -49,6 +52,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val tracesAboveRoads = booleanPreferencesKey("traces_above_roads")
         val map3dEnabled = booleanPreferencesKey("map_3d_enabled")
         val showWaypoints = booleanPreferencesKey("show_waypoints")
+        val showWaypointsDefaultV2 = booleanPreferencesKey("show_waypoints_default_v2")
         val feedbackHintsEnabled = booleanPreferencesKey("feedback_hints_enabled")
         val ultraPrecisionEnabled = booleanPreferencesKey("ultra_precision_enabled")
         val directionDisplay = stringPreferencesKey("direction_display")
@@ -105,12 +109,33 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.edit { it[Keys.map3dEnabled] = enabled }
     }
 
-    /** False (default). True: show waypoint markers on the map. */
+    /**
+     * True (default): show waypoint markers on the map. The first read after the default changed
+     * from hidden to shown resets a stored `false` to `true` once (marked by
+     * [Keys.showWaypointsDefaultV2]); a user toggle written by [setShowWaypoints] is kept after that.
+     */
     val showWaypoints: Flow<Boolean> =
-        dataStore.data.map { it[Keys.showWaypoints] ?: false }.distinctUntilChanged()
+        flow {
+            migrateShowWaypointsDefault()
+            emitAll(dataStore.data.map { it[Keys.showWaypoints] ?: true }.distinctUntilChanged())
+        }
 
     suspend fun setShowWaypoints(enabled: Boolean) {
-        dataStore.edit { it[Keys.showWaypoints] = enabled }
+        dataStore.edit {
+            it[Keys.showWaypoints] = enabled
+            it[Keys.showWaypointsDefaultV2] = true
+        }
+    }
+
+    /** One-time reset of [showWaypoints] to shown; the marker check and the write are one atomic edit. */
+    private suspend fun migrateShowWaypointsDefault() {
+        if (dataStore.data.first()[Keys.showWaypointsDefaultV2] == true) return
+        dataStore.edit {
+            if (it[Keys.showWaypointsDefaultV2] != true) {
+                it[Keys.showWaypoints] = true
+                it[Keys.showWaypointsDefaultV2] = true
+            }
+        }
     }
 
     /** True (default): toggling things shows a transient confirmation hint at the bottom of the screen. */

@@ -427,15 +427,15 @@ class GlobalMapViewModelTest {
     fun `toggleWaypoints flips the visibility flag`() =
         runBlocking {
             awaitCondition { !viewModel.uiState.value.isLoading }
-            assertEquals(false, viewModel.uiState.value.showWaypoints)
-
-            viewModel.toggleWaypoints()
-            awaitCondition { viewModel.uiState.value.showWaypoints }
-            assertTrue(viewModel.uiState.value.showWaypoints)
+            assertEquals(true, viewModel.uiState.value.showWaypoints)
 
             viewModel.toggleWaypoints()
             awaitCondition { !viewModel.uiState.value.showWaypoints }
             assertTrue(!viewModel.uiState.value.showWaypoints)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.uiState.value.showWaypoints }
+            assertTrue(viewModel.uiState.value.showWaypoints)
         }
 
     private suspend fun awaitCondition(
