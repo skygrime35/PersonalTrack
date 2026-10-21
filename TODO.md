@@ -207,7 +207,16 @@ _(empty)_
   the FLP-like walk's dips report the profile's accuracy), owner trips -9 m and -9 s on one trip; rejected as
   unmeasured where it could hurt (2-3 such zeros per owner trip fall inside movement). The indoor start that
   motivated it is handled by the purge instead (`StationaryPurgeAnchor`, segment that never left its first point).
-  Needs a walk model whose dips carry the provider's rounded speed accuracy.
+  Needs a walk model whose dips carry the provider's rounded speed accuracy. **Day trip, 2026-10-21**
+  (`improvement-loop.md`, "Moving time, dense drift and a pull-away", item 1): moving time is now cadence-independent
+  through the positions, not the Doppler alone: a run of still readings bounded by moving ones within 45 s, whose raw
+  fixes on either side lie closer than half the Doppler's travel over the span, counts no moving time (`ShortStops`;
+  real drives at 1-3 s 0.1-0.3 points closer, the owner's day trip 74.2 -> 72.9 min); applied to distance too it cost the
+  held-out walks (HOLDOUT 1.0023), so distance keeps the dense rule. Uncertain zeros rejected again on a measured case:
+  the 3 s indoor-stop scenario lost its walk out (distance -0.2 -> -2.4 %), and on the day trip exact zeros under a
+  1-3.8 m/s speed accuracy also fall inside real walking (an arrival, a walk out of a shop). Open: the day trip still
+  measures 72.7 min against a Doppler "either" reference of 71.8 min; the difference is the Doppler dips the positions
+  crossed at travel speed (a reference counting them reads 72.8 min), which the app counts as moving on purpose.
 
 - [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,
@@ -229,6 +238,15 @@ _(empty)_
   of the owner's stop-edge hooks came from the fused provider's 90.0 placeholder bearing, now ignored
   (`FakeBearing`; owner hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m). What remains (6.8 m at that arrival, a 2.7 m/s
   reading at a 9.6 m fix) and the hooks without a placeholder stay open here.
+
+- [ ] **A biased Doppler bearing on a walk pulls the line off its fixes** (2026-10-21 day trip, `improvement-loop.md`,
+  "Moving time, dense drift and a pull-away", item 2): the fused provider's walking bearings read 15-30 deg off the path for
+  40 s; the line follows them and the robust reweighting then down-weights the fixes it has left. The sub-second part is
+  fixed (`RunInputs.velocityInflation`, 18.2 -> 12.9 m); the remaining 12.9 m is the bias at the 1 Hz balance, which real
+  1 Hz walks need tight (inflating there: TUNING heading jitter +19 %). The same balance kept the day trip's bus 12-15 m
+  beside its fixes for 25 s after boarding at 1.2-2.4 m/s (14.6 m; releasing the still readings at the pull-away and Huber
+  weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
+  reweighting that does not turn a persistent position residual against the positions.
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three

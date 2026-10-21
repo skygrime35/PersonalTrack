@@ -49,6 +49,18 @@ internal class FlpProfile(
     val movingSpeedScale: Double = 1.0,
     /** The outdoor accuracy regimes of a car (more 7.6 and 12.1 m) instead of a pedestrian's. */
     val driving: Boolean = false,
+    /** Outdoors at a standstill the provider reads exactly 0 and holds its position (a vehicle at a light, 2026-10-21 day
+     *  trip), instead of the indoor-calibrated 0.07 m/s bias. */
+    val heldStops: Boolean = false,
+    /** Share of the fixes followed 0.5-0.9 s later by a fix without speed at the same position and a 13 m accuracy (1.1 %
+     *  of the 2026-10-21 day trip's 1 Hz fixes). */
+    val nullSpeedExtraShare: Double = 0.0,
+    /** Extra fixes per second, each at its own instant of the truth (a 2-3 Hz delivery while walking, same trip). */
+    val denseExtras: Int = 0,
+    /** Added to every moving bearing (the same trip's 2-3 Hz walk read about 15 deg off its path). */
+    val bearingBiasDeg: Double = 0.0,
+    /** The walking Doppler's dips to 0 (see [FlpFixes]); off for a scenario that isolates another effect. */
+    val walkingDips: Boolean = true,
 )
 
 /** Draws [scenario]'s fixes from [truth] under [profile]; same output as the harsh model's drawer. */
@@ -101,6 +113,7 @@ internal class FlpFixes(
                     k + (delay / 100L).toInt(),
                 )
             }
+            recordExtras(second, k, indoor, fix)
         }
         var truthLength = 0.0
         for (k in first + 1..last) truthLength += hypot(truth.east[k] - truth.east[k - 1], truth.north[k] - truth.north[k - 1])
@@ -118,6 +131,32 @@ internal class FlpFixes(
             truth.north,
             movingSteps * 1_000L / TRUTH_STEPS_PER_SECOND,
         )
+    }
+
+    /** [FlpProfile.denseExtras] fixes inside the second after [fix], then a fix without speed by [FlpProfile.nullSpeedExtraShare]. */
+    private fun recordExtras(
+        second: Int,
+        k: Int,
+        indoor: Boolean,
+        fix: TrackPointEntity,
+    ) {
+        for (extra in 1..profile.denseExtras) {
+            val delay = extra * 1_000L / (profile.denseExtras + 1) + random.nextInt(121) - 60
+            val index = min(k + (delay / 100L).toInt(), truth.east.size - 1)
+            record(regularFix(second, index, indoor).copy(ts = fix.ts + delay), index)
+        }
+        if (profile.nullSpeedExtraShare > 0.0 && random.nextDouble() < profile.nullSpeedExtraShare) {
+            val delay = 500L + random.nextInt(401)
+            val extra =
+                fix.copy(
+                    ts = fix.ts + delay,
+                    accuracyMeters = NULL_EXTRA_ACCURACY,
+                    speedMps = null,
+                    speedAccuracyMps = null,
+                    bearingDeg = null,
+                )
+            record(extra, k + (delay / 100L).toInt())
+        }
     }
 
     /** Outside [FlpProfile.slowCadence] every second; inside, every 3-8.6 s. */
@@ -139,12 +178,18 @@ internal class FlpFixes(
         var north = truth.north[k] + errorNorth.position + white * random.nextGaussian()
         val speed: Double
         var bearing: Double? = null
-        if (trueSpeed == 0.0) {
+        if (trueSpeed == 0.0 && profile.heldStops && !indoor) {
+            dipLeft = 0
+            speed = 0.0
+            val hold = held ?: doubleArrayOf(east, north).also { held = it }
+            east = hold[0]
+            north = hold[1]
+        } else if (trueSpeed == 0.0) {
             dipLeft = 0
             held = null
             speed = stillSpeed()
             if (speed >= COURSE_MIN_SPEED) bearing = 360.0 * random.nextDouble()
-        } else if (inDip(trueSpeed)) {
+        } else if (profile.walkingDips && inDip(trueSpeed)) {
             speed = 0.0
             val hold = held ?: doubleArrayOf(east, north).takeIf { random.nextDouble() < HELD_SHARE }?.also { held = it }
             if (hold != null) {
@@ -152,12 +197,13 @@ internal class FlpFixes(
                 north = hold[1]
             }
         } else {
+            if (profile.heldStops) held = null
             val read = trueSpeed * profile.movingSpeedScale
             val ve = read * sin(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
             val vn = read * cos(truth.heading[k]) + profile.movingDopplerSigma * random.nextGaussian()
             speed = hypot(ve, vn)
             if (speed >= COURSE_MIN_SPEED) {
-                bearing = (Math.toDegrees(atan2(ve, vn)) + 2.0 * random.nextGaussian() + 720.0) % 360.0
+                bearing = (Math.toDegrees(atan2(ve, vn)) + 2.0 * random.nextGaussian() + profile.bearingBiasDeg + 720.0) % 360.0
             }
         }
         val fix =
@@ -294,6 +340,7 @@ internal class FlpFixes(
         const val COURSE_MIN_SPEED = 0.1
         const val SLOW_DELIVERY_MAX_SPEED = 2.5
         const val SUB_SECOND_JITTER_METERS = 0.05
+        const val NULL_EXTRA_ACCURACY = 13.2f
         const val DIP_START_PROBABILITY = 0.045
         const val HELD_SHARE = 0.7
         val DIP_SECONDS = intArrayOf(1, 1, 2, 2, 2, 3, 3, 4, 6, 8, 11)

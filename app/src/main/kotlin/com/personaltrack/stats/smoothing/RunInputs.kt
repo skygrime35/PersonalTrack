@@ -32,13 +32,23 @@ internal class RunInputs(capacity: Int) {
      *  nominal variance. */
     val correlationInflation = DoubleArray(capacity)
 
+    /**
+     * Factor (>= 1) on a Doppler vector's variances, for fixes closer together than a second: 1 at 1 s and beyond, close to
+     * [correlationInflation] below (`c - (E - 1) E / c`, E = [SmoothingModel.ERROR_CORRELATION_SECONDS]: 5.0 at 0.5 s, 8.3
+     * at 0.33 s). The fused provider's 2-3 Hz extras carry the bearing error of the same filter state (15-30 deg off the path
+     * for 40 s on the owner's day trip): counted as independent, the Doppler outweighed fixes inflated for the same
+     * correlation and drew the walk up to 18 m beside its own 3-4 m fixes. At 1 Hz it stays 1: inflating there too loosened
+     * real walks (TUNING heading jitter +19 %).
+     */
+    val velocityInflation = DoubleArray(capacity)
+
     /** One of [VELOCITY_NONE], [VELOCITY_DOPPLER], [VELOCITY_SPEED_ONLY]. */
     val velocityKind = ByteArray(capacity)
 
     /**
-     * The Doppler reads still at this point and every point within
-     * [SmoothingModel.REGIME_HALF_WINDOW_POINTS] either side (under
-     * [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS]): a stop the receiver itself reports. Its
+     * The Doppler reads still at this point and the [SmoothingModel.REGIME_HALF_WINDOW_POINTS] readings either side
+     * (under [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS]; a fix without speed is still when its nearest readings are,
+     * see [markDopplerStill]): a stop the receiver itself reports. Its
      * zero-velocity update is held to [SmoothingModel.STILL_SPEED_SIGMA_MPS] and [ProcessNoise] gives it
      * the stillness regime from the first pass. A window, not one reading: a walk's Doppler dips under
      * 0.5 m/s now and then, and a strong zero-velocity update at every dip kinked real 1 Hz walks
@@ -117,10 +127,8 @@ internal class RunInputs(capacity: Int) {
             if (!stationaryBridge[k]) continue
             for (end in k - 1..k) speedVariance[end] = min(speedVariance[end], STILL_SPEED_VARIANCE)
         }
-        for (k in 0 until length) {
-            dopplerStill[k] = isDopplerStill(k)
-            if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
-        }
+        markDopplerStill()
+        for (k in 0 until length) if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
         markLongStill()
         for (k in 0 until length) {
             if (!longStill[k]) continue
@@ -129,7 +137,12 @@ internal class RunInputs(capacity: Int) {
             speedVariance[k] = LONG_STILL_SPEED_VARIANCE
         }
         ProcessNoise.load(this)
-        for (k in 0 until length) correlationInflation[k] = correlationInflation(k)
+        for (k in 0 until length) {
+            val inflation = correlationInflation(k)
+            correlationInflation[k] = inflation
+            val e = SmoothingModel.ERROR_CORRELATION_SECONDS
+            velocityInflation[k] = max(1.0, inflation - (e - 1.0) * e / inflation)
+        }
     }
 
     /** Positions, Doppler readings and initial weights only: what [BearingConsistency] reads. */
@@ -214,14 +227,32 @@ internal class RunInputs(capacity: Int) {
         }
     }
 
-    /** Every Doppler reading within [SmoothingModel.REGIME_HALF_WINDOW_POINTS] of [k] is under
-     *  [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS] (see [dopplerStill]). */
-    private fun isDopplerStill(k: Int): Boolean {
+    /**
+     * Writes [dopplerStill]. A reading is still when it and the [SmoothingModel.REGIME_HALF_WINDOW_POINTS] readings either side
+     * are under [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS]; a fix without speed is passed over, not a break: it is still when
+     * the nearest reading on each side that exists is. The fused provider slips fixes without speed into a stop (a 1 Hz
+     * extra, a network fix indoors); counting them as motion cut the stop's zero-velocity hold around each of them, and a
+     * 3-minute indoor stop delivering runs of them at 17-34 m drew a 24 m scribble.
+     */
+    private fun markDopplerStill() {
         val half = SmoothingModel.REGIME_HALF_WINDOW_POINTS
-        for (j in max(0, k - half)..min(length - 1, k + half)) {
-            if (velocityKind[j] == VELOCITY_NONE || speed[j] >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS) return false
+        val readings = (0 until length).filter { velocityKind[it] != VELOCITY_NONE }
+        dopplerStill.fill(false, 0, length)
+        for (r in readings.indices) {
+            val window = max(0, r - half)..min(readings.size - 1, r + half)
+            dopplerStill[readings[r]] = window.all { speed[readings[it]] < SmoothingModel.LOW_SPEED_LINEARIZATION_MPS }
         }
-        return true
+        var r = 0
+        for (k in 0 until length) {
+            if (velocityKind[k] != VELOCITY_NONE) {
+                r++
+                continue
+            }
+            val previous = readings.getOrNull(r - 1)
+            val next = readings.getOrNull(r)
+            dopplerStill[k] = (previous != null || next != null) && (previous == null || dopplerStill[previous]) &&
+                (next == null || dopplerStill[next])
+        }
     }
 
     /** From [a] to [b] (b = a + 1) the positions leapt while the Doppler at both said stationary. */

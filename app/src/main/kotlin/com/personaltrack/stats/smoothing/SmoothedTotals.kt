@@ -40,10 +40,12 @@ data class TripTotals(
  * **Moving time**: a pair's `dt` within [MAX_MOVING_GAP_MILLIS] (the gap rule every moving time
  * already used), counted only when the smoothed geometry moved over it at [MOVING_SPEED_MPS] or
  * more. A stop shorter than the auto-pause delay (a red light, a doorway) is therefore not moving
- * time, and distance / moving time is a speed of the same geometry. A pair touching a point without
- * a stored Doppler speed (imported GPX, very old trips) falls back to the gap rule alone, what it
+ * time, and distance / moving time is a speed of the same geometry; a short stop the raw positions
+ * confirm ([ShortStops]) is none either, however the smoothed line coasts through it. A trip with no
+ * stored Doppler speed at all (imported GPX, very old trips) falls back to the gap rule alone, what it
  * always was: without Doppler there is no zero-velocity update to pin a stop, so its smoothed jitter
- * would decide.
+ * would decide. Within a trip that carries Doppler, a pair touching a fix without speed (a fused 1 Hz
+ * extra, a network fix indoors) is judged on the geometry like any other ([carriesDoppler]).
  */
 object SmoothedTotals {
     /**
@@ -83,6 +85,8 @@ object SmoothedTotals {
         var distance = 0.0
         var moving = 0L
         val resting = restingPairs(points, track)
+        val dopplerKnown = carriesDoppler(points)
+        val stopped = ShortStops.pairs(points, 0)
         for (i in 1 until points.size) {
             val pair =
                 pairDistanceMeters(
@@ -95,7 +99,16 @@ object SmoothedTotals {
                     track.lon[i],
                     track.headingDeg(i),
                 )
-            val pairMoving = pairMovingMillis(points[i - 1], points[i], pair, resting[i], track.speedMps[i - 1], track.speedMps[i])
+            val pairMoving =
+                pairMovingMillis(
+                    points[i - 1],
+                    points[i],
+                    pair,
+                    resting[i] || stopped[i],
+                    track.speedMps[i - 1],
+                    track.speedMps[i],
+                    dopplerKnown,
+                )
             distance += countedDistance(pair, resting[i])
             moving += pairMoving
         }
@@ -146,7 +159,8 @@ object SmoothedTotals {
      * all of it added half an interval per stop edge, which a 3 s or 7 s cadence turns into a few percent
      * of a drive's moving time (bench: FLP-like drives at 3 s +2.4 -> +0.4 %, real drives at 7 s +1.3 ->
      * +0.1 %). Under [STOP_EDGE_MOVING_MPS] a walker's pair keeps its full time: halving there too cost
-     * the FLP-like walk moving time it already lacks (-4.1 -> -4.9 % at 1 s).
+     * the FLP-like walk moving time it already lacks (-4.1 -> -4.9 % at 1 s). [dopplerKnown]: the trip carries a
+     * Doppler speed somewhere ([carriesDoppler]); without one every pair keeps its whole time (the gap rule).
      */
     internal fun pairMovingMillis(
         a: TrackPointEntity,
@@ -155,9 +169,11 @@ object SmoothedTotals {
         resting: Boolean,
         aSpeedMps: Double,
         bSpeedMps: Double,
+        dopplerKnown: Boolean,
     ): Long {
         val dt = movingTimeContributionMillis(b.ts - a.ts)
-        if (!judged(a, b)) return dt
+        if (dt == 0L) return 0L
+        if (!dopplerKnown) return dt
         if (resting || !movedOver(pairDistanceMeters, dt)) return 0L
         val stopEdge = minOf(aSpeedMps, bSpeedMps) < MOVING_SPEED_MPS && maxOf(aSpeedMps, bSpeedMps) >= STOP_EDGE_MOVING_MPS
         return if (stopEdge) dt / 2 else dt
@@ -195,8 +211,9 @@ object SmoothedTotals {
      * kind (at most [DOPPLER_STILL_MAX_PAIR_MILLIS] apart) whose Doppler reads below
      * [DOPPLER_STILL_MAX_MPS] at both ends, inside a run of such pairs lasting at least
      * [DOPPLER_STILL_MIN_RUN_MILLIS]. The run length is what tells a stop from a dip of a walking Doppler
-     * (up to 11 s in the owner's fused trip, read at exactly 0 while the phone moved). The first entry of the
-     * result is the pair into [from]; a run begun before it is measured from [from] - 1.
+     * (up to 11 s in the owner's fused trip, read at exactly 0 while the phone moved). A fix without speed passes (a
+     * pair needs one reading). The first entry of the result is the pair into [from]; a run begun before it is
+     * measured from [from] - 1.
      */
     internal fun restingPairs(
         points: List<TrackPointEntity>,
@@ -226,14 +243,13 @@ object SmoothedTotals {
         val dt = b.ts - a.ts
         val speedA = a.speedMps
         val speedB = b.speedMps
-        return dt in 1..DOPPLER_STILL_MAX_PAIR_MILLIS && speedA != null && speedB != null &&
-            speedA < DOPPLER_STILL_MAX_MPS && speedB < DOPPLER_STILL_MAX_MPS
+        return dt in 1..DOPPLER_STILL_MAX_PAIR_MILLIS && (speedA != null || speedB != null) &&
+            (speedA ?: 0f) < DOPPLER_STILL_MAX_MPS && (speedB ?: 0f) < DOPPLER_STILL_MAX_MPS
     }
 
-    private fun judged(
-        a: TrackPointEntity,
-        b: TrackPointEntity,
-    ) = movingTimeContributionMillis(b.ts - a.ts) > 0L && a.speedMps != null && b.speedMps != null
+    /** Whether any of [points] carries a Doppler speed: the trip's pairs are judged on the smoothed geometry
+     *  ([pairMovingMillis]), the pairs touching a fix without speed included. */
+    internal fun carriesDoppler(points: List<TrackPointEntity>): Boolean = points.any { it.speedMps != null }
 
     /** True when [distanceMeters] covered in [dtMillis] is at least [MOVING_SPEED_MPS]. */
     internal fun movedOver(

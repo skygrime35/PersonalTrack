@@ -112,8 +112,11 @@ class StationaryPurgeAnchorTest {
 
     @Test
     fun `a point past the drift band falls back to the smoothed motion`() {
-        val points = indoorStart().toMutableList()
-        points[6] = fix(18, 0.0, 40.0, 3.1f, 0f, 2.4f)
+        // The fixes settle 40 m north, past the band, the first three there reading a slow 0.6 m/s (under the resume speed).
+        val points =
+            indoorStart().mapIndexed { i, point ->
+                if (i < 6) point else fix(3 * i, 0.0, 40.0, 3.1f, if (i < 9) 0.6f else 0f, if (i < 9) 0.3f else 2.4f)
+            }
         assertTrue(StationaryPurgeAnchor.computeSafeAfterTs(points, 0L) > 0L)
     }
 

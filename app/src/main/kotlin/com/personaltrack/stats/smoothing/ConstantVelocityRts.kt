@@ -142,7 +142,8 @@ internal class ConstantVelocityRts(capacity: Int) {
         p[15] += velocityNoise
     }
 
-    /** Speed along the bearing, zero velocity across it: independent errors, two exact scalar updates. */
+    /** Speed along the bearing, zero velocity across it: independent errors, two exact scalar updates, both variances
+     *  scaled by [RunInputs.velocityInflation] (sub-second fixes only). */
     private fun dopplerUpdate(
         inputs: RunInputs,
         k: Int,
@@ -150,8 +151,9 @@ internal class ConstantVelocityRts(capacity: Int) {
         val weight = inputs.velocityWeight[k]
         val alongEast = inputs.alongEast[k]
         val alongNorth = inputs.alongNorth[k]
-        scalarUpdate(0.0, alongEast, 0.0, alongNorth, inputs.speed[k], inputs.speedVariance[k] / weight)
-        scalarUpdate(0.0, alongNorth, 0.0, -alongEast, 0.0, inputs.crossVariance[k] / weight)
+        val inflation = inputs.velocityInflation[k]
+        scalarUpdate(0.0, alongEast, 0.0, alongNorth, inputs.speed[k], inputs.speedVariance[k] * inflation / weight)
+        scalarUpdate(0.0, alongNorth, 0.0, -alongEast, 0.0, inputs.crossVariance[k] * inflation / weight)
     }
 
     /**

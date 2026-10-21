@@ -315,7 +315,8 @@ toggle says — a display preference never redefines a stored measurement.
 bearing as velocity measurements, process noise from the apparent regime (walk, cycle, drive).
 `smooth(points)` for a whole trip, `smoothTail(points, fromIndex)` for the recent part with 60 s of
 history; tuning in `SmoothingModel.kt`. In the walking regime, fixes closer than
-`ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`). Its
+`ERROR_CORRELATION_SECONDS` (3 s) are weighted as correlated (`RunInputs.correlationInflation`); under a second apart,
+their Doppler vectors too (`RunInputs.velocityInflation`, since 2026-10-21; 1 at 1 Hz). Its
 output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced 0.20's `TrackSmoother` (now only a test baseline,
 `LegacyTrackSmoother`).
 
@@ -388,7 +389,21 @@ stop collapses to one position instead of wandering with the fixes.
 0.28 m/s at both ends, inside a run of such pairs lasting 15 s or more. Contributes neither distance nor
 moving time (a walker's Doppler dips to 0 for at most 11 s, so the run length separates a stop from a dip). Also
 resting, whatever its interval: a step between two points of one long stillness
-(`SmoothedTrack.longStillStep`), so a stop's sparse pairs count nothing in the live tail either.
+(`SmoothedTrack.longStillStep`), so a stop's sparse pairs count nothing in the live tail either. A fix without speed
+inside a dense run neither breaks it nor starts one (since 2026-10-21).
+
+**Confirmed short stop** (since 2026-10-21) — `stats/smoothing/ShortStops.kt`: a run of still Doppler readings (under
+0.28 m/s; fixes without speed passed over) bounded by a moving reading on each side at most 45 s apart, whose raw fixes on
+either side lie closer than half what their Doppler speeds would cover over that span. Its pairs count no moving time
+(distance unchanged), at any cadence and however short: a vehicle at a light reads exact zeros on frozen fixes. The
+opposite case, a **Doppler dip the fixes cross** (the fused provider holds its position under exact zeros while the
+receiver goes on, then catches up in one step), keeps its moving time: the positions show the travel.
+
+**Fix without speed** — a stored fix whose `speedMps` is null: a fused 1 Hz extra (about 1 % of the fixes in
+ultra-precision, 13 m accuracy) or a network fix indoors (17-52 m). Since 2026-10-21 it is passed over by the Doppler
+stillness (`RunInputs.dopplerStill`: still when the nearest reading on each side is), by the resting run and the confirmed
+short stop; a pair touching one is judged on the smoothed geometry whenever the trip carries a Doppler speed
+(`SmoothedTotals.carriesDoppler`). A trip with no Doppler at all (imported GPX) keeps the gap rule.
 
 **Geoid undulation / MSL vs ellipsoid** — `Location.altitude` (and the app's stored
 `TrackPointEntity.altitude`) is a height above the WGS84 **ellipsoid**, not above mean sea level

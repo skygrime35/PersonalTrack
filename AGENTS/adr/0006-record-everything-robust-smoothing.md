@@ -451,3 +451,49 @@ stop, two eastward-drive guards).
    distance -3 m; the other three trips draw identically.
 
 Not changed: the request, priority and sensors, the composite score, the stored data.
+
+## Addendum (2026-10-21): a day trip's moving time, dense drift and a pull-away
+
+The owner's fifth preprod trip (0.25.7 = 0.25.8's recording logic; 10.6 h at 3 s, 7 s and ultra 1 Hz with 2-3 Hz fused
+extras, auto-pause off from midday; private analysis, aggregates only) failed the agreed stop criterion: moving time 77.11
+min against the Doppler references 67.36-71.79, and drawn defects over 10 m. Same bench protocol (`improvement-loop.md`,
+"Moving time, dense drift and a pull-away"), after a scenario addition (`bench.md`, 2026-10-21, day trip).
+
+1. **Fixes without speed no longer break a stop, and pairs touching them are judged.** The fused provider slips fixes
+   without speed into a stop (1 Hz extras at 13 m, network fixes at 17-52 m indoors). They cut the Doppler stillness
+   around them, so a 3-minute indoor stop drew a 24 m scribble, and every pair touching one counted its whole time as
+   moving (3.6 min on the trip). Now `RunInputs.dopplerStill` judges readings only (a reading and the 3 readings either
+   side under 0.5 m/s) and a fix without speed is still when the nearest reading on each side is; the dense resting run
+   passes over it; and a pair touching one is judged on the smoothed geometry whenever the trip carries a Doppler speed
+   (`SmoothedTotals.carriesDoppler`; the live totals once one stored point did), the gap rule staying for a trip without
+   any (imported GPX). Bench (3 s indoor stop with network fixes): moving time +12.9 -> -0.8 %, distance +4.7 -> -0.2 %,
+   cross max 10.6 -> 5.1 m; decision 0.9982, HOLDOUT 1.0000, every other case identical.
+2. **A short stop the positions confirm counts no moving time** (`ShortStops`). A run of still readings bounded by
+   moving ones within 45 s is a stop when the raw fixes on either side lie closer than half what their Doppler speeds
+   would cover over the span; otherwise it is a Doppler dip the positions crossed (the provider holds its position under
+   exact zeros while the receiver goes on, then catches up in one step: 10 m/s steps after 10-20 s dips on the 2026-10-13
+   walks), and keeps its time. Cadence-independent, the test the 2026-10-15 attempts lacked: the positions, not the run's
+   length. Moving time only: applied to distance too, the held-out walks lost a little (HOLDOUT 1.0023, rejected). The 45 s
+   bound keeps the run inside the live freeze horizon, so the live and the stored figures agree. Bench: real drives'
+   moving-time error 0.1-0.3 points closer at 1 and 3 s (one at 7 s 0.3 further), stop-and-go drive +2.3 -> +0.2 %; the
+   stop-and-go walk -2.3 -> -3.6 % (its stops are truth stops; the model's dips already under-read it); composite
+   unchanged.
+
+3. **Sub-second Doppler vectors are correlated too** (`RunInputs.velocityInflation`). At 2-3 Hz the fused extras repeat
+   the same filter's bearing error (15-30 deg off the path for 40 s on the trip): the positions were inflated for their
+   correlation, the Doppler not, so the line followed the bearing and the robust reweighting then down-weighted the fixes
+   it had left (weights 0.2-0.3), up to 18.2 m beside 3-4 m fixes. The Doppler variances now take `c - (E - 1) E / c`
+   (c = the positions' factor, E = 3 s): 1 at 1 Hz, close to c under a second. Inflating by c everywhere (candidate A of
+   the analysis) or the cross-track part alone loosened the real 1 Hz walks (TUNING heading jitter +19 %, +22 %: hard
+   constraint); the 1 Hz-relative factor (A1, `max(1, c / E)`) only restores the 1 Hz balance, under which a 15 deg
+   bias still drifts (bench 7.5 m, trip 16.9 m). Bench: 2-3 Hz walk cross p95 8.60 -> 3.10 m, max 12.94 -> 5.14 m;
+   decision 0.9997, HOLDOUT 1.0000, every real case identical. Trip: 18.2 -> 12.9 m; what remains is the bearing bias
+   itself, which the robust reweighting turns against the fixes once the line has left them.
+
+Rejected as well: dropping the still readings the fixes contradict at a departure (the bus boarding): bench-neutral, and on
+the trip the line still ran 12-13 m beside the fixes once the Doppler read 1.2-2.4 m/s, the walking-regime balance of item
+3 at 1 Hz (`TODO.md` §8). Rejected: uncertain zeros (exact zeros under a speed accuracy of 1 m/s or more) as still pairs of the resting run at any
+interval, now measured: the 3 s indoor stop's walk out rests (distance -0.2 -> -2.4 %), and the day trip reads such zeros
+inside real walking. Owner trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting
+the dips the positions crossed), 10-13 44.60 -> 42.78 (40.66-41.94; 42.57), 10-15 35.62 -> 34.72 (32.24-36.27), 10-19 35.43
+-> 35.26 (35.46-38.49), 10-21 night 11.37 unchanged (10.66-11.55); distances within 0.2 points of before.

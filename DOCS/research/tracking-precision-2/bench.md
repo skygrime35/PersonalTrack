@@ -247,6 +247,31 @@ directories (comma-separated).
   m; departure 1.6 m/s at 3.8 m); baseline for the placeholder item `20261021T070048Z-base-it1-placeholder2` (cross max 6.9
   m, heading jitter 10.3 deg; every other case as before).
 
+- **Scenario addition (2026-10-21, day trip, score formula unchanged).** The owner's fifth preprod trip (0.25.7, 10.6 h,
+  3 s / 7 s / ultra 1 Hz with sub-second fused extras, auto-pause off from midday; private analysis, aggregates only)
+  measured its moving time 7.4 % over the Doppler references and drew a 14 m cut at a bus boarding and up to 18 m of drift
+  beside its own 3-4 m fixes on a 2-3 Hz walk. `FlpProfile` gains `heldStops` (outdoors at a standstill the provider reads
+  exactly 0 and holds its position), `nullSpeedExtraShare` (a sub-second fix without speed at 13 m accuracy, 1.1 % of the
+  trip's 1 Hz fixes), `denseExtras` (extra fixes inside each second, each at its own instant), `bearingBiasDeg` and
+  `walkingDips`; `DayTripScenarios` (through `FlpLikeScenarios.scenarios()`) adds four FLP-like 1 Hz scenarios with
+  auto-pause off: a walk and an urban drive with stops of 6-14 s read as held exact zeros, plus the null-speed extras (the
+  walk keeps the model's Doppler dips, which its positions cross at walking speed: the guard); a 2-3 Hz walk whose bearings
+  read 15 deg off the path; and a vehicle stopped a minute that pulls away at 2 m/s round a right-angle corner while its
+  first five seconds still read 0.04 m/s under a 0.1 m/s speed accuracy. They pool into the `walk-flp` and `car-flp` 1 s
+  cells, so the 1 s cells change at this step: the "1 s and 7 s cells" line of a later run compares against this baseline,
+  not against earlier runs. Baseline: develop 8152b16 (0.25.8) with these scenarios, run
+  `20261021T202545Z-base-0.25.8-daytrip` (all three sets, images); against `20261021T195323Z-base-0.25.8` (the same code
+  without them, itself identical to `it2-fake-bearing`) every TUNING and HOLDOUT cell is 1.0000. Before: the drive's short
+  stops count +2.3 % of moving time, the 2-3 Hz walk draws cross p95 8.6 m and cross max 12.9 m (raw p95 3.2 m), the
+  pull-away holds at the stop then runs about 5 m beside the fixes (cross p95 5.6 m, corner 6.1 m). **Completed the same
+  day** (`improvement-loop.md`, step 0b): no scenario held the trip's 3-minute indoor episode, so the fixes without speed
+  could not be scored where they matter; `DayTripScenarios.scenarios3s()` adds an FLP-like 3 s walk (auto-pause off) with a
+  3-minute indoor stop read as exact zeros under a rounded 3.1-6.4 m/s speed accuracy, broken by runs of 4 and 9 fixes
+  without speed at 17-52 m scattered 6-20 m, then a walk out whose first three fixes still read exact zeros under 3.5 m/s.
+  It pools into the `walk-flp` 3 s cell (1 s and 7 s cells unchanged, 1.0000). Baseline for item 1 on:
+  `20261021T204936Z-base-0.25.8-daytrip-b` (all three sets, images). Before: that stop counts +12.9 % of moving time and
+  +4.7 % of distance, 41.5 m drawn while still, cross max 10.6 m.
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

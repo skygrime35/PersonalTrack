@@ -12,6 +12,9 @@ package com.personaltrack.stats.smoothing
  * - **A walk with turnarounds**: out and back three times, with a slow 0.8 m/s leg and the walking
  *   Doppler's dips to 0.
  * - **An urban drive with a U-turn** and a 40 s red light.
+ *
+ * Since the addition of 2026-10-21 (day trip, [DayTripScenarios]): stop-and-go with short held stops and fixes without
+ * speed, a 2-3 Hz walk with a bearing bias, and a pull-away under a confident still Doppler, all at 1 Hz.
  */
 internal object FlpLikeScenarios {
     fun scenarios(): List<Scenario> =
@@ -37,7 +40,7 @@ internal object FlpLikeScenarios {
                 stops = listOf(60.0..100.0),
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
-        )
+        ) + DayTripScenarios.scenarios()
 
     /**
      * The owner's second preprod setting (2026-10-15): a fix every 3 s with auto-pause on (bench scenario
@@ -74,7 +77,7 @@ internal object FlpLikeScenarios {
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
             glitchStop(),
-        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios()
+        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios() + DayTripScenarios.scenarios3s()
 
     private fun glitchStop(): Scenario {
         val stop = WALK_IN_SECONDS.toDouble()..(WALK_IN_SECONDS + GLITCH_STOP_SECONDS).toDouble()
