@@ -78,6 +78,19 @@ interface TripDao {
         return true
     }
 
+    /** The recorder's only retroactive purge: deletes the points of [tripId] after [afterTs] only while the
+     *  trip is still RECORDING, checked in the same transaction as the delete, so a trip finalized meanwhile
+     *  (user stop, orphan recovery) keeps the points its stored totals were computed from. False when refused. */
+    @Transaction
+    suspend fun purgePointsAfterIfRecording(
+        tripId: Long,
+        afterTs: Long,
+    ): Boolean {
+        if (getTrip(tripId)?.state != TripState.RECORDING) return false
+        deletePointsAfter(tripId, afterTs)
+        return true
+    }
+
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY ts ASC")
     suspend fun getPoints(tripId: Long): List<TrackPointEntity>
 
