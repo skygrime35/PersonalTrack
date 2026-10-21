@@ -60,7 +60,7 @@ data class GlobalMapUiState(
     val isLoading: Boolean = true,
     val heatmapMode: HeatmapMode = HeatmapMode.TRACES,
     val displayFilter: TripDisplayFilter = TripDisplayFilter.Period(PeriodFilter.AllTime),
-    val showWaypoints: Boolean = false,
+    val showWaypoints: Boolean = true,
     val map3dEnabled: Boolean = false,
     val mapMode: MapMode = MapMode.STANDARD,
     /** Present only in TRACES mode: one line per trip. Includes the active trip, if any, growing live. */

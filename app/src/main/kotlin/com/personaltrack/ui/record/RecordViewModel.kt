@@ -95,10 +95,10 @@ class RecordViewModel(
         container.settings.heatmapMode
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HeatmapMode.TRACES)
 
-    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.showWaypoints]. False by default. */
+    /** Mirrors [com.personaltrack.data.settings.SettingsRepository.showWaypoints]. True by default. */
     val showWaypoints: StateFlow<Boolean> =
         container.settings.showWaypoints
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     /** Mirrors [com.personaltrack.data.settings.SettingsRepository.hudMetrics]: which stats
      *  [com.personaltrack.ui.common.StatsHud] shows while recording, owner-picked on the
