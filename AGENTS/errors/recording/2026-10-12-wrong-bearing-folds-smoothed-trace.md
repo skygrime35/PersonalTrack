@@ -3,7 +3,7 @@ symptom: "smoothed trace folds a roundabout into a self-overlapping spike and cu
 domain: recording
 status: fixed
 first_seen: 2026-10-12
-last_seen: 2026-10-12
+last_seen: 2026-10-21
 ---
 # A wrong bearing stream steers the smoothed track
 
@@ -43,6 +43,13 @@ re-check: `/home/ubuntu/tools/personaltrack-emu/runs/fix-bearing/car-detail-smoo
 loop like the raw view.
 
 ## Recurrences
+- 2026-10-21, per fix, real phone: the owner's fused provider reports a placeholder bearing of exactly 90.0 on a fix
+  without speed or opening a segment, carried by the next fixes with a speed (16 of 224 bearings on the 2026-10-21 trip);
+  too few to break the stream verdict (`BearingConsistency` tested 88, rejected 0), so the smoother took them as Doppler
+  directions and drew 7-11 m hooks at walking arrivals and departures. Fix: `stats/smoothing/FakeBearing` drops such a
+  chain's bearing at read time (the speed stays). Rejected alternative: a chord-consistency override, since at walking
+  stop edges the chords are too short for their accuracy. Bench scenario "placeholder bearing" (`StartBearingScenarios`):
+  cross max 6.9 -> 3.2 m, heading jitter 10.3 -> 2.3 deg; owner hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m.
 
 ## Links
 ADR `AGENTS/adr/0006-record-everything-robust-smoothing.md` (addendum "a broken bearing stream");

@@ -1,5 +1,6 @@
 package com.personaltrack.recording
 
+import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.stats.smoothing.RobustTrackSmoother
 import com.personaltrack.stats.smoothing.SmoothedTotals
@@ -21,6 +22,14 @@ import com.personaltrack.stats.smoothing.SmoothedTotals
  *    reached moving (at [SmoothedTotals.MOVING_SPEED_MPS] or more): only the trailing stationary run
  *    is purged. A stop's zero-velocity update keeps its smoothed jitter well under that speed, so the
  *    jitter still goes.
+ * 3. **A segment that never left its start** ([isJitterOnly], since 2026-10-21). Protection 2 fails where
+ *    the smoothed line follows the jitter: indoors the fused provider reads exactly 0 m/s under a
+ *    0.1-rounded speed accuracy of about 2.4 m/s, so the zero-velocity update is weak, and the positions
+ *    jumping 15-20 m read as motion (owner trip 2026-10-21: a recording started at home kept 23 fixes,
+ *    27.5 m and 41 s of moving time). When the anchor is the current segment's first point, no later point
+ *    left the anchor's drift band and no Doppler reading was confidently over the resume speed, nothing in
+ *    the segment ever moved: the purge goes back to the anchor. Only at a segment's start: elsewhere the
+ *    anchor is a point the walker arrived at, and the same test ate 2-3 m of real approach at real arrivals.
  */
 object StationaryPurgeAnchor {
     /**
@@ -35,7 +44,31 @@ object StationaryPurgeAnchor {
         val currentSegment = points.lastOrNull()?.segment ?: return detectorAnchorTs
         val currentSegmentPoints = points.filter { it.segment == currentSegment }
         if (detectorAnchorTs < currentSegmentPoints.first().ts) return currentSegmentPoints.last().ts
+        if (currentSegmentPoints.first().ts == detectorAnchorTs && isJitterOnly(currentSegmentPoints)) return detectorAnchorTs
         return lastMovingTs(points, detectorAnchorTs) ?: detectorAnchorTs
+    }
+
+    /**
+     * Every point after the segment's first (the anchor) lies within the anchor's drift band (the detector's
+     * ambiguous band, twice the adaptive radius of [AutoPauseDetector], from that point's own accuracy) and
+     * reads no confident Doppler motion: a speed over [AutoPauseDetector.DOPPLER_RESUME_MPS] and over its own
+     * speed accuracy.
+     */
+    private fun isJitterOnly(segmentPoints: List<TrackPointEntity>): Boolean {
+        val anchor = segmentPoints.first()
+        return segmentPoints.drop(1).all { point ->
+            val radius =
+                maxOf(
+                    AutoPauseDetector.DEFAULT_DRIFT_THRESHOLD_METERS,
+                    AutoPauseDetector.ADAPTIVE_ACCURACY_MULTIPLIER * (point.accuracyMeters?.toDouble() ?: 0.0),
+                )
+            val band = AutoPauseDetector.AMBIGUOUS_BAND_MULTIPLIER * radius
+            val withinBand = Geo.haversineMeters(anchor.lat, anchor.lon, point.lat, point.lon) < band
+            val speed = point.speedMps
+            val confidentMotion =
+                speed != null && speed > AutoPauseDetector.DOPPLER_RESUME_MPS && speed > (point.speedAccuracyMps ?: 0f)
+            withinBand && !confidentMotion
+        }
     }
 
     /**

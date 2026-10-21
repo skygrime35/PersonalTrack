@@ -54,7 +54,9 @@ time while still counting toward elapsed time.
 **Auto-pause** — stop detection that suspends point storage while stationary and resumes on
 movement. On the pause edge the jitter stored while waiting out the delay is purged
 (`recording/StationaryPurgeAnchor.kt`: never inside a segment the detector's anchor predates, never
-before the last point the smoothed geometry shows moving). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
+before the last point the smoothed geometry shows moving, except a segment that never left its first point,
+anchor included: every later point within twice the drift radius and no Doppler reading over 1 m/s and over
+its own accuracy, purged back to that first point since 2026-10-21). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
 15.0, ADAPTIVE_ACCURACY_MULTIPLIER = 1.5 * accuracy)`, sustained
 `DEFAULT_PAUSE_AFTER_MILLIS = 120_000L`; Doppler path `DOPPLER_STATIONARY_MPS = 0.5` /
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds; before a pause, a re-anchor
@@ -345,6 +347,11 @@ whose joins to the drawn points before and after both exceed max(100 m, 5x its a
 straight line between those neighbours. Drawn on that line at its own time, weight minimal; stored,
 exported and shown raw (smoothing off) unchanged. Without it the continuous line
 (`continuousLineOf`) drew it as an out-and-back needle.
+
+**Fake bearing** (since 2026-10-21) — `stats/smoothing/FakeBearing.kt`: the fused provider's placeholder
+bearing, exactly 90.0 on a fix without speed or on the first fix of a segment after another, then carried unchanged by
+the next fixes with a speed until another bearing (or none) appears. The smoother reads such a fix as speed only; the
+stored bearing stays as received. Per fix, by signature, unlike the broken bearing stream below.
 
 **Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
 measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each
