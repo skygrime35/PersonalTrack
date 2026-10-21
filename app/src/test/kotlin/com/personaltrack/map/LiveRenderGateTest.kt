@@ -120,4 +120,40 @@ class LiveRenderGateTest {
 
         assertEquals(LiveRenderGate.Decision.RenderAfter(4_000L), gate.decide(listOf("a"), nowMs = 1_000L))
     }
+
+    /** A gate over fix timestamps, reaching the newest one: the Record screen's [LiveRenderGate.reachMs]. */
+    private fun timedGate() =
+        LiveRenderGate<List<Long>>(minIntervalMs = 5_000L, drawsNothing = { it.size < 2 }, reachMs = { it.lastOrNull() })
+
+    @Test
+    fun `a catch-up past a whole window of recording draws at once`() {
+        val gate = timedGate()
+        // Back to a running recording: the first draw is the cached track, which stops at 100 s.
+        gate.commit(listOf(0L, 100_000L), nowMs = 0L)
+
+        // Half a second later the feed catches up with ten minutes recorded meanwhile: no waiting
+        // out the window the cached draw just armed.
+        assertEquals(LiveRenderGate.Decision.RenderNow, gate.decide(listOf(0L, 100_000L, 700_000L), nowMs = 500L))
+    }
+
+    @Test
+    fun `steady growth inside a window stays throttled`() {
+        val gate = timedGate()
+        gate.commit(listOf(0L, 100_000L), nowMs = 0L)
+
+        // Fixes keep coming one second apart: under a window of recording past the drawn track.
+        assertEquals(LiveRenderGate.Decision.RenderAfter(3_000L), gate.decide(listOf(0L, 100_000L, 102_000L), nowMs = 2_000L))
+        assertEquals(LiveRenderGate.Decision.RenderAfter(1_000L), gate.decide(listOf(0L, 100_000L, 104_999L), nowMs = 4_000L))
+    }
+
+    @Test
+    fun `a re-presentation of the drawn span draws at once`() {
+        val gate = timedGate()
+        gate.commit(listOf(0L, 100_000L), nowMs = 0L)
+
+        // The straight preview, then its smoothed twin a moment later: same reach, a better line.
+        assertEquals(LiveRenderGate.Decision.RenderNow, gate.decide(listOf(0L, 100_000L), nowMs = 300L))
+        // A purged suffix: the line shrinks at once.
+        assertEquals(LiveRenderGate.Decision.RenderNow, gate.decide(listOf(0L, 90_000L), nowMs = 600L))
+    }
 }

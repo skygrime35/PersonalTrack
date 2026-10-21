@@ -74,7 +74,14 @@
 
 ## §4 Data
 
-_(empty)_
+- [ ] **The live trip re-reads every stored point on each insert.** `TripDao.observePoints` (a Room
+  `Flow<List<TrackPointEntity>>`) re-runs the whole query whenever a fix lands, so
+  `data/trips/LiveTrackFeed` reads the full trip once per update (throttled to 1/s) and once more when it
+  restarts after a screen comes back. Measured on the emulator (loaded host): about 2 s for 28,800 points on
+  a restart, the remaining wait before the catch-up of an 8 h, 1 Hz trip
+  (`AGENTS/errors/map/2026-10-21-live-trace-late-on-reopen.md`). Non-trivial: an incremental read (points
+  after the last id seen, plus a cheap signal for the auto-pause purge, which deletes a suffix) changes the
+  feed's contract with `LiveTrackPresenter`, which detects edits by comparing whole lists.
 
 ## §5 Tooling
 

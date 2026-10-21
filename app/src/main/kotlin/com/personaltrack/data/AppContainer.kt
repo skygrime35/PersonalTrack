@@ -83,6 +83,13 @@ class AppContainer(
      */
     val trackPresenter: TrackPresenter = TrackPresenter { geoidOrNull() }
 
+    /** Parses the EGM96 grid on `Dispatchers.Default` now rather than inside the first presentation:
+     *  called as the UI starts, so a cold start into a recording does not add the parse to the wait
+     *  for its first trace. */
+    fun warmUpTrackPresenter() {
+        liveTrackScope.launch(Dispatchers.Default) { trackPresenter.warmUp() }
+    }
+
     /** Null (and logged) when the bundled EGM96 grid cannot be read: altitudes stay ellipsoid heights. */
     private fun geoidOrNull(): Geoid? =
         runCatching { GeoidFactory.get(appContext) }
@@ -92,8 +99,9 @@ class AppContainer(
     /**
      * The trip being recorded, presented once for the Record screen, the global map and the Stats
      * session card (see [LiveTrackFeed]). `WhileSubscribed`: with no screen collecting it, the Room
-     * subscriptions and the presentation stop entirely, and the next subscriber rebuilds it from the
-     * stored points. The scope only carries the flow plumbing on the main thread; the presentation
+     * subscriptions and the presentation stop entirely. The next subscriber gets the last presented
+     * track at once (the StateFlow's value) while the feed catches up from the stored points, re-smoothing
+     * only what was recorded meanwhile (the feed keeps its frozen prefix). The scope only carries the flow plumbing on the main thread; the presentation
      * itself hops to `Dispatchers.Default`.
      */
     val liveTrack: StateFlow<LiveTrack> by lazy {

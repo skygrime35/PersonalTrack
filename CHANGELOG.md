@@ -7,6 +7,12 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Coming back to the app during a recording (from the background or after closing it) shows the whole trace at
+  once instead of after 5 s or more: the part recorded while away is no longer held back by the map's upload
+  throttle, and the trip is no longer re-smoothed from its first point (emulator, 3 h at 3 s: 6.6 -> 1.7 s back
+  from the background, 7.7 -> 3.0 s after closing the app, the map's own start). A long trip opened cold shows
+  its raw trace first, then the smoothed one.
 
 ## [0.25.7] - 2026-10-21
 ### Fixed

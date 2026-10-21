@@ -2,6 +2,7 @@ package com.personaltrack.stats
 
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.stats.LiveTrackPresenter.Companion.FREEZE_AGE_MILLIS
+import com.personaltrack.stats.LiveTrackPresenter.Companion.PREVIEW_MIN_POINTS
 import com.personaltrack.stats.LiveTrackPresenter.Companion.RESMOOTH_INTERVAL_MILLIS
 import com.personaltrack.stats.elevation.GeoidTestGrid
 import com.personaltrack.stats.smoothing.RobustTrackSmoother
@@ -239,6 +240,37 @@ class LiveTrackPresenterTest {
         val other = live.update(OTHER_TRIP_ID, otherTrip, true, points.last().ts)
         assertEquals(OTHER_TRIP_ID, other.tripId)
         assertEquals(otherTrip.map { it.id }, other.drawn.map { it.id })
+    }
+
+    @Test
+    fun `a long first presentation previews the straight track, then smooths it without correcting twice`() {
+        val points = track(count = PREVIEW_MIN_POINTS + 100).map { it.copy(bearingDeg = 90f) }
+        val live = newLive()
+
+        val preview = live.preview(TRIP_ID, points, true, 0L)!!
+        assertTrue(smoothedSizes.isEmpty())
+        assertEquals(presenter.mslCorrected(points), preview.recorded)
+        assertEquals(TrackPresenter.straight(preview.recorded), preview.drawn)
+
+        val smoothed = live.update(TRIP_ID, points, true, 0L)
+        assertEquals(listOf(points.size), correctedSizes.filter { it > 0 })
+        assertEquals(listOf(points.size), smoothedSizes)
+        assertEquals(preview.recorded, smoothed.recorded)
+        assertTrue(smoothed.drawn.last() != preview.drawn.last())
+    }
+
+    @Test
+    fun `no preview when the update is cheap anyway`() {
+        val points = track(count = PREVIEW_MIN_POINTS + 100)
+
+        assertNull(newLive().preview(TRIP_ID, points.subList(0, PREVIEW_MIN_POINTS - 1), true, 0L))
+        assertNull(newLive().preview(TRIP_ID, points, false, 0L))
+        assertNull(newLive().preview(null, emptyList(), true, 0L))
+
+        // Once presented, a catch-up only re-smooths what came after the frozen prefix.
+        val live = newLive()
+        live.update(TRIP_ID, points.subList(0, PREVIEW_MIN_POINTS), true, 0L)
+        assertNull(live.preview(TRIP_ID, points, true, RESMOOTH_INTERVAL_MILLIS))
     }
 
     @Test
