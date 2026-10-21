@@ -574,3 +574,23 @@ off the path at a claimed 0.2-0.3 m/s, and the phone's walking Doppler reads abo
 Three rejections: item 2 stops here (protocol). The offset stays a `TODO.md` §8 entry (reversal and departure
 hooks): a speed-accuracy floor wide enough to help (0.3 + 0.08 x speed) loosens real 1 Hz walks, and one confined
 to departures buys 2 m on the owner's departures for no bench gain.
+
+## An indoor start and a placeholder bearing from a real FLP trip (2026-10-21, after 0.25.6)
+
+The owner's fourth preprod trip (0.25.5, 4.5 h span, 265 fused fixes every 3 s, auto-pause on, two stored segments;
+private analysis, aggregates only) started indoors: segment 0 kept 23 fixes of jitter (27.5 m, 40.7 s of moving time)
+through the pause's purge, `StationaryPurgeAnchor` keeping everything up to the last point the smoothed line saw moving,
+and the line followed the jitter because the exact-zero Doppler readings carried a 0.1-rounded speed accuracy of about
+2.4 m/s. It also drew 8-10 m hooks at walking arrivals and departures where the fused provider reported a bearing of
+exactly 90.0 (16 of 224 bearings; median deviation from the chord heading 26 deg against 1 deg for the others), first on
+a fix with no speed or the first fix of a segment, then carried by the next fixes with a speed. Step 0 adds both patterns
+and two guards to the bench (`bench.md`, scenario addition of 2026-10-21); baseline run
+`20261021T061746Z-base-0.25.6-startbearing` (develop d8819f2 with the scenarios, all three sets, images). Owner-trip
+validation: the four owner trips replayed through the recorder (10-13 at 1 s without auto-pause, 10-15, 10-19 and 10-21
+at 3 s with it; 10-21 with 180 s of still fixes appended after its first segment, the unobserved fixes before the
+pause, which reproduces the stored trip exactly), against the Doppler references of the analyses (distance with readings
+under 0.3 m/s as 0; moving time with both / either end of a pair at 0.5 m/s or more).
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to an indoor start and to a placeholder bearing | four FLP-like 3 s scenarios (`StartBearingScenarios`), `FixEdit.noSpeed`, `FixEdit.bearing` | re-baseline (1 s and 7 s cells 1.0000 against `base-it1c-poorfirst`) | indoor start drawn 29.3 m while still, distance +7.06 %, cross p95 18.5 m; placeholder walk cross max 3.5 m |

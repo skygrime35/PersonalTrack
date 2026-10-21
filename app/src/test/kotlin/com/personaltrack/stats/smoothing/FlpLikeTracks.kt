@@ -175,7 +175,8 @@ internal class FlpFixes(
     }
 
     /** [fix] moved by [edit]'s offset, with its accuracy, speed and speed accuracy when given; an edited speed reports the
-     *  course of the offset's direction (east of north) from [COURSE_MIN_SPEED], as the provider would. */
+     *  course of the offset's direction (east of north) from [COURSE_MIN_SPEED], as the provider would, unless the edit
+     *  gives its own bearing; [FixEdit.noSpeed] drops the speed and its accuracy. */
     private fun edited(
         fix: TrackPointEntity,
         edit: FixEdit,
@@ -183,19 +184,21 @@ internal class FlpFixes(
         north: Double,
     ): TrackPointEntity {
         val speed = edit.speed
-        return fix.copy(
-            lat = TEST_PLANE.latFromNorth(north + edit.north),
-            lon = TEST_PLANE.lonFromEast(east + edit.east),
-            accuracyMeters = edit.accuracy?.toFloat() ?: fix.accuracyMeters,
-            speedMps = speed?.toFloat() ?: fix.speedMps,
-            speedAccuracyMps = edit.speedAccuracy?.toFloat() ?: fix.speedAccuracyMps,
-            bearingDeg =
-                if (speed == null) {
-                    fix.bearingDeg
-                } else {
-                    Math.toDegrees(atan2(edit.east, edit.north)).toFloat().takeIf { speed >= COURSE_MIN_SPEED }
-                },
-        )
+        val moved =
+            fix.copy(
+                lat = TEST_PLANE.latFromNorth(north + edit.north),
+                lon = TEST_PLANE.lonFromEast(east + edit.east),
+                accuracyMeters = edit.accuracy?.toFloat() ?: fix.accuracyMeters,
+                speedMps = speed?.toFloat() ?: fix.speedMps,
+                speedAccuracyMps = edit.speedAccuracy?.toFloat() ?: fix.speedAccuracyMps,
+                bearingDeg =
+                    when {
+                        edit.bearing != null -> edit.bearing.toFloat()
+                        speed == null -> fix.bearingDeg
+                        else -> Math.toDegrees(atan2(edit.east, edit.north)).toFloat().takeIf { speed >= COURSE_MIN_SPEED }
+                    },
+            )
+        return if (edit.noSpeed) moved.copy(speedMps = null, speedAccuracyMps = null) else moved
     }
 
     /** The standstill Doppler: the slowly varying bias, exact zeros, rare readings up to 0.235 m/s. */

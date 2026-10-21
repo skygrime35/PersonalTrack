@@ -228,6 +228,22 @@ directories (comma-separated).
   weakly (cross max 6.4 m, a hook of a few metres at the start): the departure starts from the stop's own fixes, and
   two bad bearings do not pull the line as far as the owner's departure did.
 
+- **Scenario addition (2026-10-21, an indoor start and a placeholder bearing, score formula unchanged).** The owner's
+  fourth preprod trip (0.25.5, a fix every 3 s, auto-pause on; private analysis, aggregates only) started indoors and kept
+  23 fixes of jitter (27.5 m, 41 s of moving time) through the pause's purge, and drew 8-10 m hooks at walking arrivals
+  and departures where the fused provider reported a placeholder bearing of exactly 90.0. `FixEdit` gains `noSpeed` and
+  `bearing`, and `StartBearingScenarios` (through `FlpLikeScenarios.scenarios3s()`) adds four FLP-like 3 s scenarios with
+  auto-pause on: an indoor start (a first fix without speed at 23 m, then positions jumping 15-20 m under exact-zero
+  Doppler readings with a 0.1-rounded speed accuracy of 1.9-4.3 m/s, the pause two minutes in, a walk out after 10
+  minutes); a walk north with a 4 min stop whose arrival and departure each carry a chain of 90.0 bearings opened by a fix
+  without speed; and two guards, an eastward drive with real bearings near 90 (never exactly 90.0), and the same drive
+  whose first three fixes and a chain after a mid-drive fix without speed read exactly 90.0 while heading east. They pool
+  into the `walk-flp` and `car-flp` 3 s cells; the 1 s and 7 s cells are unchanged (composite over them 1.0000 against
+  `20261020T192939Z-base-it1c-poorfirst`). Baseline: develop d8819f2 (0.25.6) with these scenarios, run
+  `20261021T061746Z-base-0.25.6-startbearing` (all three sets, images). Before: the indoor start draws 29.3 m while still
+  (distance +7.1 %, cross p95 18.5 m); the placeholder walk's cross max is 3.5 m (its synthetic fixes are more accurate
+  than the owner's 5-9 m, so the hook is smaller).
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

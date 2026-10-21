@@ -83,7 +83,8 @@ internal class Scenario(
 }
 
 /** The fix of [second] moved by ([east], [north]) metres, reported with [accuracy], [speed] and [speedAccuracy]
- *  when given. */
+ *  when given; [noSpeed] drops its speed and speed accuracy, [bearing] replaces its reported bearing (the FLP-like
+ *  model only). */
 internal class FixEdit(
     val second: Int,
     val east: Double,
@@ -91,6 +92,8 @@ internal class FixEdit(
     val accuracy: Double? = null,
     val speed: Double? = null,
     val speedAccuracy: Double? = null,
+    val noSpeed: Boolean = false,
+    val bearing: Double? = null,
 )
 
 /**
