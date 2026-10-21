@@ -594,3 +594,19 @@ under 0.3 m/s as 0; moving time with both / either end of a pair at 0.5 m/s or m
 | step | item | change | decision / HOLDOUT | result |
 |---|---|---|---|---|
 | 0 | bench blind to an indoor start and to a placeholder bearing | four FLP-like 3 s scenarios (`StartBearingScenarios`), `FixEdit.noSpeed`, `FixEdit.bearing` | re-baseline (1 s and 7 s cells 1.0000 against `base-it1c-poorfirst`) | indoor start drawn 29.3 m while still, distance +7.06 %, cross p95 18.5 m; placeholder walk cross max 3.5 m |
+| 1a | indoor start kept by the purge | candidate C3 of the analysis: on the pause edge, when the detector's anchor is the current segment's first point, every later point lies within twice the drift radius of it (from the point's own accuracy) and no Doppler reading is over 1 m/s and over its own speed accuracy, the purge goes back to the anchor (`StationaryPurgeAnchor`) | 0.9987 (TUNING 1.0000, SYNTHETIC 0.9955; 1 s and 7 s cells 1.0001) / 1.0000 | accepted (run `20261021T062520Z-it1-c3-start`): indoor start drawn while still 29.3 -> 4.0 m, distance +7.06 -> +1.17 %, cross p95 18.5 -> 5.1 m (moving time +2.81 -> -5.38 %, the FLP-like walk's usual under-reading once the jitter's 3 s pairs are gone); one real trace changes, a drive starting at rest (Pixel 4 XL, 2020-06-11) at 1, 3 and 7 s: drawn while still 4.5 / 8.0 / 9.5 -> 1.5 / 2.2 / 1.5 m, cross p95 2.06 / 2.11 / 2.25 -> 1.76 / 1.80 / 1.75 m, moving-time error 0.13 / 0.42 / 1.25 -> 0.00 / 0.03 / 0.35 %, distance error at 7 s -0.037 -> -0.055 % (the TUNING car 7 s cell 1.0005); no gap or spurious break added. Variant C2 of the analysis (the same test at any anchor) was not run: on the owner trips it ate 2-3 m of real approach at real arrivals |
+| 1b | stops' jitter counted at 3 s (`TODO.md` §8, resting pairs) | 1a plus: a pair up to 15 s apart whose two readings are an exact 0 m/s under a speed accuracy of 1 m/s or more is a still pair of the resting-run rule (15 s run) | 1.0000, every case identical / - | rejected: the bench holds no such reading (the FLP-like model's dips report the profile's accuracy), so it is unmeasured where it could hurt (2-3 such zeros per owner trip fall inside movement); owner trips: 10-15 distance -9 m and moving time -9 s, the other three unchanged. Reverted |
+
+Owner trips after step 1a (recorder replay, aggregates only; still drawn = smoothed length over stored pairs whose Doppler
+reads under 0.5 m/s at both ends):
+
+| trip | segments | distance vs Doppler | moving time (references) | still drawn |
+|---|---|---|---|---|
+| 10-13, 1 s, no auto-pause | 1 -> 1 | +1.29 -> +1.29 % | 44.60 -> 44.60 min (40.66-41.94) | 215 -> 215 m |
+| 10-15, 3 s | 3 -> 3 | +0.49 -> +0.49 % | 35.62 -> 35.62 min (32.24-36.27) | 141 -> 141 m |
+| 10-19, 3 s | 4 -> 4 (stored 777 -> 775) | -0.36 -> -0.43 % | 35.65 -> 35.43 min (35.46-38.49) | 34 -> 24 m |
+| 10-21, 3 s | 2 -> 2 (stored 265 -> 243) | +2.14 -> +1.83 % | 12.05 -> 11.37 min (10.66-11.55) | 30 -> 8 m |
+
+Both changed trips started indoors at home: their first segment keeps its first fix only (10-21: 23 fixes, 27.5 m, 40.7 s
+of moving time; 10-19: 3 fixes, 9.8 m, 13 s). Image (analysis folder): `images/x3_start_c3.png` (the 10-21 start, develop
+draws a 25 m scribble through 23 indoor fixes, C3 keeps the first fix and the join to the departure).

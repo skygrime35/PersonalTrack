@@ -7,6 +7,11 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A recording started indoors no longer keeps the position jitter of its first minutes: when auto-pause engages
+  and nothing since the first fix left the stop or read a confident speed, the stored jitter goes back to that
+  first fix (owner trip: 23 fixes, 27.5 m and 41 s of moving time removed; distance +2.1 -> +1.8 % against the
+  Doppler, moving time back within its references).
 
 ## [0.25.6] - 2026-10-21
 ### Changed

@@ -151,7 +151,8 @@ warm-up cap, minimum-displacement gate or stationary escape hatch any more. A st
 longer than 3x the effective interval starts a new segment (so every auto-pause does), and so does
 the resume of a completed trip. On the pause edge the service purges the jitter stored since the
 detector's anchor (`StationaryPurgeAnchor`: never inside a segment the anchor predates, never before
-the last point the smoothed geometry shows moving), then re-seeds the processor off the main thread.
+the last point the smoothed geometry shows moving unless the segment never left its first point, the anchor),
+then re-seeds the processor off the main thread.
 The Room v7 columns `speedAccuracyMps` and `bearingDeg` feed the smoother's Doppler measurement;
 `verticalAccuracyMeters` and `provider` are stored for analysis; `pressureHpa` stays null.
 

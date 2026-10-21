@@ -54,7 +54,9 @@ time while still counting toward elapsed time.
 **Auto-pause** — stop detection that suspends point storage while stationary and resumes on
 movement. On the pause edge the jitter stored while waiting out the delay is purged
 (`recording/StationaryPurgeAnchor.kt`: never inside a segment the detector's anchor predates, never
-before the last point the smoothed geometry shows moving). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
+before the last point the smoothed geometry shows moving, except a segment that never left its first point,
+anchor included: every later point within twice the drift radius and no Doppler reading over 1 m/s and over
+its own accuracy, purged back to that first point since 2026-10-21). `recording/AutoPauseDetector.kt`: drift radius `max(DEFAULT_DRIFT_THRESHOLD_METERS =
 15.0, ADAPTIVE_ACCURACY_MULTIPLIER = 1.5 * accuracy)`, sustained
 `DEFAULT_PAUSE_AFTER_MILLIS = 120_000L`; Doppler path `DOPPLER_STATIONARY_MPS = 0.5` /
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds; before a pause, a re-anchor

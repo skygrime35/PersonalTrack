@@ -60,4 +60,67 @@ class StationaryPurgeAnchorTest {
         val boundary = StationaryPurgeAnchor.computeSafeAfterTs(still + burst + stillAgain, 0L)
         assertTrue("boundary $boundary", boundary >= 90_000L)
     }
+
+    /** A fix [east]/[north] metres from the origin at [second], with its own accuracy and Doppler. */
+    private fun fix(
+        second: Int,
+        east: Double,
+        north: Double,
+        accuracy: Float,
+        speed: Float?,
+        speedAccuracy: Float?,
+    ) = TrackPointEntity(
+        tripId = 1L,
+        ts = second * 1_000L,
+        lat = 45.0 + north / 111_195.0,
+        lon = 5.0 + east / metersPerLonDegree,
+        accuracyMeters = accuracy,
+        speedMps = speed,
+        speedAccuracyMps = speedAccuracy,
+    )
+
+    /** The owner trip's indoor start (2026-10-21), at 3 s: a first fix without speed, then positions jumping
+     *  15-20 m under exact-zero Doppler readings with a 0.1-rounded speed accuracy. */
+    private fun indoorStart(): List<TrackPointEntity> {
+        val offsets =
+            listOf(13.0 to -10.0, 3.0 to -2.0, 9.0 to 5.0, 8.0 to 6.0, -5.0 to 17.0, -7.0 to 19.0, -9.0 to 21.0, -9.0 to 21.0, 4.0 to 13.0)
+        return listOf(fix(0, 0.0, 0.0, 23f, null, null)) +
+            offsets.mapIndexed { i, (east, north) -> fix(3 * (i + 1), east, north, 3.1f, 0f, 2.4f) } +
+            (10..40).map { fix(3 * it, 3.0, 11.0, 3f, 0.07f, 0.5f) }
+    }
+
+    @Test
+    fun `a segment that never left its first point is purged back to it`() {
+        assertEquals(0L, StationaryPurgeAnchor.computeSafeAfterTs(indoorStart(), 0L))
+    }
+
+    @Test
+    fun `an uncertain reading over the resume speed does not save the jitter`() {
+        val points = indoorStart().toMutableList()
+        points[5] = points[5].copy(speedMps = 1.5f, speedAccuracyMps = 2.5f)
+        assertEquals(0L, StationaryPurgeAnchor.computeSafeAfterTs(points, 0L))
+    }
+
+    @Test
+    fun `a confident reading over the resume speed falls back to the smoothed motion`() {
+        // A walker setting off from the segment's first point, 22 m north at 1.2 m/s within the band, then standing.
+        val walk = (0..6).map { fix(3 * it, 0.0, 3.6 * it, 4f, if (it == 0) 0.05f else 1.2f, 0.3f) }
+        val still = (7..50).map { fix(3 * it, 0.0, 22.0, 4f, 0.05f, 0.3f) }
+        val boundary = StationaryPurgeAnchor.computeSafeAfterTs(walk + still, 0L)
+        assertTrue("boundary $boundary", boundary >= 15_000L)
+    }
+
+    @Test
+    fun `a point past the drift band falls back to the smoothed motion`() {
+        val points = indoorStart().toMutableList()
+        points[6] = fix(18, 0.0, 40.0, 3.1f, 0f, 2.4f)
+        assertTrue(StationaryPurgeAnchor.computeSafeAfterTs(points, 0L) > 0L)
+    }
+
+    @Test
+    fun `the jitter test applies only when the anchor is the segment's first point`() {
+        // Same jitter, anchored on its second point: the smoothed-motion rule keeps what the line follows.
+        val points = listOf(fix(0, -30.0, 0.0, 4f, 1.3f, 0.3f)) + indoorStart().drop(1)
+        assertTrue(StationaryPurgeAnchor.computeSafeAfterTs(points, 3_000L) > 3_000L)
+    }
 }

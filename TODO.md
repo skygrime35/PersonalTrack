@@ -193,7 +193,14 @@ _(empty)_
   (`improvement-loop.md`, "3 s cadence with auto-pause", steps 2b-2d): a cadence-independent run (15 s or
   30 s and 3 still readings) broke real walks' distance at 7 s (+44 %, hard constraint) and, on moving time
   alone, worsened the FLP-like walk at 3 s (-4.7 -> -5.1 to -7.0 %) for gains at 7 s only. Needs a walk
-  model whose slow turnarounds next to Doppler dips are checked against real 3 s walks.
+  model whose slow turnarounds next to Doppler dips are checked against real 3 s walks. **Uncertain zeros,
+  2026-10-21** (`improvement-loop.md`, "An indoor start and a placeholder bearing", step 1b): pairs up to 15 s apart
+  whose two readings are an exact 0 m/s under a speed accuracy of 1 m/s or more (the fused provider's indoor signature)
+  counted as still pairs of the 15 s resting run: every bench case identical (no bench trace holds such a reading,
+  the FLP-like walk's dips report the profile's accuracy), owner trips -9 m and -9 s on one trip; rejected as
+  unmeasured where it could hurt (2-3 such zeros per owner trip fall inside movement). The indoor start that
+  motivated it is handled by the purge instead (`StationaryPurgeAnchor`, segment that never left its first point).
+  Needs a walk model whose dips carry the provider's rounded speed accuracy.
 
 - [ ] **Reversal hooks at walking turnarounds stay** (item 4 of the 2026-10-14 pass, rejected: extra
   manoeuvre noise across a speed dip between opposite headings worsened SYNTHETIC walk-flp zigzag,

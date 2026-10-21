@@ -415,3 +415,23 @@ four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than 
    fix).
 
 Not changed: the request, priority and sensors, the composite score, the pre-pause rules.
+
+## Addendum (2026-10-21): an indoor start and a placeholder bearing
+
+The owner's fourth preprod trip (0.25.5, 3 s, auto-pause on; private analysis, aggregates only) started indoors and drew
+hooks at walking arrivals and departures. Same bench protocol (`improvement-loop.md`, "An indoor start and a placeholder
+bearing"), after a scenario addition (`bench.md`, 2026-10-21: an indoor start, a placeholder 90.0 bearing at a walking
+stop, two eastward-drive guards).
+
+1. **A segment that never left its first point is purged back to it** (`StationaryPurgeAnchor`). The purge keeps
+   everything up to the last point the smoothed line shows moving; indoors the fused provider reads exactly 0 m/s under a
+   0.1-rounded speed accuracy of about 2.4 m/s, the zero-velocity update is weak, the line follows 15-20 m jumps, and a
+   recording started at home kept 23 fixes of jitter (27.5 m, 41 s of moving time). When the detector's anchor is the
+   current segment's first point, every later point lies within twice the drift radius of it and no Doppler reading is
+   over 1 m/s and over its own speed accuracy, the purge goes back to the anchor. Only at a segment's first point: at any
+   anchor the same test ate 2-3 m of real approach at real arrivals (analysis variant C2). Bench: indoor start drawn while
+   still 29.3 -> 4.0 m, distance +7.1 -> +1.2 %; one real drive starting at rest loses its start jitter (drawn while still
+   8.0 -> 2.2 m at 3 s); decision 0.9987, HOLDOUT 1.0000. Owner trips: 10-21 distance +2.1 -> +1.8 % against the Doppler,
+   moving time 12.05 -> 11.37 min (references 10.66-11.55); 10-19 loses its 3-fix indoor start; 10-13 and 10-15
+   unchanged. Rejected: counting a pair of exact-zero readings under a speed accuracy of 1 m/s or more as a resting pair at
+   any cadence (no bench trace holds one, 9 m on one owner trip; `TODO.md` §8).
