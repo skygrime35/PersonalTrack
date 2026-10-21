@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.9] - 2026-10-21
 ### Fixed
 - Moving time no longer counts a vehicle's short stops (a light, a bus stop) or the pairs around the phone's fixes without
   speed: a stop whose positions confirm the Doppler's zeros counts no moving time at any recording interval, and a fix
