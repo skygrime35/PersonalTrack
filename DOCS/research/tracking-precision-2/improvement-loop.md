@@ -687,3 +687,38 @@ robust weights fell to 0.2-0.3 once it had left them. Factor c = `correlationInf
 The trip's walk still runs 12.9 m off for a few seconds: the bias itself, not the density, which the robust reweighting turns
 against the fixes once the line has left them. Not pursued further (a bias estimate on the bearing stream would be a new
 mechanism, `TODO.md` §8).
+
+Item 3, the bus boarding (baseline: step 2h, run `20261021T214453Z-it2h-doppler-inflation-subsecond-full`). At 15:05 the
+fixes (3.5 m) moved 9 m in one second, then 4.5 m more over five seconds whose Doppler read a confident 0.03-0.05 m/s
+(speed accuracy 0.1), one reading of 1.49 m/s among them, before the bus read 1.9-2.4 m/s; the line held at the stop, then
+ran 12-15 m beside the fixes for 25 s (14.4 m at develop).
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 3a | the still readings hold the line at a pull-away | after the first pass, still readings whose fixes lie more than 3 sigma off the line, at least 3 leading through moving readings only into a departure (3 readings at 1 m/s or more), are dropped (no zero-velocity update, no stillness) | 1.0000, every case identical / 1.0000 | rejected (not better): the pull-away scenario's lagging fixes stay within 3 sigma (0.75-8.75 m at 3.5 m); trip 14.6 -> 13.0 m at the boarding but 10.8 -> 12.1 m 25 s later. The hold is not what keeps the line off: after the release it still runs 12-13 m beside the fixes while the Doppler reads 1.2-2.4 m/s |
+| 3b | same, the reweighting turns a lasting offset against the fixes | 3a plus Huber instead of Cauchy weights for fixes whose residuals point the same way past 2 sigma for 5 s either side | trip only | rejected without a bench run: no change at the boarding (13.0 m). The offset is the bearing/speed balance at walking-regime speeds (the bus at 1.2-2.4 m/s, fixes inflated x3 at 1 Hz), the mechanism of item 2 at 1 Hz (`TODO.md` §8) |
+
+Item 4, the indoor scribble (16:55, 3 minutes, auto-pause off): covered by item 1 in part. The network fixes no longer break
+the stop's hold (1c), so its middle collapses; the scribble metric (largest distance of a smoothed point from the still
+run's median) reads 24.2 -> 21.6 m, its drawn length 91 -> 55 m, its moving time 3.05 -> about 1.0 min, distance 132 -> 72
+m. What remains are its two ends: the walk in, whose first four network fixes (22-52 m) follow a reading of 0.37 m/s and are
+not held, and the walk out, whose first three fixes read exact zeros under a 3.1-3.8 m/s speed accuracy while the fixes move
+5-6 m per 3 s (real motion; the uncertain-zeros rule, 1f, would cut it). Image `images/dd1_shop_episode.png`.
+
+**Final state of the pass** (run `20261021T215956Z-final-daytrip`, all three sets, images; scored against
+`20261021T204936Z-base-0.25.8-daytrip-b`): decision 0.9980 (TUNING 1.0000, SYNTHETIC 0.9932; 1 s and 7 s cells 0.9997),
+HOLDOUT 1.0000; no hard constraint violated, no gap or spurious break added; every real case identical in the composite's
+metrics; moving-time error of real cases 0.1-0.3 points closer on seven drives and one walk, one drive at 7 s 0.3 further.
+Accepted: 1b, 1c, 1e, 1g, 2h. Rejected: 1a (superseded), 1d, 1f, 2a-2e, 3a, 3b.
+
+Owner trips, develop 0.25.8 -> this pass (recorder replay; "hooks" = stop-edge hooks and offset episodes over 10 m next to a
+moving fix, "extents" = still runs whose smoothed points spread over 10 m from their median, a crude metric that also
+flags real walks with Doppler dips):
+
+| trip | moving time vs references | criterion: moving time | drawn defects over 10 m (episodes, max) | criterion: defects |
+|---|---|---|---|---|
+| 10-13 | 44.60 -> 42.70 min, 40.66-41.94 (42.57 with crossed dips) | FAIL -> FAIL | offsets 3 (23.0 m) -> 3 (23.0 m), extents 2 -> 1 | FAIL -> FAIL (unchanged) |
+| 10-15 | 35.62 -> 34.72, 32.24-36.27 | PASS -> PASS | offsets 4 (32.2), one hook 15.4 m, extents 4: unchanged | FAIL -> FAIL (unchanged) |
+| 10-19 | 35.43 -> 35.26, 35.46-38.49 | FAIL (-0.1 %) -> FAIL (-0.6 %) | none | PASS -> PASS |
+| 10-21 night | 11.37 -> 11.37, 10.66-11.55 | PASS -> PASS | offsets 2 (16.1 m): unchanged | FAIL -> FAIL (unchanged) |
+| 10-21 day | 77.11 -> 72.65, 67.36-71.79 (72.80 with crossed dips) | FAIL -> FAIL (+1.2 % over "either") | boarding 14.4 -> 14.6 m, 2-3 Hz walk 18.2 -> 12.9 m, building entry 20.5 m and the 15:48 jump 17.6 m unchanged; scribble 24.2 -> 21.6 m | FAIL -> FAIL |

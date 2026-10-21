@@ -243,7 +243,9 @@ _(empty)_
   "Moving time, dense drift and a pull-away", item 2): the fused provider's walking bearings read 15-30 deg off the path for
   40 s; the line follows them and the robust reweighting then down-weights the fixes it has left. The sub-second part is
   fixed (`RunInputs.velocityInflation`, 18.2 -> 12.9 m); the remaining 12.9 m is the bias at the 1 Hz balance, which real
-  1 Hz walks need tight (inflating there: TUNING heading jitter +19 %). Needs a bearing-bias estimate per stream window, or a
+  1 Hz walks need tight (inflating there: TUNING heading jitter +19 %). The same balance kept the day trip's bus 12-15 m
+  beside its fixes for 25 s after boarding at 1.2-2.4 m/s (14.6 m; releasing the still readings at the pull-away and Huber
+  weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed

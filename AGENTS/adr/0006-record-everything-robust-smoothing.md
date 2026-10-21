@@ -490,7 +490,9 @@ min against the Doppler references 67.36-71.79, and drawn defects over 10 m. Sam
    decision 0.9997, HOLDOUT 1.0000, every real case identical. Trip: 18.2 -> 12.9 m; what remains is the bearing bias
    itself, which the robust reweighting turns against the fixes once the line has left them.
 
-Rejected: uncertain zeros (exact zeros under a speed accuracy of 1 m/s or more) as still pairs of the resting run at any
+Rejected as well: dropping the still readings the fixes contradict at a departure (the bus boarding): bench-neutral, and on
+the trip the line still ran 12-13 m beside the fixes once the Doppler read 1.2-2.4 m/s, the walking-regime balance of item
+3 at 1 Hz (`TODO.md` §8). Rejected: uncertain zeros (exact zeros under a speed accuracy of 1 m/s or more) as still pairs of the resting run at any
 interval, now measured: the 3 s indoor stop's walk out rests (distance -0.2 -> -2.4 %), and the day trip reads such zeros
 inside real walking. Owner trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting
 the dips the positions crossed), 10-13 44.60 -> 42.78 (40.66-41.94; 42.57), 10-15 35.62 -> 34.72 (32.24-36.27), 10-19 35.43
