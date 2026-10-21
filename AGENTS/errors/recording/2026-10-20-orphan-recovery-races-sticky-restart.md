@@ -3,7 +3,7 @@ symptom: "Trip marked COMPLETED (end time, distance, moving time frozen; no reco
 domain: recording
 status: fixed
 first_seen: 2026-10-19
-last_seen: 2026-10-20
+last_seen: 2026-10-21
 ---
 # Orphan recovery races a sticky service restart
 
@@ -39,6 +39,16 @@ stop during the restart could let the seeding service publish a RECORDING snapsh
 - 2026-10-20: posting the recovery behind the service's start messages rejected: since Android 14 services
   start in `finishAttachApplication`, after `Application.onCreate` returns; no ordering to rely on.
 
+- 2026-10-21: remaining edge, the auto-pause cleanup (`RecordingService.cleanUpStationaryJitter`) deleted
+  points without checking the trip state, so a cleanup running as the user stops (or as recovery finishes
+  the trip) could delete points from a just-finalized trip whose totals were already computed. Fixed with
+  the same pattern, see Fix. Second edge examined and left as is: a late insert from an old service
+  instance after a stop followed by an immediate resume of the same trip is accepted (the trip is
+  `RECORDING` again). A guard would need a session marker (schema change) and is not needed: the old
+  service's `lifecycleScope` is cancelled in `onDestroy` and stop joins `PendingWrites.lastInsert` first,
+  so such an insert is at worst a genuine fix of that same trip, which the next finalization recomputes
+  from the stored points anyway.
+
 ## Fix
 `ActiveTripLock` (`recording/`): `serviceAlive` set in the service's `onCreate`, cleared in `onDestroy`; the
 recovery checks it and finalizes under one mutex, the service reads its trip under the same mutex
@@ -52,6 +62,9 @@ ends the trip through `stop()`, since the recovery skipped it. Tests: `OrphanRec
 orders, the recovery held mid-finalization by a gated DAO while the service is created, a genuine orphan,
 a user stop during the restart, a start inside the grace); the mid-finalization test fails with the
 service's read outside the lock.
+Follow-up 2026-10-21: `TripDao.purgePointsAfterIfRecording` makes the auto-pause purge conditional on
+`RECORDING` in one transaction; `cleanUpStationaryJitter` skips the purge and the processor re-seed when it
+is refused. Tests: `OrphanRecoveryRaceTest` (purge while recording, purge refused after completion).
 
 ## Recurrences
 (none)

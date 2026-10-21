@@ -328,7 +328,8 @@ class RecordingService : LifecycleService() {
 
     /**
      * Auto-pause just engaged: the fixes stored while waiting out the pause delay are stationary
-     * jitter. Delete them from the trip ([TripDao.deletePointsAfter] is strictly `ts > afterTs`), then
+     * jitter. Delete them from the trip ([TripDao.purgePointsAfterIfRecording], strictly `ts > afterTs`, refused once the
+     * trip is no longer RECORDING, in which case nothing is re-seeded), then
      * re-seed [processor] from what remains so its segment, last point and totals match the cleaned
      * database exactly, the same reconstruction used for a service restart mid-trip. [TripFinalizer]
      * reads fresh from the database at `stop()`, so the finished trip follows from the deletion alone;
@@ -354,7 +355,9 @@ class RecordingService : LifecycleService() {
             pendingInsertJob?.join()
             val beforeDelete = app.container.tripDao.getPoints(tripId)
             val safeAfterTs = withContext(Dispatchers.Default) { pipeline.safePurgeAfterTs(beforeDelete, anchorTs) }
-            app.container.tripDao.deletePointsAfter(tripId, safeAfterTs)
+            // Refused once the trip is no longer RECORDING (user stop, orphan recovery): its totals were
+            // computed from the points as they stand, and the processor is dead weight then.
+            if (!app.container.tripDao.purgePointsAfterIfRecording(tripId, safeAfterTs)) return@launch
             reseedFromDatabase()
             RecordingState.snapshot.value =
                 RecordingState.snapshot.value.copy(

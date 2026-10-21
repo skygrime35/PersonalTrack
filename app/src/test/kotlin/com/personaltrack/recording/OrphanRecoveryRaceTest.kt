@@ -189,4 +189,29 @@ class OrphanRecoveryRaceTest {
             assertEquals(TripState.RECORDING, dao.getTrip(newTrip.id)!!.state)
             assertEquals(newTrip.id, RecordingState.snapshot.value.tripId)
         }
+
+    @Test
+    fun `auto-pause purge deletes the jitter while the trip is recording`() =
+        runBlocking {
+            val tripId = orphan()
+
+            assertTrue(dao.purgePointsAfterIfRecording(tripId, 1_000L))
+
+            assertEquals(listOf(1_000L), dao.getPoints(tripId).map { it.ts })
+        }
+
+    @Test
+    fun `auto-pause purge after the trip completed is refused and leaves points and totals intact`() =
+        runBlocking {
+            val tripId = orphan()
+            val controller = controller()
+            controller.orphanRecoveryJob.join()
+            val finished = dao.getTrip(tripId)!!
+            assertEquals(TripState.COMPLETED, finished.state)
+
+            assertFalse(dao.purgePointsAfterIfRecording(tripId, 1_000L))
+
+            assertEquals(listOf(1_000L, 2_000L), dao.getPoints(tripId).map { it.ts })
+            assertEquals(finished, dao.getTrip(tripId))
+        }
 }
