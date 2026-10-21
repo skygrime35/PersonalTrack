@@ -44,6 +44,8 @@ class AppContainer(
     context: Context,
     /** Carries [liveTrack]'s sharing: process-long in production; a test passes a scope it cancels at its end. */
     private val liveTrackScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** See [RecordingControllerImpl.ORPHAN_RECOVERY_GRACE_MILLIS]; a test passes 0 to join the recovery at once. */
+    orphanRecoveryGraceMillis: Long = RecordingControllerImpl.ORPHAN_RECOVERY_GRACE_MILLIS,
 ) {
     private val appContext = context.applicationContext
     val database: PersonalTrackDatabase = PersonalTrackDatabase.build(context)
@@ -52,8 +54,9 @@ class AppContainer(
     val waypointDao get() = database.waypointDao()
     val offlineAreaDao get() = database.offlineAreaDao()
 
-    /** Singleton recording engine: built eagerly so its orphan-trip recovery (crash/reboot) runs right at app init. */
-    val recordingController: RecordingController = RecordingControllerImpl(context, tripDao)
+    /** Singleton recording engine: built eagerly so its orphan-trip recovery (crash/reboot) is scheduled at app init,
+     *  after a grace that lets a sticky-restarted service keep its trip (see [com.personaltrack.recording.ActiveTripLock]). */
+    val recordingController: RecordingController = RecordingControllerImpl(context, tripDao, orphanRecoveryGraceMillis)
 
     /** One-shot healing pass over every COMPLETED trip's stored distance (see [MetricsHealer]):
      *  corrects trips whose distanceMeters was inflated by a corrupted point before

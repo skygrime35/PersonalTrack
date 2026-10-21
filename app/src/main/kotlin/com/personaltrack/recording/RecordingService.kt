@@ -30,6 +30,7 @@ import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.stats.MeasureFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -39,7 +40,9 @@ import kotlinx.coroutines.withContext
  * RECORDING when it starts, and publishes live progress into [RecordingState]. START_STICKY so a
  * low-memory kill mid-session resumes automatically; if it comes back up and finds no RECORDING
  * trip (already finalized, e.g. by [RecordingControllerImpl]'s orphan recovery on app cold start)
- * it simply stops itself rather than guessing.
+ * it simply stops itself rather than guessing. [ActiveTripLock] orders that restart against the
+ * recovery; a trip that stops being RECORDING under it (user stop) refuses its next point and the
+ * service stops ([stopForEndedTrip]).
  */
 class RecordingService : LifecycleService() {
     private lateinit var app: PersonalTrackApp
@@ -90,6 +93,7 @@ class RecordingService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        ActiveTripLock.serviceAlive = true
         app = application as PersonalTrackApp
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         notificationManager = getSystemService()!!
@@ -111,8 +115,11 @@ class RecordingService : LifecycleService() {
     }
 
     private suspend fun beginRecording() {
-        val trip = app.container.tripDao.getActiveTrip()
+        val trip = ActiveTripLock.adoptActiveTrip(app.container.tripDao)
         if (trip == null || !PermissionsState.from(this).fineLocationGranted) {
+            // Nothing will record into it: end it rather than leave it RECORDING, since the orphan
+            // recovery skips a trip while this service is alive (ActiveTripLock).
+            if (trip != null) app.container.recordingController.stop()
             stopSelf()
             return
         }
@@ -143,6 +150,20 @@ class RecordingService : LifecycleService() {
         // last point is old enough (see FixPipeline.resumeAfterRestart); a user's resume starts running.
         if (!forceBreak) pipeline.resumeAfterRestart(persisted.lastOrNull())
 
+        val adopted = ActiveTripLock.runIfStillRecording(app.container.tripDao, trip.id) { publishAdopted() }
+        if (!adopted) {
+            // Stopped by the user while this restart was seeding: nothing to record into.
+            stopSelf()
+            return
+        }
+        observeSettings()
+        // Only the true cold-start request waits for an accurate fix: worth the latency once, but not
+        // on every restart triggered by an interval-setting change mid-recording.
+        startLocationUpdates(waitForAccurateLocation = true)
+    }
+
+    /** Goes foreground and publishes the adopted trip's snapshot (under [ActiveTripLock]). */
+    private fun publishAdopted() {
         val notification = buildOngoingNotification(elapsedMillis = 0L, distanceMeters = processor.currentDistanceMeters, paused = false)
         ServiceCompat.startForeground(
             this,
@@ -153,7 +174,7 @@ class RecordingService : LifecycleService() {
         RecordingState.snapshot.value =
             RecordingSnapshot(
                 status = RecordingStatus.RECORDING,
-                tripId = trip.id,
+                tripId = tripId,
                 startedAtTs = startedAtTs,
                 // processor.seed() just above recomputed both from the trip's own persisted points, with
                 // the definition TripFinalizer applies at stop — more accurate than the TripEntity row,
@@ -168,11 +189,6 @@ class RecordingService : LifecycleService() {
                 // resumed=true by then).
                 resumed = false,
             )
-
-        observeSettings()
-        // Only the true cold-start request waits for an accurate fix: worth the latency once, but not
-        // on every restart triggered by an interval-setting change mid-recording.
-        startLocationUpdates(waitForAccurateLocation = true)
     }
 
     private fun observeSettings() {
@@ -300,7 +316,9 @@ class RecordingService : LifecycleService() {
                 // before it, not just the last one.
                 previousInsert?.join()
                 // pressureHpa stays null: no barometer is sampled.
-                app.container.tripDao.insertPoint(point.copy(tripId = tripId))
+                if (!app.container.tripDao.insertPointIfRecording(point.copy(tripId = tripId))) {
+                    withContext(Dispatchers.Main) { stopForEndedTrip() }
+                }
             }
         // Published for RecordingControllerImpl.stopInternal (outside this service's own lifecycle) to
         // join before it reads points back for finalizeTrip — see PendingWrites' own doc for the race
@@ -393,7 +411,19 @@ class RecordingService : LifecycleService() {
         stopSelf()
     }
 
+    /** The trip is no longer RECORDING (finalized under this service): stop recording into it. */
+    private fun stopForEndedTrip() {
+        if (stopping) return
+        stopping = true
+        locationCallback?.let { fusedClient.removeLocationUpdates(it) }
+        val endedTripId = tripId
+        RecordingState.snapshot.update { if (it.tripId == endedTripId) RecordingSnapshot() else it }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
+        ActiveTripLock.serviceAlive = false
         locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         releaseWakeLock()
         super.onDestroy()

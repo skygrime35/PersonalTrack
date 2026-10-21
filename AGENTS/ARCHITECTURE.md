@@ -204,14 +204,24 @@ presentation all stop. The recorder's own live figures (`LiveSmoothedTotals`) do
 
 If the app process dies mid-recording, the trip stays `RECORDING` in Room with all
 points already persisted. On next `AppContainer` init, `recoverOrphanTripIfAny()`
-finalizes it from disk (validated live in the emulator proof session). Corollary: a
-process death *ends* the session — recording does not resume by itself.
+finalizes it from disk (validated live in the emulator proof session), once per process, after a
+10 s grace (`RecordingControllerImpl.ORPHAN_RECOVERY_GRACE_MILLIS`; a start or resume inside it
+recovers at once). A process death ends the session unless Android restarts the service.
 
-Except when it races: `RecordingService` is `START_STICKY`, and a sticky restart creates the process, so
-`AppContainer` launches the orphan recovery (IO) while the restarted service's `beginRecording` reads the
-active trip (main). If the service reads first, it keeps recording into that trip while the recovery marks it
-`COMPLETED` underneath (`TODO.md` §3). On such a restart, `FixPipeline.resumeAfterRestart` starts the
-auto-pause detector paused, anchored at the trip's last stored point, when the first fix comes 120 s or more
+`RecordingService` is `START_STICKY`: a sticky restart creates the process (`Application.onCreate`,
+hence the recovery's launch, runs before the service's `onCreate`) and the restarted service adopts
+the `RECORDING` trip and keeps recording into it. `ActiveTripLock` (`recording/`) is the single
+arbiter: a trip is an orphan exactly when no `RecordingService` is alive in this process
+(`serviceAlive`, process memory, dies with the owner); the recovery checks it and finalizes under
+the lock, the service reads the trip it adopts under the same lock, so the trip is either resumed or
+finalized, never both. The grace lets the service come first. Two writes are conditional on the trip
+still being `RECORDING`, each in one Room transaction: `TripDao.insertPointIfRecording` (every stored
+fix; a refusal stops the service, `stopForEndedTrip`) and `TripDao.completeRecordingTrip` (stop and
+recovery: a point lands either before the finalization, counted, or after it, refused). A user stop
+during the restart finalizes under the lock, and the service publishes its adoption only while the
+trip is still `RECORDING` (`ActiveTripLock.runIfStillRecording`), so no ghost RECORDING snapshot.
+
+On such a restart, `FixPipeline.resumeAfterRestart` starts the auto-pause detector paused, anchored at the trip's last stored point, when the first fix comes 120 s or more
 after it (not on a user's resume): a fresh detector would store two minutes of jitter at the stop and leave a
 phantom segment of a few points (the probable cause of a 4-fix segment on the owner's 2026-10-19 trip).
 

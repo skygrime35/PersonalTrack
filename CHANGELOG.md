@@ -7,6 +7,11 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A recording restarted by the system after its process was killed keeps recording into its trip instead of
+  racing the cold-start recovery: the trip could be marked finished (end time, distance and moving time frozen,
+  no recording shown) while the notification went on recording points into it. A trip stopped by the user
+  during the restart is no longer reopened or appended to.
 
 ## [0.25.3] - 2026-10-20
 ### Fixed

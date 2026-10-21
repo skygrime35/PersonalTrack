@@ -18,9 +18,8 @@ import kotlinx.coroutines.Job
  * `StatsViewModel`'s completed-trip cache too.
  *
  * [lastInsert] is `@Volatile` (written from the service's own dispatcher, read from the controller's)
- * and always safe to [Job.join]: `null` when no service has run in this process yet — cold start,
- * [RecordingControllerImpl.recoverOrphanTripIfAny]'s case, nothing in flight to wait for — and
- * joining an already-completed `Job` left over from an earlier fix/session is an immediate no-op
+ * and always safe to [Job.join]: `null` when no service has run in this process yet — nothing in
+ * flight to wait for — and joining an already-completed `Job` left over from an earlier fix/session is an immediate no-op
  * either way.
  */
 internal object PendingWrites {

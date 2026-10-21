@@ -116,12 +116,18 @@ not a bound service, so the tile and the UI survive a service kill.
 `MainActivity` instead of toggling.
 
 **Process-death recovery** — `RecordingControllerImpl.recoverOrphanTripIfAny()` (`recording/`),
-launched from the controller's `init` (exposed as `orphanRecoveryJob` for tests). It finds the
-`RECORDING` trip left in Room and finalizes it from the points already on disk. There is no boot
-receiver: a process death **ends** the session, recording never resumes by itself.
+launched from the controller's `init` after a 10 s grace (exposed as `orphanRecoveryJob` for tests),
+once per process. It finds the `RECORDING` trip left in Room and finalizes it from the points already
+on disk, unless a `RecordingService` is alive in the process (a `START_STICKY` restart, which resumes
+the trip). There is no boot receiver: otherwise a process death **ends** the session.
 
-**Orphan trip** — a trip still `RECORDING` while no service is running, i.e. the state a process
-death leaves behind. Consumed by the recovery above.
+**Orphan trip** — a trip still `RECORDING` while no `RecordingService` is alive in this process
+(`ActiveTripLock.serviceAlive`), i.e. the state a process death leaves behind. Consumed by the
+recovery above.
+
+**`ActiveTripLock`** — `recording/ActiveTripLock.kt`, the in-process arbiter between the orphan
+recovery, the controller's start/resume/stop and a restarted service's adoption of the `RECORDING`
+trip: each check-then-act on that trip runs under its mutex.
 
 **`PendingWrites`** — `recording/PendingWrites.kt`, the handle onto the tail of the service's
 insert queue, so `stop()` never finalizes ahead of an in-flight point insert.
