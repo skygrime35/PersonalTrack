@@ -722,3 +722,53 @@ flags real walks with Doppler dips):
 | 10-19 | 35.43 -> 35.26, 35.46-38.49 | FAIL (-0.1 %) -> FAIL (-0.6 %) | none | PASS -> PASS |
 | 10-21 night | 11.37 -> 11.37, 10.66-11.55 | PASS -> PASS | offsets 2 (16.1 m): unchanged | FAIL -> FAIL (unchanged) |
 | 10-21 day | 77.11 -> 72.65, 67.36-71.79 (72.80 with crossed dips) | FAIL -> FAIL (+1.2 % over "either") | boarding 14.4 -> 14.6 m, 2-3 Hz walk 18.2 -> 12.9 m, building entry 20.5 m and the 15:48 jump 17.6 m unchanged; scribble 24.2 -> 21.6 m | FAIL -> FAIL |
+
+## A walk under a still Doppler: the climbing gym (2026-10-21, after 0.25.9)
+
+The revised stop criterion (private analysis `criterion-0.25.9`, aggregates only) failed two of the five owner trips, 10-13
+(1 s, auto-pause off) and the 10-21 day trip, on its fifth item only, at the same place: a climbing gym. Owner's ground
+truth: he walks in, crosses to the changing room and leaves the phone in a locker. Indoors the fused fixes walked 15-30 m at
+0.6-1.1 m/s along a smooth path while the Doppler read 0.06-0.15 m/s (never exactly 0); the Doppler-still window, its
+zero-velocity hold and the long stillness collapse cut the walk and parked the stop 15-20 m off the locker cluster. Step 0
+adds the pattern to the bench (`bench.md`, scenario addition of 2026-10-21, indoor walk); baseline run
+`20261021T224758Z-base-0.25.9-indoorwalk` (develop 3aafc69 with the scenarios, all three sets, images).
+
+**Separation on the real data** (Python mirror of the detector over the five trips, every 20 s window whose readings all
+read under 0.5 m/s, 29 679 windows): the 64 windows inside the two gym walks read a net speed of 0.60-1.11 m/s (chord / path
+0.90 at p5, largest step 0.10 of the chord at p95); the others 0.04 m/s at p50, 0.21 at p95, 0.44 at p99. Exact zeros
+separate the remaining sweeps: the 10-13 home evening read 0 at every fix while its fixes swept 25-90 m at 1.3-4.5 m/s (the
+10-15 3 s pause likewise), the gym's 5 886 readings held none. The 10-19 home evening at 3 s (uncertain readings, 2 of 8
+zeros) jumped 9-15 m per 3 s between clusters: no step may exceed the walking ceiling. With every test the detector marks
+the two gym walk-ins (10-13: 50 s and 37 s; 10-21: 29 s) and four episodes of 11-14 m over 24-32 s under a nonzero Doppler
+(a shop on the day trip, three in the gyms where the owner says he sometimes carries the phone); nothing on 10-15, 10-19,
+10-21 night, nothing at either home.
+
+| step | item | change | decision / HOLDOUT | result |
+|---|---|---|---|---|
+| 0 | bench blind to a walk under a still Doppler | `IndoorWalkScenarios`: locker walk at 1 s and 3 s, exact-zero sweep guard at 1 s (`FlpProfile.quietWalking`) | re-baseline (TUNING and HOLDOUT unchanged) | locker walk 1 s distance -19.5 %, moving time -32.3 %, corner mean 8.7 m; 3 s distance -5.7 %, corner mean 13.8 m |
+| 1a | the walk is cut and the stop parked off the locker | `PositionWalks` (window 20 s and 4 fixes, all readings under 0.5 m/s with under half exact zeros, net 0.5-2.5 m/s, chord >= 0.7 path, >= 2 x hypot of the end accuracies, no step over 0.4 chord or 2.5 m/s): its fixes are never `dopplerStill` / `longStill`, their readings are dropped (walking regime kept), their pairs never rest | 0.9925 (TUNING 1.0000, SYNTHETIC 0.9750) / 1.0000 | superseded: the bench's harsh dense indoor stop at 7 s (0.18 style) flagged one 4-fix window of its random scatter (distance +33.5 -> +34.3 %, cell 1.0026) |
+| 1b | same | 1a with at least 5 fixes | 0.9924 (TUNING 1.0000, SYNTHETIC 0.9748; 1 s and 7 s cells 0.9925) / 1.0000 | accepted (run `20261021T234349Z-final-position-walks`): only the two locker walks change; every real case identical; hard constraints OK, no gap or spurious break added; guard identical |
+
+Locker walk, base -> 1b: at 1 s corner mean 8.69 -> 4.39 m, p95 6.29 -> 3.46 m, zigzag 8.27 -> 4.11 %, heading jitter 6.60 ->
+3.11 deg, distance -19.46 -> +2.94 %, moving time -32.3 -> -0.3 %, cross p95 6.85 -> 7.08 m, cross max 8.30 -> 7.08 m, still
+drawn 17.3 -> 25.6 m (the window edges reach 10 s into the stop); at 3 s corner mean 13.81 -> 10.30 m, p95 8.11 -> 3.70 m,
+zigzag 9.31 -> 7.40 %, heading jitter 4.67 -> 3.27 deg, distance -5.68 -> -1.15 %, moving time +6.3 -> +4.6 %, cross p95 4.14
+-> 3.33 m, cross max 13.93 -> 16.78 m (the walk out, where the line now follows fixes 17 m off the truth: the indoor wander
+itself, 17.1 m raw). Cells: walk-flp 1 s 0.8001, walk-flp 3 s 0.9474.
+
+Owner trips (recorder replay, criterion scripts; moving-time reference "either" with crossed dips, over the replay's spans):
+
+| trip | distance vs Doppler | moving time vs reference | criterion 5 (visible defect over 15 m) |
+|---|---|---|---|
+| 10-13 | +0.76 -> +1.03 % | 42.70 -> 44.20 min, +0.16 -> +3.68 % (-0.63 % once the reference counts the 1.85 min of walk pairs it cannot see) | FAIL -> PASS: the walk in is followed to the locker cluster (offsets 15 -> 0 fixes there) |
+| 10-15 | unchanged | unchanged | PASS |
+| 10-19 | unchanged | unchanged | PASS |
+| 10-21 night | unchanged | unchanged | PASS |
+| 10-21 day | +0.79 -> +0.97 % | 72.65 -> 74.25 min, -1.03 -> +1.14 % (-1.39 % with the walk pairs) | FAIL -> PASS: the 40 m walk is drawn, the stop starts at the locker (offsets 38 -> 0 fixes there) |
+
+Every drawn point outside the gym visits (and one shop visit on the day trip) is identical: the 10-13 and 10-19 home stops,
+the 16:55 indoor scribble and the 10-15 / 10-21 night trips. What remains inside the gyms is the long stillness's own
+character: 20-35 minutes of indoor drift collapse to their mean, 15-20 m from the moments the fixes sit at one end of their
+wander (10-13 15:55-15:58 15.8-19.7 m around a carry the detector splits off, 10-21 16:45 18.3 m), the class of offset the criterion already accepts at home. Images (analysis
+folder `indoor-walk/images/`): `final_10-13_gymwalk_wide.png`, `final_10-21d_gymwalk_wide.png` (against `base_*`),
+`final_10-13_gym_1557.png`, `final_10-21d_gym_1645.png`, `final_10-13_home_evening.png`, `final_10-21d_scribble_1655.png`.

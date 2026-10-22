@@ -392,6 +392,14 @@ resting, whatever its interval: a step between two points of one long stillness
 (`SmoothedTrack.longStillStep`), so a stop's sparse pairs count nothing in the live tail either. A fix without speed
 inside a dense run neither breaks it nor starts one (since 2026-10-21).
 
+**Position walk** (since 2026-10-21) — `stats/smoothing/PositionWalks.kt`: a window of at least 20 s and 5 fixes, one
+segment, whose Doppler readings all read under 0.5 m/s (fewer than half of them exactly 0) while the raw fixes move on at
+0.5-2.5 m/s, straight (chord at least 0.7 of the path), past twice their combined accuracy, without a step over 0.4 of the
+chord or faster than 2.5 m/s. The positions then override the Doppler: its fixes are never **Doppler-still** nor part of a
+**Long stillness**, their readings are no velocity measurement, and their pairs never rest. The fused provider walks its
+fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's climbing-gym visits); an exact 0 is its own
+standstill assertion, which the positions do not override (indoor sweeps of 25-90 m at home read 0 at every fix).
+
 **Confirmed short stop** (since 2026-10-21) — `stats/smoothing/ShortStops.kt`: a run of still Doppler readings (under
 0.28 m/s; fixes without speed passed over) bounded by a moving reading on each side at most 45 s apart, whose raw fixes on
 either side lie closer than half what their Doppler speeds would cover over that span. Its pairs count no moving time

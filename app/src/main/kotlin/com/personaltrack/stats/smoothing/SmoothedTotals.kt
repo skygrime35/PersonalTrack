@@ -212,8 +212,9 @@ object SmoothedTotals {
      * [DOPPLER_STILL_MAX_MPS] at both ends, inside a run of such pairs lasting at least
      * [DOPPLER_STILL_MIN_RUN_MILLIS]. The run length is what tells a stop from a dip of a walking Doppler
      * (up to 11 s in the owner's fused trip, read at exactly 0 while the phone moved). A fix without speed passes (a
-     * pair needs one reading). The first entry of the result is the pair into [from]; a run begun before it is
-     * measured from [from] - 1.
+     * pair needs one reading). A pair touching a walk the positions show ([PositionWalks]) never rests: the Doppler
+     * missed that walk. The first entry of the result is the pair into [from]; a run begun before it is measured from
+     * [from] - 1.
      */
     internal fun restingPairs(
         points: List<TrackPointEntity>,
@@ -233,6 +234,8 @@ object SmoothedTotals {
             }
             j = end + 1
         }
+        val walks = PositionWalks.of(points)
+        for (m in maxOf(1, from) until points.size) if (walks[m - 1] || walks[m]) resting[m - from] = false
         return resting
     }
 

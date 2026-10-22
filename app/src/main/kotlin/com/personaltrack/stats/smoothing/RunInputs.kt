@@ -64,6 +64,10 @@ internal class RunInputs(capacity: Int) {
      */
     val longStill = BooleanArray(capacity)
 
+    /** On a walk the positions show while the Doppler reads still ([PositionWalks]): never [dopplerStill], hence never
+     *  [longStill], and its Doppler reading is no measurement ([VELOCITY_NONE]). */
+    val positionWalk = BooleanArray(capacity)
+
     /** Each point's timestamp, ms. */
     val timestamp = LongArray(capacity)
 
@@ -128,9 +132,13 @@ internal class RunInputs(capacity: Int) {
             for (end in k - 1..k) speedVariance[end] = min(speedVariance[end], STILL_SPEED_VARIANCE)
         }
         markDopplerStill()
-        for (k in 0 until length) if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
+        for (k in 0 until length) {
+            if (positionWalk[k]) dopplerStill[k] = false
+            if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
+        }
         markLongStill()
         for (k in 0 until length) {
+            if (positionWalk[k]) velocityKind[k] = VELOCITY_NONE
             if (!longStill[k]) continue
             velocityKind[k] = VELOCITY_SPEED_ONLY
             speed[k] = 0.0
@@ -175,6 +183,7 @@ internal class RunInputs(capacity: Int) {
             if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
         }
         markRunEndJumps()
+        PositionWalks.mark(points, from, from + length, positionWalk)
     }
 
     /**
