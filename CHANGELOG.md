@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.10] - 2026-10-22
 ### Fixed
 - A walk indoors that the phone's speed reading misses (about 0.1 m/s while the positions walk on at a walking pace, as
   into a climbing gym) is now drawn and counted, and the stop that follows starts where the walk ended instead of 15-20 m
