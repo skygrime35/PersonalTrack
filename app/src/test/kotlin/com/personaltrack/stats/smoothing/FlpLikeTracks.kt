@@ -61,6 +61,10 @@ internal class FlpProfile(
     val bearingBiasDeg: Double = 0.0,
     /** The walking Doppler's dips to 0 (see [FlpFixes]); off for a scenario that isolates another effect. */
     val walkingDips: Boolean = true,
+    /** Seconds a moving receiver's Doppler reads like a standstill: about 0.1 m/s, never exactly 0, its course along the path
+     *  (the owner's walks into a climbing gym, 2026-10-13 and 2026-10-21: 0.06-0.15 m/s, no exact zero, while the indoor fixes
+     *  walked 15-30 m at 0.6-1.1 m/s). */
+    val quietWalking: List<ClosedFloatingPointRange<Double>> = emptyList(),
 )
 
 /** Draws [scenario]'s fixes from [truth] under [profile]; same output as the harsh model's drawer. */
@@ -189,6 +193,11 @@ internal class FlpFixes(
             held = null
             speed = stillSpeed()
             if (speed >= COURSE_MIN_SPEED) bearing = 360.0 * random.nextDouble()
+        } else if (profile.quietWalking.any { second.toDouble() in it }) {
+            dipLeft = 0
+            held = null
+            speed = max(QUIET_MIN_SPEED, QUIET_SPEED + QUIET_SPEED_SIGMA * random.nextGaussian())
+            bearing = (Math.toDegrees(truth.heading[k]) + QUIET_BEARING_SIGMA_DEG * random.nextGaussian() + 720.0) % 360.0
         } else if (profile.walkingDips && inDip(trueSpeed)) {
             speed = 0.0
             val hold = held ?: doubleArrayOf(east, north).takeIf { random.nextDouble() < HELD_SHARE }?.also { held = it }
@@ -338,6 +347,10 @@ internal class FlpFixes(
         const val STILL_SPIKE_SHARE = 0.004
         const val STILL_MAX_SPEED = 0.235
         const val COURSE_MIN_SPEED = 0.1
+        const val QUIET_SPEED = 0.1
+        const val QUIET_SPEED_SIGMA = 0.03
+        const val QUIET_MIN_SPEED = 0.02
+        const val QUIET_BEARING_SIGMA_DEG = 15.0
         const val SLOW_DELIVERY_MAX_SPEED = 2.5
         const val SUB_SECOND_JITTER_METERS = 0.05
         const val NULL_EXTRA_ACCURACY = 13.2f
