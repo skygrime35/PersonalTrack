@@ -14,7 +14,9 @@ package com.personaltrack.stats.smoothing
  * - **An urban drive with a U-turn** and a 40 s red light.
  *
  * Since the addition of 2026-10-21 (day trip, [DayTripScenarios]): stop-and-go with short held stops and fixes without
- * speed, a 2-3 Hz walk with a bearing bias, and a pull-away under a confident still Doppler, all at 1 Hz.
+ * speed, a 2-3 Hz walk with a bearing bias, and a pull-away under a confident still Doppler, all at 1 Hz. Since the addition
+ * of 2026-10-21 (indoor walk, [IndoorWalkScenarios]): an indoor walk to a locker under a still Doppler (1 Hz and 3 s), and
+ * a sweep of the positions under exact zeros (1 Hz).
  */
 internal object FlpLikeScenarios {
     fun scenarios(): List<Scenario> =
@@ -40,7 +42,7 @@ internal object FlpLikeScenarios {
                 stops = listOf(60.0..100.0),
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
-        ) + DayTripScenarios.scenarios()
+        ) + DayTripScenarios.scenarios() + IndoorWalkScenarios.scenarios()
 
     /**
      * The owner's second preprod setting (2026-10-15): a fix every 3 s with auto-pause on (bench scenario
@@ -77,7 +79,8 @@ internal object FlpLikeScenarios {
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
             glitchStop(),
-        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios() + DayTripScenarios.scenarios3s()
+        ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios() + DayTripScenarios.scenarios3s() +
+            IndoorWalkScenarios.scenarios3s()
 
     private fun glitchStop(): Scenario {
         val stop = WALK_IN_SECONDS.toDouble()..(WALK_IN_SECONDS + GLITCH_STOP_SECONDS).toDouble()

@@ -497,3 +497,22 @@ interval, now measured: the 3 s indoor stop's walk out rests (distance -0.2 -> -
 inside real walking. Owner trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting
 the dips the positions crossed), 10-13 44.60 -> 42.78 (40.66-41.94; 42.57), 10-15 35.62 -> 34.72 (32.24-36.27), 10-19 35.43
 -> 35.26 (35.46-38.49), 10-21 night 11.37 unchanged (10.66-11.55); distances within 0.2 points of before.
+
+## Addendum (2026-10-21): a walk the positions show overrides a still Doppler
+
+The revised stop criterion failed the 10-13 trip and the 10-21 day trip at one place, a climbing gym: indoors the fused fixes
+walked 15-30 m at 0.6-1.1 m/s while the Doppler read 0.06-0.15 m/s, and the Doppler-still hold and the long stillness cut the
+walk and parked the stop 15-20 m off the locker (owner's ground truth: he walks in and leaves the phone in a locker). The
+Doppler was the only witness of stillness the smoother trusted; the positions now get a veto when their evidence is
+unambiguous (`PositionWalks`): over 20 s and 5 fixes of still readings (fewer than half exactly 0), a net 0.5-2.5 m/s, a chord
+at least 0.7 of the path and twice the ends' combined accuracy, no step over 0.4 of the chord or the walking ceiling. Those
+fixes are never Doppler-still nor long-still, their readings are dropped (walking regime kept), their pairs never rest.
+
+An exact 0 is not overridden: the provider reports it when it asserts a standstill, and the 10-13 home evening read 0 at
+every fix while its positions swept 25-90 m at up to 4.5 m/s. Thresholds from the five trips (`improvement-loop.md`, "A
+walk under a still Doppler"): the gym walks read 0.60-1.11 m/s over 20 s, the still windows elsewhere 0.21 m/s at p95 and
+0.44 at p99. Bench: decision 0.9924, HOLDOUT 1.0000, every real case identical; the synthetic locker walk at 1 s distance
+-19.5 -> +2.9 %, corner mean 8.7 -> 4.4 m. Owner trips: both pass the fifth item, every drawn point outside the gym visits and
+one shop visit unchanged; moving time +1.5 / +1.6 min where the walks now count (the Doppler reference cannot see them).
+Accepted cost: a carry of 11-14 m in a stop (four on the trips) is drawn and counted, and a long indoor stop still collapses
+to the mean of its drift, which can lie 15-20 m from where the fixes sit at a given moment.

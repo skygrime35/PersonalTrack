@@ -248,6 +248,13 @@ _(empty)_
   weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
+- [ ] **A long indoor stop collapses to the mean of its drift** (2026-10-21, `improvement-loop.md`, "A walk under a still
+  Doppler"): the walk into a climbing gym is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse
+  to one point, 15-20 m from where the fixes sit at some moments (10-13 15:57 19.7 m, 10-21 16:45 18.3 m), the same as at
+  home. Short carries inside the stop (11-14 m, under a nonzero Doppler) are now drawn and counted, which splits the stop;
+  whether each was a real carry or slow drift is unknown. Needs a ground-truth stop (phone left at a known spot for an hour)
+  before any change to the collapse point (arrival point vs mean).
+
 - [x] **50-100 m single fixes at a standstill between long holes still draw short needles** (closed
   2026-10-12: at a standstill the isolated-fix threshold is max(50 m, 3x accuracy) and runs of three
   qualify, `IsolatedFixes`; owner's backup needles 17 -> 10, the rest at driving speed or next to a fix

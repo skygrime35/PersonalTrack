@@ -272,6 +272,18 @@ directories (comma-separated).
   `20261021T204936Z-base-0.25.8-daytrip-b` (all three sets, images). Before: that stop counts +12.9 % of moving time and
   +4.7 % of distance, 41.5 m drawn while still, cross max 10.6 m.
 
+- **Scenario addition (2026-10-21, indoor walk, score formula unchanged).** The owner's climbing-gym visits (2026-10-13 at
+  1 Hz, 2026-10-21 in ultra 1 Hz with 2-3 Hz extras, both auto-pause off; owner's ground truth: he walks in and leaves the
+  phone in a locker) walked the indoor fixes 15-30 m at 0.6-1.1 m/s while the Doppler read 0.06-0.15 m/s, never exactly 0.
+  `IndoorWalkScenarios` (through `FlpLikeScenarios`) adds an FLP-like walk outdoors, about 40 m indoors at 1 m/s round a
+  corner under such a Doppler (`FlpProfile.quietWalking`: 0.1 +- 0.03 m/s, course along the path) at the constant 3.0 m
+  indoor accuracy, 20 minutes in a locker with the indoor wander, and the same walk out, at 1 s and 3 s; and a guard at 1 s,
+  a 10-minute indoor stop whose Doppler reads exactly 0 throughout while the positions sweep 40 m out and back at 2 m/s
+  (the 2026-10-13 home evening). They pool into the `walk-flp` 1 s and 3 s cells (TUNING and HOLDOUT unchanged). Baseline:
+  develop 3aafc69 (0.25.9) with these scenarios, run `20261021T224758Z-base-0.25.9-indoorwalk` (all three sets, images).
+  Before: the walk in is cut (locker walk at 1 s distance -19.5 %, moving time -32.3 %, corner mean 8.7 m; at 3 s distance
+  -5.7 %, corner mean 13.8 m).
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

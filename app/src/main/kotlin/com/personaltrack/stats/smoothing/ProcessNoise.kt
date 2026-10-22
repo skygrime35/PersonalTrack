@@ -39,6 +39,8 @@ internal object ProcessNoise {
             var fastest = -1.0
             for (j in max(0, k - half)..min(length - 1, k + half)) {
                 if (inputs.velocityKind[j] != RunInputs.VELOCITY_NONE && inputs.speed[j] > fastest) fastest = inputs.speed[j]
+                // A walk the positions show ([RunInputs.positionWalk]) has no reading left: it is the walking regime.
+                if (inputs.positionWalk[j] && fastest < 0.0) fastest = 0.0
             }
             inputs.regimeSigma[k] =
                 when {

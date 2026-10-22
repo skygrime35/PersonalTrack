@@ -1,0 +1,146 @@
+package com.personaltrack.stats.smoothing
+
+import com.personaltrack.core.Geo
+import com.personaltrack.data.db.TrackPointEntity
+import kotlin.math.hypot
+
+/**
+ * Walks the positions show while the Doppler reads still: over a window of at least [WINDOW_MILLIS], every Doppler reading
+ * is under [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS], yet the fixes move straight on at walking pace, far past their
+ * noise. The position evidence then overrides the Doppler: those fixes are no Doppler-still stop ([RunInputs.dopplerStill],
+ * hence no long stillness either), their readings are no velocity measurement, and their pairs never rest
+ * ([SmoothedTotals.restingPairs]).
+ *
+ * Indoors the fused provider can walk its fixes along a smooth path at 0.6-1.1 m/s while its Doppler reads 0.06-0.15 m/s
+ * (the owner's walks into a climbing gym, 2026-10-13 and 2026-10-21, 15-30 m over 20-35 s at a 3.0-4.1 m accuracy). The
+ * zero-velocity update and the stop collapse cut that walk and parked the stop 15-20 m off the locker the fixes reached.
+ *
+ * A window is a walk when all of these hold (the five owner trips, 29 679 windows of 20 s whose readings all read still:
+ * the 64 inside the gym walks pass every test; 84 others pass, in four episodes of 11-14 m under a nonzero Doppler, in a
+ * shop and in the gym where the phone may have been carried; the drift around them does not):
+ * - a net displacement (chord) of at least [MIN_SPEED_MPS] over its span: the other windows stay under 0.21 m/s at p95 and
+ *   0.44 m/s at p99, the walks read 0.60-1.11 m/s; the same 0.5 m/s as the long stillness's drift guard
+ *   ([SmoothingModel.LONG_STILL_MAX_DRIFT_METERS] per minute), over a third of the time;
+ * - at most [SmoothingModel.WALK_MAX_SPEED_MPS]: faster, the fixes are not a walk the Doppler missed;
+ * - a chord at least [MIN_STRAIGHTNESS] of the path between the fixes (walks 0.89-0.98), no single step over
+ *   [MAX_STEP_SHARE] of the chord (walks at most 0.11) nor faster than the walking ceiling over at least a second: a
+ *   straight walk, not a scribble nor a run of jumps (the 2026-10-19 home evening at 3 s jumped 9-15 m between clusters);
+ * - a chord past [NOISE_SIGMAS] times the combined accuracy of its two ends (8.5 m at 3 m; the walks reach 1.9 times that at the median);
+ * - fewer than half of its readings exactly 0: the provider reports exactly 0 when it asserts a standstill (the
+ *   2026-10-13 home evening read 0 at every fix while its fixes swept 25-90 m at 1.3-4.5 m/s; the gym's 5 886 readings
+ *   held none), and the positions do not override that;
+ * - one segment, no step longer than [SmoothingModel.MAX_GAP_MILLIS], at least [MIN_FIXES] fixes (4 let random 7 s scatter
+ *   of the bench's harsh dense indoor stop pass now and then).
+ *
+ * Its fixes are every fix of a qualifying window.
+ */
+internal object PositionWalks {
+    const val WINDOW_MILLIS = 20_000L
+    const val MIN_FIXES = 5
+    const val MIN_SPEED_MPS = 0.5
+    const val MIN_STRAIGHTNESS = 0.7
+    const val MAX_STEP_SHARE = 0.4
+    const val NOISE_SIGMAS = 2.0
+
+    /** Writes into [out] (entry 0 = [from]) whether each point of `[from, until)` belongs to a walk the positions show. */
+    fun mark(
+        points: List<TrackPointEntity>,
+        from: Int,
+        until: Int,
+        out: BooleanArray,
+    ) {
+        out.fill(false, 0, until - from)
+        val counts = Counts(points, from, until)
+        var end = from
+        for (start in from until until) {
+            if (end < start) end = start
+            while (end < until - 1 && points[end].ts - points[start].ts < WINDOW_MILLIS) end++
+            if (points[end].ts - points[start].ts < WINDOW_MILLIS) return
+            if (isWalk(points, start, end, counts)) out.fill(true, start - from, end - from + 1)
+        }
+    }
+
+    /** Walk marks of every point of [points], for the totals ([SmoothedTotals.restingPairs]). */
+    fun of(points: List<TrackPointEntity>): BooleanArray = BooleanArray(points.size).also { mark(points, 0, points.size, it) }
+
+    private fun isWalk(
+        points: List<TrackPointEntity>,
+        start: Int,
+        end: Int,
+        counts: Counts,
+    ): Boolean {
+        if (end - start + 1 < MIN_FIXES || !counts.stillWindow(start, end)) return false
+        val a = points[start]
+        val b = points[end]
+        val chord = Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon)
+        val speed = chord * 1_000.0 / (b.ts - a.ts)
+        if (speed < MIN_SPEED_MPS || speed > SmoothingModel.WALK_MAX_SPEED_MPS) return false
+        if (chord < MIN_STRAIGHTNESS * counts.path(start, end)) return false
+        if (chord < NOISE_SIGMAS * hypot(accuracyOf(a), accuracyOf(b))) return false
+        return (start + 1..end).all { k ->
+            val step = counts.step(k)
+            val seconds = maxOf(points[k].ts - points[k - 1].ts, 1_000L) / 1_000.0
+            step <= MAX_STEP_SHARE * chord && step / seconds <= SmoothingModel.WALK_MAX_SPEED_MPS
+        }
+    }
+
+    private fun accuracyOf(point: TrackPointEntity): Double =
+        point.accuracyMeters?.toDouble()?.takeIf { it.isFinite() } ?: SmoothingModel.FALLBACK_ACCURACY_METERS
+
+    /** Prefix sums over `[from, until)`: path length, breaks (a new segment or a step over [SmoothingModel.MAX_GAP_MILLIS]),
+     *  readings, moving readings and exact zeros. */
+    private class Counts(
+        points: List<TrackPointEntity>,
+        private val from: Int,
+        until: Int,
+    ) {
+        private val steps = DoubleArray(until - from)
+        private val path = DoubleArray(until - from + 1)
+        private val breaks = IntArray(until - from + 1)
+        private val readings = IntArray(until - from + 1)
+        private val moving = IntArray(until - from + 1)
+        private val zeros = IntArray(until - from + 1)
+
+        init {
+            for (k in from until until) {
+                val i = k - from
+                val point = points[k]
+                if (k > from) {
+                    val previous = points[k - 1]
+                    steps[i] = Geo.haversineMeters(previous.lat, previous.lon, point.lat, point.lon)
+                    val broken = point.segment != previous.segment || point.ts - previous.ts > SmoothingModel.MAX_GAP_MILLIS
+                    breaks[i + 1] = breaks[i] + if (broken) 1 else 0
+                } else {
+                    breaks[i + 1] = breaks[i]
+                }
+                path[i + 1] = path[i] + steps[i]
+                val speed = point.speedMps?.toDouble()?.takeIf { it.isFinite() && it >= 0.0 }
+                readings[i + 1] = readings[i] + if (speed != null) 1 else 0
+                moving[i + 1] = moving[i] + if (speed != null && speed >= SmoothingModel.LOW_SPEED_LINEARIZATION_MPS) 1 else 0
+                zeros[i + 1] = zeros[i] + if (speed == 0.0) 1 else 0
+            }
+        }
+
+        /** No break and no moving reading inside `[start, end]`, at least one reading, under half of them exactly 0. */
+        fun stillWindow(
+            start: Int,
+            end: Int,
+        ): Boolean {
+            val s = start - from
+            val e = end - from + 1
+            // A break into `start` lies outside the window: only the steps after it count.
+            if (breaks[e] - breaks[s + 1] > 0 || moving[e] - moving[s] > 0) return false
+            val read = readings[e] - readings[s]
+            return read > 0 && 2 * (zeros[e] - zeros[s]) < read
+        }
+
+        /** Path length from [start] to [end] along the fixes. */
+        fun path(
+            start: Int,
+            end: Int,
+        ): Double = path[end - from + 1] - path[start - from + 1]
+
+        /** Length of the step into [k]. */
+        fun step(k: Int): Double = steps[k - from]
+    }
+}
