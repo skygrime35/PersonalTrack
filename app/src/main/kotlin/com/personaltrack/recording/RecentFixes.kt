@@ -1,13 +1,16 @@
 package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
+import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.smoothing.PositionWalks
 
 /**
  * The fixes [AutoPauseDetector] received over the last [WINDOW_MILLIS], to tell whether the positions confirm a movement
- * the Doppler reads ([confirmsMovement]). Pure, bounded by time: about 70 entries at 1 Hz, more at 2-3 Hz.
+ * the Doppler reads ([confirmsMovement]) or show a walk it misses ([walksNow]). Pure, bounded by time: about 70 entries at
+ * 1 Hz, more at 2-3 Hz.
  */
 internal class RecentFixes {
-    private class Entry(val ts: Long, val lat: Double, val lon: Double, val accuracyMeters: Double?)
+    private class Entry(val ts: Long, val lat: Double, val lon: Double, val accuracyMeters: Double?, val speedMps: Float?)
 
     private val entries = ArrayDeque<Entry>()
 
@@ -16,8 +19,9 @@ internal class RecentFixes {
         lon: Double,
         ts: Long,
         accuracyMeters: Float?,
+        speedMps: Float? = null,
     ) {
-        entries.addLast(Entry(ts, lat, lon, accuracyMeters?.toDouble()?.takeIf { it.isFinite() }))
+        entries.addLast(Entry(ts, lat, lon, accuracyMeters?.toDouble()?.takeIf { it.isFinite() }, speedMps))
         while (entries.size > 1 && ts - entries.first().ts > WINDOW_MILLIS) entries.removeFirst()
     }
 
@@ -50,6 +54,30 @@ internal class RecentFixes {
         if (median > maxMedianAccuracyMeters) return false
         val displacement = Geo.haversineMeters(start.lat, start.lon, end.lat, end.lon)
         return displacement >= maxOf(floorMeters, ACCURACY_MULTIPLIER * median)
+    }
+
+    /**
+     * True when the latest fix ends a walk the positions show under a still Doppler ([PositionWalks], the smoother's own
+     * test, over its [PositionWalks.WINDOW_MILLIS] window): the owner's walks into a climbing gym read 0.06-0.15 m/s while
+     * the fixes walked 15-30 m. Needs [PositionWalks.MIN_FIXES] fixes in the window: never at 7 s or 12 s.
+     */
+    fun walksNow(): Boolean {
+        if (entries.isEmpty()) return false
+        val now = entries.last().ts
+        val first = entries.indexOfLast { now - it.ts >= PositionWalks.WINDOW_MILLIS }
+        if (first < 0) return false
+        val points =
+            entries.subList(first, entries.size).map {
+                TrackPointEntity(
+                    tripId = 0L,
+                    ts = it.ts,
+                    lat = it.lat,
+                    lon = it.lon,
+                    accuracyMeters = it.accuracyMeters?.toFloat(),
+                    speedMps = it.speedMps,
+                )
+            }
+        return PositionWalks.of(points).last()
     }
 
     companion object {

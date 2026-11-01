@@ -392,9 +392,14 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
 **Revised stop criterion** (`scripts/eval/owner_trip.py`, judged on the recorder replay, reported for the stored trip):
 1. no false resume or phantom segment: every segment after the first shows travel (3 readings at 0.5 m/s or more, or
    fixes reaching max(30 m, 2x their median accuracy) from its first one);
-2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg) and no gap
+2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg; not when the
+   readings cover every leg, at most 1.25x the faster of its two speeds over the interval plus the larger accuracy: a
+   motorway loop whose tip a 7 s or 12 s cadence samples once, rendered and checked on the four 2026-10 matrix cases,
+   final wave) and no gap
    (input travel missing from the replay: a run of 100 m of Doppler distance reaching 50 m; or a drawn pair of one
-   segment over 30 s and 200 m apart);
+   segment over 30 s and 200 m apart); a gap lying wholly inside a ground-truth still or unjudged window (below;
+   `owner_trip.py --truth`) is listed apart as exempt (`gaps_exempt`), not failed: the night travel the recorder drops
+   is the intended result (since 2026-11-01, final wave);
 3. distance within +-2 % of the Doppler integral over the replay's spans (trapezoid, readings under 0.3 m/s zeroed); the
    raw chord over the moving pairs is the cross-check;
 4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more,
@@ -471,6 +476,8 @@ of `/home/ubuntu/data/owner-trips/ground-truth/<trip>.json` (private; `scripts/e
   one, or the first fix after a recorded pause, followed within 3 min by 100 m of Doppler distance reaching 50 m;
   checked against the analyses, nights and known home resumes excluded): the first stored fix within 60 s, and 70 % of
   the delivered fixes' Doppler distance over the next 3 min credited;
+- **unjudged windows** (10-22: three resumes the analyses classed uncertain or home, export segments 30, 34 and 89,
+  also left out of the departures): no check of their own; they and the still windows exempt the criterion's gap check;
 - **walk-ins** (the 10-13 and 10-21 day gym visits: the walk to the locker is real): 80 % of the delivered fixes stored,
   half the walk's chord credited, no drawn offset over 15 m and 3x accuracy from the walk to 2 min into the stop after it.
 
@@ -493,6 +500,20 @@ night -3.0 %), in `-noap` cells at 3-12 s (-3.3 to +4.8 %) and on 10-22 `ref` / 
 time in `ref`), the 10-13 locker walk is cut whenever auto-pause is on (3 s, 7 s, 12 s, ultra) and drawn up to 18-21 m off
 at 7 s and 12 s without it (10-13 and 10-21 day), and 11 departures start 60-206 s late or under-credited at 7 s / 12 s
 (and 10-22 10-28 17:31 at 3 s, the ultra stretch resampled).
+
+**Final wave `final-wave`** (2026-11-01, develop 0.25.11 + the final wave, every label re-judged with the final scripts:
+exempt gaps, turn loops): items 1-4 pass in 19 cells (0.25.10: 18, 0.25.11: 18), ground truth 273 of 306 (271, 265),
+needles 0 in every cell; against `develop-0.25.11` no regression. Still failing, by cause: phantom segments in the `-noap`
+cells of 10-15, 10-19 and 10-22 (the old recorder's false resumes replayed without a pause) and in 10-22 12 s with
+auto-pause (night sampling, below); moving time beyond 3 % at 7 s / 12 s and in `-noap` cells (stop edges and post-stop
+drift at sparse cadence against references that count a stop edge whole; 10-22 `-noap` -3 / -8 %, the coast the reference
+counts); night 1 at 12 s with auto-pause (3 segments, 419 m: a 12 s cadence samples 4 bursts in a row and never their
+dips) and night 2 at 7 s (1 segment, 140 m); departures whose first move is a short walk under 30 s before a wait
+(10-27 21:56, 10-28 17:31 and 10-30 21:45 at 3 s: delay 104-134 s, distance credited 1.03-1.17), 10-28 15:59 at 7 s / 12 s
+(0.47 / 0.61), 10-30 21:45 at 7 s (none: 3.5 minutes of parking manoeuvres whose readings and positions are out of phase,
+4 m/s on frozen fixes and 0 m/s on 6 m steps), 10-21 16:58 at 12 s (0.73), 10-15 16:35 at 12 s (0.92, delay 81 s; its
+walk's readings within their speed accuracy), 10-13 16:33 at 7 s / 12 s / ultra and 10-19 17:56 at 12 s (delay 60.1-62.4 s
+for a 60 s limit, credited 0.99-1.04); the gym walk-in at 7 s / 12 s (too few fixes for a position test).
 
 ## Known biases
 

@@ -41,7 +41,7 @@ def judge(args) -> dict:
 
 def judge_cell(cell_dir: Path, truth, autopause: bool) -> dict:
     metrics = json.loads((cell_dir / "replay" / "metrics.json").read_text())
-    res = owner_trip.evaluate(cell_dir, "recorder")
+    res = owner_trip.evaluate(cell_dir, "recorder", owner_matrix_truth.exempt_windows(truth))
     (cell_dir / "criterion.json").write_text(json.dumps({"recorder": res}, indent=1))
     (cell_dir / "criterion.md").write_text(owner_trip.report({"recorder": res}, metrics))
     gt = owner_matrix_truth.check(cell_dir, truth, autopause)
@@ -51,7 +51,7 @@ def judge_cell(cell_dir: Path, truth, autopause: bool) -> dict:
         km=res["km"], doppler_km=res["reference"]["doppler_km"], distance_err_pct=res["distance_err_pct"],
         moving_min=res["moving_min"], moving_ref_min=res["reference"]["mt_ref_min"], moving_err_pct=res["moving_err_pct"],
         segments=len(res["segments"]), phantom=len(res["phantom_segments"]), needles=len(res["needles"]),
-        gaps=len(res["gaps"]), offsets=len(res["offsets_for_review"]),
+        gaps=len(res["gaps"]), gaps_exempt=len(res["gaps_exempt"]), offsets=len(res["offsets_for_review"]),
         max_offset_m=max([o["max_m"] for o in res["offsets_for_review"]], default=0.0),
         stored_points=rec["stored_points"], pauses=rec["pauses"], truth=gt,
         truth_pass=sum(c["passed"] for c in gt), truth_total=len(gt))

@@ -3,7 +3,7 @@ symptom: "indoor walk cut by the drawn line, stop parked 15-20 m off the fixes' 
 domain: recording
 status: fixed
 first_seen: 2026-10-13
-last_seen: 2026-10-21
+last_seen: 2026-11-01
 ---
 # A walk under a still Doppler cut by the stop collapse
 
@@ -27,13 +27,20 @@ down-weighted by the robust reweighting once the line had left them.
   exact-zero share, accuracy. Exact zeros separate the home sweeps (0 at every fix, 1.3-4.5 m/s), a per-step speed ceiling
   the 3 s home jumps.
 - 2026-10-21: `PositionWalks` with 4 fixes per window: one window of the bench's harsh 7 s dense stop passed. 5 fixes kept.
+- 2026-11-01 (final wave, auto-pause on): the drawn walk was right, but the recorder stored none of the walk to the locker.
+  The still Doppler vetoed every drift path of `AutoPauseDetector`, so its anchor stayed where the walk began; it paused
+  2 minutes later, in the middle of the walk, purged what was stored after the anchor and held the rest. Fix:
+  `RecentFixes.walksNow` (the `PositionWalks` test over the last 20 s) re-anchors before a pause. At 7 s and 12 s the walk
+  is 3-5 fixes that zigzag (chord / path 0.33-0.6): no window qualifies, and a sparse window of 3-4 fixes would let the
+  harsh 7 s dense stop pass (attempt of 2026-10-21); left as a limit.
 
 ## Fix
 `PositionWalks` (`improvement-loop.md`, "A walk under a still Doppler"; ADR 0006 addendum of 2026-10-21, position walk):
 its fixes are never Doppler-still or long-still, their readings are dropped, their pairs never rest.
 
 ## Recurrences
-(none)
+- 2026-11-01: with auto-pause on (owner matrix, 10-13 at 3 s, 7 s, 12 s and ultra): 0 of 12 / 5 / 3 / 49 delivered fixes of
+  the walk to the locker stored. Fixed at 3 s and ultra (12 / 49 stored), attempt above.
 
 ## Links
 ADR `AGENTS/adr/0006-record-everything-robust-smoothing.md`; `TODO.md` §8 (a long indoor stop collapses to the mean of its

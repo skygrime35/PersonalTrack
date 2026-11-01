@@ -52,6 +52,12 @@ import com.personaltrack.core.Geo
  * displacement test, over the last [REANCHOR_WINDOW_MILLIS], gates the Doppler re-anchor before a pause: 1-5 s bursts every minute or two kept an unpaused detector from ever pausing at 1 Hz. The
  * drift paths keep their own position evidence.
  *
+ * **A walk the positions show re-anchors before a pause** (since the final wave of 2026-11-01). Walking into a climbing gym,
+ * the owner's phone read 0.06-0.15 m/s while its fixes walked on 15-30 m ([RecentFixes.walksNow], the smoother's
+ * `PositionWalks` test): the still Doppler vetoed every drift path, the detector paused 2 minutes after the walk's start and
+ * purged the walk to the locker that came 70 s later. Such a window now re-anchors like any movement, so the pause comes
+ * 2 minutes after the walk ends and keeps it. While paused it does not resume (a confirmed departure still decides).
+ *
  * **While paused, a Doppler reading within its own accuracy is no evidence of movement** (since 2026-10-20).
  * Indoors the provider also reads bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, past the 8 s confirmation,
  * each with a speed accuracy of 2.7-7.6 m/s, i.e. at or above the speed it qualifies; a real trip resumed
@@ -126,7 +132,7 @@ class AutoPauseDetector(
         speedAccuracyMps: Float? = null,
     ): Boolean {
         recordSpeedSample(speedMps)
-        recent.add(lat, lon, ts, accuracyMeters)
+        recent.add(lat, lon, ts, accuracyMeters, speedMps)
 
         val lastLat = anchorLat
         val lastLon = anchorLon
@@ -163,8 +169,9 @@ class AutoPauseDetector(
             if (isPaused) {
                 confirmedDepartureSince(ts)?.also { departureStartMillis = it } != null
             } else {
-                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK ||
-                    (highSpeedStreak >= DOPPLER_RESUME_STREAK && recent.confirmsMovement(ts - REANCHOR_WINDOW_MILLIS, driftThresholdMeters))
+                val dopplerReanchor =
+                    highSpeedStreak >= DOPPLER_RESUME_STREAK && recent.confirmsMovement(ts - REANCHOR_WINDOW_MILLIS, driftThresholdMeters)
+                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK || dopplerReanchor || recent.walksNow()
             }
 
         if (resumes) {

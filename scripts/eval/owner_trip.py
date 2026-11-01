@@ -10,8 +10,10 @@ The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precis
    travel (3 readings >= 0.5 m/s, or its fixes reach max(30 m, 2x their median accuracy) from its first one); the first
    segment is the start, often a lone fix before the first pause;
 2. no needle (an out-and-back of 1-3 drawn points whose legs exceed max(50 m, 3x accuracy) and whose return lands within
-   half a leg) and no gap (input travel outside the replay's segments: a run of one input segment with 100 m of Doppler
-   distance whose fixes reach 50 m; or a drawn pair of one segment spanning over 30 s and 200 m);
+   half a leg, unless the readings cover every leg: a turn loop sampled sparsely) and no gap (input travel outside the replay's segments: a run of one input segment with 100 m of Doppler
+   distance whose fixes reach 50 m; or a drawn pair of one segment spanning over 30 s and 200 m); a gap lying wholly
+   inside a ground-truth still or unjudged window (--truth, owner_matrix_truth.exempt_windows: travel the owner knows did
+   not happen, or that the analyses could not classify) is listed apart as exempt, not failed;
 3. distance within +-2 % of the Doppler integral (trapezoid, readings < 0.3 m/s zeroed) over the replay's spans; the raw
    chord over the reference's moving pairs is a cross-check;
 4. moving time within +-3 % of the Doppler reference over the replay's spans: a pair moves when either end reads
@@ -22,6 +24,7 @@ The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precis
    image shows a visible defect, which the reviewer judges.
 
 Usage: owner_trip.py <out-dir> [--path recorder|stored] [--tile-cache DIR] [--render offsets|all|none] [--max-images N]
+                    [--truth <trip>.json]
 """
 
 import argparse
@@ -38,6 +41,7 @@ DOPPLER_ZERO = 0.3
 DIP_CAP_S = 30.0
 GAP_DOPPLER_M = 100.0
 GAP_REACH_M = 50.0
+TURN_SPEED_SLACK = 1.25
 
 
 def hav(a1, o1, a2, o2):
@@ -120,7 +124,22 @@ def references(p: dict, key: np.ndarray) -> dict:
     )
 
 
+def reachable(s: dict, a: int, b: int) -> bool:
+    """The drawn leg from a to b is one the receiver's own readings cover: at most TURN_SPEED_SLACK times the faster of its
+    two speeds over the interval, plus the larger accuracy (a turn loop sampled at 7-12 s, whose tip is a real fix; the slack
+    covers a car accelerating between two instantaneous readings 12 s apart; 2026-11-01 final wave)."""
+    va, vb = s["speed_mps"][a], s["speed_mps"][b]
+    if np.isnan(va) or np.isnan(vb):
+        return False
+    dt = (s["ts_ms"][b] - s["ts_ms"][a]) / 1000
+    leg = hav(s["s_lat"][a], s["s_lon"][a], s["s_lat"][b], s["s_lon"][b])
+    acc = np.nan_to_num(s["accuracy_m"][[a, b]], nan=10.0)
+    return bool(leg <= TURN_SPEED_SLACK * max(va, vb) * dt + float(np.max(acc)))
+
+
 def needles(s: dict) -> list:
+    """Out-and-back excursions of 1-3 drawn points. One whose every leg the readings cover (reachable) is a real turn, not
+    a needle: at 7 s and 12 s a motorway loop's tip is sampled once and the line goes out and back to it."""
     out = []
     la, lo, acc, seg = s["s_lat"], s["s_lon"], np.nan_to_num(s["accuracy_m"], nan=10.0), s["segment"]
     i, n = 1, len(la)
@@ -131,7 +150,9 @@ def needles(s: dict) -> list:
             if last + 1 >= n or seg[i - 1] != seg[last + 1]:
                 break
             leg = min(hav(la[i - 1], lo[i - 1], la[i], lo[i]), hav(la[last], lo[last], la[last + 1], lo[last + 1]))
-            if leg > max(50.0, 3 * float(np.max(acc[i:last + 1]))) and hav(la[i - 1], lo[i - 1], la[last + 1], lo[last + 1]) < 0.5 * leg:
+            turn = all(reachable(s, k, k + 1) for k in range(i - 1, last + 1))
+            if leg > max(50.0, 3 * float(np.max(acc[i:last + 1]))) and hav(la[i - 1], lo[i - 1], la[last + 1], lo[last + 1]) < 0.5 * leg \
+                    and not turn:
                 hit = dict(ts=int(s["ts_ms"][i]), leg_m=round(float(leg), 1), points=size)
                 break
         if hit:
@@ -202,7 +223,13 @@ def offsets(s: dict, threshold=15.0, k=3.0) -> list:
     return out
 
 
-def evaluate(out: Path, path: str) -> dict:
+def split_exempt(found: list, windows) -> tuple:
+    """(gaps, exempt): a gap whose whole span [t0, t1] lies inside one of the (from_ms, to_ms) windows is exempt."""
+    inside = [g for g in found if any(a <= g["t0"] and g["t1"] <= b for a, b in windows)]
+    return [g for g in found if g not in inside], inside
+
+
+def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
     replay = out / "replay"
     metrics = json.loads((replay / "metrics.json").read_text())
     p, s = load(replay / "input.csv"), drawn_path(replay, path)
@@ -212,7 +239,8 @@ def evaluate(out: Path, path: str) -> dict:
     km, mt = pm["final_distance_m"] / 1000, pm["final_moving_ms"] / 60000
     segs = segment_table(s)
     phantom = [r for r in segs[1:] if not r["travel"]]
-    nd, gp, off = needles(s), gaps(p, s, key), offsets(s)
+    gp, exempt = split_exempt(gaps(p, s, key), exempt_windows)
+    nd, off = needles(s), offsets(s)
     dist_err = 100 * (km / ref["doppler_km"] - 1) if ref["doppler_km"] > 0 else None
     mt_err = 100 * (mt / ref["mt_ref_min"] - 1) if ref["mt_ref_min"] > 0 else None
     items = {
@@ -224,7 +252,7 @@ def evaluate(out: Path, path: str) -> dict:
     return dict(path=path, km=km, moving_min=mt, distance_err_pct=dist_err, moving_err_pct=mt_err,
                 distance_err_vs_chord_pct=100 * (km / ref["chord_moving_km"] - 1) if ref["chord_moving_km"] > 0 else None,
                 reference=ref, live_distance_m=pm["live_distance_m"], live_moving_ms=pm["live_moving_ms"],
-                items=items, automatic_pass=all(items.values()), offsets_for_review=off, needles=nd, gaps=gp,
+                items=items, automatic_pass=all(items.values()), offsets_for_review=off, needles=nd, gaps=gp, gaps_exempt=exempt,
                 phantom_segments=phantom, segments=segs)
 
 
@@ -241,7 +269,8 @@ def report(res: dict, metrics: dict) -> str:
                   f"- moving {r['moving_min']:.2f} min vs reference {f['mt_ref_min']:.2f} ({r['moving_err_pct']:+.2f} %): either "
                   f"{f['mt_either_min']:.2f} + crossed dips {f['mt_crossed_min']:.2f} ({f['crossed_dips']}) + walk pairs {f['mt_walk_min']:.2f}; "
                   f"live {r['live_moving_ms'] / 60000:.2f} min",
-                  f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])}; needles {len(r['needles'])}; gaps {len(r['gaps'])}",
+                  f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])}; needles {len(r['needles'])}; gaps {len(r['gaps'])} "
+                  f"(exempt, inside ground-truth windows: {len(r.get('gaps_exempt', []))})",
                   f"- offsets > 15 m and > 3x accuracy (review the images): {len(r['offsets_for_review'])}, max "
                   f"{max([o['max_m'] for o in r['offsets_for_review']], default=0):.1f} m"]
     fl = metrics.get("fieldlog")
@@ -263,11 +292,16 @@ def main():
     ap.add_argument("--tile-cache", type=Path, default=Path("/home/ubuntu/data/owner-trips/tile-cache"))
     ap.add_argument("--render", choices=["offsets", "all", "none"], default="offsets")
     ap.add_argument("--max-images", type=int, default=60)
+    ap.add_argument("--truth", type=Path, help="the trip's ground-truth JSON: its still and unjudged windows exempt gaps")
     a = ap.parse_args()
     os.umask(0o077)
     metrics = json.loads((a.out / "replay" / "metrics.json").read_text())
     paths = ["recorder", "stored"] if a.path == "both" else [a.path]
-    res = {path: evaluate(a.out, path) for path in paths}
+    windows = []
+    if a.truth:
+        import owner_matrix_truth
+        windows = owner_matrix_truth.exempt_windows(json.loads(a.truth.read_text()))
+    res = {path: evaluate(a.out, path, windows) for path in paths}
     (a.out / "criterion.json").write_text(json.dumps(res, indent=1))
     text = report(res, metrics)
     (a.out / "criterion.md").write_text(text)

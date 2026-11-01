@@ -248,15 +248,35 @@ _(empty)_
   weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
-- [ ] **Short moves between two pauses and slow starts are not recorded since the 30 s confirmation** (2026-11-01,
-  `improvement-loop.md`, "Nights at home, departures and arrivals", item 1): a paused departure is confirmed over 30 s, so a
-  move that ends within 30 s and 30 m (six of 11-34 m on the owner's 9-day trip, between two pauses) is no longer stored, and
-  a walk to a car whose Doppler dips under 1 m/s without exact zeros loses its first 20-30 m (four departures, 46-165 s later).
-  Extending the release back over moving fixes within the radius broke the real 1 Hz walks (heading jitter +16-20 %). Needs a
-  release rule judged on the held fixes' own geometry (a straight run of steps) rather than on the confirming streak. The
-  owner matrix (2026-11-01, against develop-0.25.10) adds: 10-28 15:59 credited 0.42-0.49 of its departure at 3 s / 7 s,
-  10-21 16:58 at 12 s 0.73, 10-30 21:45 at 3 s 145 m of parking manoeuvres (3-fix bursts between zeros) not credited, the
-  12 s gym walk-in 2 of 3 fixes.
+- [ ] **Short moves between two pauses are not recorded since the 30 s confirmation** (2026-11-01, `improvement-loop.md`,
+  "Nights at home, departures and arrivals", item 1; partly fixed in the final wave, "Final wave"): a paused departure is
+  confirmed over 30 s. **Fixed**: the release now starts where the movement began (`DepartureStart`: the stop's last still
+  reading when the positions confirm, and a walk to the car before a wait under 2 minutes); 10-28 15:59 credited 0.42 ->
+  0.97, six departure checks of the owner matrix FAIL -> PASS. **Open, decided**: a move alone that ends within 30 s (six of
+  11-34 m on the 9-day trip) still never resumes: at 1 Hz the night bursts read 5-12 m of accuracy and draw 10-38 m chords
+  in 6-14 s, only their speed accuracy (0.38-0.95 against 0.21-0.30 m/s) separates them, on one phone; a short first move
+  before a wait whose reach stays under 15 m (10-27 21:56, 10-28 17:31: delay 104-134 s, distance credited in full).
+  **Open, limits**: 10-30 21:45 parking manoeuvres at 7 s (readings and positions out of phase for 3.5 minutes: none
+  credited; at 3 s now credited 1.17); 10-28 15:59 at 7 s / 12 s (0.47 / 0.61) and 10-21 16:58 at 12 s (0.73): the walk's
+  runs are too sparse to confirm; 10-15 16:35 at 12 s (readings within their speed accuracy). Needs more field trips at
+  7 s / 12 s (the owner records at 3 s and ultra).
+
+- [ ] **Nights at 7 s and 12 s with auto-pause** (2026-11-01, final wave): night 1 at 12 s stores 3 segments (419 m, 7 min),
+  night 2 at 7 s one (140 m, 1.1 min): a 12 s cadence samples four bursts in a row and none of their dips, a 30 s streak of
+  four readings. Six fixes at least per confirming streak emptied night 1 at 12 s but lost two real walk departures at 12 s
+  (10-15 15:06, 10-27 22:22): rejected. Same 3 s and ultra nights: empty.
+
+- [ ] **Moving time at 7 s and 12 s** (2026-11-01, final wave, item 4): against the trip's dense cell, the sparse cells of
+  10-13 count +3-5 % (post-stop drift on still pairs 2.2 -> 2.4-3.2 min, stop edges 1.1 -> 3.6-5.1 min); against the cells'
+  own Doppler references the sign flips by trip (10-15 -3 to -4 %, 10-19 / 10-21 +3 to +5 %), those references counting a
+  stop edge whole and crossing no dip at 12 s. Judging sparse pairs on their readings (still-still with a raw chord under
+  0.3 m/s: none; a stop edge by readings: half) fixed 10-13 and cost 10-15, 10-21 day and 10-22 2-4 points: rejected. Needs
+  a sparse-cadence moving-time reference built from a dense recording of the same trip, not from the sparse cell itself.
+
+- [ ] **The gym walk-in at 7 s and 12 s** (2026-11-01, final wave, items 2 and 3): 3-5 fixes that zigzag (chord / path
+  0.33-0.6): no `PositionWalks` window, so with auto-pause the walk to the locker is cut (0 of 3-5 fixes stored) and
+  without it the walk is drawn 18-21 m off its fixes, collapsed into the stop. Fixed at 3 s and ultra (re-anchor on a
+  position walk). A sparse window of 3-4 fixes let the bench's harsh 7 s dense stop pass (2026-10-21): left.
 
 - [ ] **A long indoor stop collapses to the mean of its drift** (2026-10-21, `improvement-loop.md`, "A walk under a still
   Doppler"): the walk into a climbing gym is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse

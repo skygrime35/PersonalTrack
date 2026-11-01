@@ -7,7 +7,8 @@ knows and the analyses established; every list is optional, times are ISO-8601 U
 
     {"still":      [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: asleep"}],
      "departures": [{"label": "...", "at": "...Z", "source": "..."}],
-     "walk_ins":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: walks to the locker"}]}
+     "walk_ins":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: walks to the locker"}],
+     "unjudged":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "analysis: uncertain resume"}]}
 
 Checks, on a cell's recorder replay (replay/recorder_pairs.csv: what the finalized totals credit each stored pair;
 recorder_stored.csv; input.csv: the fixes that variant delivered):
@@ -16,6 +17,10 @@ recorder_stored.csv; input.csv: the fixes that variant delivered):
   pauses, absent fixes the variant cannot recover);
 - departure at t: the first stored fix from t - 30 s on comes at most 60 s after t, and the distance credited over
   (t, t + 180 s] reaches 70 % of the Doppler integral of the delivered fixes over the same span (readings < 0.3 m/s as 0);
+- still and unjudged windows also exempt the criterion's gap check (owner_trip.py item 2, exempt_windows): travel the
+  recorder drops inside a window the owner knows was still is the intended result, and inside an unjudged window (a resume
+  the analyses could not classify as real or false) neither keeping nor dropping it can be judged; exempt gaps are listed
+  apart in criterion.json (gaps_exempt) and counted in summary.json;
 - walk-in [a, b]: 80 % of the delivered fixes stored, the credited distance reaches half the chord from the first to the
   last delivered fix, and no drawn offset over 15 m and 3x accuracy from a to b + 120 s (the stop after the walk).
 
@@ -57,6 +62,13 @@ def utc(t: float) -> str:
 def load_truth(truth_dir, trip: str):
     f = Path(truth_dir) / f"{trip}.json" if truth_dir else None
     return json.loads(f.read_text()) if f and f.is_file() else None
+
+
+def exempt_windows(truth) -> list:
+    """(from_ms, to_ms) of the still and unjudged windows: inside them a dropped stretch is no gap (see the module doc)."""
+    if not truth:
+        return []
+    return [(ms(w["from"]), ms(w["to"])) for k in ("still", "unjudged") for w in truth.get(k, [])]
 
 
 def doppler_m(p: dict, a: float, b: float) -> float:
