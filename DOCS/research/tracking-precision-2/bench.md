@@ -284,6 +284,26 @@ directories (comma-separated).
   Before: the walk in is cut (locker walk at 1 s distance -19.5 %, moving time -32.3 %, corner mean 8.7 m; at 3 s distance
   -5.7 %, corner mean 13.8 m).
 
+- **Scenario addition (2026-11-01, nights, departures and arrivals; score formula unchanged).** The owner's ninth preprod
+  trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only; owner's ground truth: asleep
+  at home through two nights) resumed 44 times at home and stored 44 segments, 10.5 km and 130 minutes of moving time there,
+  drew a 20-minute coast of the fused speed, cut 79 m off a drive away under a frozen still Doppler, resumed on garbage
+  readings, drew false fast fixes at a signal loss and opened a 5-fix segment after a 15.2 s hole at a car park.
+  `NightScenarios` and `ArrivalScenarios` (through `FlpLikeScenarios`) add, no real coordinate: a 40-minute night at 3 s with
+  six coherent Doppler bursts (1.4-17 m/s under a confident speed accuracy, the positions moving with them by 40-190 m at
+  6-95 m: a run that snaps back, a recurring false spot under still readings, a 30 m loop, a run that stays, a phantom drive,
+  a run round a bend), a 25-minute night at 1 Hz with 3-fix bursts every 80 s (6 m) and one 20 s run of 60 m, a coasting
+  Doppler (20 minutes at 1.33-1.02 m/s under 0.03-0.06 m/s, the fixes in the indoor wander at 35 m; auto-pause off), and as
+  guards six laps of a 30 m circle at 3 m/s (1 Hz, auto-pause off); a drive away whose first 120 m read 0.05-0.09 m/s (3 s);
+  garbage bursts of 5.8-8.3 m/s under 5-7 m/s with the positions jumping 60-240 m (3 s); false fast fixes at a signal loss
+  (59, 15, 110 m out and 177 m back under 11-16 m/s, 1 Hz, auto-pause off); and a car-park arrival with an 18 s hole then
+  still network fixes (3 s). They pool into the `walk-flp` and `car-flp` 1 s and 3 s cells; TUNING, HOLDOUT and the harsh
+  cells are unchanged (1.0000 against `20261101T075141Z-base-0.25.10-restored`). Baseline: develop e4e75ff (0.25.10) with
+  these scenarios, run `20261101T094639Z-base-0.25.10-night` (all three sets, images). Before: the 3 s night draws 7
+  segments and 760 m while still (distance +134.5 %), the 1 Hz night never pauses (2 segments, +12.7 %), the coast +198 %
+  (moving time +302 %), the frozen drive away -5.5 % (moving time -12.8 %), the garbage bursts 5 segments and +143.6 %, the
+  signal loss +14.6 % (200 m drawn while still), the car park 3 segments; the laps -0.45 %.
+
 - **Metric revision (2026-10-12, zigzag index; weights and floors unchanged).** `zigzag_index_pct` is
   now the mean *absolute* window excess (`ShapeMetrics.zigzagIndex`), no longer the mean of its
   positive part: a chord that cuts a bend draws a window shorter than the truth, which the positive

@@ -1,6 +1,7 @@
 package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
+import com.personaltrack.core.MAX_MOVING_GAP_MILLIS
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.stats.RobustSpeedPeak
 import com.personaltrack.stats.SpeedEngine
@@ -25,7 +26,9 @@ import com.personaltrack.stats.smoothing.LiveSmoothedTotals
  * **Segments** break only on a real hole: a stored-to-stored gap longer than
  * [SEGMENT_GAP_MULTIPLIER] times the effective request interval, at least [SEGMENT_GAP_FLOOR_MILLIS]
  * (fixes stopped arriving, or arrived past the ceiling), which also covers every auto-pause since a pause lasts at least two minutes, and
- * the resume of a completed trip ([seed]'s `forceSegmentBreakOnNextFix`).
+ * the resume of a completed trip ([seed]'s `forceSegmentBreakOnNextFix`). A hole of up to [MAX_MOVING_GAP_MILLIS] at a stop
+ * is no break ([isStillHole], since 2026-11-01): a 15.2 s hole at a car park opened a segment of five still network fixes,
+ * a phantom with a dashed join on each side.
  *
  * **Distance and moving time** are those of the smoothed geometry, maintained incrementally by
  * [LiveSmoothedTotals]: the same definition ([com.personaltrack.stats.smoothing.SmoothedTotals])
@@ -61,7 +64,7 @@ class TrackPointProcessor {
         points: List<TrackPointEntity>,
         forceSegmentBreakOnNextFix: Boolean = false,
     ) {
-        lastStored = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts) }
+        lastStored = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts, it.accuracyMeters, it.speedMps, it.speedAccuracyMps) }
         currentSegment = points.lastOrNull()?.segment ?: 0
         totals.reset(points)
         val peak = RobustSpeedPeak()
@@ -72,6 +75,15 @@ class TrackPointProcessor {
         pendingSegmentBreak = forceSegmentBreakOnNextFix
         storedSinceSeed = 0
     }
+
+    /** The next stored fix is the resume of an auto-pause: its gap from the last stored point breaks the segment by the
+     *  gap rule alone, never joined as a hole at a stop ([isStillHole]: a departure from the stop is still at the stop). */
+    fun resumingFromPause() {
+        resuming = true
+    }
+
+    /** Set by [resumingFromPause], consumed by the next stored fix. */
+    private var resuming: Boolean = false
 
     /** Smoothed distance of everything stored so far. Read back by a caller that re-[seed]s. */
     val currentDistanceMeters: Double
@@ -112,12 +124,15 @@ class TrackPointProcessor {
                 pendingOutlier = null
                 outlierStreak = 0
             }
-            continuesPrevious = !pendingSegmentBreak && fix.ts - previous.ts <= segmentGapMillis(intervalMillis)
+            val gap = fix.ts - previous.ts
+            val stillHole = !resuming && isStillHole(previous, fix, gap)
+            continuesPrevious = !pendingSegmentBreak && (gap <= segmentGapMillis(intervalMillis) || stillHole)
             if (!continuesPrevious) currentSegment++
             pendingSegmentBreak = false
+            resuming = false
         }
         recordSpeedSample(previous.takeIf { continuesPrevious }, fix)
-        lastStored = StoredFix(fix.lat, fix.lon, fix.ts)
+        lastStored = StoredFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, fix.speedAccuracyMps)
         storedSinceSeed++
         val point = fix.toPoint(currentSegment)
         totals.append(point)
@@ -151,14 +166,43 @@ class TrackPointProcessor {
     private fun recoversFromOutlierStreak(fix: RawFix): Boolean {
         val anchor = pendingOutlier
         outlierStreak = if (anchor != null && !isTeleport(anchor.lat, anchor.lon, anchor.ts, fix)) outlierStreak + 1 else 1
-        pendingOutlier = StoredFix(fix.lat, fix.lon, fix.ts)
+        pendingOutlier = StoredFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, fix.speedAccuracyMps)
         if (outlierStreak < OUTLIER_RECOVERY_STREAK) return false
         pendingOutlier = null
         outlierStreak = 0
         return true
     }
 
-    private data class StoredFix(val lat: Double, val lon: Double, val ts: Long)
+    private data class StoredFix(
+        val lat: Double,
+        val lon: Double,
+        val ts: Long,
+        val accuracyMeters: Float?,
+        val speedMps: Float?,
+        val speedAccuracyMps: Float?,
+    )
+
+    /**
+     * A hole of at most [MAX_MOVING_GAP_MILLIS] at a stop: the stored fix before it and [fix] after it both read a Doppler
+     * standstill (under [STILL_HOLE_MPS], or within the reading's own accuracy) and lie within the larger of their two
+     * accuracies of each other. The receiver did not move across it, so the new fix continues the segment; any longer hole,
+     * a reading of movement on either side, or a join past the accuracy still breaks it.
+     */
+    private fun isStillHole(
+        previous: StoredFix,
+        fix: RawFix,
+        gap: Long,
+    ): Boolean {
+        if (gap > MAX_MOVING_GAP_MILLIS) return false
+        if (!readsStill(previous.speedMps, previous.speedAccuracyMps) || !readsStill(fix.speedMps, fix.speedAccuracyMps)) return false
+        val accuracy = maxOf(previous.accuracyMeters ?: return false, fix.accuracyMeters ?: return false).toDouble()
+        return Geo.haversineMeters(previous.lat, previous.lon, fix.lat, fix.lon) <= accuracy
+    }
+
+    private fun readsStill(
+        speedMps: Float?,
+        speedAccuracyMps: Float?,
+    ): Boolean = speedMps != null && (speedMps < STILL_HOLE_MPS || (speedAccuracyMps != null && speedMps <= speedAccuracyMps))
 
     data class RawFix(
         val lat: Double,
@@ -220,6 +264,9 @@ class TrackPointProcessor {
         const val SEGMENT_GAP_FLOOR_MILLIS = 15_000L
 
         fun segmentGapMillis(intervalMillis: Long): Long = maxOf(intervalMillis * SEGMENT_GAP_MULTIPLIER, SEGMENT_GAP_FLOOR_MILLIS)
+
+        /** A Doppler reading under this is a standstill for [isStillHole]: the smoother's still threshold. */
+        const val STILL_HOLE_MPS = 0.5f
 
         /** Consecutive mutually consistent teleports after which the new position is accepted. */
         const val OUTLIER_RECOVERY_STREAK = 2

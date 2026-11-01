@@ -39,8 +39,9 @@ internal object ProcessNoise {
             var fastest = -1.0
             for (j in max(0, k - half)..min(length - 1, k + half)) {
                 if (inputs.velocityKind[j] != RunInputs.VELOCITY_NONE && inputs.speed[j] > fastest) fastest = inputs.speed[j]
-                // A walk the positions show ([RunInputs.positionWalk]) has no reading left: it is the walking regime.
-                if (inputs.positionWalk[j] && fastest < 0.0) fastest = 0.0
+                // A walk the positions show ([RunInputs.positionWalk]) has no reading left: its regime is the speed of its
+                // fixes (walking for a walk the Doppler missed, faster for a drive away under a frozen Doppler).
+                if (inputs.positionWalk[j]) fastest = max(fastest, positionSpeed(inputs, j))
             }
             inputs.regimeSigma[k] =
                 when {
@@ -53,6 +54,16 @@ internal object ProcessNoise {
         inputs.maneuverNoise[0] = 0.0
         for (k in 1 until length) inputs.maneuverNoise[k] = maneuverNoise(inputs, k)
         write(inputs, null)
+    }
+
+    /** Speed of the fixes over the step into [j], over at least a second ([PositionWalks] judges steps the same way). */
+    private fun positionSpeed(
+        inputs: RunInputs,
+        j: Int,
+    ): Double {
+        if (j == 0) return 0.0
+        val meters = hypot(inputs.east[j] - inputs.east[j - 1], inputs.north[j] - inputs.north[j - 1])
+        return meters / max(inputs.stepSeconds[j], 1.0)
     }
 
     /** Recomputes [RunInputs.processNoise] with the stillness term from the [smoothed] state. */

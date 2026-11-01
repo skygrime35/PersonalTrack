@@ -40,18 +40,20 @@ class PausedResumeScenarioTest {
     }
 
     @Test
-    fun `a car pulling away under a rounded speed accuracy resumes within 25 s and keeps its departure`() {
+    fun `a car pulling away under a rounded speed accuracy resumes within 50 s and keeps its departure`() {
         val resume = resumeSeconds("pulling away").single()
-        assertTrue("resumed at $resume s", resume in 240L..265L)
+        // The 30 s confirmation (2026-11-01) after a slow start; the departure is released from the stop.
+        assertTrue("resumed at $resume s", resume in 240L..290L)
         val track = scenarios.first { "pulling away" in it.first }.second
         val distance = replayCurrent(track.fixes, INTERVAL_MILLIS).finalDistanceMeters
         assertTrue("distance $distance vs truth ${track.truthLength}", abs(distance - track.truthLength) <= 0.01 * track.truthLength)
     }
 
     @Test
-    fun `a walker leaving under a large speed accuracy resumes on the drift before it recovers`() {
+    fun `a walker leaving under a large speed accuracy resumes on the drift before the Doppler could`() {
         val resume = resumeSeconds("leaving under a large").single()
-        assertTrue("resumed at $resume s", resume < PausedResumeScenarios.WALKER_CREDIBLE_FROM_SECOND)
+        // Its Doppler is credible from 390 s on and would confirm 30 s later; the drift confirms first.
+        assertTrue("resumed at $resume s", resume < PausedResumeScenarios.WALKER_CREDIBLE_FROM_SECOND + 30)
         val track = scenarios.first { "leaving under a large" in it.first }.second
         val stored = replayCurrent(track.fixes, INTERVAL_MILLIS).stored
         // The departure is stored from the stop: the first fix of the walking segment is within 15 m of it.

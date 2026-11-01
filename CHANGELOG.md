@@ -7,6 +7,20 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A phone lying still at night no longer records trips: speed bursts the phone reports indoors (1-4 m/s for up to 30 s, the
+  positions moving with them 30-90 m at a 15-50 m accuracy) no longer end an auto-pause (owner's 9-day trip: two nights at
+  home, 44 segments, 10.5 km and 130 minutes of moving time -> none). A departure from a pause is now confirmed over 30 s
+  instead of 8 s (the trace keeps the whole departure); a move between two pauses that ends within 30 s and 30 m is no longer
+  recorded.
+- A speed reading the positions contradict for minutes (the phone reporting 1-1.3 m/s with high confidence while its
+  position stays put) no longer draws loops nor counts distance and moving time (owner's trip: a 20-minute "walk" at home,
+  1.2 km and 19 minutes, removed).
+- A drive whose first seconds the phone still reports as standing (speed frozen near 0 while the positions move 15-25 m every
+  3 s) is no longer cut at its start (owner's trip: 79 m missing at a car park).
+- Positions thrown 60-180 m away and back at a signal loss, with speeds that match them, are no longer drawn as a spike nor
+  counted.
+- A gap of a few seconds in the fixes while parked no longer starts a new trace segment.
 
 ## [0.25.10] - 2026-10-22
 ### Fixed

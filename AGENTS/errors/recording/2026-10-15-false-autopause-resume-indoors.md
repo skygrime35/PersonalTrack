@@ -3,7 +3,7 @@ symptom: "Auto-pause resumes indoors while the phone lies still: short segments 
 domain: recording
 status: fixed
 first_seen: 2026-10-15
-last_seen: 2026-10-19
+last_seen: 2026-10-30
 ---
 # False auto-pause resumes indoors
 
@@ -63,11 +63,25 @@ first fix of its run of readings over 1 m/s. `FixPipeline` passes `speedAccuracy
 their resume and departure; real cells identical. Owner trip 2026-10-19 replay: 8 -> 4 segments, the four
 home resumes gone. Tests: `AutoPauseDetectorTest`, `PausedResumeScenarioTest`.
 
+2026-11-01 (second recurrence): the paused confirmation lasts 30 s (exact-zero walking dips up to 12 s neutral); a Doppler
+resume also needs the fixes moved past max(15 m, twice their median accuracy) since its run began, at a median accuracy of
+20 m or better (`RecentFixes`); before a pause a Doppler re-anchor needs the same displacement over 20 s; the 16 s uncertain
+drift confirmation is folded into the 30 s one. `FixPipeline` holds 600 fixes, never releases across a hole, never counts a
+fix without speed as at the stop. Bench: 3 s night 7 -> 2 segments (+134.5 -> +0.6 %), 1 Hz night pauses, garbage bursts 5 ->
+2 segments. Owner 9-day trip: both nights 44 segments -> none. Tests: `AutoPauseDetectorTest`, `FixPipelineTest`,
+`NightScenarioTest`, `PausedResumeScenarioTest`.
+
 ## Recurrences
 - 2026-10-19 (owner's preprod trip, 0.25.2, 3 s, auto-pause on): four false resumes at home past the 8 s
   confirmation, on bursts of 4-5 fixes at 1.0-2.4 m/s lasting 9-15 s whose reported speed accuracy (2.7-7.6
   m/s) was at or above the speed; 8 stored segments where 4 were expected. Attempts and fix below (dated
   2026-10-20).
+- 2026-10-22 -> 2026-10-30 (owner's 9-day preprod trip, 0.25.10, 3 s then ultra 1 Hz, auto-pause on): asleep at home through
+  two nights, 44 resumes, 44 segments, 10.5 km and 130 min of moving time. Bursts of 1-4 m/s for 9-30 s with a confident
+  speed accuracy (0.2-1.0 m/s), the fused positions moving with them 30-90 m at a 15-50 m accuracy; at 1 Hz, 1-5 s bursts
+  every minute or two re-anchored an unpaused detector so it never paused (27-minute segments). Tried first: the
+  speed-and-bearing integral against the position displacement over 20 s: no separation (the provider integrates its own
+  velocity; 44 of 44 night resumes agree within 0.5). Fix dated 2026-11-01 above.
 
 ## Links
 ADR 0006 addendum of 2026-10-15, `DOCS/research/tracking-precision-2/improvement-loop.md` ("3 s cadence

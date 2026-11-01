@@ -516,3 +516,69 @@ walk under a still Doppler"): the gym walks read 0.60-1.11 m/s over 20 s, the st
 one shop visit unchanged; moving time +1.5 / +1.6 min where the walks now count (the Doppler reference cannot see them).
 Accepted cost: a carry of 11-14 m in a stop (four on the trips) is drawn and counted, and a long indoor stop still collapses
 to the mean of its drift, which can lie 15-20 m from where the fixes sit at a given moment.
+
+## Addendum (2026-11-01): nights at home, departures and arrivals
+
+The owner's ninth preprod trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only)
+resumed 44 times at home over two nights while he slept (owner's ground truth): 44 segments, 10.5 km and 130 minutes of
+moving time stored there. Same bench protocol (`improvement-loop.md`, "Nights at home, departures and arrivals"), after a
+scenario addition (`bench.md`, 2026-11-01).
+
+1. **A paused departure must be sustained, and its positions must confirm it** (`AutoPauseDetector`, `RecentFixes`).
+   The requested test, a speed-and-bearing integral agreeing with the position displacement over the confirmation, does
+   not separate the nights: the fused provider integrates its own velocity into its positions, so a phantom burst agrees
+   with itself (44 of 44 night resumes still confirmed at a relative error of 0.5 over 20 s; at their own confirmation,
+   real departures read 0.11-0.97 and night bursts 0.08-1.41). What separates them is duration and noise: night bursts last
+   2-30 s and move fixes of 15-50 m accuracy by 30-90 m. The paused confirmation now lasts 30 s (8 s since 2026-10-15),
+   both streaks tolerating an exact-zero walking dip of up to 12 s (none among 14 212 night fixes, frequent in a walk);
+   a Doppler resume also needs the fixes since its run began to have moved past max(15 m, twice their median accuracy) at
+   a median accuracy of 20 m or better (real Doppler departures: 10.1 m at most on six trips); and before a pause a
+   Doppler re-anchor needs the same displacement over the last 20 s (1-5 s bursts every minute or two kept the 1 Hz
+   detector from ever pausing). `FixPipeline` keeps 600 held fixes (10 min at 1 Hz), never releases a departure across a
+   hole (a night's last paused fix would be stored alone hours later), and never counts a held fix without speed as at the stop (a network fix 91 m off lay within its own widened radius, 80 m into a drive). Live display: a departure shows up to 30 s later;
+   the trace and totals are unchanged since the held fixes are stored.
+   Bench: decision 0.9951 (TUNING 1.0000; 1 s and 7 s cells 0.9976), HOLDOUT 0.9998, every real cell within 0.6 %; 3 s night
+   7 -> 2 segments, distance +134.5 -> +0.6 %; 1 Hz night pauses (distance +12.7 -> -2.9 %); garbage bursts 5 -> 2 segments,
+   +143.6 -> -0.7 %. Owner trips: both nights 44 segments, 10.5 km, 130 min -> nothing; the five older trips unchanged except
+   10-21 day (a walker's departure starts 15 s and 14 m later); 9-day trip 91 -> 36 segments, moving time against the reference
+   -4.2 -> -1.8 %, distance +0.6 -> +1.6 %. Cost: a move between two pauses that ends within 30 s and 30 m (six short walks of
+   11-34 m on the 9-day trip) is no longer stored, and the walk before a drive is cut when its Doppler dips under 1 m/s without
+   reaching exact 0 (`TODO.md` §8). Rejected: the speed-and-bearing integral test (see above); extending the departure back over
+   moving fixes within the radius (TUNING walk 1 s heading jitter +16 %, hard constraint).
+
+2. **A speed the positions deny is no movement** (`stats/smoothing/CoastingSpeed`, the mirror of `PositionWalks`). At 06:25
+   the phone coasted 20 minutes at 1.33 -> 1.02 m/s under a 0.03-0.06 m/s speed accuracy while its fixes stayed within 24 m
+   at a 31-45 m accuracy. Over 2 minutes or more of confident readings (at least 0.5 m/s, over their own accuracy), fixes
+   within max(10 m, 1.5x their median accuracy) of their mean while the speed integrates 5 times that extent: the readings
+   become zero-velocity updates (`RunInputs.coasting`, hence Doppler-still) and the pairs rest. On the six owner trips it marks
+   155 fixes, all in that coast; laps of a 30 m circle at 3-4 m sweep past the extent and keep their distance. Bench: decision
+   0.9903 against step 1 (every real cell 1.0000), coasting stop +198.3 -> -1.2 %, moving time +302 -> -3.6 %; laps
+   identical. Owner 9-day trip as stored: -1.11 km, -18.7 min (the coast); the recorder replay no longer reaches it after 1.
+
+3. **A drive away under a frozen still Doppler is a walk the positions show, beyond walking speed** (`PositionWalks`, fast
+   steps). On 2026-10-23 the first 99 m of a drive read 0.05-0.1 m/s under a 0.1 m/s speed accuracy while 3.7-4.5 m fixes
+   stepped 14-27 m every 3 s; the zero-velocity update held the line at the car park and cut 79 m. Three or more consecutive
+   steps, each over 3x the accuracy of its two fixes at 5 m or better, under still readings, each farther from the run's first
+   fix: those readings are dropped like a position walk's, and the regime follows the fixes' own speed (`ProcessNoise`). On
+   the six owner trips only that run qualifies. Bench: decision 0.9942 against step 2 (every real cell 1.0000), the frozen
+   drive-away distance -5.5 -> -0.6 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; guards identical.
+
+4. **A jump the receiver's own speed cannot make, out and back, is no fix** (`stats/smoothing/KinematicJumps`). At a signal
+   loss the parked car's fixes went 59 m, then 110 and 177 m (after 7 s holes) away and back under readings of 11-16 m/s that
+   matched them, so neither the reweighting nor `IsolatedFixes` caught them. A step over max(30 m, 3x accuracy) implying more
+   than 3x both readings, followed within 5 fixes and 30 s by a fix back within half the jump: the excursion's fixes start at
+   the smallest weight, and its readings (and the first fix back's) are dropped when they also read over 3x the speed before
+   the jump. On the six owner trips that gate fires once (seg 86). Bench: decision 0.9925 against step 3 (TUNING and HOLDOUT
+   1.0000), signal-loss arrival distance +14.6 -> +0.6 %, still drawn 200 -> 9 m; the harsh 1 Hz car cell 1.022 (its
+   multipath excursions now weigh less; distance error 0.12 -> 0.15 %). Rejected without a bench run: a reading within twice
+   its accuracy as uncertain for resumes (item 4 of the analysis): after step 1 it changes no night (the garbage resume of
+   10-27 05:43 is already gone) and delays the 10-15 16:36 walk departure by 75 s (its readings 1.3 m/s under 1.1).
+
+5. **A short hole at a stop is no segment break** (`TrackPointProcessor.isStillHole`). A 15.2 s hole at a car park, just over
+   the 15 s floor, opened a segment of five still network fixes (a phantom with a dashed join on each side). A gap of up to 60 s
+   whose stored fix before and fix after both read a standstill (under 0.5 m/s, or within their own speed accuracy) and lie
+   within the larger of their accuracies of each other continues the segment; never on the fix that resumes an auto-pause
+   (`resumingFromPause`; forcing a break there instead split a held-out walk, HOLDOUT 1.0008, rejected). Bench: decision
+   0.9999 against step 4, the car-park arrival 3 -> 2 segments; every real case identical.
+
+Not changed: the request, priority and sensors, the composite score.

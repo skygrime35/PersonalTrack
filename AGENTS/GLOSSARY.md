@@ -62,21 +62,25 @@ its own accuracy, purged back to that first point since 2026-10-21). `recording/
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds; before a pause, a re-anchor
 needs `DOPPLER_RESUME_STREAK = 2` fixes over 1 m/s, 2 fixes in the band past the radius
 (`DRIFT_RESUME_STREAK = 2`) or one past twice the radius. **Resume confirmation** (since 2026-10-15):
-once paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS = 8_000L`, either at least
+once paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS` (8 s, 30 s since 2026-11-01), either at least
 `PAUSED_DOPPLER_RESUME_STREAK = 3` consecutive fixes over 1 m/s, or consecutive fixes past the radius, none
 reading a still Doppler (its own under 0.5 m/s, or the median), at least 2 of them past twice the radius: a
-duration, so the same at every interval, longer than the provider's indoor glitches (2-3 fixes at 3 s).
+duration, so the same at every interval, longer than the provider's indoor glitches (2-3 fixes at 3 s). Since 2026-11-01
+an exact-zero reading within `WALKING_DIP_MILLIS = 12_000L` of the streak's last counted fix neither counts nor breaks it,
+and a Doppler resume also needs a **confirmed displacement** (`recording/RecentFixes.kt`): the fixes since its run began
+moved past max(15 m, twice their median accuracy) at a median accuracy of `PAUSED_DOPPLER_MAX_ACCURACY_METERS = 20.0` or
+better; before a pause a Doppler re-anchor needs the same displacement over `REANCHOR_WINDOW_MILLIS = 20_000L`.
 **Uncertain Doppler reading** (since 2026-10-20): while paused, a fix whose speed is at or under its own
 reported speed accuracy (`speedMps <= speedAccuracyMps`; unchanged when the accuracy is null). It does not
 count toward the Doppler streak (nor break it), vetoes the drift streak within twice the radius like a still
-reading, and past twice the radius still counts, the drift streak then lasting
-`UNCERTAIN_RESUME_CONFIRM_MILLIS = 16_000L`.
+reading, and past twice the radius still counts (until 2026-11-01 the drift streak then lasted 16 s).
 
 **Departure** — the fixes received during an auto-pause from the last one still within the stop's
 drift radius (`AutoPauseDetector.isWithinDriftRadius`) at or before the first fix of the streak that
 confirmed the resume (`AutoPauseDetector.departureStartMillis`; for a Doppler resume, the first fix of its run
 of readings over 1 m/s, uncertain ones included), up to the fix that confirms it.
-`FixPipeline` holds back the last `MAX_HELD_FIXES = 120` paused fixes and stores the departure first on
+`FixPipeline` holds back the last `MAX_HELD_FIXES = 600` paused fixes (120 until 2026-11-01; never released across a hole,
+a held fix without speed never at the stop) and stores the departure first on
 resume, in the new segment, so the trace leaves from the stop instead of starting at the confirming
 fix (0.21.0 lost about 100 m there for a car pulling away at 7 s).
 
@@ -399,6 +403,16 @@ chord or faster than 2.5 m/s. The positions then override the Doppler: its fixes
 **Long stillness**, their readings are no velocity measurement, and their pairs never rest. The fused provider walks its
 fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's climbing-gym visits); an exact 0 is its own
 standstill assertion, which the positions do not override (indoor sweeps of 25-90 m at home read 0 at every fix).
+
+**Fast position steps** (since 2026-11-01) — `PositionWalks.markFastSteps`: three or more consecutive steps, each longer
+than 3x the accuracy of its two fixes (5 m or better), under still Doppler readings, each farther from the run's first fix.
+Marked like a position walk (a drive away under a frozen still Doppler); `ProcessNoise` then takes the regime from the fixes'
+speed.
+
+**Coasting speed** (since 2026-11-01) — `stats/smoothing/CoastingSpeed.kt`: 120 s or more of confident Doppler readings
+(at least 0.5 m/s, over their own speed accuracy) whose fixes stay within max(10 m, 1.5x their median accuracy) of their mean
+while the speed integrates 5 times that extent. The mirror of a position walk: the readings become zero-velocity updates
+(`RunInputs.coasting`) and the pairs rest. The fused provider coasted 20 minutes at home on the owner's 2026-10-30 night.
 
 **Confirmed short stop** (since 2026-10-21) — `stats/smoothing/ShortStops.kt`: a run of still Doppler readings (under
 0.28 m/s; fixes without speed passed over) bounded by a moving reading on each side at most 45 s apart, whose raw fixes on

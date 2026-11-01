@@ -772,3 +772,93 @@ character: 20-35 minutes of indoor drift collapse to their mean, 15-20 m from th
 wander (10-13 15:55-15:58 15.8-19.7 m around a carry the detector splits off, 10-21 16:45 18.3 m), the class of offset the criterion already accepts at home. Images (analysis
 folder `indoor-walk/images/`): `final_10-13_gymwalk_wide.png`, `final_10-21d_gymwalk_wide.png` (against `base_*`),
 `final_10-13_gym_1557.png`, `final_10-21d_gym_1645.png`, `final_10-13_home_evening.png`, `final_10-21d_scribble_1655.png`.
+
+## Nights at home, departures and arrivals (2026-11-01, after 0.25.10)
+
+The owner's ninth preprod trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only; owner's
+ground truth: asleep at home 10-22 23:18 -> 10-23 05:46 and 10-29 22:04 -> 10-30 06:46 UTC). Step 0 adds the patterns to the
+bench (`bench.md`, scenario addition of 2026-11-01); baseline run `20261101T094639Z-base-0.25.10-night`. Owner-trip validation:
+the six trips through the recorder with their saved schedules (`run_owner_trip.sh`), night windows measured on the recorder's
+stored points and live totals.
+
+Item 1, false departures at night. **Metric first** (Python mirror of the detector, exact on all six trips): over the 20 s before
+each resume, relative vector error |P - D| / max(|D|, |P|) with D the speed-times-bearing integral (a reading without bearing
+adds its length to the tolerance, 3,999 such fixes) and P the position displacement. It does not separate: 44 of 44 night
+resumes pass at 0.5, and at the resume's own confirmation real departures read 0.04-0.97 and night bursts 0.07-1.41, because the
+fused provider integrates its velocity into its positions. The separating evidence is duration (night bursts 2-30 s, 1-4 m/s)
+and noise (median accuracy 15-50 m at night, at most 10.1 m for every real Doppler departure of the six trips).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 1a | Doppler integral agreement (20 s, 0.5) on paused resumes and Doppler re-anchors | mirror only | rejected: night resumes 44 -> 44, 3 real departures lost |
+| 1b | paused confirmation 30 s; exact-zero dips up to 12 s neutral; Doppler resume needs the fixes moved max(15 m, 2x median accuracy) since its run began, at 20 m median accuracy or better; Doppler re-anchor needs that displacement over 20 s; 600 held fixes; no release across a hole; a fix without speed never at the stop | 0.9951 (TUNING 1.0000, SYNTHETIC 0.9837; 1 s and 7 s cells 0.9976) / 0.9998 | accepted (run `20261101T104315Z-it1e-sustained-departure`): night 3 s 7 -> 2 segments, distance +134.5 -> +0.6 %, still drawn 760 -> 7.5 m; night 1 Hz +12.7 -> -2.9 %; garbage bursts 5 -> 2 segments, +143.6 -> -0.7 %; car pull-away and walker leaving unchanged; laps unchanged |
+| 1c | 1b, departure extended back over moving fixes within the radius | 0.9944 / 1.0015 | rejected: TUNING walk 1 s heading jitter +19.5 % (hard constraint) |
+| 1d | 1b, departure from the stop's last still reading | 0.9943 / 0.9996 | rejected: TUNING walk 1 s heading jitter +16.1 % |
+
+Owner trips after 1b (recorder): night windows 18 + 26 segments, 3.30 + 7.16 km, 46.3 + 84.0 min -> 0 segments, 0 m, 0 min.
+Five older trips identical (segments, distance, moving time) except 10-21 day: the 10:32 departure starts 15 s later (98 -> 93
+fixes), distance 40.225 -> 40.211 km, moving 74.25 -> 74.05 min. 9-day trip: 91 -> 36 segments, distance 193.79 -> 181.61 km
+(+0.60 -> +1.55 % against the Doppler over the replay's spans), moving time 485.0 -> 336.6 min (-4.21 -> -1.75 % against its
+reference), criterion items 3 and 4 now PASS. Departures outside the nights: every drive and long walk kept; gone are seg 34
+(garbage readings, false), seg 30 / 33 / 84-85 / 88 / 89 (home or late night, uncertain or garbage readings, probably false),
+and six short moves between two pauses of 11-34 m in under 30 s (seg 39, 41, 42, 47, 81, 87); four departures start 46-165 s
+later, their first 20-30 m of walk at 0.5-1 m/s cut (10-28 06:06, 15:59, 17:31, 20:51). Open in `TODO.md` §8.
+
+Item 2, a speed the positions deny (seg 79: 20 minutes at 1.33 -> 1.02 m/s, speed accuracy 0.03-0.06, fixes within 24 m at
+31-45 m). Mirror over the six trips: windows of 120 s of confident readings whose fixes stay within max(10 m, 1.5x median
+accuracy) of their mean while the speed integrates 5x that extent mark 155 fixes, all in seg 79 (72 with a 30 m floor).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 2a | `CoastingSpeed`: such fixes read a zero velocity (Doppler-still), their pairs rest | 0.9903 against step 1 (TUNING 1.0000, SYNTHETIC 0.9675; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261101T105321Z-it2-coasting`): coasting stop distance +198.3 -> -1.2 %, moving time +302 -> -3.6 %, cross p95 154.6 -> 3.8 m; laps identical (-0.45 %); every real case identical |
+
+Owner trips after 2a: recorder replays identical to step 1 on all six (the coast now lies inside a pause); the 9-day trip as
+stored (the app's view of the existing trip) 193.89 -> 192.77 km, 486.4 -> 467.6 min (the coast's 1.1 km and 18.7 min).
+
+Item 3, a drive away under a frozen still Doppler (seg 20: 99 m at 14-27 m per 3 s, readings 0.05-0.1 m/s under 0.1, fixes
+3.7-4.5 m). Mirror over the six trips: runs of 3 or more steps over 3x the accuracy at 5 m or better under still readings,
+monotonic away from the first fix: one run, seg 20 (at 4 m: none, the run's 4.5 m step is missed).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 3a | `PositionWalks` marks such runs (readings dropped, never Doppler-still); `ProcessNoise` takes the regime from the fixes' speed on a marked fix | 0.9942 against step 2 (TUNING 1.0000, SYNTHETIC 0.9806; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261101T111014Z-it3-frozen-drive`): frozen drive-away distance -5.50 -> -0.64 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; every real case, the locker walks, the pull-away and the laps identical |
+
+Item 4, garbage readings and false fast fixes. 4a (a reading within twice its accuracy is uncertain for resumes), mirror on top
+of step 1: no night changes (seg 34's resume on 5.8-8.3 m/s under 5.3-5.4 is already gone at step 1), the 10-15 16:36 walk
+departure resumes 75 s later (readings 1.3 m/s under 1.1): rejected. 4b, mirror: a step over max(30 m, 3x accuracy) implying
+more than 3x both readings, back within half the jump in 5 fixes and 30 s, fires once on the six trips (seg 86, 21:58:30).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 4b-1 | `KinematicJumps`: excursion fixes at the smallest weight, their readings and the return's dropped | 0.9934 against step 3 / 1.0000 | superseded: harsh 1 Hz cells worse (bike 1.020, car 1.016: their multipath excursions carry true readings) |
+| 4b-2 | readings dropped only when they too read over 3x the speed before the jump (at least 1 m/s) | 0.9925 (TUNING 1.0000, SYNTHETIC 0.9750) / 1.0000 | accepted (run `20261101T111609Z-it4b-kinematic`): signal-loss arrival distance +14.57 -> +0.59 %, still drawn 200 -> 9 m, zigzag 16.0 -> 1.3 %; harsh car 1 s 1.022 (distance error 0.12 -> 0.15 %), every real case identical |
+
+Item 5, a phantom segment after a short hole at a stop (seg 38: 15.2 s, five still network fixes 6 m from the arrival).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 5a | a gap of up to 60 s whose two ends read a standstill (under 0.5 m/s or within their accuracy) within the larger accuracy continues the segment; the resumed departure forced into a new segment | 0.9999 / 1.0008 | rejected: a held-out walk (Xiaomi 11, Hervanta S3) split in two at 1, 3 and 7 s (heading jitter at 7 s 10.9 -> 12.9 deg) |
+| 5b | 5a, the still-hole join simply not applied on the fix that resumes a pause | 0.9999 (SYNTHETIC 0.9997) / 1.0000 | accepted (run `20261101T113409Z-it5c-still-hole`): car-park arrival 3 -> 2 segments, still drawn 6.1 -> 3.7 m; every real case identical |
+
+**Final state of the pass** (develop e4e75ff + items 1, 2, 3, 4b, 5; run `20261101T113409Z-it5c-still-hole`, all three sets,
+images): against `20261101T094639Z-base-0.25.10-night`, every TUNING and HOLDOUT cell within 0.6 % (HOLDOUT car 3 s 1.0006, car 1 s
+0.9982), the harsh car 1 s cell 1.022 (item 4b), every night, departure and arrival scenario fixed. Runs kept: the baseline,
+`it4b-kinematic` and `it5c-still-hole`; the intermediate accepted runs were pruned for disk (6 GB free).
+
+Owner trips, final (recorder replay, saved schedules): 10-13, 10-15, 10-19 and 10-21 night identical to 0.25.10 in every
+figure; 10-21 day 40.225 -> 40.211 km, 74.25 -> 74.05 min (one walker's departure 15 s later); 9-day trip 91 -> 35 segments,
+193.79 -> 181.42 km (+0.60 -> +1.45 % against the Doppler over the replay's spans), 485.0 -> 336.1 min (-4.21 -> -1.96 %),
+criterion items 1, 3, 4 PASS (item 2 fails on 24 night "gaps": travel the recorder now drops, false by the owner's ground truth,
+plus seg 30, 34 and 89); both nights 0 segments, 0 m, 0 min (before 44 segments, 10.46 km, 130.3 min). Images (analysis folder
+`night-fixes/final/2026-10-22_09_10/images/`): `after_seg20.png` (the drive leaves from the car park), `after_seg86.png` (the
+59-177 m excursion no longer drawn, a 10 m hook remains), `after_seg38.png` (the 5 network fixes continue the arrival's segment),
+`after_seg35.png` (unchanged real departure), `after_seg79_stored.png` (the coast collapsed in the stored view; its first 2 minutes,
+a 70 m out-and-back at 1.4-4.3 m/s, remain drawn there); seg 12, 64, 79 and 34 have nothing stored on the recorder path.
+
+Owner-trip regression matrix (`run_owner_matrix.sh --compare develop-0.25.10 night-fixes`, after merging develop b54b4d9): 42
+cells, 9 flagged. Explained: the nights pass in every auto-pause variant (both nights' ground truth FAIL -> PASS); the "gaps"
+are the dropped night travel; the no-auto-pause 3 s / 7 s variants lose 17-19 min of moving time against the Doppler reference
+(the 20-minute coast, false by ground truth: item 2); 10-13 16:33 departs 60 s later with its distance credited (1.0). Real
+costs (open in `TODO.md` §8): departures confirmed 60-206 s later, with their first metres lost when the walk's Doppler dips
+under 1 m/s without exact zeros (10-28 15:59: 0.42-0.49 of 176-188 m credited; 10-21 16:58 at 12 s: 0.73; 10-30 21:45 at 3 s:
+145 m of parking manoeuvres in 3-fix bursts separated by zeros, none credited); the 12 s gym walk-in stores 2 of 3 fixes.

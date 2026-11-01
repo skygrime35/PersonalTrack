@@ -92,17 +92,17 @@ class FixPipelineTest {
         // Paused by now. One more jitter fix at the stop, then a brisk walk away: 17.5 m per fix, so the
         // first one is already past the 15 m drift radius.
         pipeline.onFix(fix(1.0, 147_000L, speed = 0.05f), 7_000L)
-        val departure = (1..4).map { pipeline.onFix(fix(17.5 * it, 147_000L + it * 7_000L, speed = 2.5f), 7_000L) }
+        val departure = (1..7).map { pipeline.onFix(fix(17.5 * it, 147_000L + it * 7_000L, speed = 2.5f), 7_000L) }
 
-        assertTrue(departure.take(2).all { it.autoPaused && it.stored.isEmpty() })
-        // Three Doppler fixes over 14 s confirm the departure (8 s at least while paused).
-        val resumed = departure[2]
+        assertTrue(departure.take(5).all { it.autoPaused && it.stored.isEmpty() })
+        // Six Doppler fixes over 35 s confirm the departure (30 s at least while paused).
+        val resumed = departure[5]
         assertTrue(!resumed.autoPaused)
-        // The last fix at the stop (1 m), then the walking fixes (17.5, 35 m), then the resuming one.
-        assertEquals(listOf(147_000L, 154_000L, 161_000L, 168_000L), resumed.stored.map { it.point.ts })
+        // The last fix at the stop (1 m), then the walking fixes, then the resuming one.
+        assertEquals((0..6).map { 147_000L + it * 7_000L }, resumed.stored.map { it.point.ts })
         assertEquals(1, resumed.stored.map { it.segment }.distinct().size)
         assertTrue(resumed.stored.first().segment > db.last().segment)
-        assertEquals(1, departure[3].stored.size)
+        assertEquals(1, departure[6].stored.size)
     }
 
     @Test
@@ -112,10 +112,22 @@ class FixPipelineTest {
         // paused, every fix off the stop and none reading still.
         val creep = FixPipeline.MAX_HELD_FIXES + 30
         (1..creep).forEach { pipeline.onFix(fix(20.0 + it, (20 + it) * 7_000L, speed = null), 7_000L) }
-        val resumed = (1..3).map { pipeline.onFix(fix(20.0 + creep + it, (20 + creep + it) * 7_000L, speed = 1.4f), 7_000L) }.last()
+        val resumed = (1..6).map { pipeline.onFix(fix(20.0 + creep + 10.0 * it, (20 + creep + it) * 7_000L, speed = 1.4f), 7_000L) }.last()
 
         assertTrue(!resumed.autoPaused)
         assertEquals(FixPipeline.MAX_HELD_FIXES + 1, resumed.stored.size)
+    }
+
+    @Test
+    fun `a departure never starts at a fix still at the stop before a hole`() {
+        (0..60).forEach { pipeline.onFix(fix(0.0, it * 3_000L, speed = 0.05f), 3_000L) }
+        // Paused; the provider then falls silent for 5 minutes (a phone asleep overnight), and the departure follows
+        // the hole at once: the last paused fix before it, still at the stop, must not be stored as a segment of its own.
+        val afterHole = 180_000L + 300_000L
+        val outcomes = (0 until 12).map { pipeline.onFix(fix(4.0 * it, afterHole + it * 3_000L, speed = 1.3f), 3_000L) }
+        val resumed = outcomes.first { it.stored.isNotEmpty() }
+        assertEquals(afterHole, resumed.stored.first().point.ts)
+        assertEquals(1, resumed.stored.map { it.segment }.distinct().size)
     }
 
     @Test
@@ -123,13 +135,13 @@ class FixPipelineTest {
         (0..45).forEach { pipeline.onFix(fix(0.0, it * 3_000L, speed = 0.05f), 3_000L) }
         // A slow start round a bend: out to 16 m, back within the radius at 12 m, then away; the Doppler
         // streak that confirms the resume starts at the 16 m fix, after which the walker is back at 12 m.
-        val east = listOf(5.0, 16.0, 12.0, 20.0, 25.0, 30.0)
+        val east = listOf(5.0, 16.0, 12.0) + (0 until 9).map { 20.0 + 5.0 * it }
         val outcomes = east.mapIndexed { i, e -> pipeline.onFix(fix(e, 138_000L + i * 3_000L, speed = if (i == 0) 0.4f else 1.3f), 3_000L) }
 
-        // Resumed on the 4th fast fix (9 s after the streak began); the release starts at the 5 m fix,
+        // Resumed on the 11th fast fix (30 s after the streak began); the release starts at the 5 m fix,
         // not at the 12 m one inside the streak.
         val resumed = outcomes.first { it.stored.isNotEmpty() }
-        assertEquals(listOf(138_000L, 141_000L, 144_000L, 147_000L, 150_000L), resumed.stored.map { it.point.ts })
+        assertEquals((0 until 12).map { 138_000L + it * 3_000L }, resumed.stored.map { it.point.ts })
     }
 
     // --- Service restart on a recording trip (probable restart on the 2026-10-19 owner trip) -------------
@@ -162,7 +174,7 @@ class FixPipelineTest {
     fun `a restarted recorder resumes on a departure, stored from the stop in a new segment`() {
         val restarted = restarted()
         restarted.onFix(fix(2.0, 3_400_000L, speed = 0f), 3_000L)
-        val walk = (1..5).map { restarted.onFix(fix(4.0 * it, 3_400_000L + it * 3_000L, speed = 1.3f), 3_000L) }
+        val walk = (1..12).map { restarted.onFix(fix(4.0 * it, 3_400_000L + it * 3_000L, speed = 1.3f), 3_000L) }
         val resumed = walk.first { !it.autoPaused }
         // From the first walking fix (4 m, still within the stop's radius, where the confirming streak began).
         assertEquals(3_403_000L, resumed.stored.first().point.ts)

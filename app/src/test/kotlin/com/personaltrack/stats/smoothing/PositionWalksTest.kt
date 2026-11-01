@@ -79,4 +79,21 @@ class PositionWalksTest {
         assertTrue(marks[75])
         assertEquals(false, marks[140])
     }
+
+    @Test
+    fun `a drive away at 6 m s under a frozen still Doppler is marked, a slow drift under a poor accuracy is not`() {
+        // 30 s at rest, then 18 m every 3 s for 15 s at a 4 m accuracy, the Doppler still reading 0.07 m/s.
+        val drive = track(45, 3_000L, speed = { 0.07f }, accuracy = 4f) { t -> if (t < 30.0) 0.0 else 6.0 * (t - 30.0) }
+        val marks = PositionWalks.of(drive)
+        assertTrue((10 until 15).all { marks[it] })
+        assertFalse(marks[3])
+        // The same steps at a 7 m accuracy: noise could draw them, nothing is marked.
+        assertTrue(
+            PositionWalks.of(
+                track(45, 3_000L, speed = {
+                    0.07f
+                }, accuracy = 7f) { t -> if (t < 30.0) 0.0 else 6.0 * (t - 30.0) },
+            ).none { it },
+        )
+    }
 }
