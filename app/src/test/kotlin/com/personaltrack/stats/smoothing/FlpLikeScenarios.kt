@@ -16,7 +16,9 @@ package com.personaltrack.stats.smoothing
  * Since the addition of 2026-10-21 (day trip, [DayTripScenarios]): stop-and-go with short held stops and fixes without
  * speed, a 2-3 Hz walk with a bearing bias, and a pull-away under a confident still Doppler, all at 1 Hz. Since the addition
  * of 2026-10-21 (indoor walk, [IndoorWalkScenarios]): an indoor walk to a locker under a still Doppler (1 Hz and 3 s), and
- * a sweep of the positions under exact zeros (1 Hz).
+ * a sweep of the positions under exact zeros (1 Hz). Since the addition of 2026-11-01 (night, [NightScenarios] and
+ * [ArrivalScenarios]): short indoor Doppler bursts at night and laps of a 30 m circle (1 Hz), false fast fixes at a signal
+ * loss (1 Hz).
  */
 internal object FlpLikeScenarios {
     fun scenarios(): List<Scenario> =
@@ -42,7 +44,7 @@ internal object FlpLikeScenarios {
                 stops = listOf(60.0..100.0),
                 flp = FlpProfile(movingDopplerSigma = 0.15, driving = true),
             ),
-        ) + DayTripScenarios.scenarios() + IndoorWalkScenarios.scenarios()
+        ) + DayTripScenarios.scenarios() + IndoorWalkScenarios.scenarios() + NightScenarios.scenarios() + ArrivalScenarios.scenarios()
 
     /**
      * The owner's second preprod setting (2026-10-15): a fix every 3 s with auto-pause on (bench scenario
@@ -53,7 +55,9 @@ internal object FlpLikeScenarios {
      * wander; the glitch must not resume the pause. Since the scenario addition of 2026-10-20 ([PausedResumeScenarios]):
      * an indoor stop with four Doppler bursts whose speed accuracy exceeds their speed, a car pulling away
      * slowly under a rounded speed accuracy, and a walker leaving a building under a large one. Since the addition of
-     * 2026-10-21 ([StartBearingScenarios]): an indoor start, a placeholder 90.0 bearing at a stop, and two eastward drives.
+     * 2026-10-21 ([StartBearingScenarios]): an indoor start, a placeholder 90.0 bearing at a stop, and two eastward drives. Since
+     * the addition of 2026-11-01 ([NightScenarios], [ArrivalScenarios]): coherent indoor Doppler bursts at night, a coasting
+     * Doppler, a drive away under a frozen still Doppler, garbage Doppler bursts, and a short hole at a car-park arrival.
      */
     fun scenarios3s(): List<Scenario> =
         listOf(
@@ -80,7 +84,7 @@ internal object FlpLikeScenarios {
             ),
             glitchStop(),
         ) + PausedResumeScenarios.scenarios() + StartBearingScenarios.scenarios() + DayTripScenarios.scenarios3s() +
-            IndoorWalkScenarios.scenarios3s()
+            IndoorWalkScenarios.scenarios3s() + NightScenarios.scenarios3s() + ArrivalScenarios.scenarios3s()
 
     private fun glitchStop(): Scenario {
         val stop = WALK_IN_SECONDS.toDouble()..(WALK_IN_SECONDS + GLITCH_STOP_SECONDS).toDouble()
