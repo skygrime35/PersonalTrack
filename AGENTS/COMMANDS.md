@@ -114,6 +114,23 @@ renders every drawn offset over 15 m on an OpenStreetMap background (tiles by z/
 `/home/ubuntu/data/owner-trips/tile-cache`; venv `/home/ubuntu/data/owner-trips/venv`, created with `uv` if missing).
 Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Owner trips".
 
+### Owner-trip regression matrix
+
+```bash
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_matrix.sh <label> [gradle worktree]   # build + every trip x variant + summary
+scripts/eval/run_owner_matrix.sh --compare <labelA> <labelB>                            # B against A, exit 1 on a regression
+python3 scripts/eval/owner_matrix_truth.py propose <cell dir> [--exclude ISO/ISO ...]   # candidate departures for a ground truth
+```
+
+Replays every export of `/home/ubuntu/data/owner-trips/preprod/` under every settings variant its fixes allow (its
+recorded schedule from `schedules/<trip>.txt`, then forced 3 / 7 / 12 s and ultra-precision, each with auto-pause on and
+off, never upsampled) in one JVM (`OwnerTripMatrixTest`, skipped unless `-Powner.matrix`; `OWNER_THREADS` cells at once,
+default 2), then judges each cell with the revised criterion and the private ground truth
+(`/home/ubuntu/data/owner-trips/ground-truth/<trip>.json`: still windows, real departures, walk-ins) and writes
+`/home/ubuntu/data/owner-trips/matrix/<label>/summary.{md,json}`. The gradle worktree is the code replayed (default this
+checkout); the judging scripts always come from the checkout holding the script, so two labels are judged alike. An
+existing label is never overwritten. Same privacy rules as the replay; details in `bench.md`, "Regression matrix".
+
 ## pre-commit
 
 ```bash

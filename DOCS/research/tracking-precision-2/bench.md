@@ -390,6 +390,55 @@ night 3 s with it, 10-21 day 3 s with auto-pause, then 7 s, ultra, 3 s without):
 time 44.20 / 34.72 / 35.26 / 11.37 / 74.25 min (-0.63 / -0.48 / -0.19 / +0.32 / -1.39 % against the reference), distance
 +1.03 / +1.02 / +0.59 / +1.53 / +0.97 % against the Doppler integral, the same figures as the analyses of record.
 
+### Regression matrix
+
+Before a release, every fix is replayed on every owner trip under every setting its fixes can stand for (GPS points are
+GPS points: a fix tuned on one trip at 3 s must not break another at 12 s):
+
+```bash
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_matrix.sh develop-0.25.10               # this checkout's code
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_matrix.sh night-fixes ../PersonalTrack-night-fixes
+scripts/eval/run_owner_matrix.sh --compare develop-0.25.10 night-fixes                     # exit 1 on a regression
+```
+
+**Cells** (`OwnerTripVariants`, test sources): per trip, `ref` (its recorded schedule, fixes as delivered), then forced
+`3s`, `7s`, `12s` (one setting for the whole trip; the fixes resampled to what a fused provider asked for that interval
+delivers: per tick, the delivered fix nearest to it within half an interval, none invented) and `ultra` (ultra-precision,
+fixes as delivered), each with auto-pause on (`-ap`) and off (`-noap`). Never upsampled: a forced interval needs every
+schedule entry in force over the trip at that interval or faster, ultra needs ultra throughout; `matrix.json` and the
+summary list what each trip cannot have. The 2026-10 trips give 42 cells: 10-13 (ultra source) 9; 10-15, 10-19, 10-21
+night and 10-22 (3 s, with ultra from 10-28 on 10-22) 7 each; 10-21 day (3 s, 7 s and ultra) 5, no 3 s and no ultra.
+
+**Limit: stored fixes only.** A GPX export holds the fixes the recorder of the time stored; what it held during an
+auto-pause is gone. A variant can add pauses (auto-pause on over a source recorded without it) but never recover a
+paused stretch: auto-pause off over such a stretch replays a time gap, not the indoor fixes the recorder would have
+stored. Affected (gaps of 2 min or more between stored segments, `source_pauses` in `matrix.json`): 10-15 (7 pauses,
+514 min), 10-19 (8, 1 343 min), 10-21 night (1, 255 min), 10-21 day (3, 203 min, the morning until 12:13 UTC) and 10-22
+(76, 11 777 min, most of both nights); 10-13 (auto-pause off throughout) has none. The `-noap` cells of those trips
+therefore judge the recorder on the stretches the old auto-pause let through (its false resumes included), not on a
+night of indoor fixes; their segment counts include the breaks those gaps force.
+
+**Per cell**: `OwnerTripReplay` (recorder path only, plus `recorder_pairs.csv`: the distance and moving time the finalized
+totals credit each stored pair), the revised criterion items 1-4 (item 5 counted, judged on images), and the ground truth
+of `/home/ubuntu/data/owner-trips/ground-truth/<trip>.json` (private; `scripts/eval/owner_matrix_truth.py`):
+- **still windows** (10-22: both nights, owner asleep): at most 1 min of moving time and 100 m credited over pairs ending
+  inside, and no segment opened inside (judged with auto-pause on only);
+- **real departures** (proposed from the Doppler by `owner_matrix_truth.py propose`: a moving reading after 3 min without
+  one, or the first fix after a recorded pause, followed within 3 min by 100 m of Doppler distance reaching 50 m;
+  checked against the analyses, nights and known home resumes excluded): the first stored fix within 60 s, and 70 % of
+  the delivered fixes' Doppler distance over the next 3 min credited;
+- **walk-ins** (the 10-13 and 10-21 day gym visits: the walk to the locker is real): 80 % of the delivered fixes stored,
+  half the walk's chord credited, no drawn offset over 15 m and 3x accuracy from the walk to 2 min into the stop after it.
+
+**Outputs** (`/home/ubuntu/data/owner-trips/matrix/<label>/`, 700/600): `<trip>/<variant>/replay/` and
+`criterion.{json,md}` per cell, `matrix.json` (cells, runtimes, skipped variants, source pauses), `source.txt` (worktree,
+commit, date), `summary.{json,md}` (one row per cell: items, distance and moving time against the cell's own Doppler
+references and against the trip's `ref` cell, segments, offsets, ground truth). `--compare A B` writes
+`B/compare-A.{json,md}` and flags a cell as regressed when an item or a ground-truth check passes in A and fails in B, a
+distance or moving-time error moves 0.5 point further from its reference, a needle, gap or phantom segment appears,
+segments grow with auto-pause on, or a cell is missing. Same privacy rules as above: the ground truth and every output
+stay under `/home/ubuntu/data/owner-trips/`; reports carry aggregates and UTC times only.
+
 ## Known biases
 
 - **Car = Bay Area freeways, 2020 phones** (Pixel 4 generation). Raw FLP fixes there are already good
