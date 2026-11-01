@@ -31,7 +31,7 @@ from pathlib import Path
 USER_AGENT = "PersonalTrack-gnss-bench/1.0 (personal dev tooling; low volume)"
 
 GOOGLE_MEDIA = (
-    "https://media.githubusercontent.com/media/RoshanBM/Dissertation_Trial/"
+    "https://media.githubusercontent.com/media/RoshanBM/GNSS-Multipath-Detection-for-Reliable-Navigation/"
     "a14f70dc2b31190068e0c1b5edd32529e0511452/GNSS_Multipath_Project/data/01_raw"
 )
 # Every drive with FLP fixes, the urban-edge San Francisco drives with all three phones. The two
