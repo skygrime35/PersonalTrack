@@ -3,7 +3,7 @@ symptom: "Auto-pause resumes indoors while the phone lies still: short segments 
 domain: recording
 status: fixed
 first_seen: 2026-10-15
-last_seen: 2026-10-30
+last_seen: 2026-11-01
 ---
 # False auto-pause resumes indoors
 
@@ -43,6 +43,14 @@ break on the map, distance (+1.2 % on the trip) and moving time (+5 %).
   it) and vetoing the drift streak everywhere: the bursts no longer resume, but a slow pull-away lost the
   metres before its first certain reading, and a walker whose readings stayed uncertain could not resume
   until they recovered (never, if they did not). Refined (below).
+
+- 2026-11-01 (final wave): the 30 s gate cost real departures their start (a car curving out of its space within the
+  stop's radius, the walk to the car before a wait). Releasing every moving fix within the radius broke the held-out 1 Hz
+  walks (heading jitter +16-20 %, frozen or jittering positions under a moving Doppler). Kept: `DepartureStart`, positions
+  must confirm (chord >= half the Doppler integral, > 2x accuracy), and an earlier move before a wait shorter than the
+  pause delay is released only with a confirmed departure after it. A short move alone (under 30 s) still never resumes:
+  the 1 Hz night bursts read 5-12 m accuracy, 10-38 m chords in 6-14 s, only their speed accuracy (0.38-0.95 against
+  0.21-0.30 for real short walks, one phone) separating them.
 
 ## Fix
 `AutoPauseDetector`: while paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS` (8 s): at least

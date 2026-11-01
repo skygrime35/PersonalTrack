@@ -501,6 +501,20 @@ time in `ref`), the 10-13 locker walk is cut whenever auto-pause is on (3 s, 7 s
 at 7 s and 12 s without it (10-13 and 10-21 day), and 11 departures start 60-206 s late or under-credited at 7 s / 12 s
 (and 10-22 10-28 17:31 at 3 s, the ultra stretch resampled).
 
+**Final wave `final-wave`** (2026-11-01, develop 0.25.11 + the final wave, every label re-judged with the final scripts:
+exempt gaps, turn loops): items 1-4 pass in 19 cells (0.25.10: 18, 0.25.11: 18), ground truth 273 of 306 (271, 265),
+needles 0 in every cell; against `develop-0.25.11` no regression. Still failing, by cause: phantom segments in the `-noap`
+cells of 10-15, 10-19 and 10-22 (the old recorder's false resumes replayed without a pause) and in 10-22 12 s with
+auto-pause (night sampling, below); moving time beyond 3 % at 7 s / 12 s and in `-noap` cells (stop edges and post-stop
+drift at sparse cadence against references that count a stop edge whole; 10-22 `-noap` -3 / -8 %, the coast the reference
+counts); night 1 at 12 s with auto-pause (3 segments, 419 m: a 12 s cadence samples 4 bursts in a row and never their
+dips) and night 2 at 7 s (1 segment, 140 m); departures whose first move is a short walk under 30 s before a wait
+(10-27 21:56, 10-28 17:31 and 10-30 21:45 at 3 s: delay 104-134 s, distance credited 1.03-1.17), 10-28 15:59 at 7 s / 12 s
+(0.47 / 0.61), 10-30 21:45 at 7 s (none: 3.5 minutes of parking manoeuvres whose readings and positions are out of phase,
+4 m/s on frozen fixes and 0 m/s on 6 m steps), 10-21 16:58 at 12 s (0.73), 10-15 16:35 at 12 s (0.92, delay 81 s; its
+walk's readings within their speed accuracy), 10-13 16:33 at 7 s / 12 s / ultra and 10-19 17:56 at 12 s (delay 60.1-62.4 s
+for a 60 s limit, credited 0.99-1.04); the gym walk-in at 7 s / 12 s (too few fixes for a position test).
+
 ## Known biases
 
 - **Car = Bay Area freeways, 2020 phones** (Pixel 4 generation). Raw FLP fixes there are already good
