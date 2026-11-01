@@ -11,6 +11,9 @@ bumped together by `scripts/bump.sh`.
 - A departure after an auto-pause is drawn from where the movement began, not from where the 30 s confirmation started: a car
   pulling out of its space (its first 15-40 m at 0.3-3.5 m/s) and the walk to the car before a wait of under 2 minutes are
   kept (owner's 9-day trip: a 15:59 departure credited 0.42-0.49 of its distance -> 0.97).
+- With auto-pause on, a walk indoors that the phone's speed misses (into a climbing gym, to the locker) no longer lets the
+  trip pause in the middle of it and erase its end: the pause comes 2 minutes after the walk ends (at 1-3 s intervals; at
+  7 s and 12 s there are too few positions to see such a walk).
 
 ## [0.25.11] - 2026-11-01
 ### Fixed
