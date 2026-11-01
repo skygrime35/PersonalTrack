@@ -554,3 +554,11 @@ scenario addition (`bench.md`, 2026-11-01).
    155 fixes, all in that coast; laps of a 30 m circle at 3-4 m sweep past the extent and keep their distance. Bench: decision
    0.9903 against step 1 (every real cell 1.0000), coasting stop +198.3 -> -1.2 %, moving time +302 -> -3.6 %; laps
    identical. Owner 9-day trip as stored: -1.11 km, -18.7 min (the coast); the recorder replay no longer reaches it after 1.
+
+3. **A drive away under a frozen still Doppler is a walk the positions show, beyond walking speed** (`PositionWalks`, fast
+   steps). On 2026-10-23 the first 99 m of a drive read 0.05-0.1 m/s under a 0.1 m/s speed accuracy while 3.7-4.5 m fixes
+   stepped 14-27 m every 3 s; the zero-velocity update held the line at the car park and cut 79 m. Three or more consecutive
+   steps, each over 3x the accuracy of its two fixes at 5 m or better, under still readings, each farther from the run's first
+   fix: those readings are dropped like a position walk's, and the regime follows the fixes' own speed (`ProcessNoise`). On
+   the six owner trips only that run qualifies. Bench: decision 0.9942 against step 2 (every real cell 1.0000), the frozen
+   drive-away distance -5.5 -> -0.6 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; guards identical.

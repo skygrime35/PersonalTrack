@@ -16,6 +16,8 @@ bumped together by `scripts/bump.sh`.
 - A speed reading the positions contradict for minutes (the phone reporting 1-1.3 m/s with high confidence while its
   position stays put) no longer draws loops nor counts distance and moving time (owner's trip: a 20-minute "walk" at home,
   1.2 km and 19 minutes, removed).
+- A drive whose first seconds the phone still reports as standing (speed frozen near 0 while the positions move 15-25 m every
+  3 s) is no longer cut at its start (owner's trip: 79 m missing at a car park).
 
 ## [0.25.10] - 2026-10-22
 ### Fixed

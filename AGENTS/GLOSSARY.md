@@ -404,6 +404,11 @@ chord or faster than 2.5 m/s. The positions then override the Doppler: its fixes
 fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's climbing-gym visits); an exact 0 is its own
 standstill assertion, which the positions do not override (indoor sweeps of 25-90 m at home read 0 at every fix).
 
+**Fast position steps** (since 2026-11-01) — `PositionWalks.markFastSteps`: three or more consecutive steps, each longer
+than 3x the accuracy of its two fixes (5 m or better), under still Doppler readings, each farther from the run's first fix.
+Marked like a position walk (a drive away under a frozen still Doppler); `ProcessNoise` then takes the regime from the fixes'
+speed.
+
 **Coasting speed** (since 2026-11-01) — `stats/smoothing/CoastingSpeed.kt`: 120 s or more of confident Doppler readings
 (at least 0.5 m/s, over their own speed accuracy) whose fixes stay within max(10 m, 1.5x their median accuracy) of their mean
 while the speed integrates 5 times that extent. The mirror of a position walk: the readings become zero-velocity updates

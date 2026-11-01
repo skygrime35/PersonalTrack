@@ -33,6 +33,15 @@ import kotlin.math.hypot
  *   of the bench's harsh dense indoor stop pass now and then).
  *
  * Its fixes are every fix of a qualifying window.
+ *
+ * **Beyond walking speed** (since 2026-11-01): a drive away whose Doppler stays frozen at a confident standstill. On the
+ * owner's 2026-10-23 drive the first 99 m read 0.05-0.1 m/s under a 0.1 m/s speed accuracy while the fixes (3.7-4.5 m)
+ * stepped 14-27 m every 3 s straight away from the car park: the zero-velocity update held the line there and cut 79 m.
+ * At least [FAST_MIN_STEPS] consecutive steps, each longer than [FAST_STEP_ACCURACY_FACTOR] times the accuracy of its two
+ * fixes, every fix at [FAST_MAX_ACCURACY_METERS] or better and reading under
+ * [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS], each fix farther from the first one than the previous: those fixes are
+ * marked too. On the six owner trips that run is the only one (at 4 m it would miss the 4.5 m step; nothing else qualifies
+ * at 5 m).
  */
 internal object PositionWalks {
     const val WINDOW_MILLIS = 20_000L
@@ -41,6 +50,9 @@ internal object PositionWalks {
     const val MIN_STRAIGHTNESS = 0.7
     const val MAX_STEP_SHARE = 0.4
     const val NOISE_SIGMAS = 2.0
+    const val FAST_MIN_STEPS = 3
+    const val FAST_STEP_ACCURACY_FACTOR = 3.0
+    const val FAST_MAX_ACCURACY_METERS = 5.0
 
     /** Writes into [out] (entry 0 = [from]) whether each point of `[from, until)` belongs to a walk the positions show. */
     fun mark(
@@ -50,6 +62,7 @@ internal object PositionWalks {
         out: BooleanArray,
     ) {
         out.fill(false, 0, until - from)
+        markFastSteps(points, from, until, out)
         val counts = Counts(points, from, until)
         var end = from
         for (start in from until until) {
@@ -58,6 +71,48 @@ internal object PositionWalks {
             if (points[end].ts - points[start].ts < WINDOW_MILLIS) return
             if (isWalk(points, start, end, counts)) out.fill(true, start - from, end - from + 1)
         }
+    }
+
+    /** Marks the runs of fast steps under a still Doppler (see the class doc, beyond walking speed). */
+    private fun markFastSteps(
+        points: List<TrackPointEntity>,
+        from: Int,
+        until: Int,
+        out: BooleanArray,
+    ) {
+        var start = from
+        while (start < until - FAST_MIN_STEPS) {
+            var end = start
+            while (end + 1 < until && isFastStep(points, start, end, end + 1)) end++
+            if (end - start >= FAST_MIN_STEPS) {
+                out.fill(true, start - from, end - from + 1)
+                start = end
+            } else {
+                start++
+            }
+        }
+    }
+
+    /** The step from [a] to [b] continues a run of fast steps begun at [first]. */
+    private fun isFastStep(
+        points: List<TrackPointEntity>,
+        first: Int,
+        a: Int,
+        b: Int,
+    ): Boolean {
+        val p = points[a]
+        val q = points[b]
+        if (q.segment != p.segment || q.ts - p.ts !in 1..SmoothingModel.MAX_GAP_MILLIS || !readsStill(p) || !readsStill(q)) return false
+        val worst = maxOf(accuracyOf(p), accuracyOf(q))
+        if (worst > FAST_MAX_ACCURACY_METERS) return false
+        if (Geo.haversineMeters(p.lat, p.lon, q.lat, q.lon) <= FAST_STEP_ACCURACY_FACTOR * worst) return false
+        val origin = points[first]
+        return Geo.haversineMeters(origin.lat, origin.lon, q.lat, q.lon) > Geo.haversineMeters(origin.lat, origin.lon, p.lat, p.lon)
+    }
+
+    private fun readsStill(point: TrackPointEntity): Boolean {
+        val speed = point.speedMps ?: return false
+        return speed.isFinite() && speed < SmoothingModel.LOW_SPEED_LINEARIZATION_MPS
     }
 
     /** Walk marks of every point of [points], for the totals ([SmoothedTotals.restingPairs]). */

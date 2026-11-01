@@ -814,3 +814,11 @@ accuracy) of their mean while the speed integrates 5x that extent mark 155 fixes
 
 Owner trips after 2a: recorder replays identical to step 1 on all six (the coast now lies inside a pause); the 9-day trip as
 stored (the app's view of the existing trip) 193.89 -> 192.77 km, 486.4 -> 467.6 min (the coast's 1.1 km and 18.7 min).
+
+Item 3, a drive away under a frozen still Doppler (seg 20: 99 m at 14-27 m per 3 s, readings 0.05-0.1 m/s under 0.1, fixes
+3.7-4.5 m). Mirror over the six trips: runs of 3 or more steps over 3x the accuracy at 5 m or better under still readings,
+monotonic away from the first fix: one run, seg 20 (at 4 m: none, the run's 4.5 m step is missed).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 3a | `PositionWalks` marks such runs (readings dropped, never Doppler-still); `ProcessNoise` takes the regime from the fixes' speed on a marked fix | 0.9942 against step 2 (TUNING 1.0000, SYNTHETIC 0.9806; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261101T111014Z-it3-frozen-drive`): frozen drive-away distance -5.50 -> -0.64 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; every real case, the locker walks, the pull-away and the laps identical |
