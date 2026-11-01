@@ -545,3 +545,12 @@ scenario addition (`bench.md`, 2026-11-01).
    11-34 m on the 9-day trip) is no longer stored, and the walk before a drive is cut when its Doppler dips under 1 m/s without
    reaching exact 0 (`TODO.md` §8). Rejected: the speed-and-bearing integral test (see above); extending the departure back over
    moving fixes within the radius (TUNING walk 1 s heading jitter +16 %, hard constraint).
+
+2. **A speed the positions deny is no movement** (`stats/smoothing/CoastingSpeed`, the mirror of `PositionWalks`). At 06:25
+   the phone coasted 20 minutes at 1.33 -> 1.02 m/s under a 0.03-0.06 m/s speed accuracy while its fixes stayed within 24 m
+   at a 31-45 m accuracy. Over 2 minutes or more of confident readings (at least 0.5 m/s, over their own accuracy), fixes
+   within max(10 m, 1.5x their median accuracy) of their mean while the speed integrates 5 times that extent: the readings
+   become zero-velocity updates (`RunInputs.coasting`, hence Doppler-still) and the pairs rest. On the six owner trips it marks
+   155 fixes, all in that coast; laps of a 30 m circle at 3-4 m sweep past the extent and keep their distance. Bench: decision
+   0.9903 against step 1 (every real cell 1.0000), coasting stop +198.3 -> -1.2 %, moving time +302 -> -3.6 %; laps
+   identical. Owner 9-day trip as stored: -1.11 km, -18.7 min (the coast); the recorder replay no longer reaches it after 1.

@@ -803,3 +803,14 @@ reference), criterion items 3 and 4 now PASS. Departures outside the nights: eve
 (garbage readings, false), seg 30 / 33 / 84-85 / 88 / 89 (home or late night, uncertain or garbage readings, probably false),
 and six short moves between two pauses of 11-34 m in under 30 s (seg 39, 41, 42, 47, 81, 87); four departures start 46-165 s
 later, their first 20-30 m of walk at 0.5-1 m/s cut (10-28 06:06, 15:59, 17:31, 20:51). Open in `TODO.md` §8.
+
+Item 2, a speed the positions deny (seg 79: 20 minutes at 1.33 -> 1.02 m/s, speed accuracy 0.03-0.06, fixes within 24 m at
+31-45 m). Mirror over the six trips: windows of 120 s of confident readings whose fixes stay within max(10 m, 1.5x median
+accuracy) of their mean while the speed integrates 5x that extent mark 155 fixes, all in seg 79 (72 with a 30 m floor).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 2a | `CoastingSpeed`: such fixes read a zero velocity (Doppler-still), their pairs rest | 0.9903 against step 1 (TUNING 1.0000, SYNTHETIC 0.9675; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261101T105321Z-it2-coasting`): coasting stop distance +198.3 -> -1.2 %, moving time +302 -> -3.6 %, cross p95 154.6 -> 3.8 m; laps identical (-0.45 %); every real case identical |
+
+Owner trips after 2a: recorder replays identical to step 1 on all six (the coast now lies inside a pause); the 9-day trip as
+stored (the app's view of the existing trip) 193.89 -> 192.77 km, 486.4 -> 467.6 min (the coast's 1.1 km and 18.7 min).

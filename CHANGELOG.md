@@ -13,6 +13,9 @@ bumped together by `scripts/bump.sh`.
   home, 44 segments, 10.5 km and 130 minutes of moving time -> none). A departure from a pause is now confirmed over 30 s
   instead of 8 s (the trace keeps the whole departure); a move between two pauses that ends within 30 s and 30 m is no longer
   recorded.
+- A speed reading the positions contradict for minutes (the phone reporting 1-1.3 m/s with high confidence while its
+  position stays put) no longer draws loops nor counts distance and moving time (owner's trip: a 20-minute "walk" at home,
+  1.2 km and 19 minutes, removed).
 
 ## [0.25.10] - 2026-10-22
 ### Fixed

@@ -68,6 +68,9 @@ internal class RunInputs(capacity: Int) {
      *  [longStill], and its Doppler reading is no measurement ([VELOCITY_NONE]). */
     val positionWalk = BooleanArray(capacity)
 
+    /** In a coast the positions deny ([CoastingSpeed]): its reading is a zero-velocity update, hence [dopplerStill]. */
+    val coasting = BooleanArray(capacity)
+
     /** Each point's timestamp, ms. */
     val timestamp = LongArray(capacity)
 
@@ -131,6 +134,12 @@ internal class RunInputs(capacity: Int) {
             if (!stationaryBridge[k]) continue
             for (end in k - 1..k) speedVariance[end] = min(speedVariance[end], STILL_SPEED_VARIANCE)
         }
+        for (k in 0 until length) {
+            if (!coasting[k]) continue
+            velocityKind[k] = VELOCITY_SPEED_ONLY
+            speed[k] = 0.0
+            speedVariance[k] = STILL_SPEED_VARIANCE
+        }
         markDopplerStill()
         for (k in 0 until length) {
             if (positionWalk[k]) dopplerStill[k] = false
@@ -184,6 +193,7 @@ internal class RunInputs(capacity: Int) {
         }
         markRunEndJumps()
         PositionWalks.mark(points, from, from + length, positionWalk)
+        CoastingSpeed.mark(points, from, from + length, coasting)
     }
 
     /**
