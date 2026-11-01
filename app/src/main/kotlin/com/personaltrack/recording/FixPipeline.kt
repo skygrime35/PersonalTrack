@@ -80,7 +80,7 @@ class FixPipeline(
             return Outcome(display, true, if (justPaused) autoPause.anchorTimestampMillis else null, emptyList())
         }
 
-        val released = if (justResumed) departure() else emptyList()
+        val released = if (justResumed) departure(fix.ts, intervalMillis) else emptyList()
         held.clear()
         val stored = (released + fix).mapNotNull { processor.process(it, intervalMillis) }
         return Outcome(display, false, null, stored)
@@ -97,30 +97,45 @@ class FixPipeline(
     }
 
     private fun hold(fix: TrackPointProcessor.RawFix) {
-        held.addLast(HeldFix(fix, autoPause.isWithinDriftRadius(fix.lat, fix.lon, fix.accuracyMeters)))
+        held.addLast(HeldFix(fix, fix.speedMps != null && autoPause.isWithinDriftRadius(fix.lat, fix.lon, fix.accuracyMeters)))
         if (held.size > MAX_HELD_FIXES) held.removeFirst()
     }
 
     /**
      * The held fixes from the departure on: from the last one still within the stop's drift radius
      * (inclusive, so the new run starts at the stop itself) up to the first fix of the streak that
-     * confirmed the resume ([AutoPauseDetector.departureStartMillis]: since the confirmation takes 8 s, a
+     * confirmed the resume ([AutoPauseDetector.departureStartMillis]: since the confirmation takes 30 s, a
      * walker leaving slowly or round a bend can be back within the radius in the meantime, and the
      * departure must not start there); all of them when none is. Starting instead from the last held fix
      * reading a still Doppler when none is within the radius was tried and rejected (2026-10-15): real
      * walkers' Doppler reads under 0.5 m/s as they set off, and the bench's Hervanta walks lost the start
      * of their departures. The pause resumes only once movement is confirmed (see [AutoPauseDetector], over
-     * 8 s since 2026-10-15),
-     * and 0.21.0 stored nothing before that confirmation: the walk or drive from the stop to the
-     * resuming fix (about 100 m for a car pulling away at the default 7 s interval, in the
+     * 8 s since 2026-10-15, 30 s since 2026-11-01), and 0.21.0 stored nothing before that confirmation: the walk
+     * or drive from the stop to the resuming fix (about 100 m for a car pulling away at the default 7 s interval, in the
      * `TraceContinuityTest` replay) was missing from the trace and from the distance. The segment
      * boundary stays where the pause was (the gap from the last stored fix before the pause is minutes
      * long), so pause semantics are unchanged; the departure itself now counts as distance and moving
      * time, as any travel does.
+     *
+     * Never across a hole (a gap over [TrackPointProcessor.segmentGapMillis] up to the resuming fix at [resumeTs]): a fix
+     * still at the stop before the hole would be stored alone, a one-point segment with a dashed join on each side (a
+     * night's last paused fix released hours later by the morning's departure, 2026-11-01). The departure then starts after
+     * the last hole. A held fix without a speed reading is never at the stop: a network fix far off (65 m accuracy, 91 m
+     * from the stop) lies within its own widened radius, and a car's departure confirmed 30 s into the drive started
+     * there, 80 m into it (owner's 2026-10-27 drive). Extending the departure back over the fixes within the radius that
+     * already read a moving Doppler (a slow walker confirmed by a later streak loses the walk inside the radius: 14 m of the
+     * owner's 2026-10-21 departure) was tried and rejected: the held-out frozen-position walk at 1 s drew 16 % more heading
+     * jitter (`improvement-loop.md`, 2026-11-01, step 1d).
      */
-    private fun departure(): List<TrackPointProcessor.RawFix> {
+    private fun departure(
+        resumeTs: Long,
+        intervalMillis: Long,
+    ): List<TrackPointProcessor.RawFix> {
+        val gap = TrackPointProcessor.segmentGapMillis(intervalMillis)
+        if (held.isEmpty() || resumeTs - held.last().fix.ts > gap) return emptyList()
         val since = autoPause.departureStartMillis
-        val start = held.indexOfLast { it.atStop && it.fix.ts <= since }.coerceAtLeast(0)
+        val afterHole = (1 until held.size).lastOrNull { held[it].fix.ts - held[it - 1].fix.ts > gap } ?: 0
+        val start = maxOf(held.indexOfLast { it.atStop && it.fix.ts <= since }, afterHole)
         return held.drop(start).map { it.fix }
     }
 
@@ -159,9 +174,10 @@ class FixPipeline(
     )
 
     companion object {
-        /** Held-back fixes kept while paused: 2 min at 1 s, 14 min at 7 s, far more than a departure
-         *  takes to confirm (8 s and three fixes by Doppler, about 20-50 s by drift at a slow walk). */
-        const val MAX_HELD_FIXES = 120
+        /** Held-back fixes kept while paused: 10 min at 1 s, 70 min at 7 s, far more than a departure takes to
+         *  confirm (30 s since 2026-11-01, longer for a walker whose Doppler dips, or a walk to a car that waits
+         *  before driving off: 120 fixes, 2 min at 1 s, could drop the start of such a departure). */
+        const val MAX_HELD_FIXES = 600
 
         /** Gap since the last stored point past which a restarted service starts paused ([resumeAfterRestart]):
          *  the detector's own pause delay. */

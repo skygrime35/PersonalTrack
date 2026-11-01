@@ -62,21 +62,25 @@ its own accuracy, purged back to that first point since 2026-10-21). `recording/
 `DOPPLER_RESUME_MPS = 1.0` over a median of `SPEED_WINDOW_SIZE = 5` speeds; before a pause, a re-anchor
 needs `DOPPLER_RESUME_STREAK = 2` fixes over 1 m/s, 2 fixes in the band past the radius
 (`DRIFT_RESUME_STREAK = 2`) or one past twice the radius. **Resume confirmation** (since 2026-10-15):
-once paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS = 8_000L`, either at least
+once paused, a resume needs a streak lasting `RESUME_CONFIRM_MILLIS` (8 s, 30 s since 2026-11-01), either at least
 `PAUSED_DOPPLER_RESUME_STREAK = 3` consecutive fixes over 1 m/s, or consecutive fixes past the radius, none
 reading a still Doppler (its own under 0.5 m/s, or the median), at least 2 of them past twice the radius: a
-duration, so the same at every interval, longer than the provider's indoor glitches (2-3 fixes at 3 s).
+duration, so the same at every interval, longer than the provider's indoor glitches (2-3 fixes at 3 s). Since 2026-11-01
+an exact-zero reading within `WALKING_DIP_MILLIS = 12_000L` of the streak's last counted fix neither counts nor breaks it,
+and a Doppler resume also needs a **confirmed displacement** (`recording/RecentFixes.kt`): the fixes since its run began
+moved past max(15 m, twice their median accuracy) at a median accuracy of `PAUSED_DOPPLER_MAX_ACCURACY_METERS = 20.0` or
+better; before a pause a Doppler re-anchor needs the same displacement over `REANCHOR_WINDOW_MILLIS = 20_000L`.
 **Uncertain Doppler reading** (since 2026-10-20): while paused, a fix whose speed is at or under its own
 reported speed accuracy (`speedMps <= speedAccuracyMps`; unchanged when the accuracy is null). It does not
 count toward the Doppler streak (nor break it), vetoes the drift streak within twice the radius like a still
-reading, and past twice the radius still counts, the drift streak then lasting
-`UNCERTAIN_RESUME_CONFIRM_MILLIS = 16_000L`.
+reading, and past twice the radius still counts (until 2026-11-01 the drift streak then lasted 16 s).
 
 **Departure** — the fixes received during an auto-pause from the last one still within the stop's
 drift radius (`AutoPauseDetector.isWithinDriftRadius`) at or before the first fix of the streak that
 confirmed the resume (`AutoPauseDetector.departureStartMillis`; for a Doppler resume, the first fix of its run
 of readings over 1 m/s, uncertain ones included), up to the fix that confirms it.
-`FixPipeline` holds back the last `MAX_HELD_FIXES = 120` paused fixes and stores the departure first on
+`FixPipeline` holds back the last `MAX_HELD_FIXES = 600` paused fixes (120 until 2026-11-01; never released across a hole,
+a held fix without speed never at the stop) and stores the departure first on
 resume, in the new segment, so the trace leaves from the stop instead of starting at the confirming
 fix (0.21.0 lost about 100 m there for a car pulling away at 7 s).
 

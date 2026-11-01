@@ -41,15 +41,26 @@ import com.personaltrack.core.Geo
  * Before the pause the reactive rules stay: they only re-anchor, i.e. postpone a pause, and a stricter
  * re-anchor would pause stop-and-go traffic between short moves.
  *
+ * **A paused departure must be sustained and the positions must confirm it** (since 2026-11-01). Asleep at home, the
+ * owner's phone read Doppler bursts of 1-4 m/s at a confident speed accuracy for 9-30 s while its fused positions moved
+ * with them (the provider integrates its own velocity, so speed and positions agree over such a burst) by 30-90 m at an
+ * indoor accuracy of 15-50 m, then stopped or jumped back: 44 resumes over two nights. The confirmation therefore lasts
+ * [RESUME_CONFIRM_MILLIS] (30 s: the bursts end sooner, a real departure goes on), and a Doppler resume also needs the
+ * fixes since the start of its run of fast readings to have moved past max(drift threshold, twice their median accuracy)
+ * at a median accuracy of [PAUSED_DOPPLER_MAX_ACCURACY_METERS] or better ([RecentFixes.confirmsMovement]): a phantom run
+ * lasting 30 s or more (a 37 s "drive" at 20-95 m, a 20-minute circle at 35 m) is drawn by indoor fixes. The same
+ * displacement test, over the last [REANCHOR_WINDOW_MILLIS], gates the Doppler re-anchor before a pause: 1-5 s bursts every minute or two kept an unpaused detector from ever pausing at 1 Hz. The
+ * drift paths keep their own position evidence.
+ *
  * **While paused, a Doppler reading within its own accuracy is no evidence of movement** (since 2026-10-20).
  * Indoors the provider also reads bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, past the 8 s confirmation,
  * each with a speed accuracy of 2.7-7.6 m/s, i.e. at or above the speed it qualifies; a real trip resumed
  * four times at home on them. A paused fix whose `speedMps <= speedAccuracyMps` ([onFix]'s speedAccuracyMps;
  * nothing changes when it is null) is *uncertain*: it does not count toward the Doppler streak (neither does
  * it break it), within twice the radius it vetoes the drift streak like a still reading, and past twice the
- * radius it still counts toward the drift streak, which must then last [UNCERTAIN_RESUME_CONFIRM_MILLIS]: a
- * walker leaving a building under a large rounded speed accuracy (1.5-1.9 m/s at 1.2 m/s) must still resume
- * on the drift, while a burst whose positions jump 15-35 m and come back cannot stay that far that long. The
+ * radius it still counts toward the drift streak: a walker leaving a building under a large rounded speed
+ * accuracy (1.5-1.9 m/s at 1.2 m/s) must still resume on the drift, while a burst whose positions jump 15-35 m
+ * and come back cannot stay that far for the confirmation. The
  * departure of a Doppler resume starts at the first fix of the run of readings over [DOPPLER_RESUME_MPS],
  * uncertain ones included: a car pulling away under a rounded accuracy keeps its first metres.
  *
@@ -77,16 +88,18 @@ class AutoPauseDetector(
     private var anchorTs: Long = 0L
     private var highSpeedStreak: Int = 0
     private var highSpeedSinceTs: Long = 0L
+    private var lastHighSpeedTs: Long = 0L
 
     /** First fix of the current run of readings over [DOPPLER_RESUME_MPS], certain or not (see the class doc). */
     private var fastRunSinceTs: Long = 0L
     private var fastRun: Boolean = false
     private var driftStreak: Int = 0
     private var departureSinceTs: Long = 0L
+    private var lastDepartureTs: Long = 0L
     private var departureFixes: Int = 0
     private var departureBeyondBand: Int = 0
-    private var departureUncertain: Boolean = false
     private val recentSpeedsMps = ArrayDeque<Double>()
+    private val recent = RecentFixes()
 
     var isPaused: Boolean = false
         private set
@@ -113,6 +126,7 @@ class AutoPauseDetector(
         speedAccuracyMps: Float? = null,
     ): Boolean {
         recordSpeedSample(speedMps)
+        recent.add(lat, lon, ts, accuracyMeters)
 
         val lastLat = anchorLat
         val lastLon = anchorLon
@@ -135,15 +149,22 @@ class AutoPauseDetector(
 
         driftStreak = if (ambiguousMovement) driftStreak + 1 else 0
         val uncertain = isPaused && speedMps != null && speedAccuracyMps != null && speedMps <= speedAccuracyMps
-        countHighSpeed(speedMps, uncertain, ts)
+        val dip = isPaused && speedMps == 0f
+        countHighSpeed(speedMps, uncertain, dip, ts)
         val stillFix = speedMps != null && speedMps < DOPPLER_STATIONARY_MPS
         val vetoed = stillFix || (uncertain && drift < ambiguousBandUpperBound)
-        countDeparture(drift > adaptiveDriftThreshold && !stationaryByDoppler && !vetoed, drift >= ambiguousBandUpperBound, ts, uncertain)
+        countDeparture(
+            drift > adaptiveDriftThreshold && !stationaryByDoppler && !vetoed,
+            drift >= ambiguousBandUpperBound,
+            dip && drift > adaptiveDriftThreshold,
+            ts,
+        )
         val resumes =
             if (isPaused) {
                 confirmedDepartureSince(ts)?.also { departureStartMillis = it } != null
             } else {
-                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK || highSpeedStreak >= DOPPLER_RESUME_STREAK
+                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK ||
+                    (highSpeedStreak >= DOPPLER_RESUME_STREAK && recent.confirmsMovement(ts - REANCHOR_WINDOW_MILLIS, driftThresholdMeters))
             }
 
         if (resumes) {
@@ -193,18 +214,20 @@ class AutoPauseDetector(
         driftStreak = 0
         departureFixes = 0
         departureBeyondBand = 0
-        departureUncertain = false
         recentSpeedsMps.clear()
+        recent.clear()
     }
 
     /** The Doppler streak: consecutive readings over [DOPPLER_RESUME_MPS], of which only the [uncertain] ones
-     *  (paused, within their own accuracy) do not count. */
+     *  (paused, within their own accuracy) do not count, and a paused walking [dip] (see [isWalkingDip]) does not break. */
     private fun countHighSpeed(
         speedMps: Float?,
         uncertain: Boolean,
+        dip: Boolean,
         ts: Long,
     ) {
         if (speedMps == null || speedMps <= DOPPLER_RESUME_MPS) {
+            if (highSpeedStreak > 0 && isWalkingDip(dip, ts, lastHighSpeedTs)) return
             highSpeedStreak = 0
             fastRun = false
             return
@@ -214,35 +237,49 @@ class AutoPauseDetector(
         if (uncertain) return
         if (highSpeedStreak == 0) highSpeedSinceTs = ts
         highSpeedStreak++
+        lastHighSpeedTs = ts
     }
 
-    /** The paused departure streak: consecutive fixes past the drift radius that no still Doppler vetoes. */
+    /** The paused departure streak: consecutive fixes past the drift radius that no still Doppler vetoes, a walking
+     *  dip past the radius ([dipPastRadius], see [isWalkingDip]) neither counting nor breaking it. */
     private fun countDeparture(
         pastRadius: Boolean,
         pastBand: Boolean,
+        dipPastRadius: Boolean,
         ts: Long,
-        uncertain: Boolean,
     ) {
+        if (departureFixes > 0 && isWalkingDip(dipPastRadius, ts, lastDepartureTs)) return
         if (!pastRadius) {
             departureFixes = 0
             departureBeyondBand = 0
-            departureUncertain = false
             return
         }
         if (departureFixes == 0) departureSinceTs = ts
         departureFixes++
         if (pastBand) departureBeyondBand++
-        if (uncertain) departureUncertain = true
+        lastDepartureTs = ts
     }
 
-    /** While paused, movement confirmed over [RESUME_CONFIRM_MILLIS] by the Doppler or by the drift (over
-     *  [UNCERTAIN_RESUME_CONFIRM_MILLIS] for a drift streak holding an uncertain reading): the first fix of the
-     *  confirming streak (the earlier one when both confirm; for the Doppler, of its run of fast readings), or
-     *  null. */
+    /**
+     * A paused exact-zero reading within [WALKING_DIP_MILLIS] of the streak's last counted fix: the fused provider's
+     * walking Doppler drops to exactly 0 for 1-11 s, which would otherwise restart a 30 s confirmation over and over.
+     * Exact zeros only: the indoor bursts of the owner's nights were separated by readings of 0.05-0.3 m/s, never by
+     * an exact 0 (none among 14 212 night fixes), so they still break the streaks.
+     */
+    private fun isWalkingDip(
+        dip: Boolean,
+        ts: Long,
+        lastCountedTs: Long,
+    ): Boolean = dip && ts - lastCountedTs <= WALKING_DIP_MILLIS
+
+    /** While paused, movement confirmed over [RESUME_CONFIRM_MILLIS] by the Doppler (the fixes moved since its run
+     *  began) or by the drift: the first fix of the confirming streak (the earlier one when both confirm; for the
+     *  Doppler, of its run of fast readings), or null. */
     private fun confirmedDepartureSince(ts: Long): Long? {
-        val byDoppler = highSpeedStreak >= PAUSED_DOPPLER_RESUME_STREAK && ts - highSpeedSinceTs >= RESUME_CONFIRM_MILLIS
-        val driftConfirm = if (departureUncertain) UNCERTAIN_RESUME_CONFIRM_MILLIS else RESUME_CONFIRM_MILLIS
-        val byDrift = departureBeyondBand >= DRIFT_RESUME_STREAK && ts - departureSinceTs >= driftConfirm
+        val byDoppler =
+            highSpeedStreak >= PAUSED_DOPPLER_RESUME_STREAK && ts - highSpeedSinceTs >= RESUME_CONFIRM_MILLIS &&
+                recent.confirmsMovement(fastRunSinceTs, driftThresholdMeters, PAUSED_DOPPLER_MAX_ACCURACY_METERS)
+        val byDrift = departureBeyondBand >= DRIFT_RESUME_STREAK && ts - departureSinceTs >= RESUME_CONFIRM_MILLIS
         return when {
             byDoppler && byDrift -> minOf(fastRunSinceTs, departureSinceTs)
             byDoppler -> fastRunSinceTs
@@ -277,7 +314,6 @@ class AutoPauseDetector(
         driftStreak = 0
         departureFixes = 0
         departureBeyondBand = 0
-        departureUncertain = false
         isPaused = false
     }
 
@@ -312,13 +348,20 @@ class AutoPauseDetector(
         const val AMBIGUOUS_BAND_MULTIPLIER = 2.0
         const val DRIFT_RESUME_STREAK = 2
 
-        /** While paused, how long a Doppler or drift streak must last to resume (see the class doc). */
-        const val RESUME_CONFIRM_MILLIS = 8_000L
+        /** While paused, how long a Doppler or drift streak must last to resume (see the class doc; 8 s until 2026-11-01). */
+        const val RESUME_CONFIRM_MILLIS = 30_000L
+
+        /** Before a pause, the window over which the fixes must confirm a Doppler re-anchor (see the class doc). */
+        const val REANCHOR_WINDOW_MILLIS = 20_000L
+
+        /** While paused, the median accuracy over which fixes cannot confirm a Doppler resume (see the class doc): the
+         *  owner's night bursts carried 15-50 m indoors, every real Doppler departure of six trips 10.1 m at most. */
+        const val PAUSED_DOPPLER_MAX_ACCURACY_METERS = 20.0
+
+        /** Longest exact-zero walking dip that does not break a paused streak ([isWalkingDip]): the FLP dips last 1-11 s. */
+        const val WALKING_DIP_MILLIS = 12_000L
 
         /** While paused, the fewest fixes over [DOPPLER_RESUME_MPS] a Doppler resume needs. */
         const val PAUSED_DOPPLER_RESUME_STREAK = 3
-
-        /** While paused, how long a drift streak holding an uncertain Doppler reading must last (see the class doc). */
-        const val UNCERTAIN_RESUME_CONFIRM_MILLIS = 16_000L
     }
 }

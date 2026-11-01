@@ -248,6 +248,13 @@ _(empty)_
   weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
+- [ ] **Short moves between two pauses and slow starts are not recorded since the 30 s confirmation** (2026-11-01,
+  `improvement-loop.md`, "Nights at home, departures and arrivals", item 1): a paused departure is confirmed over 30 s, so a
+  move that ends within 30 s and 30 m (six of 11-34 m on the owner's 9-day trip, between two pauses) is no longer stored, and
+  a walk to a car whose Doppler dips under 1 m/s without exact zeros loses its first 20-30 m (four departures, 46-165 s later).
+  Extending the release back over moving fixes within the radius broke the real 1 Hz walks (heading jitter +16-20 %). Needs a
+  release rule judged on the held fixes' own geometry (a straight run of steps) rather than on the confirming streak.
+
 - [ ] **A long indoor stop collapses to the mean of its drift** (2026-10-21, `improvement-loop.md`, "A walk under a still
   Doppler"): the walk into a climbing gym is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse
   to one point, 15-20 m from where the fixes sit at some moments (10-13 15:57 19.7 m, 10-21 16:45 18.3 m), the same as at
