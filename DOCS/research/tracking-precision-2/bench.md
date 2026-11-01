@@ -336,6 +336,60 @@ directories (comma-separated).
   -49 % (walk) at 7 s; `rendered_corner_max_m` within 0.45 m of `corner_max_m` in every case; the
   composite's six metrics identical to the before run (they read the full line).
 
+## Owner trips
+
+The owner's own preprod trips are the bench's field check: real fused-provider fixes with no truth, judged against
+references read off their own Doppler. One command replays a trip exported from the app as GPX:
+
+```bash
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh /home/ubuntu/data/owner-trips/preprod/<trip>.gpx \
+    /home/ubuntu/data/owner-trips/analysis/<name> [/home/ubuntu/data/owner-trips/schedules/<trip>.txt]
+```
+
+**Privacy.** The exports, the schedules, every replay output and every image stay under
+`/home/ubuntu/data/owner-trips/` (directories 700, files 600), never in the repository; `run_owner_trip.sh` and
+`OwnerTripReplayTest` refuse an output path inside it. Commits, docs and reports carry aggregates only (distances, times,
+counts, offsets in metres, UTC times): never a coordinate, an address or a place name read off a map, and images are
+looked at, not committed. OSM tiles are fetched by z/x/y only, with an identifying User-Agent, and cached.
+
+**What is replayed** (`OwnerTripReplay`, test sources): the GPX parsed with every `pt:` / `gpxtpx:` extension
+(`OwnerTripGpx`, one `segment` per `<trkseg>`), then (a) **stored**: the trip as the app shows it now
+(`TrackPresenter`, `SmoothedTotals` / `TripFinalizer`, `LiveSmoothedTotals` appended point by point, `TrackCurves`,
+`RenderedLine`, `DashedJoins`) and (b) **recorder**: the same fixes, segments erased, through `FixPipeline` with the
+settings in force at each fix (interval, auto-pause, ultra-precision: `OwnerTripSchedule`). A GPX does not record the
+settings: give them in a schedule file when the owner's account fixes them, otherwise `OwnerTripScheduleInference`
+infers them (cadence: the median interval over 5 minutes, ultra at 1.6 s or less, else the nearest of 3, 7, 12 s;
+auto-pause: off where a still run of 3 minutes or more was stored, on where a segment break follows a gap of 2 minutes or
+more at one place) and writes its evidence. The recorder replays stored fixes, not every delivered one: what the
+recorder of the time dropped while paused is not there to resume on.
+
+Outputs in `<out>/replay/`: `input.csv` (the GPX, plus the `PositionWalks` and `FakeBearing` flags), `stored_smoothed.csv`,
+`stored_pairs.csv` (each pair's drawn and counted distance, moving time, resting / short-stop flags), `*_line.csv` (the
+curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live totals per minute), `recorder_stored.csv`,
+`recorder_events.csv` (per fix: settings, paused, stored, pause anchor, purged), `segments.csv`, `schedule.txt`,
+`metrics.json`.
+
+**Revised stop criterion** (`scripts/eval/owner_trip.py`, judged on the recorder replay, reported for the stored trip):
+1. no false resume or phantom segment: every segment after the first shows travel (3 readings at 0.5 m/s or more, or
+   fixes reaching max(30 m, 2x their median accuracy) from its first one);
+2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg) and no gap
+   (input travel missing from the replay: a run of 100 m of Doppler distance reaching 50 m; or a drawn pair of one
+   segment over 30 s and 200 m apart);
+3. distance within +-2 % of the Doppler integral over the replay's spans (trapezoid, readings under 0.3 m/s zeroed); the
+   raw chord over the moving pairs is the cross-check;
+4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more,
+   plus the dips the positions crossed (a run of 2 or more readings under 0.5 m/s or without speed, bracketed within 30 s
+   by moving readings whose raw chord implies 0.5 m/s or more and exceeds hypot of their accuracies), plus the pairs inside
+   a walk the positions show (`PositionWalks`, which the Doppler cannot see);
+5. every drawn offset over 15 m and over 3x the fix's accuracy is rendered and judged by looking at it: a visible defect
+   fails the trip; a long stop collapsed onto the mean of its indoor drift, or a sweep the provider itself reports as
+   still (exact zeros), is the accepted class.
+
+Reproduction on 0.25.10 (`4825bde`; schedules from the analyses: 10-13 ultra without auto-pause, 10-15 / 10-19 / 10-21
+night 3 s with it, 10-21 day 3 s with auto-pause, then 7 s, ultra, 3 s without): the five trips pass items 1-4, moving
+time 44.20 / 34.72 / 35.26 / 11.37 / 74.25 min (-0.63 / -0.48 / -0.19 / +0.32 / -1.39 % against the reference), distance
++1.03 / +1.02 / +0.59 / +1.53 / +0.97 % against the Doppler integral, the same figures as the analyses of record.
+
 ## Known biases
 
 - **Car = Bay Area freeways, 2020 phones** (Pixel 4 generation). Raw FLP fixes there are already good

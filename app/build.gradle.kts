@@ -88,10 +88,11 @@ android {
     }
 }
 
-// GNSS bench (scripts/eval/run_bench.sh): forwards -Pbench.* to the unit-test JVM as system
-// properties. Without them BenchRunnerTest skips itself, so testDebugUnitTest stays offline and fast.
+// GNSS bench (scripts/eval/run_bench.sh) and owner-trip replay (scripts/eval/run_owner_trip.sh): forwards -Pbench.* and
+// -Powner.* to the unit-test JVM as system properties. Without them BenchRunnerTest and OwnerTripReplayTest skip
+// themselves, so testDebugUnitTest stays offline, fast and free of private data.
 tasks.withType<Test>().configureEach {
-    val benchProperties = project.properties.filterKeys { it.startsWith("bench.") }
+    val benchProperties = project.properties.filterKeys { it.startsWith("bench.") || it.startsWith("owner.") }
     benchProperties.forEach { (key, value) -> systemProperty(key, value.toString()) }
     if (benchProperties.isNotEmpty()) {
         outputs.upToDateWhen { false }

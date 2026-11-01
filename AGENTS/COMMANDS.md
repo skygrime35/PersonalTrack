@@ -95,6 +95,25 @@ offline. Writes `results.json`, `summary.md`, one CSV per case and, with
 tiles); the renderer runs in a venv at `/home/ubuntu/data/gnss-bench/venv` (created by
 `run_bench.sh` with `uv` if missing).
 
+## Owner-trip replay (dev tooling; private data and outputs under /home/ubuntu/data/owner-trips/)
+
+```bash
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh <export.gpx> <out dir> [schedule.txt]   # build + replay + criterion + images
+python3 scripts/eval/owner_trip.py <out dir> [--path recorder|stored|both] [--render offsets|all|none]   # criterion (and images) only
+python3 scripts/eval/owner_trip_render.py <out dir> <recorder|stored> <t0> <t1> <name>             # one window as an image
+```
+
+Replays one of the owner's PersonalTrack GPX exports through today's code: the trip as stored, presented the way the app
+shows it now, and the recorder (`FixPipeline` with auto-pause and purge, `TripFinalizer`, `TrackPresenter`) fed the
+same fixes under a settings schedule (`schedule.txt`: one line per change, `<ISO-8601 UTC or epoch ms>
+interval=<3|7|12> autopause=<on|off> ultra=<on|off>`; inferred from the stored cadence and stops when absent, the
+inference written to `replay/schedule.txt`). Entry point `app/src/test/kotlin/com/personaltrack/eval/OwnerTripReplayTest`,
+skipped unless `-Powner.gpx` is given (`app/build.gradle.kts` forwards `-Powner.*`); it refuses an output directory inside
+the repository. `scripts/eval/owner_trip.py` computes the revised stop criterion (`criterion.json`, `criterion.md`) and
+renders every drawn offset over 15 m on an OpenStreetMap background (tiles by z/x/y, cached in
+`/home/ubuntu/data/owner-trips/tile-cache`; venv `/home/ubuntu/data/owner-trips/venv`, created with `uv` if missing).
+Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Owner trips".
+
 ## pre-commit
 
 ```bash
