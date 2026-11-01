@@ -28,6 +28,7 @@ import com.personaltrack.ui.common.TrackMapState
 import com.personaltrack.ui.common.WaypointDetailSheet
 import com.personaltrack.ui.common.WaypointSelectionSaver
 import com.personaltrack.ui.common.rememberTrackMapState
+import com.personaltrack.ui.fieldlab.rememberFieldTripExport
 
 /**
  * Map height cap in landscape: a fraction of the available screen height (see [TripDetailScreen]'s
@@ -97,6 +98,7 @@ fun TripDetailScreen(
         onRename = { showRenameDialog = true },
         onDelete = { showDeleteDialog = true },
         onExport = { trip?.let { exportLauncher.launch(viewModel.suggestedFileName(it)) } },
+        onFieldExport = rememberFieldTripExport(container, tripId),
     )
 
     TripDetailOverlays(
@@ -181,6 +183,7 @@ private fun TripDetailLayout(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit,
+    onFieldExport: (() -> Unit)?,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Map height: 4:3 of the available width when that fits (portrait — visually unchanged from
@@ -197,6 +200,7 @@ private fun TripDetailLayout(
                 onRename = onRename,
                 onDelete = onDelete,
                 onExport = onExport,
+                onFieldExport = onFieldExport,
             )
 
             TripMapBox(

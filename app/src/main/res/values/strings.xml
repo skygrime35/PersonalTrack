@@ -19,4 +19,17 @@
     <string name="map_actions_close">Close map options</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <!-- Field test (preprod only, BuildConfig.FIELD_LAB) -->
+    <string name="field_lab_section">Field test (preprod)</string>
+    <string name="field_lab_random">Random settings</string>
+    <string name="field_lab_random_description">Every 20 to 60 min, switches to a new combination of GPS interval, ultra-precision and auto-pause.</string>
+    <string name="field_lab_current">In force: %1$s</string>
+    <string name="field_lab_combination">%1$d s interval, ultra-precision %2$s, auto-pause %3$s</string>
+    <string name="field_lab_next_change">Next change at %1$s</string>
+    <string name="field_lab_change_now">Change now</string>
+    <string name="field_lab_logs">Field logs: %1$d files, %2$s</string>
+    <string name="field_lab_export_all">Export all logs</string>
+    <string name="field_lab_export_trip">Export with field log</string>
+    <string name="field_lab_export_done">Export saved</string>
+    <string name="field_lab_export_failed">Export failed</string>
 </resources>

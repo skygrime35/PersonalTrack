@@ -28,3 +28,4 @@ Structural decisions of PersonalTrack, in [MADR](https://adr.github.io/madr/) fo
 | [0004](0004-develop-main-preprod-flow.md) | `develop`/`main` flow with a side-by-side `preprod` build type | accepted |
 | [0005](0005-tracking-precision-pipeline.md) | Tracking precision: raw-authoritative storage, read-time presentation, offline-only signal fusion | accepted, superseded in part (0.20.0: recording back to 0.18.0, elevation down to the geoid; 0.21.0: by ADR 0006) |
 | [0006](0006-record-everything-robust-smoothing.md) | Record every fused fix, smooth robustly at read time, measure the smoothed geometry | accepted |
+| [0007](0007-preprod-field-lab.md) | Preprod-only field instrumentation (random settings, field log, field export) behind `BuildConfig.FIELD_LAB` | accepted |
