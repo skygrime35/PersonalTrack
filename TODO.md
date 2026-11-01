@@ -253,7 +253,10 @@ _(empty)_
   move that ends within 30 s and 30 m (six of 11-34 m on the owner's 9-day trip, between two pauses) is no longer stored, and
   a walk to a car whose Doppler dips under 1 m/s without exact zeros loses its first 20-30 m (four departures, 46-165 s later).
   Extending the release back over moving fixes within the radius broke the real 1 Hz walks (heading jitter +16-20 %). Needs a
-  release rule judged on the held fixes' own geometry (a straight run of steps) rather than on the confirming streak.
+  release rule judged on the held fixes' own geometry (a straight run of steps) rather than on the confirming streak. The
+  owner matrix (2026-11-01, against develop-0.25.10) adds: 10-28 15:59 credited 0.42-0.49 of its departure at 3 s / 7 s,
+  10-21 16:58 at 12 s 0.73, 10-30 21:45 at 3 s 145 m of parking manoeuvres (3-fix bursts between zeros) not credited, the
+  12 s gym walk-in 2 of 3 fixes.
 
 - [ ] **A long indoor stop collapses to the mean of its drift** (2026-10-21, `improvement-loop.md`, "A walk under a still
   Doppler"): the walk into a climbing gym is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse

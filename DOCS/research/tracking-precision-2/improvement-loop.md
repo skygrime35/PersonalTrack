@@ -839,3 +839,26 @@ Item 5, a phantom segment after a short hole at a stop (seg 38: 15.2 s, five sti
 |---|---|---|---|
 | 5a | a gap of up to 60 s whose two ends read a standstill (under 0.5 m/s or within their accuracy) within the larger accuracy continues the segment; the resumed departure forced into a new segment | 0.9999 / 1.0008 | rejected: a held-out walk (Xiaomi 11, Hervanta S3) split in two at 1, 3 and 7 s (heading jitter at 7 s 10.9 -> 12.9 deg) |
 | 5b | 5a, the still-hole join simply not applied on the fix that resumes a pause | 0.9999 (SYNTHETIC 0.9997) / 1.0000 | accepted (run `20261101T113409Z-it5c-still-hole`): car-park arrival 3 -> 2 segments, still drawn 6.1 -> 3.7 m; every real case identical |
+
+**Final state of the pass** (develop e4e75ff + items 1, 2, 3, 4b, 5; run `20261101T113409Z-it5c-still-hole`, all three sets,
+images): against `20261101T094639Z-base-0.25.10-night`, every TUNING and HOLDOUT cell within 0.6 % (HOLDOUT car 3 s 1.0006, car 1 s
+0.9982), the harsh car 1 s cell 1.022 (item 4b), every night, departure and arrival scenario fixed. Runs kept: the baseline,
+`it4b-kinematic` and `it5c-still-hole`; the intermediate accepted runs were pruned for disk (6 GB free).
+
+Owner trips, final (recorder replay, saved schedules): 10-13, 10-15, 10-19 and 10-21 night identical to 0.25.10 in every
+figure; 10-21 day 40.225 -> 40.211 km, 74.25 -> 74.05 min (one walker's departure 15 s later); 9-day trip 91 -> 35 segments,
+193.79 -> 181.42 km (+0.60 -> +1.45 % against the Doppler over the replay's spans), 485.0 -> 336.1 min (-4.21 -> -1.96 %),
+criterion items 1, 3, 4 PASS (item 2 fails on 24 night "gaps": travel the recorder now drops, false by the owner's ground truth,
+plus seg 30, 34 and 89); both nights 0 segments, 0 m, 0 min (before 44 segments, 10.46 km, 130.3 min). Images (analysis folder
+`night-fixes/final/2026-10-22_09_10/images/`): `after_seg20.png` (the drive leaves from the car park), `after_seg86.png` (the
+59-177 m excursion no longer drawn, a 10 m hook remains), `after_seg38.png` (the 5 network fixes continue the arrival's segment),
+`after_seg35.png` (unchanged real departure), `after_seg79_stored.png` (the coast collapsed in the stored view; its first 2 minutes,
+a 70 m out-and-back at 1.4-4.3 m/s, remain drawn there); seg 12, 64, 79 and 34 have nothing stored on the recorder path.
+
+Owner-trip regression matrix (`run_owner_matrix.sh --compare develop-0.25.10 night-fixes`, after merging develop b54b4d9): 42
+cells, 9 flagged. Explained: the nights pass in every auto-pause variant (both nights' ground truth FAIL -> PASS); the "gaps"
+are the dropped night travel; the no-auto-pause 3 s / 7 s variants lose 17-19 min of moving time against the Doppler reference
+(the 20-minute coast, false by ground truth: item 2); 10-13 16:33 departs 60 s later with its distance credited (1.0). Real
+costs (open in `TODO.md` §8): departures confirmed 60-206 s later, with their first metres lost when the walk's Doppler dips
+under 1 m/s without exact zeros (10-28 15:59: 0.42-0.49 of 176-188 m credited; 10-21 16:58 at 12 s: 0.73; 10-30 21:45 at 3 s:
+145 m of parking manoeuvres in 3-fix bursts separated by zeros, none credited); the 12 s gym walk-in stores 2 of 3 fixes.
