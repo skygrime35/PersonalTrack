@@ -394,7 +394,9 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
    fixes reaching max(30 m, 2x their median accuracy) from its first one);
 2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg) and no gap
    (input travel missing from the replay: a run of 100 m of Doppler distance reaching 50 m; or a drawn pair of one
-   segment over 30 s and 200 m apart);
+   segment over 30 s and 200 m apart); a gap lying wholly inside a ground-truth still or unjudged window (below;
+   `owner_trip.py --truth`) is listed apart as exempt (`gaps_exempt`), not failed: the night travel the recorder drops
+   is the intended result (since 2026-11-01, final wave);
 3. distance within +-2 % of the Doppler integral over the replay's spans (trapezoid, readings under 0.3 m/s zeroed); the
    raw chord over the moving pairs is the cross-check;
 4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more,
@@ -447,6 +449,8 @@ of `/home/ubuntu/data/owner-trips/ground-truth/<trip>.json` (private; `scripts/e
   one, or the first fix after a recorded pause, followed within 3 min by 100 m of Doppler distance reaching 50 m;
   checked against the analyses, nights and known home resumes excluded): the first stored fix within 60 s, and 70 % of
   the delivered fixes' Doppler distance over the next 3 min credited;
+- **unjudged windows** (10-22: three resumes the analyses classed uncertain or home, export segments 30, 34 and 89,
+  also left out of the departures): no check of their own; they and the still windows exempt the criterion's gap check;
 - **walk-ins** (the 10-13 and 10-21 day gym visits: the walk to the locker is real): 80 % of the delivered fixes stored,
   half the walk's chord credited, no drawn offset over 15 m and 3x accuracy from the walk to 2 min into the stop after it.
 
