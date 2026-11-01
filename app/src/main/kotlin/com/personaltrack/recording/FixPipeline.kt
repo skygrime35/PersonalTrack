@@ -125,8 +125,9 @@ class FixPipeline(
      * from the stop) lies within its own widened radius, and a car's departure confirmed 30 s into the drive started
      * there, 80 m into it (owner's 2026-10-27 drive). Extending the departure back over the fixes within the radius that
      * already read a moving Doppler (a slow walker confirmed by a later streak loses the walk inside the radius: 14 m of the
-     * owner's 2026-10-21 departure) was tried and rejected: the held-out frozen-position walk at 1 s drew 16 % more heading
-     * jitter (`improvement-loop.md`, 2026-11-01, step 1d).
+     * owner's 2026-10-21 departure) was tried and rejected: the held-out 1 Hz walks drew 16 % more heading jitter
+     * (`improvement-loop.md`, 2026-11-01, step 1d). Since the final wave, [DepartureStart] moves that start back to the
+     * stop's last still fix when the positions confirm the movement, and over a walk to the car before a short wait.
      */
     private fun departure(
         resumeTs: Long,
@@ -136,8 +137,9 @@ class FixPipeline(
         if (held.isEmpty() || resumeTs - held.last().fix.ts > gap) return emptyList()
         val since = autoPause.departureStartMillis
         val afterHole = (1 until held.size).lastOrNull { held[it].fix.ts - held[it - 1].fix.ts > gap } ?: 0
+        val fixes = held.map { it.fix }
         val start = maxOf(held.indexOfLast { it.atStop && it.fix.ts <= since }, afterHole)
-        return held.drop(start).map { it.fix }
+        return fixes.drop(DepartureStart.extend(fixes, start, afterHole))
     }
 
     private class HeldFix(val fix: TrackPointProcessor.RawFix, val atStop: Boolean)
