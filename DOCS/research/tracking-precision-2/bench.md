@@ -439,6 +439,17 @@ distance or moving-time error moves 0.5 point further from its reference, a need
 segments grow with auto-pause on, or a cell is missing. Same privacy rules as above: the ground truth and every output
 stay under `/home/ubuntu/data/owner-trips/`; reports carry aggregates and UTC times only.
 
+**Baseline `develop-0.25.10`** (develop e4e75ff code, 2026-11-01; 112 s for the 42 cells, build included, 2 threads,
+peak RSS 0.6 GB): every `ref` cell reproduces the figures above (10-22: item 1 FAIL, one phantom segment, item 4 -4.21 %);
+item 3 (distance) passes in all 42 cells; 16 cells pass items 1-4. Failures by cause: phantom segments in every `-noap`
+cell of 10-15 and 10-19 (the old false resumes' fixes replayed without a pause) and in every 10-22 cell; needles of
+60-150 m at 7 s and 12 s (10-13, 10-21 night, 10-22) and dropped travel (gaps) with auto-pause on over 10-13 (its 20:55
+home evening) and over the 10-22 nights; moving time beyond 3 % in 15 cells: at 12 s (10-13 +4.4 %, 10-15 -4.2 %, 10-21
+night -3.0 %), in `-noap` cells at 3-12 s (-3.3 to +4.8 %) and on 10-22 `ref` / 3 s (-3.7 to -4.2 %). Ground truth 271 of 306 checks: both 10-22 nights fail in every cell (46 / 84 min of moving
+time in `ref`), the 10-13 locker walk is cut whenever auto-pause is on (3 s, 7 s, 12 s, ultra) and drawn up to 18-21 m off
+at 7 s and 12 s without it (10-13 and 10-21 day), and 11 departures start 60-206 s late or under-credited at 7 s / 12 s
+(and 10-22 10-28 17:31 at 3 s, the ultra stretch resampled).
+
 ## Known biases
 
 - **Car = Bay Area freeways, 2020 phones** (Pixel 4 generation). Raw FLP fixes there are already good
