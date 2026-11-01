@@ -222,7 +222,7 @@ SOURCES = [
     {"dataset": "google-2020", "licence": "CC BY 4.0",
      "name": "Android Raw GNSS Measurement Datasets for Precise Positioning (Fu, Khider, van Diggelen, ION GNSS+ 2020)",
      "origin": "https://www.kaggle.com/datasets/google/android-smartphones-high-accuracy-datasets",
-     "mirror": "https://github.com/RoshanBM/Dissertation_Trial (commit a14f70dc, Git LFS media)"},
+     "mirror": "https://github.com/RoshanBM/GNSS-Multipath-Detection-for-Reliable-Navigation (commit a14f70dc, Git LFS media)"},
     {"dataset": "tau-hervanta-2023", "licence": "CC BY 4.0",
      "name": "Multi-Sensor Dataset From Android Smart Devices (Grenier et al., Tampere University)",
      "origin": "https://zenodo.org/records/8340005"},
