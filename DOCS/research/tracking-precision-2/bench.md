@@ -392,7 +392,10 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
 **Revised stop criterion** (`scripts/eval/owner_trip.py`, judged on the recorder replay, reported for the stored trip):
 1. no false resume or phantom segment: every segment after the first shows travel (3 readings at 0.5 m/s or more, or
    fixes reaching max(30 m, 2x their median accuracy) from its first one);
-2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg) and no gap
+2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg; not when the
+   readings cover every leg, at most 1.25x the faster of its two speeds over the interval plus the larger accuracy: a
+   motorway loop whose tip a 7 s or 12 s cadence samples once, rendered and checked on the four 2026-10 matrix cases,
+   final wave) and no gap
    (input travel missing from the replay: a run of 100 m of Doppler distance reaching 50 m; or a drawn pair of one
    segment over 30 s and 200 m apart); a gap lying wholly inside a ground-truth still or unjudged window (below;
    `owner_trip.py --truth`) is listed apart as exempt (`gaps_exempt`), not failed: the night travel the recorder drops
