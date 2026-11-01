@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.25.11] - 2026-11-01
 ### Fixed
 - A phone lying still at night no longer records trips: speed bursts the phone reports indoors (1-4 m/s for up to 30 s, the
   positions moving with them 30-90 m at a 15-50 m accuracy) no longer end an auto-pause (owner's 9-day trip: two nights at
