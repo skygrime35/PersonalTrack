@@ -81,6 +81,7 @@ class FixPipeline(
         }
 
         val released = if (justResumed) departure(fix.ts, intervalMillis) else emptyList()
+        if (justResumed) processor.resumingFromPause()
         held.clear()
         val stored = (released + fix).mapNotNull { processor.process(it, intervalMillis) }
         return Outcome(display, false, null, stored)

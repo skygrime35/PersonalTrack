@@ -832,3 +832,10 @@ more than 3x both readings, back within half the jump in 5 fixes and 30 s, fires
 |---|---|---|---|
 | 4b-1 | `KinematicJumps`: excursion fixes at the smallest weight, their readings and the return's dropped | 0.9934 against step 3 / 1.0000 | superseded: harsh 1 Hz cells worse (bike 1.020, car 1.016: their multipath excursions carry true readings) |
 | 4b-2 | readings dropped only when they too read over 3x the speed before the jump (at least 1 m/s) | 0.9925 (TUNING 1.0000, SYNTHETIC 0.9750) / 1.0000 | accepted (run `20261101T111609Z-it4b-kinematic`): signal-loss arrival distance +14.57 -> +0.59 %, still drawn 200 -> 9 m, zigzag 16.0 -> 1.3 %; harsh car 1 s 1.022 (distance error 0.12 -> 0.15 %), every real case identical |
+
+Item 5, a phantom segment after a short hole at a stop (seg 38: 15.2 s, five still network fixes 6 m from the arrival).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 5a | a gap of up to 60 s whose two ends read a standstill (under 0.5 m/s or within their accuracy) within the larger accuracy continues the segment; the resumed departure forced into a new segment | 0.9999 / 1.0008 | rejected: a held-out walk (Xiaomi 11, Hervanta S3) split in two at 1, 3 and 7 s (heading jitter at 7 s 10.9 -> 12.9 deg) |
+| 5b | 5a, the still-hole join simply not applied on the fix that resumes a pause | 0.9999 (SYNTHETIC 0.9997) / 1.0000 | accepted (run `20261101T113409Z-it5c-still-hole`): car-park arrival 3 -> 2 segments, still drawn 6.1 -> 3.7 m; every real case identical |

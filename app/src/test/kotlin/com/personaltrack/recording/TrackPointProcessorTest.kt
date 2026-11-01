@@ -135,6 +135,37 @@ class TrackPointProcessorTest {
     }
 
     @Test
+    fun `a short hole at a stop with still fixes on both sides within their accuracy is no break`() {
+        // A car-park arrival: the last fix reads 1.05 m/s under a 6.9 m/s accuracy, then 18 s without a fix, then a
+        // network-grade fix 6 m away reading 0.33 m/s at 13 m.
+        processor.process(fix(45.0, 5.0, 0L, accuracy = 5.7f, speed = 1.05f, speedAccuracy = 6.9f), 3_000L)
+        assertEquals(
+            0,
+            requireNotNull(
+                processor.process(fix(45.0, east(6.0), 18_000L, accuracy = 13f, speed = 0.33f, speedAccuracy = 1.5f), 3_000L),
+            ).segment,
+        )
+    }
+
+    @Test
+    fun `a short hole breaks when either side reads movement, the join exceeds the accuracy or it lasts over 60 s`() {
+        val moving = TrackPointProcessor()
+        moving.process(fix(45.0, 5.0, 0L, accuracy = 5f, speed = 0.1f), 3_000L)
+        assertEquals(
+            1,
+            requireNotNull(
+                moving.process(fix(45.0, east(6.0), 18_000L, accuracy = 13f, speed = 1.4f, speedAccuracy = 0.3f), 3_000L),
+            ).segment,
+        )
+        val far = TrackPointProcessor()
+        far.process(fix(45.0, 5.0, 0L, accuracy = 5f, speed = 0.1f), 3_000L)
+        assertEquals(1, requireNotNull(far.process(fix(45.0, east(20.0), 18_000L, accuracy = 13f, speed = 0.1f), 3_000L)).segment)
+        val long = TrackPointProcessor()
+        long.process(fix(45.0, 5.0, 0L, accuracy = 5f, speed = 0.1f), 3_000L)
+        assertEquals(1, requireNotNull(long.process(fix(45.0, east(2.0), 61_000L, accuracy = 13f, speed = 0.1f), 3_000L)).segment)
+    }
+
+    @Test
     fun `refused fixes do not fabricate a break when the delivered cadence never stopped`() {
         processor.process(fix(45.0, 5.0, 0L), 1_000L)
         processor.process(fix(45.0, east(1.3), 1_000L), 1_000L)
@@ -312,5 +343,13 @@ class TrackPointProcessorTest {
         ts: Long,
         accuracy: Float? = null,
         speed: Float? = null,
-    ) = TrackPointProcessor.RawFix(lat = lat, lon = lon, ts = ts, accuracyMeters = accuracy, speedMps = speed)
+        speedAccuracy: Float? = null,
+    ) = TrackPointProcessor.RawFix(
+        lat = lat,
+        lon = lon,
+        ts = ts,
+        accuracyMeters = accuracy,
+        speedMps = speed,
+        speedAccuracyMps = speedAccuracy,
+    )
 }

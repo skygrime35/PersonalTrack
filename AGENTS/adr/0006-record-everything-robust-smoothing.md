@@ -573,3 +573,12 @@ scenario addition (`bench.md`, 2026-11-01).
    multipath excursions now weigh less; distance error 0.12 -> 0.15 %). Rejected without a bench run: a reading within twice
    its accuracy as uncertain for resumes (item 4 of the analysis): after step 1 it changes no night (the garbage resume of
    10-27 05:43 is already gone) and delays the 10-15 16:36 walk departure by 75 s (its readings 1.3 m/s under 1.1).
+
+5. **A short hole at a stop is no segment break** (`TrackPointProcessor.isStillHole`). A 15.2 s hole at a car park, just over
+   the 15 s floor, opened a segment of five still network fixes (a phantom with a dashed join on each side). A gap of up to 60 s
+   whose stored fix before and fix after both read a standstill (under 0.5 m/s, or within their own speed accuracy) and lie
+   within the larger of their accuracies of each other continues the segment; never on the fix that resumes an auto-pause
+   (`resumingFromPause`; forcing a break there instead split a held-out walk, HOLDOUT 1.0008, rejected). Bench: decision
+   0.9999 against step 4, the car-park arrival 3 -> 2 segments; every real case identical.
+
+Not changed: the request, priority and sensors, the composite score.
