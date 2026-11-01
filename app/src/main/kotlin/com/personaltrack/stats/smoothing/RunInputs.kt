@@ -192,6 +192,7 @@ internal class RunInputs(capacity: Int) {
             if (isIsolatedLeap(k)) positionWeight[k] = SmoothingModel.MIN_WEIGHT
         }
         markRunEndJumps()
+        KinematicJumps.apply(points, from, this)
         PositionWalks.mark(points, from, from + length, positionWalk)
         CoastingSpeed.mark(points, from, from + length, coasting)
     }

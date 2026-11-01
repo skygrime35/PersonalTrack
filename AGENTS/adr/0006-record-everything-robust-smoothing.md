@@ -562,3 +562,14 @@ scenario addition (`bench.md`, 2026-11-01).
    fix: those readings are dropped like a position walk's, and the regime follows the fixes' own speed (`ProcessNoise`). On
    the six owner trips only that run qualifies. Bench: decision 0.9942 against step 2 (every real cell 1.0000), the frozen
    drive-away distance -5.5 -> -0.6 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; guards identical.
+
+4. **A jump the receiver's own speed cannot make, out and back, is no fix** (`stats/smoothing/KinematicJumps`). At a signal
+   loss the parked car's fixes went 59 m, then 110 and 177 m (after 7 s holes) away and back under readings of 11-16 m/s that
+   matched them, so neither the reweighting nor `IsolatedFixes` caught them. A step over max(30 m, 3x accuracy) implying more
+   than 3x both readings, followed within 5 fixes and 30 s by a fix back within half the jump: the excursion's fixes start at
+   the smallest weight, and its readings (and the first fix back's) are dropped when they also read over 3x the speed before
+   the jump. On the six owner trips that gate fires once (seg 86). Bench: decision 0.9925 against step 3 (TUNING and HOLDOUT
+   1.0000), signal-loss arrival distance +14.6 -> +0.6 %, still drawn 200 -> 9 m; the harsh 1 Hz car cell 1.022 (its
+   multipath excursions now weigh less; distance error 0.12 -> 0.15 %). Rejected without a bench run: a reading within twice
+   its accuracy as uncertain for resumes (item 4 of the analysis): after step 1 it changes no night (the garbage resume of
+   10-27 05:43 is already gone) and delays the 10-15 16:36 walk departure by 75 s (its readings 1.3 m/s under 1.1).

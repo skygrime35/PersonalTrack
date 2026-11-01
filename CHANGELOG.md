@@ -18,6 +18,8 @@ bumped together by `scripts/bump.sh`.
   1.2 km and 19 minutes, removed).
 - A drive whose first seconds the phone still reports as standing (speed frozen near 0 while the positions move 15-25 m every
   3 s) is no longer cut at its start (owner's trip: 79 m missing at a car park).
+- Positions thrown 60-180 m away and back at a signal loss, with speeds that match them, are no longer drawn as a spike nor
+  counted.
 
 ## [0.25.10] - 2026-10-22
 ### Fixed

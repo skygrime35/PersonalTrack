@@ -822,3 +822,13 @@ monotonic away from the first fix: one run, seg 20 (at 4 m: none, the run's 4.5 
 | step | change | decision / HOLDOUT | result |
 |---|---|---|---|
 | 3a | `PositionWalks` marks such runs (readings dropped, never Doppler-still); `ProcessNoise` takes the regime from the fixes' speed on a marked fix | 0.9942 against step 2 (TUNING 1.0000, SYNTHETIC 0.9806; 1 s and 7 s cells 1.0000) / 1.0000 | accepted (run `20261101T111014Z-it3-frozen-drive`): frozen drive-away distance -5.50 -> -0.64 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; every real case, the locker walks, the pull-away and the laps identical |
+
+Item 4, garbage readings and false fast fixes. 4a (a reading within twice its accuracy is uncertain for resumes), mirror on top
+of step 1: no night changes (seg 34's resume on 5.8-8.3 m/s under 5.3-5.4 is already gone at step 1), the 10-15 16:36 walk
+departure resumes 75 s later (readings 1.3 m/s under 1.1): rejected. 4b, mirror: a step over max(30 m, 3x accuracy) implying
+more than 3x both readings, back within half the jump in 5 fixes and 30 s, fires once on the six trips (seg 86, 21:58:30).
+
+| step | change | decision / HOLDOUT | result |
+|---|---|---|---|
+| 4b-1 | `KinematicJumps`: excursion fixes at the smallest weight, their readings and the return's dropped | 0.9934 against step 3 / 1.0000 | superseded: harsh 1 Hz cells worse (bike 1.020, car 1.016: their multipath excursions carry true readings) |
+| 4b-2 | readings dropped only when they too read over 3x the speed before the jump (at least 1 m/s) | 0.9925 (TUNING 1.0000, SYNTHETIC 0.9750) / 1.0000 | accepted (run `20261101T111609Z-it4b-kinematic`): signal-loss arrival distance +14.57 -> +0.59 %, still drawn 200 -> 9 m, zigzag 16.0 -> 1.3 %; harsh car 1 s 1.022 (distance error 0.12 -> 0.15 %), every real case identical |
