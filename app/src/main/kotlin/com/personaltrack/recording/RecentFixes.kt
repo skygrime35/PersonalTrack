@@ -68,7 +68,14 @@ internal class RecentFixes {
         if (first < 0) return false
         val points =
             entries.subList(first, entries.size).map {
-                TrackPointEntity(tripId = 0L, ts = it.ts, lat = it.lat, lon = it.lon, accuracyMeters = it.accuracyMeters?.toFloat(), speedMps = it.speedMps)
+                TrackPointEntity(
+                    tripId = 0L,
+                    ts = it.ts,
+                    lat = it.lat,
+                    lon = it.lon,
+                    accuracyMeters = it.accuracyMeters?.toFloat(),
+                    speedMps = it.speedMps,
+                )
             }
         return PositionWalks.of(points).last()
     }

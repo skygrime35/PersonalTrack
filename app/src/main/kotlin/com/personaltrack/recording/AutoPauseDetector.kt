@@ -169,9 +169,9 @@ class AutoPauseDetector(
             if (isPaused) {
                 confirmedDepartureSince(ts)?.also { departureStartMillis = it } != null
             } else {
-                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK ||
-                    (highSpeedStreak >= DOPPLER_RESUME_STREAK && recent.confirmsMovement(ts - REANCHOR_WINDOW_MILLIS, driftThresholdMeters)) ||
-                    recent.walksNow()
+                val dopplerReanchor =
+                    highSpeedStreak >= DOPPLER_RESUME_STREAK && recent.confirmsMovement(ts - REANCHOR_WINDOW_MILLIS, driftThresholdMeters)
+                obviousMovement || driftStreak >= DRIFT_RESUME_STREAK || dopplerReanchor || recent.walksNow()
             }
 
         if (resumes) {
