@@ -30,13 +30,16 @@ import java.io.File
  *   `PipelineReplay.replayCurrent` drives it, then finalized and drawn like the stored path.
  *
  * Writes into [out] (never inside the repository; `scripts/eval/run_owner_trip.sh`): `input.csv`, `stored_*.csv`,
- * `recorder_*.csv`, `segments.csv`, `schedule.txt` and `metrics.json` (read by `scripts/eval/owner_trip.py`).
+ * `recorder_*.csv` (`recorder_pairs.csv`: what the finalized totals credit each stored pair, for windowed checks),
+ * `segments.csv`, `schedule.txt` and `metrics.json` (read by `scripts/eval/owner_trip.py`).
  */
 internal class OwnerTripReplay(
     private val trip: OwnerTripGpx.Trip,
     private val schedule: OwnerTripSchedule,
     private val scheduleEvidence: List<String>,
     private val out: File,
+    /** False skips the stored path (`stored` is then null in `metrics.json`): the matrix judges the recorder only. */
+    private val withStored: Boolean = true,
 ) {
     private val points = trip.points
 
@@ -44,7 +47,7 @@ internal class OwnerTripReplay(
         out.mkdirs()
         val walks = PositionWalks.of(points)
         OwnerTripOutput.writeInput(File(out, "input.csv"), points, walks, BooleanArray(points.size) { FakeBearing.isFake(points, it) })
-        val stored = storedPath()
+        val stored = if (withStored) storedPath() else null
         val recorder = recorderPath()
         OwnerTripOutput.writeSegments(File(out, "segments.csv"), mapOf("input" to points, "recorder" to recorder.first))
         File(out, "schedule.txt").writeText(
@@ -139,6 +142,7 @@ internal class OwnerTripReplay(
         val final = TripFinalizer.finalize(points.first().ts, db)
         val presented = TrackPresenter().present(db, smoothed = true)
         OwnerTripOutput.writeStored(File(out, "recorder_stored.csv"), db, presented)
+        OwnerTripOutput.writePairs(File(out, "recorder_pairs.csv"), db, RobustTrackSmoother.smooth(db), ShortStops.pairs(db, 0))
         val metrics =
             mapOf(
                 "stored_points" to db.size,
