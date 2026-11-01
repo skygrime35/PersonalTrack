@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.26.0] - 2026-11-01
 ### Added
 - Preprod only (`BuildConfig.FIELD_LAB`, ADR 0007; the release build carries none of it): Settings > "Field test
   (preprod)" with a random settings mode (a new combination of GPS interval, ultra-precision and auto-pause every 20 to
