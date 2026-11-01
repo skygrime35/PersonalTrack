@@ -41,7 +41,8 @@ carry any of it.
 ## Consequences
 
 - The release build keeps no field-lab behaviour; `FieldLabZipTest` asserts the flag per build type and is run under
-  `testReleaseUnitTest` and `testPreprodUnitTest` as well as the debug suite.
+  `testReleaseUnitTest` and `testPreprodUnitTest` as well as the debug suite. Checked on the first build: the release
+  R8 mapping keeps no `fieldlab` class (`app/build/outputs/mapping/release/mapping.txt`; the preprod one keeps 16).
 - The preprod app writes about 8.5 MB per 10 hours at 1 Hz (JVM measure, `FieldLogWriterTest`) and spends about 12 us
   per fix on it on the host; the battery sample every 5 minutes is one system call.
 - The logs are private location data like the trips themselves: app-private storage, never uploaded, exported only by
