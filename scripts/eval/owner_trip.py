@@ -273,6 +273,15 @@ def report(res: dict, metrics: dict) -> str:
                   f"(exempt, inside ground-truth windows: {len(r.get('gaps_exempt', []))})",
                   f"- offsets > 15 m and > 3x accuracy (review the images): {len(r['offsets_for_review'])}, max "
                   f"{max([o['max_m'] for o in r['offsets_for_review']], default=0):.1f} m"]
+    fl = metrics.get("fieldlog")
+    if fl:
+        lines += ["", "## Field log: app against replay", "",
+                  f"- {fl['delivered']} delivered fixes, records {fl['records']}; logged interval mismatches {fl['interval_mismatches']}",
+                  f"- settings changes: {', '.join(fl['settings_changes'])}",
+                  f"- app fates {fl['app_fates']}, replay fates {fl['replay_fates']}",
+                  f"- same decision {fl['agree']} / {fl['delivered']}; differing (app>replay) {fl['disagree']}",
+                  f"- final stored: app {fl['app_stored_final']}, replay {fl['replay_stored_final']}, both {fl['stored_both']}, "
+                  f"app only {fl['stored_app_only']}, replay only {fl['stored_replay_only']}"]
     return "\n".join(lines) + "\n"
 
 

@@ -380,8 +380,8 @@ settings in force at each fix (interval, auto-pause, ultra-precision: `OwnerTrip
 settings: give them in a schedule file when the owner's account fixes them, otherwise `OwnerTripScheduleInference`
 infers them (cadence: the median interval over 5 minutes, ultra at 1.6 s or less, else the nearest of 3, 7, 12 s;
 auto-pause: off where a still run of 3 minutes or more was stored, on where a segment break follows a gap of 2 minutes or
-more at one place) and writes its evidence. The recorder replays stored fixes, not every delivered one: what the
-recorder of the time dropped while paused is not there to resume on.
+more at one place) and writes its evidence. From a GPX the recorder replays stored fixes, not every delivered one: what the
+recorder of the time dropped while paused is not there to resume on (a preprod field log has them: "Field log" below).
 
 Outputs in `<out>/replay/`: `input.csv` (the GPX, plus the `PositionWalks` and `FakeBearing` flags), `stored_smoothed.csv`,
 `stored_pairs.csv` (each pair's drawn and counted distance, moving time, resting / short-stop flags), `*_line.csv` (the
@@ -414,6 +414,30 @@ Reproduction on 0.25.10 (`4825bde`; schedules from the analyses: 10-13 ultra wit
 night 3 s with it, 10-21 day 3 s with auto-pause, then 7 s, ultra, 3 s without): the five trips pass items 1-4, moving
 time 44.20 / 34.72 / 35.26 / 11.37 / 74.25 min (-0.63 / -0.48 / -0.19 / +0.32 / -1.39 % against the reference), distance
 +1.03 / +1.02 / +0.59 / +1.53 / +0.97 % against the Doppler integral, the same figures as the analyses of record.
+
+### Field log
+
+The preprod app logs each recording (ADR 0007; format in `app/src/main/kotlin/com/personaltrack/fieldlab/FieldLogRecords.kt`):
+every fix the fused provider delivered, with all its `Location` fields, the interval it was requested under and what the
+recorder did with it (`stored`, `held` while auto-paused, `ceiling`, `duplicate`, `teleport`; `rel` counts the held fixes
+a departure released with it; `purge` records give the jitter deleted at each pause), every recording-settings change and
+its source (`start`, `user`, `random` from the random settings mode), pause and resume, service lifecycle (sticky
+restarts included) and battery. Exported from the trip detail as a ZIP with the trip's GPX and a manifest; the owner copies
+it to `/home/ubuntu/data/owner-trips/preprod/` like a GPX (same privacy rules).
+
+```bash
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh /home/ubuntu/data/owner-trips/preprod/<trip>.zip \
+    /home/ubuntu/data/owner-trips/analysis/<name>
+```
+
+With a field log (`FieldLogTrip`, `FieldLogComparison`, test sources) the **stored** path is the archive's GPX as before,
+while the **recorder** replays the delivered fixes, not the stored ones, under the schedule the log recorded (each
+`settings` record in force from the first fix delivered after it; `interval_mismatches` checks it against each fix's
+logged interval), so no inference and nothing missing where the app dropped fixes. Both sides are classified by the
+production `FixFateTracker`: `fieldlog_compare.csv` (`ts_ms,received_ms,interval_ms,app,replay` per delivered fix) and
+`metrics.json` `fieldlog` (per-fate counts, agreeing decisions, the differing `app>replay` pairs, and the final stored
+sets: the GPX against the replay, by fix time). A replay of the same code reproduces every decision (`FieldLogTripTest`);
+a difference measures what the code under test changes on a real trip.
 
 ### Regression matrix
 

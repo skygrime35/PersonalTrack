@@ -91,6 +91,25 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.edit { it[Keys.autoPauseEnabled] = enabled }
     }
 
+    /** [intervalSeconds], [ultraPrecisionEnabled] and [autoPauseEnabled] off one snapshot (see [RecordingSettings]). */
+    val recordingSettings: Flow<RecordingSettings> =
+        dataStore.data.map {
+            RecordingSettings(
+                intervalSeconds = coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS),
+                ultraPrecision = it[Keys.ultraPrecisionEnabled] ?: false,
+                autoPause = it[Keys.autoPauseEnabled] ?: true,
+            )
+        }.distinctUntilChanged()
+
+    /** Writes the three recording settings in one edit; each flow above still emits its own change. */
+    suspend fun setRecordingSettings(settings: RecordingSettings) {
+        dataStore.edit {
+            it[Keys.intervalSeconds] = settings.intervalSeconds
+            it[Keys.ultraPrecisionEnabled] = settings.ultraPrecision
+            it[Keys.autoPauseEnabled] = settings.autoPause
+        }
+    }
+
     suspend fun setHeatmapMode(mode: HeatmapMode) = setEnum(Keys.heatmapMode, mode)
 
     /** True (default): tracks render on top of roads (below labels). False: below the road network. */

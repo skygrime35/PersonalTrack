@@ -29,6 +29,10 @@ import java.io.File
  *   settings of [schedule] in force at each fix (auto-pause, purge at the pause edge, departure release), the way
  *   `PipelineReplay.replayCurrent` drives it, then finalized and drawn like the stored path.
  *
+ * With a preprod field log ([FieldLogComparison]) the recorder replays the fixes the phone delivered (not only the stored
+ * ones) under the logged settings timeline, and `fieldlog_compare.csv` plus the `fieldlog` metrics set its decisions
+ * against the app's.
+ *
  * Writes into [out] (never inside the repository; `scripts/eval/run_owner_trip.sh`): `input.csv`, `stored_*.csv`,
  * `recorder_*.csv` (`recorder_pairs.csv`: what the finalized totals credit each stored pair, for windowed checks),
  * `segments.csv`, `schedule.txt` and `metrics.json` (read by `scripts/eval/owner_trip.py`).
@@ -40,6 +44,8 @@ internal class OwnerTripReplay(
     private val out: File,
     /** False skips the stored path (`stored` is then null in `metrics.json`): the matrix judges the recorder only. */
     private val withStored: Boolean = true,
+    /** A preprod field log: the recorder replays its delivered fixes instead of the GPX points, compared fix by fix. */
+    private val fieldLog: FieldLogComparison? = null,
 ) {
     private val points = trip.points
 
@@ -68,6 +74,7 @@ internal class OwnerTripReplay(
                 "position_walk_points" to walks.count { it },
                 "stored" to stored,
                 "recorder" to recorder.second,
+                "fieldlog" to fieldLog?.metrics(out, recorder.first),
             )
         File(out, "metrics.json").writeText(BenchJson.write(metrics) + "\n")
         return metrics
@@ -111,13 +118,15 @@ internal class OwnerTripReplay(
         var pauses = 0
         var purged = 0
         val liveRows = ArrayList<LongArray>()
+        val input = fieldLog?.delivered ?: points
         File(out, "recorder_events.csv").printWriter().use { ev ->
             ev.println("ts_ms,interval_ms,auto_pause,paused,stored_n,pause_anchor_ts,purged_n")
-            points.forEachIndexed { i, raw ->
+            input.forEachIndexed { i, raw ->
                 val fix = raw.copy(segment = 0)
                 val setting = schedule.at(fix.ts)
                 pipeline.autoPauseEnabled = setting.autoPause
                 val o = pipeline.onFix(fix.toRawFix(), setting.effectiveIntervalMillis)
+                fieldLog?.observe(i, o)
                 var purgedNow = 0
                 o.pauseAnchorTs?.let { anchor ->
                     val safe = pipeline.safePurgeAfterTs(db.toList(), anchor)
@@ -132,14 +141,14 @@ internal class OwnerTripReplay(
                     "${fix.ts},${setting.effectiveIntervalMillis},${if (setting.autoPause) 1 else 0},${if (o.autoPaused) 1 else 0}," +
                         "${o.stored.size},${o.pauseAnchorTs ?: ""},$purgedNow",
                 )
-                if (i == points.size - 1 || points[i + 1].ts / LIVE_STEP_MILLIS != fix.ts / LIVE_STEP_MILLIS) {
+                if (i == input.size - 1 || input[i + 1].ts / LIVE_STEP_MILLIS != fix.ts / LIVE_STEP_MILLIS) {
                     val processor = pipeline.processor
                     liveRows += longArrayOf(fix.ts, processor.currentDistanceMeters.toLong(), processor.currentMovingTimeMillis)
                 }
             }
         }
         OwnerTripOutput.writeLive(File(out, "recorder_live.csv"), liveRows)
-        val final = TripFinalizer.finalize(points.first().ts, db)
+        val final = TripFinalizer.finalize(input.first().ts, db)
         val presented = TrackPresenter().present(db, smoothed = true)
         OwnerTripOutput.writeStored(File(out, "recorder_stored.csv"), db, presented)
         OwnerTripOutput.writePairs(File(out, "recorder_pairs.csv"), db, RobustTrackSmoother.smooth(db), ShortStops.pairs(db, 0))
