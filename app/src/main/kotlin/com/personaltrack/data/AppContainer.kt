@@ -2,10 +2,12 @@ package com.personaltrack.data
 
 import android.content.Context
 import android.util.Log
+import com.personaltrack.BuildConfig
 import com.personaltrack.data.db.PersonalTrackDatabase
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.LiveTrackFeed
 import com.personaltrack.data.trips.MetricsHealer
+import com.personaltrack.fieldlab.FieldLab
 import com.personaltrack.map.OfflineAreaManager
 import com.personaltrack.map.OfflineContentManager
 import com.personaltrack.map.dem.DemDownloader
@@ -128,6 +130,14 @@ class AppContainer(
             DemDownloader(demTileStore, OkHttpDemTileFetcher(downloadHttpClient)),
         )
     }
+
+    /** Preprod field-test kit (ADR 0007): null unless `BuildConfig.FIELD_LAB`, so release and debug never build it. */
+    val fieldLab: FieldLab? =
+        if (BuildConfig.FIELD_LAB) {
+            FieldLab(context, settings, tripDao, waypointDao, trackPresenter, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        } else {
+            null
+        }
 
     /** One client for every offline tile download — shared connection pool over per-call clients. */
     private val downloadHttpClient: OkHttpClient by lazy { OkHttpClient() }

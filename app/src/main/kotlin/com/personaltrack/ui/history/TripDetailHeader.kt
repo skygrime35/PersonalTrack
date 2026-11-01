@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +50,7 @@ internal fun DetailTopBar(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit,
+    onFieldExport: (() -> Unit)? = null,
 ) {
     TopAppBar(
         title = { Text(title) },
@@ -61,6 +63,9 @@ internal fun DetailTopBar(
             IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.history_rename)) }
             IconButton(onClick = onExport) {
                 Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.history_export_gpx))
+            }
+            onFieldExport?.let {
+                IconButton(onClick = it) { Icon(Icons.Filled.Science, contentDescription = stringResource(R.string.field_lab_export_trip)) }
             }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete)) }
         },

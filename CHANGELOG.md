@@ -7,6 +7,14 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Added
+- Preprod only (`BuildConfig.FIELD_LAB`, ADR 0007; the release build carries none of it): Settings > "Field test
+  (preprod)" with a random settings mode (a new combination of GPS interval, ultra-precision and auto-pause every 20 to
+  60 min, the next change shown, "change now"), a field log of every recording (every delivered fix with why it was or
+  was not stored, settings changes and their source, auto-pause events, service lifecycle, battery every 5 min; about
+  8.5 MB per 10 h at 1 Hz, 50 MB cap per trip), a trip export with its field log as a ZIP (trip detail) and an export of
+  every log. The owner-trip replay reads the ZIP: the recorder replays the delivered fixes under the logged settings and
+  is compared fix by fix with what the app decided.
 
 ## [0.25.11] - 2026-11-01
 ### Fixed

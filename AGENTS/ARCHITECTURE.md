@@ -32,6 +32,7 @@
 | `stats/` | Pure engines: periods, records, rhythms, exploration grid, HUD aggregation, read-time track presentation (see § Tracking precision below) | `StatsEngine`, `ExplorationEngine`, `HudAggregationCalculator`, `TrackPresenter`, `LiveTrackPresenter` |
 | `stats/smoothing/` | Robust read-time smoother and the distance/moving-time definition read off it | `RobustTrackSmoother`, `SmoothedTotals`, `LiveSmoothedTotals`, `TripwiseSmoothing` |
 | `stats/elevation/` | EGM96 geoid: stored ellipsoid heights to mean sea level, behind `TrackPresenter` | `Geoid`, `GeoidFactory` |
+| `fieldlab/`, `ui/fieldlab/` | Preprod-only field-test kit (see Build variants): random settings mode, field log, field export | `FieldLab`, `RandomSettingsMode`, `FieldLogSession`, `FieldLabZip` |
 | `ui/<screen>/` | One package per bottom-nav tab, each exporting `<Name>Screen(container)` | wired in `MainActivity` |
 
 Single Gradle module `:app`. `PersonalTrackApp.onCreate` runs `MapLibreInit.ensure` **before**
@@ -61,6 +62,29 @@ The `preprod` source set (`app/src/preprod/res/values/`) overrides three resourc
 apps are never confused on the device: `app_name` and `tile_label` become "PersonalTrack Preprod"
 (both `translatable="false"`, so no `values-fr/es/de` duplication and no `MissingTranslation`
 risk), and `ic_launcher_background` becomes `#C2410C` for a visibly different launcher icon.
+
+**Preprod-only features (ADR 0007).** `BuildConfig.FIELD_LAB` is `true` in `preprod` only (`false` in `defaultConfig`,
+so release and debug): the field-test kit in `fieldlab/` is built and reachable only then, and R8 strips it from release.
+Entry points: `AppContainer.fieldLab` (null otherwise; builds `FieldLab`: the random settings mode, the log files, the
+export archives), `RecordingProbe.create` (the recording service's hooks; `RecordingProbe.NONE` otherwise), Settings >
+"Field test (preprod)" (`ui/fieldlab/FieldLabUi.kt`) and the trip detail's "export with field log" action.
+
+- **Random settings mode** (`RandomSettingsMode`, `RandomSettingsPlanner`): when switched on, every 20 to 60 min
+  (uniform) a new combination of interval (3/7/12 s), ultra-precision and auto-pause, never the one in force, written
+  in one `SettingsRepository.setRecordingSettings` edit (the service reacts as to a user change). Due time persisted in
+  the `field_lab` DataStore (wall clock); an app-scope coroutine sleeps at most 60 s at a time and every delivered fix
+  re-checks it (`tick`), so CPU deep sleep cannot stretch it; a due time missed while the process was dead applies when
+  it next runs.
+- **Field log** (`FieldLogSession` over `FieldLogWriter`, format `FieldLogRecords`): while recording, NDJSON in
+  `noBackupFilesDir/fieldlog/<tripId>.ndjson`: every delivered fix with every `Location` field and its fate
+  (`FixFateTracker`: stored / held / ceiling / duplicate / teleport, plus released departure fixes; purges as their own
+  records), every recording-settings change with its source (start / user / random), pause and resume, service
+  lifecycle (create, start with the sticky flag, destroy, permission loss), location switch and availability, the build
+  (version, sha) per session, battery every 5 min. Buffered, flushed every 30 s and on pause and destroy; 50 MB per trip
+  (fix records dropped past it), 500 MB in total (oldest logs pruned). A logging failure never reaches the recorder.
+- **Field export** (`FieldLabZip`): a trip as `trip.gpx` (the regular GPX export) + `fieldlog.ndjson` + `manifest.json`
+  (build, device, Android version, settings at start and now), or every log at once, through the system save-as dialog.
+  Read back by the owner-trip replay (`FieldLogTrip`, `AGENTS/COMMANDS.md`).
 
 `BuildConfig.GIT_SHA` carries the short commit SHA, injected by `scripts/deploy.sh` through
 `-PgitSha=...` and defaulting to `"unknown"` for local and IDE builds. It is not surfaced in the

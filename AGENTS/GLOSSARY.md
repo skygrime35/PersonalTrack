@@ -111,6 +111,19 @@ points to whatever trip is `RECORDING` and stops itself if none exists. Notifica
 to `NOTIFICATION_MIN_INTERVAL_MILLIS = 10_000L`; ultra mode polls at `ULTRA_INTERVAL_MILLIS =
 1_000L` under a wake lock.
 
+**Field log** (preprod only, ADR 0007) — `fieldlab/FieldLogSession.kt` over `FieldLogWriter`: one append-only NDJSON
+file per trip (`noBackupFilesDir/fieldlog/<tripId>.ndjson`, format in `FieldLogRecords`) of every delivered fix with its
+fate (`FixFateTracker.Fate`: stored, held, ceiling, duplicate, teleport), every recording-settings change with its
+source, auto-pause events, purges, service lifecycle and battery. Not Room; read back by the owner-trip replay
+(`FieldLogTrip`).
+
+**Random settings mode** (preprod only, ADR 0007) — `fieldlab/RandomSettingsMode.kt`: the field-test switch that writes a
+new combination of interval, ultra-precision and auto-pause (`RandomSettingsPlanner`, never the one in force) every 20
+to 60 minutes through `SettingsRepository.setRecordingSettings`; its changes are logged with source `random`.
+
+**`RecordingProbe`** — `recording/RecordingProbe.kt`, the recording service's only hooks for the field log; a no-op
+(`NONE`) unless `BuildConfig.FIELD_LAB`.
+
 **Recording snapshot / `RecordingState`** — `recording/RecordingContract.kt` and
 `recording/RecordingState.kt`: a process-wide `MutableStateFlow<RecordingSnapshot>` (status,
 tripId, distance, moving time, elapsed, top speed, last position, autoPaused). Plain singleton,

@@ -34,12 +34,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personaltrack.BuildConfig
+import com.personaltrack.PersonalTrackApp
 import com.personaltrack.R
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.ui.common.FeedbackHintHost
 import com.personaltrack.ui.common.FeedbackHintState
 import com.personaltrack.ui.common.rememberFeedbackHintState
+import com.personaltrack.ui.fieldlab.FieldLabSection
 
 @Composable
 private fun CollectSettingsEvents(
@@ -176,6 +179,10 @@ private fun SettingsContent(
         )
         HorizontalDivider()
         AboutSection(context = LocalContext.current)
+        if (BuildConfig.FIELD_LAB) {
+            HorizontalDivider()
+            FieldLabSection((LocalContext.current.applicationContext as PersonalTrackApp).container)
+        }
     }
 }
 

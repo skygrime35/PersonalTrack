@@ -17,4 +17,17 @@
     <string name="map_actions_close">Kartenoptionen schließen</string>
     <string name="state_on">An</string>
     <string name="state_off">Aus</string>
+    <!-- Field test (preprod only, BuildConfig.FIELD_LAB) -->
+    <string name="field_lab_section">Feldtest (Preprod)</string>
+    <string name="field_lab_random">Zufällige Einstellungen</string>
+    <string name="field_lab_random_description">Wechselt alle 20 bis 60 min zu einer neuen Kombination aus GPS-Intervall, Ultrapräzision und Auto-Pause.</string>
+    <string name="field_lab_current">Aktiv: %1$s</string>
+    <string name="field_lab_combination">Intervall %1$d s, Ultrapräzision %2$s, Auto-Pause %3$s</string>
+    <string name="field_lab_next_change">Nächster Wechsel um %1$s</string>
+    <string name="field_lab_change_now">Jetzt wechseln</string>
+    <string name="field_lab_logs">Feldprotokolle: %1$d Dateien, %2$s</string>
+    <string name="field_lab_export_all">Alle Protokolle exportieren</string>
+    <string name="field_lab_export_trip">Mit Feldprotokoll exportieren</string>
+    <string name="field_lab_export_done">Export gespeichert</string>
+    <string name="field_lab_export_failed">Export fehlgeschlagen</string>
 </resources>

@@ -99,6 +99,7 @@ tiles); the renderer runs in a venv at `/home/ubuntu/data/gnss-bench/venv` (crea
 
 ```bash
 GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh <export.gpx> <out dir> [schedule.txt]   # build + replay + criterion + images
+GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh <trip-archive.zip> <out dir>              # same, from a preprod field-log export
 python3 scripts/eval/owner_trip.py <out dir> [--path recorder|stored|both] [--render offsets|all|none]   # criterion (and images) only
 python3 scripts/eval/owner_trip_render.py <out dir> <recorder|stored> <t0> <t1> <name>             # one window as an image
 ```
@@ -113,6 +114,12 @@ the repository. `scripts/eval/owner_trip.py` computes the revised stop criterion
 renders every drawn offset over 15 m on an OpenStreetMap background (tiles by z/x/y, cached in
 `/home/ubuntu/data/owner-trips/tile-cache`; venv `/home/ubuntu/data/owner-trips/venv`, created with `uv` if missing).
 Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Owner trips".
+
+Given a preprod trip archive (trip detail > "export with field log": `trip.gpx` + `fieldlog.ndjson` + `manifest.json`;
+`-Powner.fieldlog`), the recorder replays every fix the phone delivered (not only the stored ones) under the settings
+timeline the log recorded, and `replay/fieldlog_compare.csv` plus the `fieldlog` block of `metrics.json` (and of
+`criterion.md`) compare its decisions with the app's, fix by fix. A `schedule.txt` still overrides the logged timeline.
+Format and details: `bench.md`, "Field log".
 
 ### Owner-trip regression matrix
 

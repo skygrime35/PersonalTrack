@@ -15,6 +15,7 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -58,6 +59,9 @@ class RecordingService : LifecycleService() {
     private var ultraPrecisionEnabled = false
     private var wakeLock: PowerManager.WakeLock? = null
 
+    /** Preprod field log hooks; [RecordingProbe.NONE] in release and debug. */
+    private var probe: RecordingProbe = RecordingProbe.NONE
+
     /** Updated live from [com.personaltrack.data.settings.SettingsRepository.unitSystem] in [onCreate];
      *  METRIC until the first emission arrives, same startup-latency tradeoff as [userIntervalMillis]. */
     private var unitSystem = UnitSystem.METRIC
@@ -99,6 +103,7 @@ class RecordingService : LifecycleService() {
         notificationManager = getSystemService()!!
         powerManager = getSystemService()!!
         createNotificationChannel()
+        probe = RecordingProbe.create(this, app.container).apply { onServiceCreated() }
         lifecycleScope.launch {
             app.container.settings.unitSystem.collect { units -> unitSystem = units }
         }
@@ -110,6 +115,7 @@ class RecordingService : LifecycleService() {
         startId: Int,
     ): Int {
         super.onStartCommand(intent, flags, startId)
+        probe.onStartCommand(sticky = intent == null)
         lifecycleScope.launch { beginRecording() }
         return START_STICKY
     }
@@ -156,6 +162,7 @@ class RecordingService : LifecycleService() {
             stopSelf()
             return
         }
+        probe.onTripAdopted(tripId)
         observeSettings()
         // Only the true cold-start request waits for an accurate fix: worth the latency once, but not
         // on every restart triggered by an interval-setting change mid-recording.
@@ -258,6 +265,10 @@ class RecordingService : LifecycleService() {
                 override fun onLocationResult(result: LocationResult) {
                     result.lastLocation?.let { handleFix(it) }
                 }
+
+                override fun onLocationAvailability(availability: LocationAvailability) {
+                    probe.onLocationAvailability(availability.isLocationAvailable)
+                }
             }
         locationCallback = callback
         runCatching { fusedClient.requestLocationUpdates(request, callback, mainLooper) }
@@ -285,6 +296,7 @@ class RecordingService : LifecycleService() {
                 provider = location.provider,
             )
         val outcome = pipeline.onFix(rawFix, effectiveIntervalMillis)
+        probe.onFix(location, outcome, effectiveIntervalMillis)
         val elapsedMillis = System.currentTimeMillis() - startedAtTs
         val snapshotBeforeFix = RecordingState.snapshot.value
         updateNotificationThrottled(outcome.autoPaused, elapsedMillis, snapshotBeforeFix.distanceMeters)
@@ -358,6 +370,7 @@ class RecordingService : LifecycleService() {
             // Refused once the trip is no longer RECORDING (user stop, orphan recovery): its totals were
             // computed from the points as they stand, and the processor is dead weight then.
             if (!app.container.tripDao.purgePointsAfterIfRecording(tripId, safeAfterTs)) return@launch
+            probe.onPurge(safeAfterTs, beforeDelete.count { it.ts > safeAfterTs })
             reseedFromDatabase()
             RecordingState.snapshot.value =
                 RecordingState.snapshot.value.copy(
@@ -405,6 +418,7 @@ class RecordingService : LifecycleService() {
     private fun handlePermissionRevoked() {
         if (stopping) return
         stopping = true
+        probe.onPermissionLost()
         locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         notificationManager.notify(NOTIFICATION_ID, buildPermissionRevokedNotification())
@@ -429,6 +443,7 @@ class RecordingService : LifecycleService() {
         ActiveTripLock.serviceAlive = false
         locationCallback?.let { fusedClient.removeLocationUpdates(it) }
         releaseWakeLock()
+        probe.onDestroy()
         super.onDestroy()
     }
 
