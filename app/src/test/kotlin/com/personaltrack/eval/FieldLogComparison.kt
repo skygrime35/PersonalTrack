@@ -9,9 +9,10 @@ import java.io.File
  * What the app decided on the phone (the field log, [FieldLogTrip]) against what today's recorder decides on the same
  * delivered fixes under the same logged schedule ([OwnerTripReplay]'s recorder path, observed fix by fix through
  * [observe]). Both sides are classified by the production [FixFateTracker]. Writes `fieldlog_compare.csv`
- * (`ts_ms,received_ms,interval_ms,app,replay`) and returns the `fieldlog` block of `metrics.json`: per-fate counts on
- * each side, the confusion pairs where they differ, and the final stored sets (the archive's GPX against the replay's
- * stored points, by fix time).
+ * (`ts_ms,received_ms,interval_ms,app,replay,app_rel,replay_rel`) and returns the `fieldlog` block of `metrics.json`:
+ * per-fate counts on each side, the confusion pairs where they differ, the held fixes released at each resume (`rel`,
+ * which the fates alone do not show: a resume releasing more or fewer of them changes the stored set, not a fate), and
+ * the final stored sets (the archive's GPX against the replay's stored points, by fix time).
  */
 internal class FieldLogComparison(
     private val log: FieldLogTrip,
@@ -28,13 +29,16 @@ internal class FieldLogComparison(
 
     private val tracker = FixFateTracker()
     private val replayFates = arrayOfNulls<String>(log.delivered.size)
+    private val replayReleased = IntArray(log.delivered.size)
 
     fun observe(
         index: Int,
         outcome: FixPipeline.Outcome,
     ) {
         val p = delivered[index]
-        replayFates[index] = tracker.classify(p.ts, p.accuracyMeters, outcome).fate.code
+        val result = tracker.classify(p.ts, p.accuracyMeters, outcome)
+        replayFates[index] = result.fate.code
+        replayReleased[index] = result.released
     }
 
     fun metrics(
@@ -42,9 +46,10 @@ internal class FieldLogComparison(
         replayStored: List<TrackPointEntity>,
     ): Map<String, Any?> {
         File(out, "fieldlog_compare.csv").printWriter().use { w ->
-            w.println("ts_ms,received_ms,interval_ms,app,replay")
+            w.println("ts_ms,received_ms,interval_ms,app,replay,app_rel,replay_rel")
             for ((i, f) in log.delivered.withIndex()) {
-                w.println("${f.point.ts},${f.receivedAt},${f.intervalMillis},${f.result},${replayFates[i] ?: ""}")
+                val decisions = "${f.result},${replayFates[i] ?: ""},${f.released},${replayReleased[i]}"
+                w.println("${f.point.ts},${f.receivedAt},${f.intervalMillis},$decisions")
             }
         }
         val pairs = log.delivered.indices.map { log.delivered[it].result to (replayFates[it] ?: "none") }
@@ -59,6 +64,9 @@ internal class FieldLogComparison(
             "replay_fates" to pairs.groupingBy { it.second }.eachCount().toSortedMap(),
             "agree" to pairs.count { it.first == it.second },
             "disagree" to pairs.filter { it.first != it.second }.groupingBy { "${it.first}>${it.second}" }.eachCount().toSortedMap(),
+            "released_app" to log.delivered.sumOf { it.released },
+            "released_replay" to replayReleased.sum(),
+            "release_mismatches" to log.delivered.indices.count { log.delivered[it].released != replayReleased[it] },
             "app_stored_final" to appStored?.size,
             "replay_stored_final" to replayTs.size,
             "stored_both" to appStored?.count { it in replayTs },

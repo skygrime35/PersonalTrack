@@ -285,6 +285,8 @@ def report(res: dict, metrics: dict) -> str:
                   f"- settings changes: {', '.join(fl['settings_changes'])}",
                   f"- app fates {fl['app_fates']}, replay fates {fl['replay_fates']}",
                   f"- same decision {fl['agree']} / {fl['delivered']}; differing (app>replay) {fl['disagree']}",
+                  f"- held fixes released at resumes: app {fl.get('released_app')}, replay {fl.get('released_replay')}, "
+                  f"fixes differing {fl.get('release_mismatches')}",
                   f"- final stored: app {fl['app_stored_final']}, replay {fl['replay_stored_final']}, both {fl['stored_both']}, "
                   f"app only {fl['stored_app_only']}, replay only {fl['stored_replay_only']}"]
     return "\n".join(lines) + "\n"

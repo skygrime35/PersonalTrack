@@ -32,7 +32,10 @@ class FieldLogTripTest {
 
     /** Records the trip through the real pipeline, logging every record; returns the log lines and the stored points. The
      *  settings record is logged [recordLeadMillis] before the first fix that runs under the new settings. */
-    private fun record(recordLeadMillis: Long = 500): Pair<List<String>, List<TrackPointEntity>> {
+    private fun record(
+        recordLeadMillis: Long = 500,
+        autoPauseAfter: Boolean = true,
+    ): Pair<List<String>, List<TrackPointEntity>> {
         val lines = arrayListOf(FieldLogRecords.session(t0 - 2, 1, build), FieldLogRecords.service(t0 - 2, "start", true))
         lines += FieldLogRecords.settings(t0 - 1, "start", RecordingSettings(7, false, true))
         val pipeline = FixPipeline()
@@ -43,10 +46,11 @@ class FieldLogTripTest {
         var settingsLogged = false
         while (ts < t0 + 900_000) {
             if (!settingsLogged && ts >= changeAt - recordLeadMillis) {
-                lines += FieldLogRecords.settings(ts - 100, "random", RecordingSettings(3, true, true))
+                lines += FieldLogRecords.settings(ts - 100, "random", RecordingSettings(3, true, autoPauseAfter))
                 settingsLogged = true
             }
             val interval = if (ts >= changeAt) 1_000L else 7_000L
+            pipeline.autoPauseEnabled = ts < changeAt || autoPauseAfter
             val moving = ts < t0 + 200_000 || ts > t0 + 500_000
             if (moving) lat += 1.4 * interval / 1_000 / 111_000
             val fix = FieldFix(ts, ts * 1_000, lat, 2.0, accuracy = 4f, speed = if (moving) 1.4f else 0f, speedAccuracy = 0.3f)
@@ -72,8 +76,11 @@ class FieldLogTripTest {
         return lines to stored
     }
 
-    private fun archive(recordLeadMillis: Long = 500): File {
-        val (lines, stored) = record(recordLeadMillis)
+    private fun archive(
+        recordLeadMillis: Long = 500,
+        autoPauseAfter: Boolean = true,
+    ): File {
+        val (lines, stored) = record(recordLeadMillis, autoPauseAfter)
         val log = File(tmp.root, "1.ndjson").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
         val trip = TripEntity(id = 1, name = "synthetic", startTs = t0)
         val zip = File(tmp.root, "trip.zip")
@@ -130,6 +137,31 @@ class FieldLogTripTest {
         assertEquals(f["app_stored_final"], f["replay_stored_final"])
         assertEquals(0, f["stored_app_only"])
         assertEquals(0, f["stored_replay_only"])
+        assertEquals(0, f["release_mismatches"])
+        assertTrue((f["released_app"] as Int) > 0)
         assertEquals(trip.delivered.size + 1, File(out, "fieldlog_compare.csv").readLines().size)
+    }
+
+    @Test
+    fun `auto-pause switched off while paused releases nothing, on the phone and in the replay`() {
+        val trip = FieldLogTrip.read(archive(autoPauseAfter = false))
+        assertEquals(1, trip.counts["resume"])
+        assertEquals(0, trip.delivered.sumOf { it.released })
+        val schedule = trip.schedule()
+        val metrics =
+            OwnerTripReplay(
+                trip.gpx!!,
+                schedule,
+                emptyList(),
+                File(tmp.root, "off"),
+                fieldLog = FieldLogComparison(trip, schedule),
+            ).run()
+
+        @Suppress("UNCHECKED_CAST")
+        val f = metrics["fieldlog"] as Map<String, Any?>
+        assertEquals(trip.delivered.size, f["agree"])
+        assertEquals(0, f["release_mismatches"])
+        assertEquals(0, f["stored_app_only"])
+        assertEquals(0, f["stored_replay_only"])
     }
 }

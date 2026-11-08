@@ -17,7 +17,7 @@ import com.personaltrack.data.db.TrackPointEntity
  *    [Outcome.pauseAnchorTs] asks the caller to purge the jitter stored since the anchor
  *    ([safePurgeAfterTs], then [onPurged]). The fixes received while paused are held back, the last
  *    [MAX_HELD_FIXES] of them; on resume, those from the departure on are stored before the resuming
- *    fix (see [departure]).
+ *    fix (see [departure]); none when the resume is the setting switched off ([autoPauseEnabled]).
  * 4. **Store** ([TrackPointProcessor]): every other fix. There is no stationary escape hatch any
  *    more (0.18.0 skipped storing fixes near the auto-pause anchor, which shredded a slow walk into
  *    single-point segments): a stop shorter than the pause delay is stored, and the smoother's
@@ -37,8 +37,22 @@ class FixPipeline(
     var processor: TrackPointProcessor = processor
         private set
 
-    /** Mirrors the user setting; off, nothing ever pauses. */
+    /**
+     * Mirrors the user setting; off, nothing ever pauses. Every switch restarts the detector ([AutoPauseDetector.reset]):
+     * off it is not fed, so switched back on it would judge the next fix against an anchor minutes or hours old (owner's
+     * 2026-11 field logs: 22 of 23 pauses of a trip engaged on the first fix after a switch-on, one mid-walk, and a stale
+     * anchor at a segment's start lets the purge go back to it). Detection restarts from the next fix, with a fresh pause
+     * delay and purge anchor. A switch off while paused means "record from now": the held fixes are dropped (their logged
+     * fate stays `held`), none is released, and the next fix opens the new segment; releasing them stored 10-70 min of
+     * past stillness per switch (trip 14: 3 phantom segments, about 1.9 km and 35 min at home).
+     */
     var autoPauseEnabled: Boolean = true
+        set(value) {
+            if (value == field) return
+            field = value
+            autoPause.reset()
+            held.clear()
+        }
 
     /** Edge detector, so the purge runs once per pause and not on every paused fix. */
     private var wasAutoPaused = false

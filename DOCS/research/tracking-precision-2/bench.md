@@ -445,8 +445,9 @@ field log holds every combination on the same phone and the same days; each run 
 becomes a matrix trip `<log>-p<NN>-<setting>`, its `ref` cell its own setting (from a fresh recorder, like every cell of
 it) and its other cells the settings its fixes can stand for (never upsampled), so the settings are compared on
 identical ground, period by period. Both sides are classified by the
-production `FixFateTracker`: `fieldlog_compare.csv` (`ts_ms,received_ms,interval_ms,app,replay` per delivered fix) and
-`metrics.json` `fieldlog` (per-fate counts, agreeing decisions, the differing `app>replay` pairs, and the final stored
+production `FixFateTracker`: `fieldlog_compare.csv` (`ts_ms,received_ms,interval_ms,app,replay,app_rel,replay_rel` per delivered fix) and
+`metrics.json` `fieldlog` (per-fate counts, agreeing decisions, the differing `app>replay` pairs, the held fixes released
+at each resume on both sides (`release_mismatches`; a release changes the stored set, not a fate), and the final stored
 sets: the GPX against the replay, by fix time). A replay of the same code reproduces every decision (`FieldLogTripTest`);
 a difference measures what the code under test changes on a real trip.
 

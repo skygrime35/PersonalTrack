@@ -7,6 +7,11 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- Turning auto-pause off while the recording is paused records from that moment: it no longer stores the paused minutes
+  after the fact (up to 70 min of stillness at each switch on the owner's preprod trips, segments at home that never
+  moved). Turning it back on starts stop detection afresh: it no longer pauses at once against where the last pause began,
+  hours earlier, nor in the middle of a walk, and never erases what was recorded before the switch.
 ### Changed
 - Owner-trip tooling (test sources and scripts only): a field-log replay runs each delivered fix under the settings it
   ran under on the phone (a logged change reaches the recorder one or two fixes after its record), and the regression
