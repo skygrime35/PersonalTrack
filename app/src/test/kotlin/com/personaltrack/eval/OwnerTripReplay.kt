@@ -30,8 +30,8 @@ import java.io.File
  *   `PipelineReplay.replayCurrent` drives it, then finalized and drawn like the stored path.
  *
  * With a preprod field log ([FieldLogComparison]) the recorder replays the fixes the phone delivered (not only the stored
- * ones) under the logged settings timeline, and `fieldlog_compare.csv` plus the `fieldlog` metrics set its decisions
- * against the app's.
+ * ones), each under the settings it ran under on the phone ([FieldLogTrip.settingsPerFix]), and `fieldlog_compare.csv`
+ * plus the `fieldlog` metrics set its decisions against the app's.
  *
  * Writes into [out] (never inside the repository; `scripts/eval/run_owner_trip.sh`): `input.csv`, `stored_*.csv`,
  * `recorder_*.csv` (`recorder_pairs.csv`: what the finalized totals credit each stored pair, for windowed checks),
@@ -123,7 +123,7 @@ internal class OwnerTripReplay(
             ev.println("ts_ms,interval_ms,auto_pause,paused,stored_n,pause_anchor_ts,purged_n")
             input.forEachIndexed { i, raw ->
                 val fix = raw.copy(segment = 0)
-                val setting = schedule.at(fix.ts)
+                val setting = fieldLog?.settingAt(i) ?: schedule.at(fix.ts)
                 pipeline.autoPauseEnabled = setting.autoPause
                 val o = pipeline.onFix(fix.toRawFix(), setting.effectiveIntervalMillis)
                 fieldLog?.observe(i, o)

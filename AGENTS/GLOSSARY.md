@@ -52,7 +52,9 @@ half its time, the start or stop lying inside it, half way on average. Defined o
 time while still counting toward elapsed time.
 
 **Auto-pause** — stop detection that suspends point storage while stationary and resumes on
-movement. On the pause edge the jitter stored while waiting out the delay is purged
+movement. Switching the setting during a recording restarts the detector from the next fix
+(`FixPipeline.autoPauseEnabled`, since 2026-11-08); switched off while paused, it records from the next fix and
+releases none of the held fixes. On the pause edge the jitter stored while waiting out the delay is purged
 (`recording/StationaryPurgeAnchor.kt`: never inside a segment the detector's anchor predates, never
 before the last point the smoothed geometry shows moving, except a segment that never left its first point,
 anchor included: every later point within twice the drift radius and no Doppler reading over 1 m/s and over

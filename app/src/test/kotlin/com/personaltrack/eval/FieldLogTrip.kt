@@ -10,8 +10,8 @@ import java.util.zip.ZipFile
  *
  * - [delivered]: every fix the phone delivered to the recorder, in delivery order, with what the app decided for it
  *   ([Fix.result]) and the interval it ran under ([Fix.intervalMillis]); not only the stored ones a GPX holds;
- * - [schedule]: the settings timeline as logged (each `settings` record, from the first fix delivered after it), instead
- *   of [OwnerTripScheduleInference];
+ * - [settingsPerFix]: the settings each delivered fix ran under, and [schedule] their timeline, instead of
+ *   [OwnerTripScheduleInference];
  * - [gpx]: the archive's GPX (what the app stored and kept, purges applied), null for a bare log.
  */
 internal class FieldLogTrip(
@@ -36,32 +36,47 @@ internal class FieldLogTrip(
         val autoPause: Boolean,
     )
 
-    /** The logged settings, each in force from the first fix delivered at or after it (the earliest also before). */
-    fun schedule(): OwnerTripSchedule {
+    /**
+     * The settings each delivered fix ran under, aligned with [delivered] (each entry's `fromTs` is that fix's time). A
+     * logged change takes effect at the first fix delivered after its record whose logged interval is the new effective
+     * one, or at the first fix after the record when the effective interval does not change: the service applies the
+     * interval, auto-pause and ultra-precision from separate collectors, not in step with the field log's own, so one or
+     * two fixes delivered after the record can still run under the old settings (0.26.0 field logs: 15 such fixes at 12
+     * switches on one trip, a re-delivered fix time among them), and the interval logged with each fix says when the
+     * change reached the recorder. Auto-pause is taken to change with the interval (the logs agree at every switch).
+     */
+    fun settingsPerFix(): List<OwnerTripSchedule.Entry> {
         require(delivered.isNotEmpty()) { "no fix in the field log" }
         require(settings.isNotEmpty()) { "no settings record in the field log" }
-        val entries = ArrayList<OwnerTripSchedule.Entry>()
-        for (s in settings.sortedBy { it.at }) {
-            var from = delivered.firstOrNull { it.receivedAt >= s.at }?.point?.ts ?: continue
-            val last = entries.lastOrNull()
-            // A later record before the same fix wins; a fix time going backwards stays on the last entry's time.
-            if (last != null && from <= last.fromTs) {
-                from = last.fromTs
-                entries.removeAt(entries.lastIndex)
+        val records = settings.sortedBy { it.at }
+        var next = 0
+        var current = records.first()
+        var pending: Settings? = null
+        return delivered.map { f ->
+            while (next < records.size && records[next].at <= f.receivedAt) pending = records[next++]
+            pending?.let { p ->
+                if (effectiveMillis(p) == effectiveMillis(current) || f.intervalMillis == effectiveMillis(p)) {
+                    current = p
+                    pending = null
+                }
             }
-            val entry = OwnerTripSchedule.Entry(from, s.intervalSeconds, s.autoPause, s.ultra)
-            if (entries.lastOrNull()?.let { sameSettings(it, entry) } != true) entries += entry
+            OwnerTripSchedule.Entry(f.point.ts, current.intervalSeconds, current.autoPause, current.ultra)
         }
-        if (entries.isEmpty()) {
-            val s = settings.last()
-            entries += OwnerTripSchedule.Entry(delivered.first().point.ts, s.intervalSeconds, s.autoPause, s.ultra)
+    }
+
+    /** [settingsPerFix] as a timeline: one entry per run of fixes under the same settings, from the run's first fix. */
+    fun schedule(): OwnerTripSchedule {
+        val entries = ArrayList<OwnerTripSchedule.Entry>()
+        for (e in settingsPerFix()) {
+            val last = entries.lastOrNull()
+            if (last == null || (!sameSettings(last, e) && e.fromTs > last.fromTs)) entries += e
         }
         return OwnerTripSchedule(entries, "fieldlog")
     }
 
-    /** Delivered fixes whose logged interval disagrees with [schedule] (zero when the log is consistent). */
-    fun intervalMismatches(schedule: OwnerTripSchedule): Int =
-        delivered.count { schedule.at(it.point.ts).effectiveIntervalMillis != it.intervalMillis }
+    /** Delivered fixes whose logged interval disagrees with the settings they ran under, [settingsPerFix] (zero when the
+     *  log is consistent: an interval change without a settings record would show here). */
+    fun intervalMismatches(): Int = delivered.zip(settingsPerFix()).count { (f, e) -> e.effectiveIntervalMillis != f.intervalMillis }
 
     companion object {
         /** Reads a trip archive (`.zip`) or a bare log (`.ndjson`). */
@@ -127,6 +142,9 @@ internal class FieldLogTrip(
         private fun Map<String, Any?>.long(key: String): Long = (this[key] as Double).toLong()
 
         private fun Map<String, Any?>.float(key: String): Float? = (this[key] as Double?)?.toFloat()
+
+        private fun effectiveMillis(s: Settings) =
+            OwnerTripSchedule.Entry(0, s.intervalSeconds, s.autoPause, s.ultra).effectiveIntervalMillis
 
         private fun sameSettings(
             a: OwnerTripSchedule.Entry,

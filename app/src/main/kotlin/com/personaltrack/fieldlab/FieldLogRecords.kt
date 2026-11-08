@@ -17,7 +17,9 @@ import com.personaltrack.data.settings.RecordingSettings
  *   pipeline, ms), `res` ([FixFateTracker.Fate] code), `rel` (fixes held during the pause released with this one, when
  *   any).
  * - `pause`: auto-pause engaged; `anchor` (the detector's anchor time) unless it engaged by a restart.
- * - `resume`: the pause ended (`rel` as on the fix).
+ * - `resume`: the pause ended (`rel` as on the fix). A held fix never released keeps its `held` fate: those before a
+ *   departure's start, and all of them when the pause ends because auto-pause was switched off (`rel` 0, since
+ *   2026-11-08: the recording goes on from the current fix).
  * - `purge`: the jitter stored before a pause was deleted: every stored point after `after` (epoch ms), `n` of them.
  * - `settings`: the recording settings in force, `src` = `start` (at session start) | `user` | `random`
  *   ([RandomSettingsMode]): `interval` (s), `ultra`, `autopause`.

@@ -16,6 +16,9 @@
 #   OWNER_THREADS    cells replayed at once in the JVM        (2)
 #   OWNER_JOBS       cells judged at once by Python           (2)
 #   OWNER_CELLS      comma-separated <trip>/<variant> filters (all cells)
+#   OWNER_PERIODS    comma-separated preprod field logs (trip archive .zip or bare .ndjson): every logged settings
+#                    period is a trip of its own, replayed under its setting and every other one (FieldLogPeriods);
+#                    OWNER_TRIPS=none then leaves the GPX exports out
 #   OWNER_VENV       Python venv                              (/home/ubuntu/data/owner-trips/venv)
 #   GRADLE_LOCK      lock file to serialize Gradle runs with flock (none)
 set -euo pipefail
@@ -43,7 +46,8 @@ mkdir -p "$out"
 
 started=$(date +%s)
 gradle=("$repo/gradlew" --no-daemon -q -p "$repo" :app:testDebugUnitTest --tests com.personaltrack.eval.OwnerTripMatrixTest
-    "-Powner.matrix=${OWNER_TRIPS:-/home/ubuntu/data/owner-trips/preprod}" "-Powner.out=$out"
+    "-Powner.matrix=$( [[ "${OWNER_TRIPS:-}" == none ]] || echo "${OWNER_TRIPS:-/home/ubuntu/data/owner-trips/preprod}")" "-Powner.out=$out"
+    "-Powner.periods=${OWNER_PERIODS:-}"
     "-Powner.schedules=${OWNER_SCHEDULES:-/home/ubuntu/data/owner-trips/schedules}"
     "-Powner.threads=${OWNER_THREADS:-2}" "-Powner.cells=${OWNER_CELLS:-}")
 if [[ -n "${GRADLE_LOCK:-}" ]]; then flock "$GRADLE_LOCK" "${gradle[@]}"; else "${gradle[@]}"; fi

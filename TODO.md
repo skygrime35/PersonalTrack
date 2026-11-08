@@ -261,6 +261,14 @@ _(empty)_
   runs are too sparse to confirm; 10-15 16:35 at 12 s (readings within their speed accuracy). Needs more field trips at
   7 s / 12 s (the owner records at 3 s and ultra).
 
+- [ ] **Auto-pause switched during a recording** (2026-11-08, record
+  `AGENTS/errors/recording/2026-11-08-autopause-switch-releases-held-fixes.md`): fixed, off while paused records from now
+  and every switch restarts the detector (field logs of trips 14-16: switch-off releases 9 831 / 4 888 / 0 fixes -> 0,
+  instant pauses after a switch-on 22 / 11 / 0 -> 0). **Open, limits**: the 2 minutes after a switch-on are stored like
+  a recording's start (a 12 s night jump of 160 m kept on trip 15); a departure not yet confirmed at a switch-off loses
+  its held start (30 s at most); a walk back under a 0.4 m/s Doppler at about 0.25 m/s (trip 14, from the shop) still
+  pauses 2 minutes after the switch-on and its last 76 s stay held. Needs more 0.26.x field logs with the random mode.
+
 - [ ] **Nights at 7 s and 12 s with auto-pause** (2026-11-01, final wave): night 1 at 12 s stores 3 segments (419 m, 7 min),
   night 2 at 7 s one (140 m, 1.1 min): a 12 s cadence samples four bursts in a row and none of their dips, a 30 s streak of
   four readings. Six fixes at least per confirming streak emptied night 1 at 12 s but lost two real walk departures at 12 s

@@ -618,3 +618,27 @@ whole. Six fixes at least in a paused confirming streak: 12 s night 1 empty and 
 real walk departures at 12 s lost (10-15 15:06, 10-27 22:22).
 
 Not changed: the request, priority and sensors, the composite score, the 30 s confirmation.
+
+## Addendum (2026-11-08): switching auto-pause during a recording
+
+The owner's 0.26.0 preprod field logs (random settings mode, ADR 0007) switch auto-pause on and off every 20-60 minutes,
+which no GPX export could show. Two defects of `FixPipeline` followed, both fixed in its `autoPauseEnabled` setter
+(record `AGENTS/errors/recording/2026-11-08-autopause-switch-releases-held-fixes.md`):
+
+1. **Off while paused records from now** (owner decision, final). It used to read as a departure: the whole held buffer
+   (up to 600 fixes, 10-70 minutes of stillness) was released, phantom segments at home. The switch now drops the held
+   fixes (their logged fate stays `held`), the next fix resumes with nothing released and opens the new segment.
+2. **Every switch restarts the detector** (`AutoPauseDetector.reset`). Off, the detector is not fed; switched back on, it
+   judged the next fix against an anchor hours old and paused at once (22 of 23 pauses on trip 14, one mid-walk), with
+   that anchor as the purge's input. Detection now restarts from the next fix: a fresh anchor, pause delay and purge
+   anchor, as at the start of a recording, so nothing before the switch is purged.
+
+Field-log replay against the 0.26.0 app: trip 14 5.180 -> 3.391 km and 92.4 -> 60.2 min (at home but for a 100 m walk),
+trip 15 3.197 -> 3.110 km and 48.7 -> 46.5 min, trip 16 (no switch while paused) identical; switch-off releases 9 831 /
+4 888 / 0 fixes -> 0, instant pauses after a switch-on 22 / 11 / 0 -> 0. Every divergence lies at a switch-off resume or
+within 167 s after a switch-on. Costs, accepted: the 2 minutes after a switch-on are stored like a recording's first 2
+minutes (a 12 s night jump of 160 m on trip 15 is kept, as it would be at a trip start); a departure not yet confirmed when
+auto-pause is switched off loses its held start (at most the 30 s confirmation); a walk the detector reads as stillness
+(trip 14, the walk back from the shop at about 0.25 m/s under a 0.4 m/s Doppler) still pauses 2 minutes after the switch.
+Not changed: the detector's rules, the purge, `DepartureStart`, the restart seed (`resumeAfterRestart`: a switch after a
+restart behaves as above; a switch before the first fix only decides whether the seed applies).
