@@ -12,7 +12,8 @@ import java.util.concurrent.Executors
  * Writes `<out>/<trip>/<variant>/replay/` per cell and `<out>/matrix.json` (cells, runtimes, the variants a trip cannot
  * have and why, the source's recorded pauses); `scripts/eval/owner_matrix.py` judges and tabulates them. A trip's
  * reference schedule is `<schedules>/<trip>.txt` when present ([OwnerTripSchedule.parse]), else inferred. [cells]
- * keeps only the cells whose `<trip>/<variant>` contains one of its strings (all when empty).
+ * keeps only the cells whose `<trip>/<variant>` contains one of its strings (all when empty). [extra] adds sources that are
+ * not GPX exports (the settings periods of a field log, [FieldLogPeriods]).
  */
 internal class OwnerTripMatrix(
     private val trips: List<File>,
@@ -20,19 +21,30 @@ internal class OwnerTripMatrix(
     private val out: File,
     private val threads: Int,
     private val cells: List<String> = emptyList(),
+    private val extra: List<Source> = emptyList(),
 ) {
+    /** One trip of the matrix: its fixes as delivered and the schedule they were recorded under. */
+    class Source(val stem: String, val trip: OwnerTripGpx.Trip, val reference: OwnerTripSchedule, val scheduleSource: String)
+
     private class Cell(val trip: String, val variant: OwnerTripVariants.Variant, val run: () -> Map<String, Any?>)
+
+    private fun gpxSource(gpx: File): Source {
+        val stem = gpx.name.removeSuffix(".gpx")
+        val trip = gpx.inputStream().buffered().use { OwnerTripGpx.parse(it) }
+        val scheduleFile = schedules?.let { File(it, "$stem.txt") }?.takeIf { it.isFile }
+        val reference = scheduleFile?.let { OwnerTripSchedule.parse(it.readText()) } ?: OwnerTripSchedule.infer(trip.points).schedule
+        return Source(stem, trip, reference, scheduleFile?.path ?: "inferred")
+    }
 
     fun run(): Map<String, Any?> {
         out.mkdirs()
         val started = System.currentTimeMillis()
         val tripRows = ArrayList<Map<String, Any?>>()
         val todo = ArrayList<Cell>()
-        for (gpx in trips.sortedBy { it.name }) {
-            val stem = gpx.name.removeSuffix(".gpx")
-            val trip = gpx.inputStream().buffered().use { OwnerTripGpx.parse(it) }
-            val scheduleFile = schedules?.let { File(it, "$stem.txt") }?.takeIf { it.isFile }
-            val reference = scheduleFile?.let { OwnerTripSchedule.parse(it.readText()) } ?: OwnerTripSchedule.infer(trip.points).schedule
+        for (source in trips.sortedBy { it.name }.map(::gpxSource) + extra) {
+            val stem = source.stem
+            val trip = source.trip
+            val reference = source.reference
             val variants = OwnerTripVariants.of(trip.points, reference).filter { v -> selected("$stem/${v.name}") }
             val pauses = OwnerTripVariants.sourcePauses(trip.points)
             tripRows +=
@@ -40,7 +52,7 @@ internal class OwnerTripMatrix(
                     "trip" to stem,
                     "points" to trip.points.size,
                     "gpx_segments" to trip.segments,
-                    "schedule_source" to (scheduleFile?.path ?: "inferred"),
+                    "schedule_source" to source.scheduleSource,
                     "schedule" to reference.entries.map { it.toString() },
                     "skipped_variants" to OwnerTripVariants.skipped(trip.points, reference),
                     "source_pauses" to pauses.map { listOf(it.fromTs, it.toTs) },

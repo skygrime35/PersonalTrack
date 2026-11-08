@@ -30,8 +30,9 @@ class FieldLogTripTest {
     private val t0 = 1_760_000_000_000L
     private val changeAt = t0 + 400_000
 
-    /** Records the trip through the real pipeline, logging every record; returns the log lines and the stored points. */
-    private fun record(): Pair<List<String>, List<TrackPointEntity>> {
+    /** Records the trip through the real pipeline, logging every record; returns the log lines and the stored points. The
+     *  settings record is logged [recordLeadMillis] before the first fix that runs under the new settings. */
+    private fun record(recordLeadMillis: Long = 500): Pair<List<String>, List<TrackPointEntity>> {
         val lines = arrayListOf(FieldLogRecords.session(t0 - 2, 1, build), FieldLogRecords.service(t0 - 2, "start", true))
         lines += FieldLogRecords.settings(t0 - 1, "start", RecordingSettings(7, false, true))
         val pipeline = FixPipeline()
@@ -41,8 +42,8 @@ class FieldLogTripTest {
         var lat = 48.0
         var settingsLogged = false
         while (ts < t0 + 900_000) {
-            if (!settingsLogged && ts >= changeAt) {
-                lines += FieldLogRecords.settings(ts - 500, "random", RecordingSettings(3, true, true))
+            if (!settingsLogged && ts >= changeAt - recordLeadMillis) {
+                lines += FieldLogRecords.settings(ts - 100, "random", RecordingSettings(3, true, true))
                 settingsLogged = true
             }
             val interval = if (ts >= changeAt) 1_000L else 7_000L
@@ -71,8 +72,8 @@ class FieldLogTripTest {
         return lines to stored
     }
 
-    private fun archive(): File {
-        val (lines, stored) = record()
+    private fun archive(recordLeadMillis: Long = 500): File {
+        val (lines, stored) = record(recordLeadMillis)
         val log = File(tmp.root, "1.ndjson").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
         val trip = TripEntity(id = 1, name = "synthetic", startTs = t0)
         val zip = File(tmp.root, "trip.zip")
@@ -95,7 +96,25 @@ class FieldLogTripTest {
         assertEquals(2, schedule.entries.size)
         assertEquals(trip.delivered.first { it.point.ts >= changeAt }.point.ts, schedule.entries[1].fromTs)
         assertEquals(1_000L, schedule.entries[1].effectiveIntervalMillis)
-        assertEquals(0, trip.intervalMismatches(schedule))
+        assertEquals(0, trip.intervalMismatches())
+    }
+
+    @Test
+    fun `a change logged before the recorder applies it takes effect at the first fix under the new interval`() {
+        val trip = FieldLogTrip.read(archive(recordLeadMillis = 7_000))
+        val firstNew = trip.delivered.first { it.point.ts >= changeAt }.point.ts
+        val lagging = trip.delivered.last { it.point.ts < changeAt }
+        assertTrue("the record precedes a fix still run at 7 s", lagging.receivedAt > trip.settings.last().at)
+        assertEquals(firstNew, trip.schedule().entries[1].fromTs)
+        assertEquals(7_000L, trip.settingsPerFix()[trip.delivered.indexOf(lagging)].effectiveIntervalMillis)
+        assertEquals(0, trip.intervalMismatches())
+        val schedule = trip.schedule()
+        val comparison = FieldLogComparison(trip, schedule)
+        val metrics = OwnerTripReplay(trip.gpx!!, schedule, emptyList(), File(tmp.root, "lag"), fieldLog = comparison).run()
+
+        @Suppress("UNCHECKED_CAST")
+        val f = metrics["fieldlog"] as Map<String, Any?>
+        assertEquals(trip.delivered.size, f["agree"])
     }
 
     @Test

@@ -19,6 +19,13 @@ internal class FieldLogComparison(
 ) {
     val delivered: List<TrackPointEntity> = log.delivered.map { it.point }
 
+    /** The settings each delivered fix is replayed under: as it ran on the phone ([FieldLogTrip.settingsPerFix]), unless
+     *  a schedule file replaced the logged timeline. */
+    private val perFix: List<OwnerTripSchedule.Entry> =
+        if (schedule.source == "fieldlog") log.settingsPerFix() else log.delivered.map { schedule.at(it.point.ts) }
+
+    fun settingAt(index: Int): OwnerTripSchedule.Entry = perFix[index]
+
     private val tracker = FixFateTracker()
     private val replayFates = arrayOfNulls<String>(log.delivered.size)
 
@@ -47,7 +54,7 @@ internal class FieldLogComparison(
             "delivered" to log.delivered.size,
             "records" to log.counts.toSortedMap(),
             "settings_changes" to log.settings.map { "${it.source} ${it.intervalSeconds}s ultra=${it.ultra} autopause=${it.autoPause}" },
-            "interval_mismatches" to log.intervalMismatches(schedule),
+            "interval_mismatches" to log.delivered.indices.count { perFix[it].effectiveIntervalMillis != log.delivered[it].intervalMillis },
             "app_fates" to pairs.groupingBy { it.first }.eachCount().toSortedMap(),
             "replay_fates" to pairs.groupingBy { it.second }.eachCount().toSortedMap(),
             "agree" to pairs.count { it.first == it.second },

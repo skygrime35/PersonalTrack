@@ -431,9 +431,20 @@ GRADLE_LOCK=/path/to/lock scripts/eval/run_owner_trip.sh /home/ubuntu/data/owner
 ```
 
 With a field log (`FieldLogTrip`, `FieldLogComparison`, test sources) the **stored** path is the archive's GPX as before,
-while the **recorder** replays the delivered fixes, not the stored ones, under the schedule the log recorded (each
-`settings` record in force from the first fix delivered after it; `interval_mismatches` checks it against each fix's
-logged interval), so no inference and nothing missing where the app dropped fixes. Both sides are classified by the
+while the **recorder** replays the delivered fixes, not the stored ones, each under the settings it ran under on the phone
+(`FieldLogTrip.settingsPerFix`: a `settings` record takes effect at the first fix delivered after it whose logged interval
+is the new effective one, or at the first fix after it when the effective interval does not change; the service applies
+interval, auto-pause and ultra-precision from separate collectors, so on the 0.26.0 logs one or two fixes after a record
+still ran under the old settings, and a replay keyed on the record's time diverged on 15 fixes of one trip;
+`interval_mismatches` counts the fixes whose logged interval still disagrees), so no inference and nothing missing where
+the app dropped fixes. The "export all" archive holds the bare logs (`fieldlog/<trip id>.ndjson`) without GPX: pair a log
+with the trip's own GPX export in a trip archive (`trip.gpx` + `fieldlog.ndjson` + `manifest.json`) to replay it.
+
+**Settings periods** (`FieldLogPeriods`, `run_owner_matrix.sh` with `OWNER_PERIODS`): with the random settings mode a
+field log holds every combination on the same phone and the same days; each run of delivered fixes under one setting
+becomes a matrix trip `<log>-p<NN>-<setting>`, its `ref` cell its own setting (from a fresh recorder, like every cell of
+it) and its other cells the settings its fixes can stand for (never upsampled), so the settings are compared on
+identical ground, period by period. Both sides are classified by the
 production `FixFateTracker`: `fieldlog_compare.csv` (`ts_ms,received_ms,interval_ms,app,replay` per delivered fix) and
 `metrics.json` `fieldlog` (per-fate counts, agreeing decisions, the differing `app>replay` pairs, and the final stored
 sets: the GPX against the replay, by fix time). A replay of the same code reproduces every decision (`FieldLogTripTest`);

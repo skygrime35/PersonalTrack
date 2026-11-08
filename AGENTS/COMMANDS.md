@@ -138,6 +138,10 @@ default 2), then judges each cell with the revised criterion and the private gro
 checkout); the judging scripts always come from the checkout holding the script, so two labels are judged alike. An
 existing label is never overwritten. Same privacy rules as the replay; details in `bench.md`, "Regression matrix".
 
+`OWNER_PERIODS=<log.zip>[,...]` adds every logged settings period of preprod field logs (trip archives, or bare
+`.ndjson` from "export all") as a trip of its own, replayed under its own setting and every other one its delivered
+fixes can stand for (`FieldLogPeriods`, `-Powner.periods`); `OWNER_TRIPS=none` leaves the GPX exports out.
+
 ## pre-commit
 
 ```bash

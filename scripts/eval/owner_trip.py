@@ -256,6 +256,11 @@ def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
                 phantom_segments=phantom, segments=segs)
 
 
+def pct(v) -> str:
+    """A signed percentage, or n/a when its reference is zero (a cell or a trip without travel, a night at home)."""
+    return "n/a" if v is None else f"{v:+.2f}"
+
+
 def report(res: dict, metrics: dict) -> str:
     lines = [f"# Owner trip criterion: {metrics.get('trip')}", "",
              f"{metrics['points']} points, {metrics['gpx_segments']} GPX segments; schedule {metrics['schedule_source']}:", ""]
@@ -264,9 +269,9 @@ def report(res: dict, metrics: dict) -> str:
         f = r["reference"]
         lines += ["", f"## {r['path']}: automatic items {'PASS' if r['automatic_pass'] else 'FAIL'}", ""]
         lines += [f"- {k}: {'PASS' if v else 'FAIL'}" for k, v in r["items"].items()]
-        lines += [f"- distance {r['km']:.3f} km vs Doppler {f['doppler_km']:.3f} ({r['distance_err_pct']:+.2f} %), "
-                  f"vs moving chord {f['chord_moving_km']:.3f} ({r['distance_err_vs_chord_pct']:+.2f} %); live {r['live_distance_m'] / 1000:.3f} km",
-                  f"- moving {r['moving_min']:.2f} min vs reference {f['mt_ref_min']:.2f} ({r['moving_err_pct']:+.2f} %): either "
+        lines += [f"- distance {r['km']:.3f} km vs Doppler {f['doppler_km']:.3f} ({pct(r['distance_err_pct'])} %), "
+                  f"vs moving chord {f['chord_moving_km']:.3f} ({pct(r['distance_err_vs_chord_pct'])} %); live {r['live_distance_m'] / 1000:.3f} km",
+                  f"- moving {r['moving_min']:.2f} min vs reference {f['mt_ref_min']:.2f} ({pct(r['moving_err_pct'])} %): either "
                   f"{f['mt_either_min']:.2f} + crossed dips {f['mt_crossed_min']:.2f} ({f['crossed_dips']}) + walk pairs {f['mt_walk_min']:.2f}; "
                   f"live {r['live_moving_ms'] / 60000:.2f} min",
                   f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])}; needles {len(r['needles'])}; gaps {len(r['gaps'])} "

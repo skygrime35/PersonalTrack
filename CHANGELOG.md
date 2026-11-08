@@ -7,6 +7,10 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Changed
+- Owner-trip tooling (test sources and scripts only): a field-log replay runs each delivered fix under the settings it
+  ran under on the phone (a logged change reaches the recorder one or two fixes after its record), and the regression
+  matrix replays each settings period of a field log under every other setting (`OWNER_PERIODS`).
 
 ## [0.26.0] - 2026-11-01
 ### Added
