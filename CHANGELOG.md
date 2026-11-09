@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.27.0] - 2026-11-09
 ### Fixed
 - With auto-pause off, a phone lying still (on a table, overnight) no longer counts distance and moving time nor draws
   loops at any GPS interval: about 160-230 m and 3-4 min per hour at home at 3-12 s are now about 30 m and half a
