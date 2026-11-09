@@ -231,6 +231,7 @@ internal object StillStops {
         val centerEast = east.sortedArray()[east.size / 2]
         val centerNorth = north.sortedArray()[north.size / 2]
         val distance = DoubleArray(east.size) { hypot(east[it] - centerEast, north[it] - centerNorth) }
+
         fun beyond(k: Int) = distance[k] > max(DEPARTURE_MIN_METERS, DEPARTURE_ACCURACY_FACTOR * accuracyOf(points[start + k]))
         var end = distance.size - 1
         while (end > 0 && distance[end] > distance[end - 1]) end--
