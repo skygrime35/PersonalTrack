@@ -55,6 +55,27 @@ class FieldLabZipTest {
     }
 
     @Test
+    fun `trip archive adds the exit log when present and the all-logs archive carries it`() {
+        val log = log("42.ndjson")
+        val exits =
+            File(
+                tmp.root,
+                "exits.ndjson",
+            ).apply { writeText(ExitReasons.record(1, ExitInfo(2, 10, 0, 100, 1, 2, null, "p")) + "\n") }
+        val manifest = FieldLabZip.manifest(build, 99, RecordingSettings(3, true, false), 42, listOf(log, exits))
+        val trip = ByteArrayOutputStream().also { FieldLabZip.writeTrip(it, { out -> out.write(1) }, log, manifest, exits) }
+        val entries = entries(trip.toByteArray())
+        assertEquals(
+            listOf(FieldLabZip.ENTRY_GPX, FieldLabZip.ENTRY_LOG, FieldLabZip.ENTRY_EXITS, FieldLabZip.ENTRY_MANIFEST),
+            entries.keys.toList(),
+        )
+        assertEquals(exits.readText(), entries[FieldLabZip.ENTRY_EXITS])
+        assertTrue(entries.getValue(FieldLabZip.ENTRY_MANIFEST).contains("\"file\":\"exits.ndjson\""))
+        val all = ByteArrayOutputStream().also { FieldLabZip.writeAll(it, listOf(log, exits), manifest) }
+        assertTrue(entries(all.toByteArray()).containsKey("fieldlog/exits.ndjson"))
+    }
+
+    @Test
     fun `trip archive without a log has no log entry`() {
         val manifest = FieldLabZip.manifest(build, 99, RecordingSettings(7, false, true), 5, emptyList())
         val bytes = ByteArrayOutputStream().also { out -> FieldLabZip.writeTrip(out, { it.write(1) }, null, manifest) }

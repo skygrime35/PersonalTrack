@@ -24,6 +24,9 @@ import com.personaltrack.data.settings.RecordingSettings
  * - `settings`: the recording settings in force, `src` = `start` (at session start) | `user` | `random`
  *   ([RandomSettingsMode]): `interval` (s), `ultra`, `autopause`.
  * - `battery`: every 5 min: `pct`, `charging`, `saver`.
+ * - `exit` (only in the global `exits.ndjson`, [ExitReasons.record]): a past process death the system reported at
+ *   startup: `ts` (its time), `reason` (name) and `code` (`ApplicationExitInfo.REASON_*`), `status`, `importance`, `pss` and
+ *   `rss` (KB), `desc`, `proc`. `w` is when it was read, not when it happened.
  * - `cap`: the file reached its cap, fix records are dropped from here on ([FieldLogWriter]).
  */
 object FieldLogRecords {

@@ -49,3 +49,16 @@ carry any of it.
   the owner's own save-as.
 - A new field in the log is a format change for `FieldLogTrip` (test sources); the record format is documented in
   `fieldlab/FieldLogRecords.kt`.
+
+## Addendum 2026-11-09 — process-exit reasons
+
+Two owner recordings ended with no stop, no service `destroy` record and no sticky restart: the process was killed
+without the service seeing it (a swipe from recents on HyperOS, or a system kill). The service log cannot say which, so
+at process start `FieldLab` reads `ActivityManager.getHistoricalProcessExitReasons(packageName, 0, 16)` (API 30+; on
+API 29, the minSdk, nothing is logged) and `ExitReasonCapture` appends one `exit` record per death newer than the last
+one seen to a global `fieldlog/exits.ndjson`. The newest timestamp is persisted in the `field_lab` DataStore, so each
+death is logged once. The file is capped at 1 MB (writing stops, tiny in practice), exempt from `FieldLogFiles.prune`, and
+included in both export archives (`exits.ndjson` in a trip archive, `fieldlog/exits.ndjson` in the all-logs one) and in
+their manifest. Same gate as the rest: it runs inside `FieldLab`, which exists only under `BuildConfig.FIELD_LAB`.
+Rejected: tying each record to a trip id (the system reports a death after the fact, with no trip; the reader pairs
+`ts` with a trip's session records); `subReason` (not public API).

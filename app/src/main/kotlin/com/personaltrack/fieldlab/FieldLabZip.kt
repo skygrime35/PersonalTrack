@@ -9,13 +9,14 @@ import java.util.zip.ZipOutputStream
 
 /**
  * The preprod export archives, pure JVM. A trip's: `trip.gpx` (the regular GPX export), `fieldlog.ndjson` (its field
- * log, absent when none was recorded) and `manifest.json`. All logs: `fieldlog/<name>.ndjson` for every log and
+ * log, absent when none was recorded) and `manifest.json`. All logs: `fieldlog/<name>.ndjson` for every log (`exits.ndjson` included) and
  * `manifest.json`. The manifest ([manifest]) carries the build, the device, the settings when the export ran and, per
  * trip, the first logged `settings` record (the settings at the start of its recording).
  */
 object FieldLabZip {
     const val ENTRY_GPX = "trip.gpx"
     const val ENTRY_LOG = "fieldlog.ndjson"
+    const val ENTRY_EXITS = "exits.ndjson"
     const val ENTRY_MANIFEST = "manifest.json"
     const val DIR_LOGS = "fieldlog/"
 
@@ -24,12 +25,14 @@ object FieldLabZip {
         writeGpx: (OutputStream) -> Unit,
         log: File?,
         manifest: String,
+        exits: File? = null,
     ) {
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(ENTRY_GPX))
             writeGpx(NonClosing(zip))
             zip.closeEntry()
             if (log != null && log.exists()) copy(zip, ENTRY_LOG, log)
+            if (exits != null && exits.exists()) copy(zip, ENTRY_EXITS, exits)
             text(zip, ENTRY_MANIFEST, manifest)
         }
     }

@@ -4,6 +4,8 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.gpx.GpxWriter
 import com.personaltrack.data.settings.RecordingSettings
+import com.personaltrack.fieldlab.ExitInfo
+import com.personaltrack.fieldlab.ExitReasons
 import com.personaltrack.fieldlab.FieldFix
 import com.personaltrack.fieldlab.FieldLabZip
 import com.personaltrack.fieldlab.FieldLogRecords
@@ -163,5 +165,13 @@ class FieldLogTripTest {
         assertEquals(0, f["release_mismatches"])
         assertEquals(0, f["stored_app_only"])
         assertEquals(0, f["stored_replay_only"])
+    }
+
+    @Test
+    fun `exit records are counted and otherwise ignored`() {
+        val exit = ExitReasons.record(5, ExitInfo(4, 10, 0, 100, 1, 2, null, "p"))
+        val log = FieldLogTrip.parse(sequenceOf(exit), null)
+        assertEquals(1, log.counts["exit"])
+        assertTrue(log.delivered.isEmpty())
     }
 }
