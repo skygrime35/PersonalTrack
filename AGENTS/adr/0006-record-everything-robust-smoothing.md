@@ -642,3 +642,60 @@ auto-pause is switched off loses its held start (at most the 30 s confirmation);
 (trip 14, the walk back from the shop at about 0.25 m/s under a 0.4 m/s Doppler) still pauses 2 minutes after the switch.
 Not changed: the detector's rules, the purge, `DepartureStart`, the restart seed (`resumeAfterRestart`: a switch after a
 restart behaves as above; a switch before the first fix only decides whether the seed applies).
+
+## Addendum (2026-11-09): a still phone at any cadence, and night jumps
+
+Owner-confirmed on the 0.26.0 field logs (trips 14-16, random settings mode; private analysis, aggregates only): with
+auto-pause off a phone lying still counted distance and moving time and drew 10-60 m loops (periods matrix, at home:
+180 / 163 / 226 m and 3.2 / 2.9 / 3.7 min per hour at 3 / 7 / 12 s, 85 m and 1.3 min at 1 Hz), and asleep the parked
+position jumped 130-210 m for 15-136 s under exact-zero readings and came back (5 episodes in 80 h). Causes: the long
+stillness needs every reading under 0.5 m/s and a drift under 30 m a minute, resting pairs need 1 Hz; at home the fused
+provider reads exact zeros under a 1.8-6 m/s speed accuracy while its fixes sweep 30-200 m (GNSS bursts at 6-17 m
+alternating with network fixes without speed every 20 s, each one cutting the run), or 0.2-0.3 m/s within its accuracy
+while the fixes loop within 15 m. `KinematicJumps` (5 fixes, 30 s, readings matching the jump) never applied.
+
+Decision (`stats/smoothing/StillStops`, read time only): a fix is in a **still stop** when it lies in a quiet window
+(120 s or more of still readings, under 0.5 m/s or within their own accuracy, whose fixes stay within max(15 m, 2x median
+accuracy) of their mean, lone fixes off excepted, one in ten at most) or an asserted stop (a run of 60 s or more of
+uncertain zeros, exactly 0 under a speed accuracy of 1 m/s or more, fixes without speed passed over, half its readings
+zeros, not travelling at 0.5 m/s or more), never in a position walk; a trailing (leading) part moving away from the stop's
+median and followed (preceded) by a confident moving reading is cut off. Its fixes are a long stillness whatever their
+Doppler window and drift, their position variance floored at the stop's median, and a gap of up to 60 s inside one stop
+never cuts the run; the stops are decided on the window plus 120 s of context, which a live tail keeps. The night jumps
+are fixed by the same rule (they lie inside asserted stops); no separate excursion rule was needed.
+
+Rejected on the bench: exact zeros under a confident accuracy as asserted stops (the real walks' 1-3 minute GNSS stops:
+TUNING walk distance error +13 / +37 % at 1 / 7 s, hard constraint); collapsing a stop to the median of its raw fixes
+after smoothing, and its edge pairs to still neighbours as resting (walk-flp 3 s cell 1.065: the walk out of a stop
+under uncertain zeros eaten); recentring a stop the smoother drew off its median (no gain over the variance floor).
+
+Bench (`20261109T003947Z-sj-v11` against `20261108T230802Z-base-0.26.0-8481233`): decision 0.9997 (1 s and 7 s cells
+0.9997), TUNING and HOLDOUT 1.0000 to four decimals, hard constraints OK; walk-flp 1 s 0.993, 3 s 0.996 (indoor stop
+with a 40 m sweep cross p95 12.7 -> 4.9 m, drawn while still 40 -> 9 m; the 3 s indoor stop with uncertain zeros moving
+time -0.8 -> -3.5 %, its walk out's first fixes now rest). Runtime per fix +14 % at 1 Hz (TUNING 473 -> 538 us).
+Owner periods matrix, at home, auto-pause off (m per hour / moving min per hour): 3 s 180 -> 28 / 3.22 -> 0.50, 7 s
+163 -> 28 / 2.88 -> 0.39, 12 s 226 -> 33 / 3.72 -> 0.50, 1 Hz 85 -> 29 / 1.34 -> 0.40; the shop walk, the trip 15 walk
+and the trip 16 drive within 10 % of before. Night window Mon 02:05-02:46 (trip 14 as recorded): drawn 136 m reaching
+160 m from home -> 0 m within 24 m, credited 124 m -> 0. Costs: what remains at home (about 30 m/h) is the stops' edges and
+GNSS bursts between still runs; auto-pause on stays at 1-1.5 m/h.
+
+Verified before merge (2026-11-09; private review, aggregates only). Every moving-time drop on the older owner trips
+(matrix `still-jumps` against `autopause-toggle-truth1108`, 14 of 51 cells flagged, all auto-pause off or the 0.26.0 home
+trips) was traced pair by pair: the pairs that lost time with a confident moving reading at either end (0.5 m/s or more
+and over its speed accuracy) away from home total 0.20 min per cell at most; the rest carry no such reading and lie at
+home (10-19 at 3-12 s: 2.5-3.4 min, the old recorder's false resumes, indoor readings of 1.2-2.4 m/s under a 4-5 m/s speed
+accuracy that the Doppler reference counts; 10-22 nights: 4.4-13.8 min) or in stops away (gym changing room 1.0-3.5 min,
+a 4-minute indoor stop), so the flipped items (10-22 12 s -1.5 -> -4.7 %, 10-19 3 s +1.7 -> -5.7 %) are reference
+artefacts. Periods matrix (`periods-still-jumps`, 161 of 902 cells flagged): 156 lie wholly outside the owner's travel
+(truth: home, nights, the trip 16 building, the trip 15 walk's 23-minute stay); over all cells the travel moving time
+moves 277.97 -> 275.94 min (-0.7 %) and its distance 278.80 -> 278.71 km, against 726 min and 41.6 km removed where the
+truth is still. Real cost, accepted: the walk leg that ends in a stop rests when its Doppler reads under 0.5 m/s and no
+confident moving reading precedes it (the approach trim needs one): the 10-13 gym walk to the locker at 7 s / 12 s
+(credited 4.4 -> 0 m of a 16 m leg, part 1 at 7 s 15.5 -> 9.4 of 31 m; those walk-in checks already failed, 3 s and 1 Hz
+unchanged), 3-12 s at the start or end of a walk into a building or out of a parked car (t15 walk 3 s -0.31 min, t16
+drive -0.17 to -0.40 min of 20, 7-18 m of 25.5 km). Rejected after a probe (not implemented): bridging two stops at most
+5 minutes apart that the fixes return between (within max(15 m, 2x accuracy), readings under 0.5 m/s or within 1.5x their
+speed accuracy, reach within max(30 m, 4x median accuracy)); it took the trip 15 Friday table loop and 13-25 % of the
+home residual (3 / 7 / 12 s: 391 / 255 / 623 of 1 536 / 1 986 / 2 666 m) without touching travel, but a loop is known only
+at its return while the live tail freezes pairs after 60 s (live would keep what stored drops, or the tail would need
+5 minutes of context per fix), and its bounds were fitted on one episode.

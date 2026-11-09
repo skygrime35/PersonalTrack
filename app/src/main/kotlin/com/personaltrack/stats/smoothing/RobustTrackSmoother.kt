@@ -72,16 +72,39 @@ object RobustTrackSmoother {
         tally: BearingTally? = null,
     ): SmoothedTrack {
         require(fromIndex in 0..points.size) { "fromIndex $fromIndex outside 0..${points.size}" }
-        val windowStart = tailWindowStart(points, fromIndex)
+        val plainStart = tailWindowStart(points, fromIndex)
+        val markFrom = StillStops.contextStart(points, plainStart)
+        val stops = StillStops.mark(points, markFrom, points.size)
+        // A run a stop bridges ([StillStops.bridges]) goes on before the plain window start: the window follows it, as far
+        // as the stop context, so a stop is never pinned on a window of its own.
+        var windowStart = plainStart
+        val horizon = if (fromIndex < points.size) points[fromIndex].ts - SmoothingModel.TAIL_OVERLAP_MILLIS else Long.MAX_VALUE
+        while (windowStart > markFrom && !splits(points, windowStart, markFrom, stops) &&
+            (points[windowStart - 1].ts >= horizon || fromIndex - windowStart < SmoothingModel.MIN_TAIL_OVERLAP_POINTS)
+        ) {
+            windowStart--
+        }
         tally?.advance(points, windowStart)
-        return smoothWindow(points, windowStart, fromIndex, tally?.counts())
+        return smoothWindow(points, windowStart, fromIndex, tally?.counts(), markFrom, stops)
     }
 
+    /**
+     * Earliest index [smoothTail] at [fromIndex] reads: its window ([tailWindowStart]) and the stop context before it
+     * ([StillStops.contextStart]). Non-decreasing in [fromIndex], like the window start.
+     */
+    internal fun tailHistoryStart(
+        points: List<TrackPointEntity>,
+        fromIndex: Int,
+    ): Int = StillStops.contextStart(points, tailWindowStart(points, fromIndex))
+
+    /** [stops]: [StillStops.mark] from [markFrom], at or before [windowStart]. */
     private fun smoothWindow(
         points: List<TrackPointEntity>,
         windowStart: Int,
         outputFrom: Int,
         priorBearingCounts: IntArray? = null,
+        markFrom: Int = windowStart,
+        stops: BooleanArray = StillStops.mark(points, markFrom, points.size),
     ): SmoothedTrack {
         val size = points.size - outputFrom
         val track =
@@ -96,33 +119,44 @@ object RobustTrackSmoother {
                 BooleanArray(size),
             )
         if (size == 0) return track
-        val runner = RunSmoother(longestRunLength(points, windowStart))
+        val runner = RunSmoother(longestRunLength(points, windowStart, stops, markFrom))
         val bearingCounts = priorBearingCounts ?: IntArray(2)
-        forEachRun(points, windowStart) { from, to -> runner.countBearings(points, from, to - from, bearingCounts) }
+        forEachRun(points, windowStart, stops, markFrom) { from, to -> runner.countBearings(points, from, to - from, bearingCounts) }
         val bearingStreamBroken = BearingConsistency.isBroken(bearingCounts)
         val shortRuns = ArrayList<IntRange>()
-        forEachRun(points, windowStart) { from, to ->
-            if (to > outputFrom) runner.smooth(points, from, to - from, track, bearingStreamBroken)
+        forEachRun(points, windowStart, stops, markFrom) { from, to ->
+            if (to > outputFrom) runner.smooth(points, from, to - from, track, bearingStreamBroken, stops, from - markFrom)
             if (to - from <= SmoothingModel.ISOLATED_MAX_RUN_POINTS) shortRuns += from until to
         }
         IsolatedFixes.reposition(points, shortRuns, track)
         return track
     }
 
-    /** Calls [action] with the `[from, to)` bounds of every run from [windowStart] on. */
+    /** Calls [action] with the `[from, to)` bounds of every run from [windowStart] on ([stops]: [StillStops.mark] from
+     *  [markFrom]). */
     private inline fun forEachRun(
         points: List<TrackPointEntity>,
         windowStart: Int,
+        stops: BooleanArray,
+        markFrom: Int,
         action: (Int, Int) -> Unit,
     ) {
         var from = windowStart
         while (from < points.size) {
             var to = from + 1
-            while (to < points.size && !startsNewRun(points[to - 1], points[to])) to++
+            while (to < points.size && !splits(points, to, markFrom, stops)) to++
             action(from, to)
             from = to
         }
     }
+
+    /** A new run starts at [index] ([startsNewRun]), unless both ends of the gap lie in one stop ([StillStops.bridges]). */
+    private fun splits(
+        points: List<TrackPointEntity>,
+        index: Int,
+        markFrom: Int,
+        stops: BooleanArray,
+    ): Boolean = startsNewRun(points[index - 1], points[index]) && !StillStops.bridges(points, index, markFrom, stops)
 
     /**
      * Earliest index whose history the tail at [fromIndex] still depends on (see [smoothTail]).
@@ -187,11 +221,13 @@ object RobustTrackSmoother {
     private fun longestRunLength(
         points: List<TrackPointEntity>,
         from: Int,
+        stops: BooleanArray,
+        markFrom: Int,
     ): Int {
         var longest = 1
         var current = 1
         for (index in from + 1 until points.size) {
-            current = if (startsNewRun(points[index - 1], points[index])) 1 else current + 1
+            current = if (splits(points, index, markFrom, stops)) 1 else current + 1
             if (current > longest) longest = current
         }
         return longest
@@ -224,6 +260,8 @@ object RobustTrackSmoother {
             length: Int,
             out: SmoothedTrack,
             bearingStreamBroken: Boolean,
+            stops: BooleanArray,
+            stopsOffset: Int,
         ) {
             if (length < SmoothingModel.MIN_RUN_POINTS) {
                 copyRaw(points, from, length, out, bearingStreamBroken)
@@ -231,11 +269,9 @@ object RobustTrackSmoother {
             }
             val plane = LocalPlane(points[from].lat, points[from].lon)
             // The last run counted (the only one, usually) is still loaded: no second load.
-            if (countedFrom == from && inputs.length == length) {
-                inputs.completeLoad(bearingStreamBroken)
-            } else {
-                inputs.load(points, from, length, plane, bearingStreamBroken)
-            }
+            if (countedFrom != from || inputs.length != length) inputs.loadMeasurements(points, from, length, plane)
+            inputs.markStillStops(stops, stopsOffset)
+            inputs.completeLoad(bearingStreamBroken)
             countedFrom = -1
             for (pass in 0 until SmoothingModel.PASSES) {
                 if (pass == 1) ProcessNoise.refine(inputs, rts.smoothed)

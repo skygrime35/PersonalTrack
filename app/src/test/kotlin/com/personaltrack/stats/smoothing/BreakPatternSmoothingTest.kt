@@ -105,7 +105,8 @@ class BreakPatternSmoothingTest {
         val stillTrack = RobustTrackSmoother.smooth(still)
         val lone = 21
         assertTrue("north ${northOf(stillTrack, lone)}", abs(northOf(stillTrack, lone)) < 5.0)
-        assertEquals(SmoothingModel.MIN_WEIGHT, stillTrack.positionWeight[lone], 0.0)
+        // Inside a quiet stop ([StillStops]) the holes no longer cut it out of the run: the robust weight demotes it.
+        assertTrue("weight ${stillTrack.positionWeight[lone]}", stillTrack.positionWeight[lone] < 0.1)
 
         // The same shape with a walking Doppler could be a real excursion: under 100 m, kept.
         val moving = loneFixAtStop(1.3f)
