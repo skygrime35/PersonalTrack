@@ -28,6 +28,8 @@ without speed every 20 s cut the smoothing run, so each piece was smoothed apart
 - Collapse to the raw median after smoothing, with edge pairs resting: ate the walk out of a stop (walk-flp 3 s 1.065):
   rejected; replaced by marking stops as long stillness before smoothing, bridging their gaps.
 - A GNSS fix at 1 m pinned a 12 s stop 52 m off: position variance floored at the stop's median.
+- Bridging two stops the fixes loop between (5 minutes at most, readings within 1.5x their speed accuracy): probe only,
+  13-25 % of the home residual, not kept (a loop is known at its return, after the live tail froze its pairs).
 - Live totals counted 3 times more than stored at home: the tail window now follows a bridged stop back and keeps 120 s
   of context.
 

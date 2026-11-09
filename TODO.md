@@ -252,7 +252,11 @@ _(empty)_
   (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per
   hour left (stop edges, GNSS bursts between still runs whose readings are not uncertain zeros), the 3 s FLP-like indoor
   stop's walk out under zeros resting its first fixes (moving time -0.8 -> -3.5 %), and the CPU cost (+14 % per fix at
-  1 Hz). Needs more 0.26.x field logs with auto-pause off.
+  1 Hz), and a walk leg ending in a stop under readings below 0.5 m/s rests at 7-12 s (10-13 gym locker leg credited
+  4.4 -> 0 m; the approach trim needs a confident moving reading before it). A loop-bridging rule (two stops 5 minutes
+  apart at most, returning, readings within 1.5x their speed accuracy, reach under max(30 m, 4x accuracy)) took 13-25 %
+  of the home residual in a probe but needs the live tail to un-count pairs frozen before the return (ADR 0006 addendum,
+  "Verified before merge"). Needs more 0.26.x field logs with auto-pause off.
 
 - [ ] **Short moves between two pauses are not recorded since the 30 s confirmation** (2026-11-01, `improvement-loop.md`,
   "Nights at home, departures and arrivals", item 1; partly fixed in the final wave, "Final wave"): a paused departure is

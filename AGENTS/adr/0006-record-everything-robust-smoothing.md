@@ -678,3 +678,24 @@ Owner periods matrix, at home, auto-pause off (m per hour / moving min per hour)
 and the trip 16 drive within 10 % of before. Night window Mon 02:05-02:46 (trip 14 as recorded): drawn 136 m reaching
 160 m from home -> 0 m within 24 m, credited 124 m -> 0. Costs: what remains at home (about 30 m/h) is the stops' edges and
 GNSS bursts between still runs; auto-pause on stays at 1-1.5 m/h.
+
+Verified before merge (2026-11-09; private review, aggregates only). Every moving-time drop on the older owner trips
+(matrix `still-jumps` against `autopause-toggle-truth1108`, 14 of 51 cells flagged, all auto-pause off or the 0.26.0 home
+trips) was traced pair by pair: the pairs that lost time with a confident moving reading at either end (0.5 m/s or more
+and over its speed accuracy) away from home total 0.20 min per cell at most; the rest carry no such reading and lie at
+home (10-19 at 3-12 s: 2.5-3.4 min, the old recorder's false resumes, indoor readings of 1.2-2.4 m/s under a 4-5 m/s speed
+accuracy that the Doppler reference counts; 10-22 nights: 4.4-13.8 min) or in stops away (gym changing room 1.0-3.5 min,
+a 4-minute indoor stop), so the flipped items (10-22 12 s -1.5 -> -4.7 %, 10-19 3 s +1.7 -> -5.7 %) are reference
+artefacts. Periods matrix (`periods-still-jumps`, 161 of 902 cells flagged): 156 lie wholly outside the owner's travel
+(truth: home, nights, the trip 16 building, the trip 15 walk's 23-minute stay); over all cells the travel moving time
+moves 277.97 -> 275.94 min (-0.7 %) and its distance 278.80 -> 278.71 km, against 726 min and 41.6 km removed where the
+truth is still. Real cost, accepted: the walk leg that ends in a stop rests when its Doppler reads under 0.5 m/s and no
+confident moving reading precedes it (the approach trim needs one): the 10-13 gym walk to the locker at 7 s / 12 s
+(credited 4.4 -> 0 m of a 16 m leg, part 1 at 7 s 15.5 -> 9.4 of 31 m; those walk-in checks already failed, 3 s and 1 Hz
+unchanged), 3-12 s at the start or end of a walk into a building or out of a parked car (t15 walk 3 s -0.31 min, t16
+drive -0.17 to -0.40 min of 20, 7-18 m of 25.5 km). Rejected after a probe (not implemented): bridging two stops at most
+5 minutes apart that the fixes return between (within max(15 m, 2x accuracy), readings under 0.5 m/s or within 1.5x their
+speed accuracy, reach within max(30 m, 4x median accuracy)); it took the trip 15 Friday table loop and 13-25 % of the
+home residual (3 / 7 / 12 s: 391 / 255 / 623 of 1 536 / 1 986 / 2 666 m) without touching travel, but a loop is known only
+at its return while the live tail freezes pairs after 60 s (live would keep what stored drops, or the tail would need
+5 minutes of context per fix), and its bounds were fitted on one episode.
