@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.27.1] - 2026-11-09
 ### Added
 - Preprod field lab: the log now records why earlier processes died (`exit` records from
   `ActivityManager.getHistoricalProcessExitReasons`, Android 11+) in `fieldlog/exits.ndjson`, included in both exports, to
