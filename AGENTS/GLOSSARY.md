@@ -119,6 +119,9 @@ fate (`FixFateTracker.Fate`: stored, held, ceiling, duplicate, teleport), every 
 source, auto-pause events, purges, service lifecycle and battery. Not Room; read back by the owner-trip replay
 (`FieldLogTrip`).
 
+**Exit reasons** (preprod only, ADR 0007 addendum) — `fieldlab/ExitReasonCapture.kt`: at process start, one `exit` record per
+earlier process death (`ApplicationExitInfo`, API 30+) in the global `fieldlog/exits.ndjson`.
+
 **Random settings mode** (preprod only, ADR 0007) — `fieldlab/RandomSettingsMode.kt`: the field-test switch that writes a
 new combination of interval, ultra-precision and auto-pause (`RandomSettingsPlanner`, never the one in force) every 20
 to 60 minutes through `SettingsRepository.setRecordingSettings`; its changes are logged with source `random`.

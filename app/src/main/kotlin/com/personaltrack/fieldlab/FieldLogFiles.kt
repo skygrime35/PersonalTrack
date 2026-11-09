@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * Where field logs live: `<root>/fieldlog/<tripId>.ndjson`, plus `service.ndjson` for a service session that never
- * adopted a trip. On the phone [root] is `noBackupFilesDir`: app-private, and outside Android's cloud auto-backup (which
+ * adopted a trip and `exits.ndjson` for the process-exit reasons. On the phone [root] is `noBackupFilesDir`: app-private, and outside Android's cloud auto-backup (which
  * would otherwise upload them, and skip the whole app's backup once past its 25 MB quota). [prune] keeps the folder
  * under [maxTotalBytes] by deleting the least recently written logs first.
  */
@@ -18,6 +18,9 @@ class FieldLogFiles(
 
     val serviceLog: File get() = File(dir, "service.ndjson")
 
+    /** Process-exit reasons of every run ([ExitReasonCapture]); global, tiny, never pruned. */
+    val exitLog: File get() = File(dir, "exits.ndjson")
+
     fun all(): List<File> = dir.listFiles { f -> f.isFile && f.name.endsWith(".ndjson") }.orEmpty().sortedBy { it.name }
 
     /** Deletes the oldest logs (never [keep]) until the folder holds at most [maxTotalBytes]. */
@@ -26,7 +29,7 @@ class FieldLogFiles(
         var total = files.sumOf { it.length() }
         for (f in files) {
             if (total <= maxTotalBytes) return
-            if (f == keep) continue
+            if (f == keep || f.name == exitLog.name) continue
             val size = f.length()
             if (f.delete()) total -= size
         }

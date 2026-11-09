@@ -1,5 +1,6 @@
 package com.personaltrack.fieldlab
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import androidx.datastore.core.DataStore
@@ -11,9 +12,11 @@ import com.personaltrack.data.db.WaypointDao
 import com.personaltrack.data.gpx.GpxWriter
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.stats.TrackPresenter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
 
@@ -29,12 +32,16 @@ class FieldLab(
     private val tripDao: TripDao,
     private val waypointDao: WaypointDao,
     private val presenter: TrackPresenter,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     /** The random mode's own preferences; a test passes an isolated store. */
-    store: DataStore<Preferences> = context.applicationContext.fieldLabStore,
+    private val store: DataStore<Preferences> = context.applicationContext.fieldLabStore,
 ) {
     val files = FieldLogFiles(context.applicationContext.noBackupFilesDir)
     val random = RandomSettingsMode(store, settings, scope).also { it.start() }
+
+    init {
+        captureExitReasons(context.applicationContext)
+    }
 
     val build =
         FieldLogRecords.BuildInfo(
@@ -58,15 +65,16 @@ class FieldLab(
             val points = presenter.mslCorrected(tripDao.getPoints(tripId))
             val waypoints = waypointDao.getForTrip(tripId)
             val log = files.forTrip(tripId).takeIf { it.exists() }
+            val exits = files.exitLog.takeIf { it.exists() }
             val manifest =
                 FieldLabZip.manifest(
                     build,
                     System.currentTimeMillis(),
                     settings.recordingSettings.first(),
                     tripId,
-                    listOfNotNull(log),
+                    listOfNotNull(log, exits),
                 )
-            FieldLabZip.writeTrip(out, { GpxWriter.writeTrip(trip, points, waypoints, it) }, log, manifest)
+            FieldLabZip.writeTrip(out, { GpxWriter.writeTrip(trip, points, waypoints, it) }, log, manifest, exits)
             true
         }
 
@@ -80,4 +88,26 @@ class FieldLab(
                 FieldLabZip.manifest(build, System.currentTimeMillis(), settings.recordingSettings.first(), null, logs),
             )
         }
+
+    /** Logs the deaths of earlier processes (API 30+; a diagnostic, so any failure is swallowed). */
+    private fun captureExitReasons(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return
+        val read = {
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXIT_ENTRIES).map {
+                ExitInfo(it.timestamp, it.reason, it.status, it.importance, it.pss, it.rss, it.description, it.processName)
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                ExitReasonCapture(store, files.exitLog, read).capture()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_EXIT_ENTRIES = 16
+    }
 }

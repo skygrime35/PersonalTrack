@@ -422,7 +422,8 @@ every fix the fused provider delivered, with all its `Location` fields, the inte
 recorder did with it (`stored`, `held` while auto-paused, `ceiling`, `duplicate`, `teleport`; `rel` counts the held fixes
 a departure released with it; `purge` records give the jitter deleted at each pause), every recording-settings change and
 its source (`start`, `user`, `random` from the random settings mode), pause and resume, service lifecycle (sticky
-restarts included) and battery. Exported from the trip detail as a ZIP with the trip's GPX and a manifest; the owner copies
+restarts included) and battery, plus `fieldlog/exits.ndjson`: why earlier processes died (`exit` records, Android 11+: user
+request, signal, low memory, crash...), in both exports. Exported from the trip detail as a ZIP with the trip's GPX and a manifest; the owner copies
 it to `/home/ubuntu/data/owner-trips/preprod/` like a GPX (same privacy rules).
 
 ```bash
