@@ -122,7 +122,8 @@ class LiveSmoothedTotals {
         }
         val windowStart = RobustTrackSmoother.tailWindowStart(points, unfrozen)
         tally.advance(points, windowStart)
-        val keepFrom = minOf(windowStart, unfrozen - 1, firstAtOrAfter(points, tally.neededFromTs)).coerceAtLeast(0)
+        val historyStart = RobustTrackSmoother.tailHistoryStart(points, unfrozen)
+        val keepFrom = minOf(historyStart, unfrozen - 1, firstAtOrAfter(points, tally.neededFromTs)).coerceAtLeast(0)
         buffer.addAll(points.subList(keepFrom, points.size))
         firstUnfrozen = unfrozen - keepFrom
     }
@@ -193,14 +194,18 @@ class LiveSmoothedTotals {
     }
 
     /**
-     * Drops the history no future [RobustTrackSmoother.smoothTail] call can read: its window start
-     * only moves forward as [firstUnfrozen] does. The last frozen point always stays, since the next
-     * pair starts from it.
+     * Drops the history no future [RobustTrackSmoother.smoothTail] call can read: its window and stop context
+     * ([RobustTrackSmoother.tailHistoryStart]) only move forward as [firstUnfrozen] does. The last frozen point always stays,
+     * since the next pair starts from it.
      */
     private fun trimHistory() {
         if (firstUnfrozen >= buffer.size) return
         val keepFrom =
-            minOf(RobustTrackSmoother.tailWindowStart(buffer, firstUnfrozen), firstUnfrozen - 1, firstAtOrAfter(buffer, tally.neededFromTs))
+            minOf(
+                RobustTrackSmoother.tailHistoryStart(buffer, firstUnfrozen),
+                firstUnfrozen - 1,
+                firstAtOrAfter(buffer, tally.neededFromTs),
+            )
         if (keepFrom <= 0) return
         buffer.subList(0, keepFrom).clear()
         firstUnfrozen -= keepFrom

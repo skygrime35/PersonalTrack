@@ -8,6 +8,9 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 ### Fixed
+- With auto-pause off, a phone lying still (on a table, overnight) no longer counts distance and moving time nor draws
+  loops at any GPS interval: about 160-230 m and 3-4 min per hour at home at 3-12 s are now about 30 m and half a
+  minute. The 130-210 m jumps of the position at night are no longer drawn or counted.
 - Turning auto-pause off while the recording is paused records from that moment: it no longer stores the paused minutes
   after the fact (up to 70 min of stillness at each switch on the owner's preprod trips, segments at home that never
   moved). Turning it back on starts stop detection afresh: it no longer pauses at once against where the last pause began,

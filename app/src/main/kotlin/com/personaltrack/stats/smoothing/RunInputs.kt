@@ -71,6 +71,10 @@ internal class RunInputs(capacity: Int) {
     /** In a coast the positions deny ([CoastingSpeed]): its reading is a zero-velocity update, hence [dopplerStill]. */
     val coasting = BooleanArray(capacity)
 
+    /** In a stop the raw fixes or the provider's uncertain zeros show at any cadence ([StillStops]): part of a [longStill],
+     *  whatever its Doppler window and drift. Written by [markStillStops], all false by default. */
+    val stillStop = BooleanArray(capacity)
+
     /** Each point's timestamp, ms. */
     val timestamp = LongArray(capacity)
 
@@ -125,6 +129,15 @@ internal class RunInputs(capacity: Int) {
         completeLoad(bearingStreamBroken)
     }
 
+    /** Copies the run's entries of [stops] ([StillStops.mark] of a window, entry 0 = the window's first point, [offset] =
+     *  the run's first point in it) into [stillStop]; call after [loadMeasurements], before [completeLoad]. */
+    fun markStillStops(
+        stops: BooleanArray,
+        offset: Int,
+    ) {
+        for (k in 0 until length) stillStop[k] = stops[offset + k]
+    }
+
     /** The rest of [load], on measurements [loadMeasurements] already loaded. */
     fun completeLoad(bearingStreamBroken: Boolean) {
         if (bearingStreamBroken) {
@@ -146,6 +159,7 @@ internal class RunInputs(capacity: Int) {
             if (dopplerStill[k]) speedVariance[k] = min(speedVariance[k], STILL_SPEED_VARIANCE)
         }
         markLongStill()
+        markStops()
         for (k in 0 until length) {
             if (positionWalk[k]) velocityKind[k] = VELOCITY_NONE
             if (!longStill[k]) continue
@@ -170,6 +184,7 @@ internal class RunInputs(capacity: Int) {
         plane: LocalPlane,
     ) {
         this.length = length
+        stillStop.fill(false, 0, length)
         val planeMetersPerLonDegree = plane.eastMeters(plane.originLon + 1.0)
         for (k in 0 until length) {
             val point = points[from + k]
@@ -218,6 +233,24 @@ internal class RunInputs(capacity: Int) {
                 for (k in outer until length) positionWeight[k] = SmoothingModel.MIN_WEIGHT
                 break
             }
+        }
+    }
+
+    /**
+     * Makes every [stillStop] fix (but a [positionWalk]) part of a long stillness, its position variance floored at the
+     * median of the run's stop fixes: inside a stop no fix is surer of the place than the stop's typical one, and at home
+     * a GNSS fix reporting 1 m every 2 minutes, 52 m from the 17-26 m network fixes around it, otherwise pinned the stop on
+     * itself (owner trip 15, 12 s).
+     */
+    private fun markStops() {
+        val variances = (0 until length).filter { stillStop[it] && !positionWalk[it] }.map { positionVariance[it] }.sorted()
+        if (variances.isEmpty()) return
+        val floor = variances[variances.size / 2]
+        for (k in 0 until length) {
+            if (!stillStop[k] || positionWalk[k]) continue
+            dopplerStill[k] = true
+            longStill[k] = true
+            positionVariance[k] = max(positionVariance[k], floor)
         }
     }
 

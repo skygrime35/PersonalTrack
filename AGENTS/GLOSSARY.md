@@ -429,6 +429,13 @@ speed.
 while the speed integrates 5 times that extent. The mirror of a position walk: the readings become zero-velocity updates
 (`RunInputs.coasting`) and the pairs rest. The fused provider coasted 20 minutes at home on the owner's 2026-10-30 night.
 
+**Still stop** (since 2026-11-09) — `stats/smoothing/StillStops.kt`: a quiet window (120 s or more of still readings,
+under 0.5 m/s or within their own speed accuracy, fixes within max(15 m, 2x median accuracy) of their mean, lone outliers
+excepted) or an asserted stop (60 s or more of **uncertain zeros**: exactly 0 under a speed accuracy of 1 m/s or more,
+fixes without speed passed over, not travelling), never a position walk. Its fixes are a **Long stillness** whatever
+their Doppler and drift, a gap of up to 60 s inside it never cuts the smoothing run, and its pairs rest: a phone lying
+still counts nothing at any cadence, and a night's GNSS jumps vanish into the stop.
+
 **Confirmed short stop** (since 2026-10-21) — `stats/smoothing/ShortStops.kt`: a run of still Doppler readings (under
 0.28 m/s; fixes without speed passed over) bounded by a moving reading on each side at most 45 s apart, whose raw fixes on
 either side lie closer than half what their Doppler speeds would cover over that span. Its pairs count no moving time
