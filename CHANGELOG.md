@@ -7,6 +7,17 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- A paused departure is no longer cut short by a single poor-accuracy fix the recorder refuses: at 12 s such a fix
+  between two held ones read as a hole in the signal and the release began after it (about 600 m of a drive's start lost
+  on the owner's preprod trip); a refused fix now counts as a delivery, and the release stays one segment.
+- With auto-pause off, a stop on network fixes (no speed reading) is no longer cut into a new trace part every few
+  minutes: 13 dashed joins in 40 minutes at a destination on the owner's preprod trip.
+- While driving at a long GPS interval, a coarse network position (100 m accuracy, no speed) between precise ones no
+  longer pulls the drawn trace 100-150 m off the road nor draws a spike.
+### Changed
+- Owner-trip criterion (scripts only): a segment opened by switching auto-pause off is no phantom, and the moving-time
+  reference ignores readings within their own speed accuracy (30 minutes of reference movement at home on one trip).
 
 ## [0.27.1] - 2026-11-09
 ### Added

@@ -8,7 +8,9 @@ The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precis
 "Owner trips"), judged on the recorder replay and reported for the stored trip as well:
 1. no false resume / phantom segment: every segment after the first (each one opened by a resume or a break) shows
    travel (3 readings >= 0.5 m/s, or its fixes reach max(30 m, 2x their median accuracy) from its first one); the first
-   segment is the start, often a lone fix before the first pause;
+   segment is the start, often a lone fix before the first pause; a segment opened by auto-pause switched off (the first
+   stored fix at or after a switch-off logged in recorder_events.csv: "off means record from now", 2026-11-08) is exempt,
+   listed apart (phantom_exempt);
 2. no needle (an out-and-back of 1-3 drawn points whose legs exceed max(50 m, 3x accuracy) and whose return lands within
    half a leg, unless the readings cover every leg: a turn loop sampled sparsely) and no gap (input travel outside the replay's segments: a run of one input segment with 100 m of Doppler
    distance whose fixes reach 50 m; or a drawn pair of one segment spanning over 30 s and 200 m); a gap lying wholly
@@ -17,7 +19,9 @@ The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precis
 3. distance within +-2 % of the Doppler integral (trapezoid, readings < 0.3 m/s zeroed) over the replay's spans; the raw
    chord over the reference's moving pairs is a cross-check;
 4. moving time within +-3 % of the Doppler reference over the replay's spans: a pair moves when either end reads
-   >= 0.5 m/s, plus crossed dips (a run of >= 2 readings < 0.5 m/s or none, bracketed within 30 s by moving readings whose
+   >= 0.5 m/s, a reading within its own speed accuracy only when a confident moving reading (over its accuracy) of the
+   span lies within 30 s (since 2026-11-10: indoors 1.2-2.4 m/s under 4-5 m/s alone made 30 min of reference movement at
+   home on trip 18; dropping every such reading also dropped 2.4 min of a 12 s cell's slow walks between confident ones), plus crossed dips (a run of >= 2 readings < 0.5 m/s or none, bracketed within 30 s by moving readings whose
    raw chord implies >= 0.5 m/s and exceeds hypot(acc_a, acc_b)), plus walk pairs (both ends inside a walk the positions
    show, PositionWalks: a Doppler-still walk the reference cannot see);
 5. drawn offsets > 15 m and > 3x accuracy are listed (one image each) for visual review: they fail the trip only when an
@@ -42,6 +46,7 @@ DIP_CAP_S = 30.0
 GAP_DOPPLER_M = 100.0
 GAP_REACH_M = 50.0
 TURN_SPEED_SLACK = 1.25
+UNCERTAIN_CONTEXT_S = 30.0
 
 
 def hav(a1, o1, a2, o2):
@@ -89,12 +94,13 @@ def references(p: dict, key: np.ndarray) -> dict:
     sp = np.nan_to_num(p["speed_mps"], nan=0.0)
     acc = np.nan_to_num(p["accuracy_m"], nan=10.0)
     walk = p["position_walk"] > 0
+    sacc = p.get("speed_acc", np.full(len(ts), np.nan))
     dt = np.diff(ts) / 1000.0
     same = key[1:] == key[:-1]
     chord = hav(la[:-1], lo[:-1], la[1:], lo[1:])
     spz = np.where(sp < DOPPLER_ZERO, 0.0, sp)
     doppler_m = float(np.sum(np.where(same, (spz[:-1] + spz[1:]) / 2 * dt, 0.0)))
-    mv = sp >= MOVING
+    mv = (sp >= MOVING) & ~uncertain_alone(ts, sp, sacc, key)
     either = same & (mv[:-1] | mv[1:])
     crossed = np.zeros(len(dt), bool)
     dips, i, n = 0, 0, len(ts)
@@ -122,6 +128,18 @@ def references(p: dict, key: np.ndarray) -> dict:
         mt_walk_min=float(dt[walks & ~(either | crossed)].sum() / 60), mt_ref_min=float(dt[moving].sum() / 60),
         crossed_dips=dips, input_fixes_in_spans=int(np.sum(key >= 0)),
     )
+
+
+def uncertain_alone(ts: np.ndarray, sp: np.ndarray, sacc: np.ndarray, key: np.ndarray) -> np.ndarray:
+    """Per input fix: a reading of MOVING or more within its own speed accuracy with no confident moving
+    reading (>= MOVING and over its accuracy) of the same span within UNCERTAIN_CONTEXT_S: no evidence of movement."""
+    uncertain = (sp >= MOVING) & (sp <= sacc)
+    confident = np.where((sp >= MOVING) & ~(sp <= sacc))[0]
+    out = np.zeros(len(ts), bool)
+    for i in np.where(uncertain)[0]:
+        lo, hi = np.searchsorted(ts[confident], [ts[i] - UNCERTAIN_CONTEXT_S * 1000, ts[i] + UNCERTAIN_CONTEXT_S * 1000 + 1])
+        out[i] = not np.any(key[confident[lo:hi]] == key[i])
+    return out
 
 
 def reachable(s: dict, a: int, b: int) -> bool:
@@ -189,6 +207,27 @@ def gaps(p: dict, s: dict, key: np.ndarray) -> list:
     return out
 
 
+def switch_offs(replay: Path) -> np.ndarray:
+    """Times of the fixes at which auto-pause turned off (recorder_events.csv), empty when the file is absent."""
+    path = replay / "recorder_events.csv"
+    if not path.exists():
+        return np.array([])
+    e = load(path)
+    on = e["auto_pause"] > 0
+    return e["ts_ms"][1:][on[:-1] & ~on[1:]]
+
+
+def opened_by_switch_off(s: dict, offs: np.ndarray) -> set:
+    """First timestamps of the segments a switch-off opened: the first stored fix at or after each switch-off."""
+    ts = s["ts_ms"]
+    firsts = set()
+    for w in offs:
+        k = int(np.searchsorted(ts, w))
+        if k < len(ts):
+            firsts.add(int(ts[k]))
+    return firsts
+
+
 def segment_table(s: dict) -> list:
     rows, seg = [], s["segment"]
     sp = np.nan_to_num(s["speed_mps"], nan=0.0)
@@ -238,7 +277,9 @@ def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
     ref = references(p, key)
     km, mt = pm["final_distance_m"] / 1000, pm["final_moving_ms"] / 60000
     segs = segment_table(s)
-    phantom = [r for r in segs[1:] if not r["travel"]]
+    switched = opened_by_switch_off(s, switch_offs(replay))
+    phantom_exempt = [r for r in segs[1:] if not r["travel"] and r["t0"] in switched]
+    phantom = [r for r in segs[1:] if not r["travel"] and r["t0"] not in switched]
     gp, exempt = split_exempt(gaps(p, s, key), exempt_windows)
     nd, off = needles(s), offsets(s)
     dist_err = 100 * (km / ref["doppler_km"] - 1) if ref["doppler_km"] > 0 else None
@@ -253,7 +294,7 @@ def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
                 distance_err_vs_chord_pct=100 * (km / ref["chord_moving_km"] - 1) if ref["chord_moving_km"] > 0 else None,
                 reference=ref, live_distance_m=pm["live_distance_m"], live_moving_ms=pm["live_moving_ms"],
                 items=items, automatic_pass=all(items.values()), offsets_for_review=off, needles=nd, gaps=gp, gaps_exempt=exempt,
-                phantom_segments=phantom, segments=segs)
+                phantom_segments=phantom, phantom_exempt=phantom_exempt, segments=segs)
 
 
 def pct(v) -> str:
@@ -274,7 +315,7 @@ def report(res: dict, metrics: dict) -> str:
                   f"- moving {r['moving_min']:.2f} min vs reference {f['mt_ref_min']:.2f} ({pct(r['moving_err_pct'])} %): either "
                   f"{f['mt_either_min']:.2f} + crossed dips {f['mt_crossed_min']:.2f} ({f['crossed_dips']}) + walk pairs {f['mt_walk_min']:.2f}; "
                   f"live {r['live_moving_ms'] / 60000:.2f} min",
-                  f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])}; needles {len(r['needles'])}; gaps {len(r['gaps'])} "
+                  f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])} (exempt, opened by a switch-off: {len(r['phantom_exempt'])}); needles {len(r['needles'])}; gaps {len(r['gaps'])} "
                   f"(exempt, inside ground-truth windows: {len(r.get('gaps_exempt', []))})",
                   f"- offsets > 15 m and > 3x accuracy (review the images): {len(r['offsets_for_review'])}, max "
                   f"{max([o['max_m'] for o in r['offsets_for_review']], default=0):.1f} m"]

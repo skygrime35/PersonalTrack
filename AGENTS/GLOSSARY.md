@@ -371,6 +371,11 @@ straight line between those neighbours. Drawn on that line at its own time, weig
 exported and shown raw (smoothing off) unchanged. Without it the continuous line
 (`continuousLineOf`) drew it as an out-and-back needle.
 
+**Coarse fix** (since 2026-11-10) — `stats/smoothing/CoarseFixes.kt`: a fix without a speed reading whose accuracy is
+at least 5x that of the nearest fix with a reading on each side (within 60 s), both of which read moving: a network fix
+amid a GNSS drive. Its position carries the minimal weight in every smoothing pass (nominal variance divided by it), so
+it is drawn where its neighbours put it; never applied without a moving GNSS fix on both sides.
+
 **Fake bearing** (since 2026-10-21) — `stats/smoothing/FakeBearing.kt`: the fused provider's placeholder
 bearing, exactly 90.0 on a fix without speed or on the first fix of a segment after another, then carried unchanged by
 the next fixes with a speed until another bearing (or none) appears. The smoother reads such a fix as speed only; the

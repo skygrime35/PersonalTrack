@@ -391,7 +391,9 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
 
 **Revised stop criterion** (`scripts/eval/owner_trip.py`, judged on the recorder replay, reported for the stored trip):
 1. no false resume or phantom segment: every segment after the first shows travel (3 readings at 0.5 m/s or more, or
-   fixes reaching max(30 m, 2x their median accuracy) from its first one);
+   fixes reaching max(30 m, 2x their median accuracy) from its first one); a segment opened by auto-pause switched off
+   (its first stored fix is the first at or after a switch-off in `recorder_events.csv`) is exempt, listed apart as
+   `phantom_exempt`: "off means record from now" (ADR 0006, 2026-11-08) opens it by design (since 2026-11-10);
 2. no needle (1-3 drawn points out and back, legs over max(50 m, 3x accuracy), return within half a leg; not when the
    readings cover every leg, at most 1.25x the faster of its two speeds over the interval plus the larger accuracy: a
    motorway loop whose tip a 7 s or 12 s cadence samples once, rendered and checked on the four 2026-10 matrix cases,
@@ -402,7 +404,12 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
    is the intended result (since 2026-11-01, final wave);
 3. distance within +-2 % of the Doppler integral over the replay's spans (trapezoid, readings under 0.3 m/s zeroed); the
    raw chord over the moving pairs is the cross-check;
-4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more,
+4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more
+   (since 2026-11-10: a reading within its own speed accuracy counts only with a confident moving reading, over its
+   accuracy, within 30 s of it in the same span; at home the fused provider reads 1.2-2.4 m/s under a 4-5 m/s accuracy
+   alone, 30 minutes of reference movement on trip 18; dropping every reading within its accuracy also dropped 2.4 min of
+   slow walks between confident readings on a 12 s cell; every earlier label is re-judged with it before a comparison,
+   `owner_matrix.py summarize` on a copy),
    plus the dips the positions crossed (a run of 2 or more readings under 0.5 m/s or without speed, bracketed within 30 s
    by moving readings whose raw chord implies 0.5 m/s or more and exceeds hypot of their accuracies), plus the pairs inside
    a walk the positions show (`PositionWalks`, which the Doppler cannot see);

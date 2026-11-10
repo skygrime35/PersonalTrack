@@ -52,6 +52,7 @@ class FixPipeline(
             field = value
             autoPause.reset()
             held.clear()
+            heldRefusedTs.clear()
         }
 
     /** Edge detector, so the purge runs once per pause and not on every paused fix. */
@@ -59,6 +60,9 @@ class FixPipeline(
 
     /** Fixes received while paused, oldest first, each flagged with whether it was still at the stop. */
     private val held = ArrayDeque<HeldFix>()
+
+    /** Times of the fixes refused at the accuracy ceiling while paused: deliveries, so no hole for [departure]. */
+    private val heldRefusedTs = ArrayDeque<Long>()
 
     /** The trip's last stored point when the service restarted on it, until the first fix ([resumeAfterRestart]). */
     private var restartAnchor: TrackPointEntity? = null
@@ -82,7 +86,10 @@ class FixPipeline(
         intervalMillis: Long,
     ): Outcome {
         val display = displayGate.update(fix.lat, fix.lon, fix.accuracyMeters, fix.speedMps)
-        if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) return Outcome(display, wasAutoPaused, null, emptyList())
+        if (TrackPointProcessor.exceedsAccuracyCeiling(fix.accuracyMeters)) {
+            if (autoPauseEnabled && wasAutoPaused) holdRefused(fix.ts)
+            return Outcome(display, wasAutoPaused, null, emptyList())
+        }
 
         restartAnchor?.let { seedAfterRestart(it, fix.ts) }
         val paused = autoPauseEnabled && autoPause.onFix(fix.lat, fix.lon, fix.ts, fix.accuracyMeters, fix.speedMps, fix.speedAccuracyMps)
@@ -97,7 +104,9 @@ class FixPipeline(
         val released = if (justResumed) departure(fix.ts, intervalMillis) else emptyList()
         if (justResumed) processor.resumingFromPause()
         held.clear()
-        val stored = (released + fix).mapNotNull { processor.process(it, intervalMillis) }
+        heldRefusedTs.clear()
+        // A release has no hole on the delivered stream ([departure]): its fixes continue one another.
+        val stored = (released + fix).mapIndexedNotNull { i, it -> processor.process(it, intervalMillis, deliveredThroughout = i > 0) }
         return Outcome(display, false, null, stored)
     }
 
@@ -116,6 +125,26 @@ class FixPipeline(
         if (held.size > MAX_HELD_FIXES) held.removeFirst()
     }
 
+    private fun holdRefused(ts: Long) {
+        heldRefusedTs.addLast(ts)
+        if (heldRefusedTs.size > MAX_HELD_FIXES) heldRefusedTs.removeFirst()
+    }
+
+    /** No delivery, held or refused at the ceiling, for over [gap] between [fromTs] and [toTs]. */
+    private fun holeBetween(
+        fromTs: Long,
+        toTs: Long,
+        gap: Long,
+    ): Boolean {
+        var last = fromTs
+        for (ts in heldRefusedTs) {
+            if (ts <= fromTs || ts >= toTs) continue
+            if (ts - last > gap) return true
+            last = ts
+        }
+        return toTs - last > gap
+    }
+
     /**
      * The held fixes from the departure on: from the last one still within the stop's drift radius
      * (inclusive, so the new run starts at the stop itself) up to the first fix of the streak that
@@ -132,7 +161,9 @@ class FixPipeline(
      * long), so pause semantics are unchanged; the departure itself now counts as distance and moving
      * time, as any travel does.
      *
-     * Never across a hole (a gap over [TrackPointProcessor.segmentGapMillis] up to the resuming fix at [resumeTs]): a fix
+     * Never across a hole (a gap over [TrackPointProcessor.segmentGapMillis] without a delivery, up to the resuming fix at
+     * [resumeTs]; a fix refused at the ceiling is a delivery: at 12 s one cell-grade fix between two held ones 38 s apart cut
+     * a car's departure 600 m into the drive, owner's 2026-11-09 trip): a fix
      * still at the stop before the hole would be stored alone, a one-point segment with a dashed join on each side (a
      * night's last paused fix released hours later by the morning's departure, 2026-11-01). The departure then starts after
      * the last hole. A held fix without a speed reading is never at the stop: a network fix far off (65 m accuracy, 91 m
@@ -148,9 +179,9 @@ class FixPipeline(
         intervalMillis: Long,
     ): List<TrackPointProcessor.RawFix> {
         val gap = TrackPointProcessor.segmentGapMillis(intervalMillis)
-        if (held.isEmpty() || resumeTs - held.last().fix.ts > gap) return emptyList()
+        if (held.isEmpty() || holeBetween(held.last().fix.ts, resumeTs, gap)) return emptyList()
         val since = autoPause.departureStartMillis
-        val afterHole = (1 until held.size).lastOrNull { held[it].fix.ts - held[it - 1].fix.ts > gap } ?: 0
+        val afterHole = (1 until held.size).lastOrNull { holeBetween(held[it - 1].fix.ts, held[it].fix.ts, gap) } ?: 0
         val fixes = held.map { it.fix }
         val start = maxOf(held.indexOfLast { it.atStop && it.fix.ts <= since }, afterHole)
         return fixes.drop(DepartureStart.extend(fixes, start, afterHole))

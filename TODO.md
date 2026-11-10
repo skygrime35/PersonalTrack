@@ -248,6 +248,14 @@ _(empty)_
   weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
+- [ ] **Network and refused fixes at 12 s** (2026-11-10, ADR 0006 addendum; owner trip 18): fixed, a paused departure
+  across a fix refused at the ceiling, segments shredded at a stop on network fixes, coarse network fixes amid a drive.
+  **Open**: a moving recorder still breaks a segment at a hole made of refused fixes (stored-to-stored rule; bridging it
+  would change the 60 s distance decision above); a coarse fix at a segment's last GNSS fix (no reading after it in the
+  segment) stays drawn where reported (trip 18 23:22:51, 37 m); the departure's 38 s refused pair is drawn straight and
+  the criterion lists it as a hole; with auto-pause off the destination stop still credits 180 m and 2.6 min in 45 min.
+  Pending owner answers: D3, D5, D6 of the trip 18 analysis.
+
 - [ ] **A still phone with auto-pause off, at 3-12 s** (2026-11-09, `StillStops`, ADR 0006 addendum): fixed for the bulk
   (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per
   hour left (stop edges, GNSS bursts between still runs whose readings are not uncertain zeros), the 3 s FLP-like indoor

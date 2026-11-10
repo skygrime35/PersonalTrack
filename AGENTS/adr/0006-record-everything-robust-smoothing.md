@@ -699,3 +699,50 @@ speed accuracy, reach within max(30 m, 4x median accuracy)); it took the trip 15
 home residual (3 / 7 / 12 s: 391 / 255 / 623 of 1 536 / 1 986 / 2 666 m) without touching travel, but a loop is known only
 at its return while the live tail freezes pairs after 60 s (live would keep what stored drops, or the tail would need
 5 minutes of context per fix), and its bounds were fitted on one episode.
+
+## Addendum (2026-11-10): refused fixes, network stops and coarse fixes at 12 s
+
+The owner's 0.27.1 preprod field log (trip 18, 23 h, random settings mode; private analysis, aggregates only) showed three
+defects at a sparse cadence, all around fused fixes without a speed reading (network fixes) or past the 100 m ceiling.
+
+1. **A fix refused at the ceiling is a delivery, not a hole** (`FixPipeline.departure`, record
+   `AGENTS/errors/recording/2026-11-10-departure-cut-at-refused-fix.md`). A paused departure never releases across a hole
+   (3x the interval, 36 s at 12 s); holes were measured on the held fixes only, so one refused fix between two held ones
+   38 s apart cut a car's departure 800 m into the drive (`rel 1`). The refused fixes' times are now kept while paused and
+   count as deliveries, and the released fixes continue one another across a gap of up to 60 s
+   (`TrackPointProcessor.process(deliveredThroughout)`), so the release stays one segment. Trip 18: `rel` 1 -> 5, the
+   departure window credited 1 172 -> 2 047 m and 1.64 -> 2.91 min. Not changed: a moving recorder's segment rule (a
+   stored-to-stored gap past 3x the interval still breaks, refused fixes or not; the 60 s distance limit of TODO §8 stays).
+2. **A side without a speed reading reads still at a stop hole** (`TrackPointProcessor.isStillHole`, record
+   `.../2026-11-10-segments-shredded-at-network-stop.md`). The still-hole bridge (2026-11-01) required a still Doppler on
+   both sides; network fixes have none, so with auto-pause off every 16-54 s hole at a stop broke the segment (13 breaks in
+   40 minutes at the destination, 2-3 at home). The join within the larger accuracy and the 60 s limit are now the whole
+   test on such a side; a side reading movement still breaks (the drive's breaks read 5.6-21 m/s). Trip 18: 29 -> 16
+   segments, phantoms 11 -> 0; destination window 10 -> 2 segments, 543 -> 180 m, 7.42 -> 2.59 min.
+3. **Coarse fixes** (`stats/smoothing/CoarseFixes`, read time only; record `.../2026-11-10-network-fix-needle-while-driving.md`):
+   a fix without speed whose accuracy is at least 5x that of the nearest fix with a reading on each side (within 60 s, in
+   its segment), both reading moving, gets the minimal position weight in every pass (its nominal variance divided by it:
+   a starting weight alone is restored by the reweighting, which normalises by the nominal sigma), and in a run too short
+   to smooth it is drawn between its nearest non-coarse neighbours (`IsolatedFixes`). At 12 s deliveries arrive 13-18 s
+   apart, so the smoother's 15 s run cut often falls right beside such a fix: the neighbours are searched across run cuts.
+   Never applied without moving GNSS fixes on both sides (indoors, network-only stretches, stops). Trip 18: a 100 m fix
+   625 m off the road drawn raw (a 600 m spike on a ring road) is now on its neighbours' line, the needle window's
+   distance 3 215 -> 2 503 m; the other one moved 64 m toward the road. The recorder ceiling is unchanged. The remaining
+   criterion needle at 23:22 is a motorway interchange loop sampled at 12 s (looked at): GNSS fixes on the ramps.
+4. **Criterion** (`scripts/eval/owner_trip.py`, `bench.md` "Owner trips"): a segment opened by auto-pause switched off
+   is exempt from item 1 (`phantom_exempt`); the moving-time reference no longer counts a reading within its own speed
+   accuracy unless a confident moving reading lies within 30 s (trip 18: 30 minutes of reference movement at home,
+   reference 64.93 -> 33.57 min; dropping every such reading also dropped 2.4 min of slow walks on a 12 s cell). Earlier
+   labels were re-judged on copies before every comparison.
+
+Trip 18 as replayed: 16.733 -> 16.514 km (Doppler integral 14.890), 41.40 -> 37.12 min (new reference 33.57), 29 -> 16
+segments; trips 14-17 identical. Bench (`20261110T105331Z-wave-0272` against `20261110T095535Z-base-0.27.1-7cd5656`):
+every cell 1.0000, hard constraints OK (no bench trace carries coarse fixes or refused fixes in a paused departure).
+Owner matrix (`wave-0272` against `develop-0.27.1`, both judged with the new criterion): 54 cells, the 51 older cells
+identical (and identical to `still-jumps` re-judged), the trip 18 GPX cells improved (`ref` 26 -> 16 segments, phantoms
+9 -> 0, moving +13.0 -> +0.5 %, distance +9.5 -> +3.5 %; 12 s without auto-pause phantoms 10 -> 5); one flag, `ref` gaps
+0 -> 1, the departure's 38 s refused pair (1). Ground truth 298 of 348 both. Periods matrix (`periods-wave-0272` against
+`periods-develop-0.27.1` and `periods-still-jumps` re-judged): 902 cells, no regression; two home cells at trip 14 lose
+their last 11-39 m. The criterion change alone (re-judging `still-jumps`) flags 5 of 51 cells and 42 of 902 periods
+cells: moving-time errors moving with the reference (10-19 7 s / 12 s and 10-21 night 3 s / 7 s without auto-pause go
+over +3 %: indoor readings the old reference counted), none a recorder change.
