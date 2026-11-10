@@ -190,9 +190,12 @@ class TrackPointProcessor {
 
     /**
      * A hole of at most [MAX_MOVING_GAP_MILLIS] at a stop: the stored fix before it and [fix] after it both read a Doppler
-     * standstill (under [STILL_HOLE_MPS], or within the reading's own accuracy) and lie within the larger of their two
-     * accuracies of each other. The receiver did not move across it, so the new fix continues the segment; any longer hole,
-     * a reading of movement on either side, or a join past the accuracy still breaks it.
+     * standstill (under [STILL_HOLE_MPS], or within the reading's own accuracy) or no speed at all, and lie within the larger
+     * of their two accuracies of each other. The receiver did not move across it, so the new fix continues the segment; any
+     * longer hole, a reading of movement on either side, or a join past the accuracy still breaks it. A side without a
+     * speed (a network fix) counts as still since 2026-11-10: at a destination with auto-pause off, network fixes 16-54 s
+     * apart around fixes refused at the ceiling broke 13 segments in 40 minutes (owner's 2026-11-09 trip); the join within
+     * the accuracy is then the whole test, and a drive's breaks keep their GNSS side reading 5-21 m/s.
      */
     private fun isStillHole(
         previous: StoredFix,
@@ -208,7 +211,7 @@ class TrackPointProcessor {
     private fun readsStill(
         speedMps: Float?,
         speedAccuracyMps: Float?,
-    ): Boolean = speedMps != null && (speedMps < STILL_HOLE_MPS || (speedAccuracyMps != null && speedMps <= speedAccuracyMps))
+    ): Boolean = speedMps == null || speedMps < STILL_HOLE_MPS || (speedAccuracyMps != null && speedMps <= speedAccuracyMps)
 
     data class RawFix(
         val lat: Double,

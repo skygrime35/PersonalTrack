@@ -148,6 +148,40 @@ class TrackPointProcessorTest {
     }
 
     @Test
+    fun `a short hole at a stop between fixes without a speed reading, within their accuracy, is no break`() {
+        // Network fixes at a destination (owner's 2026-11-09 trip, auto-pause off): no speed on either side, 44 s apart at
+        // 12 s (two fixes refused at the ceiling in between), 93 m apart at 100 / 98 m.
+        processor.process(fix(45.0, 5.0, 0L, accuracy = 100f), 12_000L)
+        assertEquals(0, requireNotNull(processor.process(fix(45.0, east(93.0), 44_000L, accuracy = 98f), 12_000L)).segment)
+        // One side without speed, the other reading still under its own accuracy.
+        assertEquals(
+            0,
+            requireNotNull(
+                processor.process(fix(45.0, east(90.0), 87_000L, accuracy = 4f, speed = 0f, speedAccuracy = 1.4f), 12_000L),
+            ).segment,
+        )
+    }
+
+    @Test
+    fun `a hole next to a fix without speed still breaks when the other side reads driving, or past the accuracy or 60 s`() {
+        // Driving: a 100 m network fix, 49 s, then a GNSS fix reading 5.6 m/s (owner's 2026-11-09 drive, 474 m on).
+        val driving = TrackPointProcessor()
+        driving.process(fix(45.0, 5.0, 0L, accuracy = 100f), 12_000L)
+        assertEquals(
+            1,
+            requireNotNull(
+                driving.process(fix(45.0, east(80.0), 49_000L, accuracy = 7.5f, speed = 5.6f, speedAccuracy = 3.9f), 12_000L),
+            ).segment,
+        )
+        val far = TrackPointProcessor()
+        far.process(fix(45.0, 5.0, 0L, accuracy = 17f), 12_000L)
+        assertEquals(1, requireNotNull(far.process(fix(45.0, east(35.0), 40_000L, accuracy = 4f), 12_000L)).segment)
+        val long = TrackPointProcessor()
+        long.process(fix(45.0, 5.0, 0L, accuracy = 100f), 12_000L)
+        assertEquals(1, requireNotNull(long.process(fix(45.0, east(1.0), 72_000L, accuracy = 82f), 12_000L)).segment)
+    }
+
+    @Test
     fun `a short hole breaks when either side reads movement, the join exceeds the accuracy or it lasts over 60 s`() {
         val moving = TrackPointProcessor()
         moving.process(fix(45.0, 5.0, 0L, accuracy = 5f, speed = 0.1f), 3_000L)
