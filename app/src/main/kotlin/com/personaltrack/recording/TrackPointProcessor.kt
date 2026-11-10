@@ -108,10 +108,15 @@ class TrackPointProcessor {
     val currentTopSpeedMps: Double
         get() = topSpeed.value
 
-    /** Returns the point to store, or null when the fix is not stored (see the class doc). */
+    /**
+     * Returns the point to store, or null when the fix is not stored (see the class doc). [deliveredThroughout]: the caller
+     * saw the provider deliver over the gap since the last stored fix, fixes refused at the ceiling included (a departure
+     * released by [FixPipeline]), so a gap of up to [MAX_MOVING_GAP_MILLIS] is no hole.
+     */
     fun process(
         fix: RawFix,
         intervalMillis: Long,
+        deliveredThroughout: Boolean = false,
     ): ProcessedPoint? {
         if (exceedsAccuracyCeiling(fix.accuracyMeters)) return null
         val previous = lastStored
@@ -126,7 +131,8 @@ class TrackPointProcessor {
             }
             val gap = fix.ts - previous.ts
             val stillHole = !resuming && isStillHole(previous, fix, gap)
-            continuesPrevious = !pendingSegmentBreak && (gap <= segmentGapMillis(intervalMillis) || stillHole)
+            val delivered = deliveredThroughout && !resuming && gap <= MAX_MOVING_GAP_MILLIS
+            continuesPrevious = !pendingSegmentBreak && (gap <= segmentGapMillis(intervalMillis) || stillHole || delivered)
             if (!continuesPrevious) currentSegment++
             pendingSegmentBreak = false
             resuming = false

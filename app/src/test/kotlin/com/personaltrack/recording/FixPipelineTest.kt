@@ -131,6 +131,26 @@ class FixPipelineTest {
     }
 
     @Test
+    fun `a fix refused at the ceiling is a delivery, not a hole the departure stops at`() {
+        // Paused at a stop at 12 s, then a car pulls away: still at 0 m, 6 m/s at 69 m, one cell-grade fix refused at the
+        // ceiling, then 12 m/s at 780 m: 38 s between the two held fixes around it, over the 36 s hole limit at 12 s
+        // (owner's 2026-11-09 departure, which lost about 600 m). The delivered stream has no hole: the release starts at
+        // the still fix and stays one segment.
+        (0..20).forEach { pipeline.onFix(fix(0.0, it * 12_000L, speed = 0.05f), 12_000L) }
+        val still = 21 * 12_000L
+        pipeline.onFix(fix(0.0, still, accuracy = 6f, speed = 0f), 12_000L)
+        pipeline.onFix(fix(69.0, still + 15_000L, accuracy = 6f, speed = 6.25f), 12_000L)
+        pipeline.onFix(fix(500.0, still + 37_000L, accuracy = 135f), 12_000L)
+        val drive =
+            (0 until 6).map {
+                pipeline.onFix(fix(780.0 + 160.0 * it, still + 53_000L + it * 13_000L, accuracy = 7f, speed = 12f), 12_000L)
+            }
+        val resumed = drive.first { it.stored.isNotEmpty() }
+        assertEquals(still, resumed.stored.first().point.ts)
+        assertEquals(1, resumed.stored.map { it.segment }.distinct().size)
+    }
+
+    @Test
     fun `the departure starts at the last fix at the stop before the streak that confirmed the resume`() {
         (0..45).forEach { pipeline.onFix(fix(0.0, it * 3_000L, speed = 0.05f), 3_000L) }
         // A slow start round a bend: out to 16 m, back within the radius at 12 m, then away; the Doppler
