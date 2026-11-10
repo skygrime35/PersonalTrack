@@ -29,6 +29,11 @@ import kotlin.math.min
  * too: nobody walked 50-100 m out and back while the phone reported standing still. On the owner's
  * backup such fixes drew 50-96 m needles between holes of a minute or more. Moving, the 100 m threshold
  * stays: a real short excursion during an outage must not be hidden.
+ *
+ * A [CoarseFixes] fix in such a run (a network fix without speed amid a GNSS drive, since 2026-11-10) is drawn the same way
+ * whatever its joins, between the nearest fixes that are not coarse: its reported accuracy already says it carries no
+ * shape its neighbours do not (owner's 2026-11-09 drive at 12 s: one 100 m fix, run cut on both sides by 13-16 s
+ * deliveries, drawn raw 227 m off its neighbours' line).
  */
 internal object IsolatedFixes {
     /**
@@ -65,6 +70,48 @@ internal object IsolatedFixes {
                 track.positionWeight[i] = SmoothingModel.MIN_WEIGHT
             }
         }
+        for (run in shortRuns) {
+            if (run.count() >= SmoothingModel.MIN_RUN_POINTS || isolated.contains(run)) continue
+            for (index in run) if (index >= track.fromIndex && CoarseFixes.isCoarse(points, index)) {
+                drawBetweenNeighbours(
+                    points,
+                    index,
+                    track,
+                )
+            }
+        }
+    }
+
+    /** Draws `points[index]` on the line between the nearest fixes before and after it that are not coarse, at its time,
+     *  moving as they do. */
+    private fun drawBetweenNeighbours(
+        points: List<TrackPointEntity>,
+        index: Int,
+        track: SmoothedTrack,
+    ) {
+        val before = (index - 1 downTo 0).firstOrNull { !CoarseFixes.isCoarse(points, it) } ?: return
+        val after = (index + 1 until points.size).firstOrNull { !CoarseFixes.isCoarse(points, it) } ?: return
+        val span = (points[after].ts - points[before].ts).toDouble()
+        val share = if (span > 0.0) (points[index].ts - points[before].ts) / span else 0.5
+        val i = index - track.fromIndex
+        track.lat[i] = latOf(points, before, track) + share * (latOf(points, after, track) - latOf(points, before, track))
+        track.lon[i] = lonOf(points, before, track) + share * (lonOf(points, after, track) - lonOf(points, before, track))
+        track.eastVelocityMps[i] = velocityOf(track.eastVelocityMps, before, after, share, track)
+        track.northVelocityMps[i] = velocityOf(track.northVelocityMps, before, after, share, track)
+        track.positionWeight[i] = SmoothingModel.MIN_WEIGHT
+    }
+
+    /** The neighbours' smoothed velocity component interpolated at [share]; 0 for a neighbour before the output. */
+    private fun velocityOf(
+        component: DoubleArray,
+        before: Int,
+        after: Int,
+        share: Double,
+        track: SmoothedTrack,
+    ): Double {
+        val a = if (before >= track.fromIndex) component[before - track.fromIndex] else 0.0
+        val c = if (after >= track.fromIndex) component[after - track.fromIndex] else 0.0
+        return a + share * (c - a)
     }
 
     private fun isIsolated(

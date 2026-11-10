@@ -208,6 +208,7 @@ internal class RunInputs(capacity: Int) {
         }
         markRunEndJumps()
         KinematicJumps.apply(points, from, this)
+        CoarseFixes.apply(points, from, this)
         PositionWalks.mark(points, from, from + length, positionWalk)
         CoastingSpeed.mark(points, from, from + length, coasting)
     }
