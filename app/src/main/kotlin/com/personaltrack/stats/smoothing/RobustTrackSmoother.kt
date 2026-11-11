@@ -14,7 +14,8 @@ import kotlin.math.sin
  * **Model.** 2D constant velocity in a local metric plane per run, state
  * `[east, eastVelocity, north, northVelocity]` ([ConstantVelocityRts]). A run ends at a gap over
  * [SmoothingModel.MAX_GAP_MILLIS], unless the receiver stood still across it within one segment
- * ([startsNewRun]); each run is smoothed independently, plane origin included.
+ * ([startsNewRun]), and at a jump the readings deny in a segment's first seconds ([StartJumps]); each run is
+ * smoothed independently, plane origin included.
  *
  * **Measurements** ([RunInputs]). Position with `R = max(accuracy, 1 m)^2` per axis. Doppler
  * velocity when the fix carries a speed: with a bearing at or above
@@ -150,13 +151,16 @@ object RobustTrackSmoother {
         }
     }
 
-    /** A new run starts at [index] ([startsNewRun]), unless both ends of the gap lie in one stop ([StillStops.bridges]). */
+    /** A new run starts at [index] ([startsNewRun]), unless both ends of the gap lie in one stop ([StillStops.bridges]), or
+     *  at a jump the readings deny in a segment's first seconds ([StartJumps]). */
     private fun splits(
         points: List<TrackPointEntity>,
         index: Int,
         markFrom: Int,
         stops: BooleanArray,
-    ): Boolean = startsNewRun(points[index - 1], points[index]) && !StillStops.bridges(points, index, markFrom, stops)
+    ): Boolean =
+        (startsNewRun(points[index - 1], points[index]) && !StillStops.bridges(points, index, markFrom, stops)) ||
+            StartJumps.cuts(points, index)
 
     /**
      * Earliest index whose history the tail at [fromIndex] still depends on (see [smoothTail]).

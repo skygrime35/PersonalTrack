@@ -746,3 +746,41 @@ identical (and identical to `still-jumps` re-judged), the trip 18 GPX cells impr
 their last 11-39 m. The criterion change alone (re-judging `still-jumps`) flags 5 of 51 cells and 42 of 902 periods
 cells: moving-time errors moving with the reference (10-19 7 s / 12 s and 10-21 night 3 s / 7 s without auto-pause go
 over +3 %: indoor readings the old reference counted), none a recorder change.
+
+## Addendum (2026-11-11): a departure's start dragged to the road, and two trip 18 items left as they are
+
+Owner review of trip 18 (0.27.1 field log; private analysis, aggregates only) named three defects; one is fixed, two were
+not reproduced as defects once looked at.
+
+1. **Start jump** (`stats/smoothing/StartJumps`, read time only; record
+   `AGENTS/errors/recording/2026-11-11-departure-start-dragged-to-road.md`). A car pulling out at 1 Hz after 2 minutes
+   parked delivered 14 fixes moving at 1.1-2 m/s, then a fix 43 m away 1 s later under a 2.2 m/s reading; smoothed as one
+   run, the reweighting gave up the start for the drive's fixes and drew the departure from the road, 60 m off, without
+   the car-park exit. The smoothing run is now cut at such a step: within 30 s of the first fix of a segment that starts
+   within max(15 m, hypot of accuracies) of where the previous segment ended, after 5 or more fixes with a reading, both
+   ends of the step reading a confident move, the step over 30 m and over the faster reading times the step plus the
+   hypot of the two accuracies, the next fixes (2 or more, up to 5 within 30 s, in the run) staying farther than half the
+   jump. Each side is smoothed alone and joined straight. Trip 18: the departure is drawn from where the car stood, the
+   exit as a 43 m join (window 20:43:50-20:45:10 local credited 192 -> 250 m, moving time unchanged); trip total 16.514 ->
+   16.573 km. Rejected on the way: the cut at any segment or run start (a HOLDOUT 1 Hz walk's start drawn on the wrong
+   side, still drawn 49 -> 123 m, rendered cross p95 13 -> 41 m; synthetic run-end jumps +0.2 / +1.0 % distance); without
+   the readings requirement (owner trip 14: segments at home opening on one or two network fixes 30-140 m off cut there,
+   41 m and 60 m credited at night); a frozen still Doppler as a bound (the bench's FLP-like car driving away under zeros,
+   moving time -1.74 -> -3.74 %). Demoting only the jump fix was not taken: the fixes after it agree with it.
+2. **The bar on network fixes** (trip 18, 3 s / 12 s, auto-pause off): not a defect of the current recorder. The 180 m
+   and 2.6 minutes reported against wave 0.27.2 are the window from the bar to the end of the GNSS stay, which holds the
+   real 140 m walk between the two buildings; over the owner's still windows the replay credits 35 m and 0.65 min in the
+   bar (one GNSS burst whose readings say 1.0-1.3 m/s over a 0.2-0.6 m/s accuracy, which no still rule may override) and
+   6 m and 0.14 min in the second building, the network fixes already resting. No alternative quiet window was added.
+3. **The arrival under exact zeros** (trip 18, 12 s, auto-pause on): not a defect either. The 230 m and 1.2 minutes kept
+   by the purge after 23:23:55 local are the car's approach into the car park (north along the avenue, then west along the
+   street to the car park, looked at on the map), under readings of exactly 0 with a 2-3.3 m/s accuracy; the 12 m
+   "real" figure was the Doppler integral of those zeros. Purging back to the detector's anchor across uncertain zeros
+   would delete that approach. `StationaryPurgeAnchor` is unchanged; the ground truth marks that window unjudged.
+
+Bench (`20261111T115330Z-sj4` against `20261111T104330Z-base-0.27.1-04d4ccc`): every cell 1.0000, hard constraints OK (no
+bench trace has a segment resuming from a stop with such a jump). Owner replays of the five field-log archives: trips
+14-17 identical; trip 18 as above, the one changed pair. Owner matrix (`sj4` against `wave-0272` re-judged with the new
+trip 18 ground truth): 54 cells, no regression, only the trip 18 `ref` cell changes (15.270 -> 15.329 km); ground truth
+327 of 390 both (the trip 18 failures are the same on both sides: a segment opened in the bar after a 72 s hole with
+auto-pause off, the walk from the parked car drawn up to 170 m off on network fixes, the walk home never resumed). Periods matrix (`periods-sj4` against `periods-wave-0272`): 902 cells identical.
