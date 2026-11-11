@@ -253,8 +253,11 @@ _(empty)_
   **Open**: a moving recorder still breaks a segment at a hole made of refused fixes (stored-to-stored rule; bridging it
   would change the 60 s distance decision above); a coarse fix at a segment's last GNSS fix (no reading after it in the
   segment) stays drawn where reported (trip 18 23:22:51, 37 m); the departure's 38 s refused pair is drawn straight and
-  the criterion lists it as a hole; with auto-pause off the destination stop still credits 180 m and 2.6 min in 45 min.
-  Pending owner answers: D3, D5, D6 of the trip 18 analysis.
+  the criterion lists it as a hole. Owner answers (2026-11-11, ADR 0006 addendum): D3 fixed (`StartJumps`); D5 and D6
+  not defects once looked at (the "180 m in the destination stop" window held a real 140 m walk, the bar credits 35 m in
+  one GNSS burst reading a confident 1-1.3 m/s; the arrival's 230 m under exact zeros is the car's approach into the car
+  park). Left: the start jump's exit is a straight join (it crosses a building corner on trip 18), and a start jump at a
+  trip's first fixes or at a segment starting away from the last stop is still arbitrated by the reweighting.
 
 - [ ] **A still phone with auto-pause off, at 3-12 s** (2026-11-09, `StillStops`, ADR 0006 addendum): fixed for the bulk
   (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per

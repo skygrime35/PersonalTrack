@@ -15,6 +15,9 @@ bumped together by `scripts/bump.sh`.
   minutes: 13 dashed joins in 40 minutes at a destination on the owner's preprod trip.
 - While driving at a long GPS interval, a coarse network position (100 m accuracy, no speed) between precise ones no
   longer pulls the drawn trace 100-150 m off the road nor draws a spike.
+- A drive that starts from where the car was parked is no longer drawn from the road when the position jumps right after
+  setting off: the start stays where the car stood and the way out of the car park is drawn (60 m off on the owner's
+  preprod trip).
 ### Changed
 - Owner-trip criterion (scripts only): a segment opened by switching auto-pause off is no phantom, and the moving-time
   reference ignores readings within their own speed accuracy (30 minutes of reference movement at home on one trip).

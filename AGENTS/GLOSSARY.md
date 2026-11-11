@@ -437,6 +437,13 @@ speed.
 while the speed integrates 5 times that extent. The mirror of a position walk: the readings become zero-velocity updates
 (`RunInputs.coasting`) and the pairs rest. The fused provider coasted 20 minutes at home on the owner's 2026-10-30 night.
 
+**Start jump** (since 2026-11-11) — `stats/smoothing/StartJumps.kt`: in the first 30 s of a segment that starts where
+the previous one ended, after 5 or more fixes with a speed reading, a step whose two ends read a confident move, over
+30 m and over the faster reading times the step plus the hypot of the two accuracies, which the following fixes do not
+undo. The smoothing run is cut
+there: each side is drawn at its own fixes and the step is a straight join, instead of the reweighting giving up the few
+start fixes (a car's departure drawn from the road 60 m off).
+
 **Still stop** (since 2026-11-09) — `stats/smoothing/StillStops.kt`: a quiet window (120 s or more of still readings,
 under 0.5 m/s or within their own speed accuracy, fixes within max(15 m, 2x median accuracy) of their mean, lone outliers
 excepted) or an asserted stop (60 s or more of **uncertain zeros**: exactly 0 under a speed accuracy of 1 m/s or more,
