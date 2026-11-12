@@ -27,6 +27,10 @@ import com.personaltrack.data.settings.RecordingSettings
  * - `exit` (only in the global `exits.ndjson`, [ExitReasons.record]): a past process death the system reported at
  *   startup: `ts` (its time), `reason` (name) and `code` (`ApplicationExitInfo.REASON_*`), `status`, `importance`, `pss` and
  *   `rss` (KB), `desc`, `proc`. `w` is when it was read, not when it happened.
+ * - `crash` (only in the global `exits.ndjson`, [CrashCapture.record]): an uncaught exception, written by the dying
+ *   process itself: `thread`, `exc` (class), `msg` (first 512 chars), `version`, `code`, `sha`, `stack` (the stack trace
+ *   with its causes, R8-obfuscated in preprod, first [CrashCapture.MAX_STACK_CHARS] chars) and `truncated` (true when
+ *   cut). `w` is the time of the crash; the system's own `exit` record for that death follows at the next start.
  * - `cap`: the file reached its cap, fix records are dropped from here on ([FieldLogWriter]).
  */
 object FieldLogRecords {

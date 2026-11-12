@@ -21,6 +21,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +46,9 @@ class FieldLogSessionTest {
     private val database = PersonalTrackDatabase.build(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** [FieldLab] installs its [CrashCapture] as the JVM-wide default handler: put the previous one back. */
+    private val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -55,6 +61,7 @@ class FieldLogSessionTest {
 
     @After
     fun tearDown() {
+        Thread.setDefaultUncaughtExceptionHandler(defaultHandler)
         scope.cancel()
         database.close()
     }
@@ -90,6 +97,7 @@ class FieldLogSessionTest {
         session.onStartCommand(sticky = true)
         session.onTripAdopted(tripId)
         idleMain()
+        assertNotNull(lab.activeLog)
         val pipeline = FixPipeline()
         val fix = location(2_000)
         val outcome = pipeline.onFix(RawFix(48.1, 2.2, 2_000, 4.5f, speedMps = 1.25f), 7_000)
@@ -97,6 +105,7 @@ class FieldLogSessionTest {
         session.onPurge(1_500, 3)
         session.onLocationAvailability(false)
         session.onDestroy()
+        assertNull(lab.activeLog)
 
         val lines = lab.files.forTrip(tripId).readLines()
         val types = lines.map { it.substringAfter("{\"t\":\"").substringBefore('"') }
@@ -133,5 +142,27 @@ class FieldLogSessionTest {
         session.onStartCommand(sticky = false)
         session.onDestroy()
         assertEquals(3, lab.files.serviceLog.readLines().size)
+    }
+
+    @Test
+    fun `a crash flushes the trip log, records its stack in the exit log and reaches the previous handler`() {
+        var chained: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> chained = e }
+        val tripId = runBlocking { database.tripDao().insertTrip(TripEntity(name = "t", startTs = 1_000)) }
+        val service = Robolectric.buildService(TestService::class.java).create().get()
+        val session = FieldLogSession(service, lab, settings)
+        session.onTripAdopted(tripId)
+        idleMain()
+        session.onLocationAvailability(false)
+        assertTrue(lab.files.forTrip(tripId).readLines().none { it.contains("\"ev\":\"availability\"") })
+
+        val boom = IllegalStateException("boom")
+        Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), boom)
+
+        assertSame(boom, chained)
+        assertTrue(lab.files.forTrip(tripId).readLines().any { it.contains("\"ev\":\"availability\"") })
+        val crash = lab.files.exitLog.readLines().single { it.startsWith("{\"t\":\"crash\"") }
+        assertTrue(crash, crash.contains("\"exc\":\"java.lang.IllegalStateException\",\"msg\":\"boom\""))
+        session.onDestroy()
     }
 }

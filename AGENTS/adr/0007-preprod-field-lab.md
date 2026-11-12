@@ -62,3 +62,18 @@ included in both export archives (`exits.ndjson` in a trip archive, `fieldlog/ex
 their manifest. Same gate as the rest: it runs inside `FieldLab`, which exists only under `BuildConfig.FIELD_LAB`.
 Rejected: tying each record to a trip id (the system reports a death after the fact, with no trip; the reader pairs
 `ts` with a trip's session records); `subReason` (not public API).
+
+## Addendum 2026-11-12 — crash capture
+
+The 0.27.2 preprod app crashed three times in 30 s while recording (`exit` records `crash`, code 4, Java), and nothing
+said where: `ApplicationExitInfo` keeps a trace only for ANRs and native crashes, the device logs are out of reach, and
+the trip's field log had lost its last 20 s to the 30 s write buffer. So `FieldLab` now installs `CrashCapture` as the
+process's default uncaught-exception handler at startup (same gate: `FieldLab` exists only under
+`BuildConfig.FIELD_LAB`). On a crash it flushes the recording's field log (`FieldLab.activeLog`, set by
+`FieldLogSession` while it writes one), appends one `crash` record (thread, exception class, message, stack trace with
+its causes, cut at 8 KB, build sha) to `fieldlog/exits.ndjson` (same 1 MB cap, both exports), then hands the exception
+to the handler it replaced, so the process dies exactly as before. Its own failures are swallowed. The stack is
+R8-obfuscated: it is read with the `mapping.txt` of the build its `sha` names (`retrace`). Rejected: a separate
+`crashes.ndjson` (one more file in both exports and the manifest for a record that belongs beside the `exit` it
+explains); catching and surviving the exception (a crash must stay a crash: a hidden failure in the recorder would
+corrupt a trip silently).

@@ -24,7 +24,8 @@ private val Context.fieldLabStore by preferencesDataStore(name = "field_lab")
 
 /**
  * The preprod field-test kit (ADR 0007), built by `AppContainer` only when `BuildConfig.FIELD_LAB`: the random settings
- * mode ([random], started here), the field-log files ([files], written by [FieldLogSession]) and the export archives.
+ * mode ([random], started here), the field-log files ([files], written by [FieldLogSession]), the export archives, the
+ * process-exit reasons and the crash handler ([CrashCapture], installed here, at process start).
  */
 class FieldLab(
     context: Context,
@@ -53,6 +54,14 @@ class FieldLab(
             sdk = Build.VERSION.SDK_INT,
             androidRelease = Build.VERSION.RELEASE,
         )
+
+    /** The recording's field log while a service session writes one ([FieldLogSession]): flushed by [CrashCapture]. */
+    @Volatile
+    var activeLog: FieldLogWriter? = null
+
+    init {
+        CrashCapture(files.exitLog, build, flush = { activeLog?.flush() }).install()
+    }
 
     /** Writes [tripId]'s archive ([FieldLabZip.writeTrip]); false when the trip no longer exists. */
     suspend fun exportTrip(

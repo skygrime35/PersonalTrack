@@ -66,7 +66,7 @@ internal class FieldLogSession(
             if (writer != null) return@guarded
             val file = lab.files.forTrip(tripId)
             lab.files.prune(keep = file)
-            writer = FieldLogWriter(file)
+            writer = FieldLogWriter(file).also { lab.activeLog = it }
             log(FieldLogRecords.session(now(), tripId, lab.build))
             pending.forEach { log(it) }
             pending.clear()
@@ -147,6 +147,7 @@ internal class FieldLogSession(
             providersReceiver = null
             val w = writer ?: FieldLogWriter(lab.files.serviceLog).also { orphan -> pending.forEach { orphan.append(it) } }
             pending.clear()
+            if (lab.activeLog === w) lab.activeLog = null
             w.close()
             writer = null
         }
