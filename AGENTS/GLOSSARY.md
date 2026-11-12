@@ -122,6 +122,10 @@ source, auto-pause events, purges, service lifecycle and battery. Not Room; read
 **Exit reasons** (preprod only, ADR 0007 addendum) — `fieldlab/ExitReasonCapture.kt`: at process start, one `exit` record per
 earlier process death (`ApplicationExitInfo`, API 30+) in the global `fieldlog/exits.ndjson`.
 
+**Crash capture** (preprod only, ADR 0007 addendum 2026-11-12) — `fieldlab/CrashCapture.kt`: the default
+uncaught-exception handler; flushes the recording's field log, appends a `crash` record (stack trace, 8 KB) to
+`fieldlog/exits.ndjson`, then chains to the previous handler.
+
 **Random settings mode** (preprod only, ADR 0007) — `fieldlab/RandomSettingsMode.kt`: the field-test switch that writes a
 new combination of interval, ultra-precision and auto-pause (`RandomSettingsPlanner`, never the one in force) every 20
 to 60 minutes through `SettingsRepository.setRecordingSettings`; its changes are logged with source `random`.

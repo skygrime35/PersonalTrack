@@ -72,6 +72,13 @@
   process, and a point insert or a finalization only applies while the trip is still `RECORDING`
   (`AGENTS/errors/recording/2026-10-20-orphan-recovery-races-sticky-restart.md`).
 
+- [ ] **Crash loop while recording, 0.27.2 preprod, cause unknown** (owner's phone, 2026-11-12): three uncaught
+  exceptions in 30 s while trip 19 recorded (auto-paused, ultra-precision), the last in a sticky-restarted process; the
+  recording died with them. No stack trace exists and nothing reproduces on the JVM over every owner trip and log
+  (`AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`, attempts listed). Next: the `crash` record
+  `CrashCapture` now writes to `fieldlog/exits.ndjson` on the next occurrence (retrace with the build's `mapping.txt`),
+  or the owner's `adb shell dumpsys dropbox --print data_app_crash` if a computer is at hand.
+
 ## §4 Data
 
 - [ ] **The live trip re-reads every stored point on each insert.** `TripDao.observePoints` (a Room

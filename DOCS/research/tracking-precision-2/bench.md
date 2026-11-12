@@ -430,7 +430,8 @@ recorder did with it (`stored`, `held` while auto-paused, `ceiling`, `duplicate`
 a departure released with it; `purge` records give the jitter deleted at each pause), every recording-settings change and
 its source (`start`, `user`, `random` from the random settings mode), pause and resume, service lifecycle (sticky
 restarts included) and battery, plus `fieldlog/exits.ndjson`: why earlier processes died (`exit` records, Android 11+: user
-request, signal, low memory, crash...), in both exports. Exported from the trip detail as a ZIP with the trip's GPX and a manifest; the owner copies
+request, signal, low memory, crash...) and, since 2026-11-12, a `crash` record with the stack trace of each uncaught
+exception (R8-obfuscated: retrace with the `mapping.txt` of the build its `sha` names), in both exports. Exported from the trip detail as a ZIP with the trip's GPX and a manifest; the owner copies
 it to `/home/ubuntu/data/owner-trips/preprod/` like a GPX (same privacy rules).
 
 ```bash
