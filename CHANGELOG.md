@@ -8,6 +8,8 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-12
+
 ### Added
 - Settings > Recording: a "Restore recommended settings" button (with a confirmation) writes the recommended tracking
   settings (3 s, auto-pause on, ultra precision off), also during a recording. In the preprod field lab it switches the
