@@ -13,6 +13,8 @@ bumped together by `scripts/bump.sh`.
   with an `OutOfMemoryError` as soon as the Map tab opened (also the cause of 0.27.2's crashes while recording with the
   map open). It now loads one trip at a time and keeps 4 MB of geometry for the same history (24 MB at most, a bounded
   cache). HUD totals and lines are unchanged.
+- The Stats tab reads the completed trips one at a time and keeps only what its figures use (23 MB instead of 56 MB
+  for the same history, kept while the tab stays in the back stack); every figure is unchanged.
 ### Changed
 - The global map's lines follow the zoom: a coarse line (10 m) when zoomed out, the former 2 m line from zoom 12, and
   the trip detail's own line (0.5 m) from zoom 15, the finer lines only for the trips in view; they refine when the

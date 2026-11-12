@@ -340,7 +340,7 @@ class GlobalMapViewModel(
     suspend fun lastKnownTrackPoint(): TrackRenderer.TrackPoint? =
         withContext(Dispatchers.IO) {
             // A single indexed `ORDER BY ts DESC LIMIT 1` query instead of reading every point in
-            // the database ([TripDao.getAllPoints]) just to fold it down to a max in memory.
+            // the database just to fold it down to a max in memory.
             tripDao.getLastPoint()?.let { TrackRenderer.TrackPoint(it.lat, it.lon, it.segment) }
         }
 

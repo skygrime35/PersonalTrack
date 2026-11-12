@@ -8,6 +8,7 @@ import com.personaltrack.map.TrackCurves
 import com.personaltrack.map.TrackRenderer
 import com.personaltrack.map.toTrackPoint
 import com.personaltrack.stats.HudAggregationCalculator
+import com.personaltrack.stats.StatsPoints
 import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.elevation.GeoidTestGrid
@@ -31,7 +32,8 @@ import kotlin.math.ceil
  * The global map over the owner's GPX exports (one trip a file): the heap its "all periods" load retains, and the proof
  * that the streamed load ([GlobalMapLoader]) shows what the whole-history load did (HUD totals, 2 m lines, HALO points).
  * Skipped unless `-Powner.mapmem=<directory of GPX exports>`; prints sizes and counts only, never a coordinate.
- * `-Powner.mapmem.scale=N` also loads every trip N times over (distinct trip ids) for the scale figures.
+ * `-Powner.mapmem.scale=N` also loads every trip N times over (distinct trip ids) for the scale figures. Also measures
+ * the Stats tab's kept points ([StatsPoints]).
  */
 class GlobalMapMemoryProbeTest {
     private val presenter = TrackPresenter(GeoidTestGrid.instance)
@@ -56,6 +58,10 @@ class GlobalMapMemoryProbeTest {
             println("probe: zoom $zoom: ${shown.tracksByTrip.values.sumOf { it.size }} vertices shown, bands $bands")
         }
         largestTripPeak(files, reference.counts)
+        val statsBase = usedAfterGc()
+        val statsPoints = files.indices.flatMap { rowsOf(files, it + 1L).map(StatsPoints::slim) }
+        report("Stats tab's kept points (slim)", statsBase, statsPoints.size)
+        check(statsPoints.isNotEmpty())
         val scale = System.getProperty("owner.mapmem.scale")?.toIntOrNull() ?: 1
         if (scale > 1) scaled(files, spans, scale, reference.total)
     }

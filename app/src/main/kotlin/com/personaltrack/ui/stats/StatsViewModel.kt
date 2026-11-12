@@ -16,6 +16,7 @@ import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.StatsEngine
+import com.personaltrack.stats.StatsPoints
 import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
@@ -48,14 +49,13 @@ private const val LIVE_STOP_TIMEOUT_MS = 5_000L
  * Two data sources feed one unified recompute, run entirely off the main thread:
  *
  *  - **Completed-trip cache** ([completedPoints]): rebuilt only when [TripDao.observeCompletedTrips]
- *    emits a *new* list reference (once per finished/edited/deleted trip, never per fix) via a
- *    single [TripDao.getAllPoints] read, filtered down to points whose `tripId` belongs to a
- *    completed trip. The filter is load-bearing, not defensive: [TripDao.getAllPoints] returns
- *    every stored point regardless of the owning trip's state, including a RECORDING trip's
- *    already-persisted points, and [com.personaltrack.recording.RecordingController.resume] flips a
- *    previously COMPLETED trip back to RECORDING (same id, points kept) — without the filter, that
- *    trip's history would sit in both this cache and the live flow below at once and get counted
- *    twice.
+ *    emits a *new* list reference (once per finished/edited/deleted trip, never per fix) by reading
+ *    each completed trip's points ([TripDao.getPoints], slimmed by [StatsPoints]) and ordering them by
+ *    ts. Reading the completed trips only is load-bearing, not defensive: the table also holds a
+ *    RECORDING trip's already-persisted points, and [com.personaltrack.recording.RecordingController.resume]
+ *    flips a previously COMPLETED trip back to RECORDING (same id, points kept) — read regardless of
+ *    state, that trip's history would sit in both this cache and the live flow below at once and get
+ *    counted twice.
  *  - **Live flow** ([TripDao.observePoints]): [TripDao.observeActiveTrip] mapped to just the active
  *    trip's id, `distinctUntilChanged`, then `flatMapLatest`'d to [TripDao.observePoints] (empty flow
  *    when there is none). Keying on the id alone — not on every [recordingState] tick — means the
@@ -67,8 +67,8 @@ private const val LIVE_STOP_TIMEOUT_MS = 5_000L
  * [StatsEngine.weekdayProfile], [ExplorationEngine.explorationStats], [SpeedEngine.speedRecords] —
  * over `completed trips + a synthetic trip mirroring the live snapshot` and `completedPoints
  * (cached) + live points (current session only)`. No code path outside the cache-rebuild branch
- * ever calls [TripDao.getAllPoints]: a GPS fix only ever grows the small, already-loaded live-points
- * list, never triggers a full-table read.
+ * reads the completed trips: a GPS fix only ever grows the small, already-loaded live-points list,
+ * never triggers a full-table read.
  *
  * **Throttling**: recomputing every engine on every fix would mean re-deriving hourly/weekday/
  * exploration/speed profiles (all O(total points)) many times a second. The combine flow is
@@ -218,10 +218,11 @@ class StatsViewModel(
         snapshot = tick.liveSnapshot
 
         if (tripsChanged) {
-            val completedIds = tick.completed.mapTo(mutableSetOf()) { it.id }
+            // One completed trip at a time, slimmed as it is read ([StatsPoints]): never the whole table's entities at once.
             completedPoints =
-                withContext(Dispatchers.IO) { tripDao.getAllPoints() }
-                    .filter { it.tripId in completedIds }
+                withContext(Dispatchers.IO) {
+                    tick.completed.flatMap { trip -> tripDao.getPoints(trip.id).map(StatsPoints::slim) }.sortedBy { it.ts }
+                }
         }
 
         _state.value = withContext(Dispatchers.Default) { recompute() }

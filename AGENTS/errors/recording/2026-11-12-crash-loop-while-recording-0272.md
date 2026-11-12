@@ -77,7 +77,8 @@ keeps per trip only packed geometry (`TripLevels`: primitive arrays, `PackedLine
 least-recently-used cache bounded to 24 MB (`TripLevelsCache`), with levels of detail by zoom and viewport
 (`LevelOfDetail`, owner's design). Owner exports: 4 MB kept instead of 18, 34 MB peak (the largest 60 000-point trip
 being built) instead of 125; five times the data: 15 MB kept. HUD totals and 2 m lines identical, HALO points within
-1 cm.
+1 cm. The Stats tab reads one completed trip at a time and keeps slim points (`StatsPoints`: 23 MB instead of 56;
+still linear, `TODO.md` §4).
 `GlobalMapLoaderTest` bounds the structures for 20 trips of 60 000 points.
 
 Lesson: a reload that reads "all points" scales with the owner's whole history; on Android the 256 MB Java heap is

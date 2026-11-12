@@ -97,11 +97,8 @@ interface TripDao {
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY ts ASC")
     fun observePoints(tripId: Long): Flow<List<TrackPointEntity>>
 
-    @Query("SELECT * FROM track_points ORDER BY ts ASC")
-    suspend fun getAllPoints(): List<TrackPointEntity>
-
     /** Most recent fix across every trip — backs [com.personaltrack.ui.map.GlobalMapViewModel.lastKnownTrackPoint]'s
-     *  "center on me" fallback with a single indexed lookup instead of [getAllPoints] plus an in-memory `maxByOrNull`. */
+     *  "center on me" fallback with a single indexed lookup instead of reading every point. */
     @Query("SELECT * FROM track_points ORDER BY ts DESC LIMIT 1")
     suspend fun getLastPoint(): TrackPointEntity?
 

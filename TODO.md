@@ -78,6 +78,15 @@
 
 ## §4 Data
 
+- [ ] **The Stats tab keeps every completed point.** `StatsViewModel.completedPoints` holds slim entities
+  (`StatsPoints`, about 95 bytes a point: 23 MB for the owner's 241 637 points in November 2026, down from 56 MB) for
+  as long as the tab's back-stack entry lives, so it still grows linearly with the history (about 115 MB at five
+  times the data, against a 256 MB heap). Next: keep per-trip aggregates or primitive arrays for the engines
+  (`StatsEngine`, `SpeedEngine`, `ExplorationEngine`), which needs their signatures changed. The trip detail holds a
+  trip three times (Room's emitted list in `HistoryViewModel.observePoints`'s `combine`, the presented copy, the
+  `TrackPoint` list), about 30 MB for a 60 000-point trip: bounded by one trip, not urgent. Found with the global map's
+  out-of-memory crash (`AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`).
+
 - [ ] **The live trip re-reads every stored point on each insert.** `TripDao.observePoints` (a Room
   `Flow<List<TrackPointEntity>>`) re-runs the whole query whenever a fix lands, so
   `data/trips/LiveTrackFeed` reads the full trip once per update (throttled to 1/s) and once more when it
