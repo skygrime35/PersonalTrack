@@ -135,11 +135,28 @@ case stays linear), keeping both ends of every segment change (so dashed joins a
 pairs), and raises the tolerance by 1.5x only while the line exceeds its vertex cap. Its points carry no
 heading, so the renderer's own `densify` leaves them alone. Uses: the trip detail and its split/crop
 preview halves (`renderedForDetail`, 0.5 m, cap 16 000; each half keeps its end points, so the preview
-ends on the recorded points either side of the cut), the global map's lines above 200 000 points
-(`TrackDownsampler.linesByTrip`, 2 m), and the SPEED/ALTITUDE pairs above 15 000
-(`map/ColoredRuns.kt`: runs of touching pairs whose values span a band merge into one piece, line
+ends on the recorded points either side of the cut), the global map's levels of detail
+(`RenderedLine.bands`: 10 m, 2 m and 0.5 m per trip, cap 16 000 each, see below), and the SPEED/ALTITUDE pairs
+above 15 000 (`map/ColoredRuns.kt`: runs of touching pairs whose values span a band merge into one piece, line
 simplified at 0.5 m, band doubled until it fits). Only the HALO heatmap keeps a stride
-(`TrackDownsampler.downsample`, `SegmentThinning`): it draws point density, which a stride preserves.
+(`PackedPositions.thinned`, one stride over the display filter's points to 25 000): it draws point density, which a
+stride preserves.
+
+**Global map: streamed load, levels of detail (2026-11-12).** `GlobalMapViewModel` never reads the display
+filter's points at once (that held about 520 bytes per stored point at its peak and crashed 0.27.3 with an
+`OutOfMemoryError` on the owner's 250 000 points, `AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`).
+`TripDao.getTripSpans*` summarises the filter per trip (`TripSpan`: count, first and last ts), then `ui/map/GlobalMapLoader`
+reads one trip at a time (`getPointsOfTripBetween`), cancellable between trips, and builds it once
+(`TripLevels.build`: one `RobustTrackSmoother` run, the HUD `TripSummary` from the smoothed totals, the three line bands
+packed in primitive arrays, `PackedLine`, and every drawn position as 1e-7 degree integers, `PackedPositions`). What
+stays: per trip a `TripOverview` (summary and coarse line), the HALO points (25 000) and a least-recently-used
+`TripLevelsCache` (24 MB, keyed by span and smoothing toggle) holding the finer bands and positions; a reload or a zoom
+rebuilds from Room only what the cache no longer holds. Owner data (241 637 points): 4 MB kept, 34 MB peak (the
+largest 60 000-point trip being built); five times that data: 15 MB. Levels of detail (`LevelOfDetail`, owner's design):
+the camera at rest (`onCameraIdle`) picks 10 m below zoom 12, 2 m below 15, 0.5 m above, for the trips crossing the
+visible area grown by half its size, within 120 000 shown vertices (one band coarser past it); every other trip keeps its
+coarse line. The HUD and the 2 m lines are identical to the whole-history load's, the HALO points within 1 cm
+(`GlobalMapMemoryProbeTest` on the owner's exports).
 The live record screen draws every point (no budget).
 
 `StatsHud` (top-start on both RecordScreen and GlobalMapScreen) shows the owner's
@@ -207,8 +224,8 @@ stored fixes: every delivered fix, noise included. Figures (`TripSummaryCalculat
 `HudAggregationCalculator`, 3 m ascent/descent hysteresis over +-45 s averaged altitudes, top speed as a 3-sample median peak) and the GPX export read `mslCorrected`
 output — recorded geometry, sea-level altitudes — plus the stored smoothed totals, so the toggle never
 moves a number. Consumers: `HistoryViewModel` (trip detail and merge preview drawn; export recorded),
-`GlobalMapViewModel` (historical lines and the HUD totals from one per-trip smoothing per reload,
-memoized by `TripSmoothingCache` so only changed trips are re-smoothed, then `TrackDownsampler.linesByTrip`), `StatsViewModel` (session card only).
+`GlobalMapViewModel` (historical lines and the HUD totals from one per-trip smoothing per trip build,
+memoized by `TripLevelsCache` so only changed trips are rebuilt, see the streamed load above), `StatsViewModel` (session card only).
 
 **The live trip: one shared, incremental producer.** `AppContainer.liveTrack` is
 `LiveTrackFeed.observe()` (`data/trips/`) shared with `stateIn(WhileSubscribed(5 s))`: it follows

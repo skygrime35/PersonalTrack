@@ -44,10 +44,8 @@ internal object RenderedLine {
     const val DETAIL_MAX_VERTICES = 16_000
 
     /**
-     * Global map, applied only once its lines exceed their cap
-     * ([com.personaltrack.ui.map.TrackDownsampler]): 2 m is about one screen dp at zoom 15 at
-     * mid latitudes (1.6 m/dp at 48 deg N), where the overview is a city or region view; MapLibre's
-     * own per-zoom simplification takes care of the far zooms. The cap raises it when needed.
+     * Global map, its middle level of detail ([com.personaltrack.ui.map.LevelOfDetail]): 2 m is about one
+     * screen dp at zoom 15 at mid latitudes (1.6 m/dp at 48 deg N), where the overview is a city or region view.
      */
     const val OVERVIEW_TOLERANCE_METERS = 2.0
 
@@ -77,6 +75,29 @@ internal object RenderedLine {
             raises++
         }
         return lines.mapValues { (tripId, line) -> line.output(kept.getValue(tripId)) }
+    }
+
+    /**
+     * One trip's line at each of [tolerancesMeters] (the global map's levels of detail), curved and projected once: the
+     * same line [of] draws at each tolerance, each band bounded by [maxVertices] the way [of] is.
+     */
+    fun bands(
+        points: List<TrackRenderer.TrackPoint>,
+        tolerancesMeters: List<Double>,
+        maxVertices: Int,
+    ): List<List<TrackRenderer.TrackPoint>> {
+        val line = Projected(TrackCurves.densify(points))
+        return tolerancesMeters.map { tolerance ->
+            var raised = tolerance
+            var kept = line.keep(raised)
+            var raises = 0
+            while (kept.count { it } > maxVertices && raises < MAX_RAISES) {
+                raised *= RAISE_FACTOR
+                kept = line.keep(raised)
+                raises++
+            }
+            line.output(kept)
+        }
     }
 
     /** One curved line projected once, simplified at as many tolerances as the cap asks for. */

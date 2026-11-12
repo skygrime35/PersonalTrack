@@ -12,7 +12,7 @@ object SpeedTrackCalculator {
     /**
      * Beyond this many pair-segments, thin further before building features: SPEED mode draws
      * one LineString per consecutive pair — roughly double the geometry of TRACES mode for the
-     * same point count — so it needs a tighter cap than [com.personaltrack.ui.map.TrackDownsampler].
+     * same point count — so it needs a cap of its own.
      *
      * Lowered from 50_000: each pair becomes its own tiny (2-point) feature, and — because
      * [SpeedTrackRenderer] needs `withTolerance(0f)` to keep those mini-features from being

@@ -72,14 +72,20 @@
   process, and a point insert or a finalization only applies while the trip is still `RECORDING`
   (`AGENTS/errors/recording/2026-10-20-orphan-recovery-races-sticky-restart.md`).
 
-- [ ] **Crash loop while recording, 0.27.2 preprod, cause unknown** (owner's phone, 2026-11-12): three uncaught
-  exceptions in 30 s while trip 19 recorded (auto-paused, ultra-precision), the last in a sticky-restarted process; the
-  recording died with them. No stack trace exists and nothing reproduces on the JVM over every owner trip and log
-  (`AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`, attempts listed). Next: the `crash` record
-  `CrashCapture` now writes to `fieldlog/exits.ndjson` on the next occurrence (retrace with the build's `mapping.txt`),
-  or the owner's `adb shell dumpsys dropbox --print data_app_crash` if a computer is at hand.
+- [x] **Crash loop while recording, 0.27.2 preprod** (owner's phone, 2026-11-12). Closed 2026-11-12: 0.27.3's crash
+  capture caught an `OutOfMemoryError`; the global map read the whole history at once. Streamed per trip with a bounded
+  cache (`AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`).
 
 ## §4 Data
+
+- [ ] **The Stats tab keeps every completed point.** `StatsViewModel.completedPoints` holds slim entities
+  (`StatsPoints`, about 95 bytes a point: 23 MB for the owner's 241 637 points in November 2026, down from 56 MB) for
+  as long as the tab's back-stack entry lives, so it still grows linearly with the history (about 115 MB at five
+  times the data, against a 256 MB heap). Next: keep per-trip aggregates or primitive arrays for the engines
+  (`StatsEngine`, `SpeedEngine`, `ExplorationEngine`), which needs their signatures changed. The trip detail holds a
+  trip three times (Room's emitted list in `HistoryViewModel.observePoints`'s `combine`, the presented copy, the
+  `TrackPoint` list), about 30 MB for a 60 000-point trip: bounded by one trip, not urgent. Found with the global map's
+  out-of-memory crash (`AGENTS/errors/recording/2026-11-12-crash-loop-while-recording-0272.md`).
 
 - [ ] **The live trip re-reads every stored point on each insert.** `TripDao.observePoints` (a Room
   `Flow<List<TrackPointEntity>>`) re-runs the whole query whenever a fix lands, so
