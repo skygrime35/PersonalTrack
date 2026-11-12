@@ -17,7 +17,7 @@ import com.personaltrack.stats.smoothing.TripTotals
  *
  * [aggregate] groups [points] **by trip** before summing (see [summaryFor]): a
  * [com.personaltrack.ui.map.PeriodFilter] only ever selects the fixes actually inside its time
- * window (`TripDao.getPointsBetween`), which can be a strict subset of a trip's own points — the
+ * window (`TripDao.getTripSpansBetween`), which can be a strict subset of a trip's own points — the
  * same "a multi-day trip must not dump its whole distance onto a single bucket" problem
  * [StatsEngine.pointAttributions] already solves for the Stats charts. Concatenating every trip's
  * fixes into one flat, cross-trip-ordered list before computing ascent/descent would invent a fake
@@ -68,9 +68,10 @@ object HudAggregationCalculator {
      * point query is `ORDER BY ts ASC`, and [Map.groupBy] preserves encounter order within each
      * group) and their [totals]. Elapsed is the fixes' own ts span (last − first, not
      * [TripEntity.startTs]/`endTs`), so a period-filtered *partial* trip is timed by the window
-     * actually shown, consistent with its partial distance/moving time.
+     * actually shown, consistent with its partial distance/moving time. Public for the global map, which builds
+     * its trips one at a time and [merge]s their summaries.
      */
-    private fun summaryFor(
+    fun summaryFor(
         points: List<TrackPointEntity>,
         totals: TripTotals,
     ): TripSummary =
