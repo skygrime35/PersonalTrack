@@ -7,6 +7,13 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Added
+- Settings > Recording: a "Restore recommended settings" button (with a confirmation) writes the recommended tracking
+  settings (3 s, auto-pause on, ultra precision off), also during a recording. In the preprod field lab it switches the
+  random settings mode off, so it does not overwrite them.
+### Changed
+- Tracking defaults of a fresh install are now the recommended settings: GPS interval 3 s (was 7 s), auto-pause on,
+  ultra precision off. Stored values are not migrated: nothing changes until the button is pressed.
 
 ## [0.27.3] - 2026-11-12
 ### Added

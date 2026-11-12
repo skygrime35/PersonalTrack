@@ -15,11 +15,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personaltrack.R
+import com.personaltrack.data.settings.RecommendedTrackingSettings
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.ui.common.FeedbackHintState
 import android.provider.Settings as SystemSettings
@@ -67,36 +70,7 @@ internal fun RecordingSection(
         Text(stringResource(R.string.settings_section_recording), style = MaterialTheme.typography.titleMedium)
 
         AnimatedVisibility(visible = !ultraPrecisionEnabled) {
-            Column {
-                Text(
-                    stringResource(R.string.settings_gps_interval_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Column(Modifier.selectableGroup().padding(top = 4.dp)) {
-                    SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = seconds == intervalSeconds,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        viewModel.setIntervalSeconds(seconds)
-                                        feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
-                                    },
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = seconds == intervalSeconds,
-                                onClick = null,
-                            )
-                            Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
-                        }
-                    }
-                }
-            }
+            IntervalChoices(intervalSeconds, viewModel, feedbackHints)
         }
 
         SwitchSettingRow(
@@ -126,7 +100,85 @@ internal fun RecordingSection(
             modifier = Modifier.padding(top = 16.dp),
         )
 
+        RestoreRecommendedRow(viewModel, feedbackHints)
+
         BatteryOptimizationRow()
+    }
+}
+
+/** The GPS interval radio group; hidden while ultra precision forces its own 1 s cadence. */
+@Composable
+private fun IntervalChoices(
+    intervalSeconds: Int,
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
+    Column {
+        Text(
+            stringResource(R.string.settings_gps_interval_label),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Column(Modifier.selectableGroup().padding(top = 4.dp)) {
+            SettingsRepository.INTERVAL_CHOICES.forEach { seconds ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = seconds == intervalSeconds,
+                            role = Role.RadioButton,
+                            onClick = {
+                                viewModel.setIntervalSeconds(seconds)
+                                feedbackHints.show(context.getString(R.string.settings_hint_interval_set, seconds))
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = seconds == intervalSeconds,
+                        onClick = null,
+                    )
+                    Text(stringResource(R.string.settings_gps_interval_seconds, seconds))
+                }
+            }
+        }
+    }
+
+}
+
+/** The "Restore recommended settings" button and its confirmation, writing [RecommendedTrackingSettings]. */
+@Composable
+private fun RestoreRecommendedRow(
+    viewModel: SettingsViewModel,
+    feedbackHints: FeedbackHintState,
+) {
+    val context = LocalContext.current
+    var confirming by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { confirming = true },
+        modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
+    ) {
+        Text(stringResource(R.string.settings_restore_recommended_label))
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.settings_restore_recommended_title)) },
+            text = {
+                Text(stringResource(R.string.settings_restore_recommended_body, RecommendedTrackingSettings.INTERVAL_SECONDS))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        viewModel.restoreRecommendedTrackingSettings()
+                        feedbackHints.show(context.getString(R.string.settings_hint_recommended_restored))
+                    },
+                ) { Text(stringResource(R.string.settings_restore_confirm_action)) }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
     }
 }
 

@@ -6,7 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.db.PersonalTrackDatabase
+import com.personaltrack.data.settings.RecommendedTrackingSettings
+import com.personaltrack.data.settings.RecordingSettings
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.fieldlab.RandomSettingsMode
 import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -48,10 +51,75 @@ class SettingsViewModelTest {
     private fun newViewModel(
         database: PersonalTrackDatabase,
         settings: SettingsRepository,
+        random: RandomSettingsMode? = null,
     ): SettingsViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return main.register(SettingsViewModel(settings, BackupManager(context, database)))
+        return main.register(SettingsViewModel(settings, BackupManager(context, database), random))
     }
+
+    private fun newRandomMode(settings: SettingsRepository): RandomSettingsMode {
+        val store =
+            PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                File(tmpFolder.root, "field_lab.preferences_pb")
+            }
+        return RandomSettingsMode(store, settings, dataStoreScope)
+    }
+
+    private val custom = RecordingSettings(intervalSeconds = 12, ultraPrecision = true, autoPause = false)
+
+    @Test
+    fun `restoreRecommendedTrackingSettings writes the three recommended values`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
+            val settings = newSettingsRepository(context)
+            val viewModel = newViewModel(database, settings)
+            settings.setRecordingSettings(custom)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.restoreRecommendedTrackingSettings()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(RecommendedTrackingSettings.settings, settings.recordingSettings.first { it != custom })
+        }
+
+    @Test
+    fun `restoreRecommendedTrackingSettings turns the random mode off in a field lab build`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
+            val settings = newSettingsRepository(context)
+            val random = newRandomMode(settings)
+            val viewModel = newViewModel(database, settings, random)
+            random.setEnabled(true)
+            settings.setRecordingSettings(custom)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertTrue(random.state.first().enabled)
+
+            viewModel.restoreRecommendedTrackingSettings()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(RecommendedTrackingSettings.settings, settings.recordingSettings.first { it != custom })
+            assertEquals(false, random.state.first { !it.enabled }.enabled)
+        }
+
+    @Test
+    fun `restoreRecommendedTrackingSettings leaves the random mode untouched when it is not wired`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = PersonalTrackDatabase.build(context).also { main.closeAtEnd(it::close) }
+            val settings = newSettingsRepository(context)
+            val random = newRandomMode(settings)
+            val viewModel = newViewModel(database, settings, null)
+            random.setEnabled(true)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.restoreRecommendedTrackingSettings()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(RecommendedTrackingSettings.settings, settings.recordingSettings.first())
+            assertTrue(random.state.first().enabled)
+        }
 
     @Test
     fun `setIntervalSeconds and setAutoPauseEnabled write through to SettingsRepository`() =
