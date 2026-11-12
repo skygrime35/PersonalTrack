@@ -28,6 +28,10 @@
     <string name="settings_ultra_precision_desc">Hoher Akkuverbrauch.</string>
     <string name="settings_hint_ultra_precision_on">Ultra-Präzision aktiviert</string>
     <string name="settings_hint_ultra_precision_off">Ultra-Präzision deaktiviert</string>
+    <string name="settings_restore_recommended_label">Empfohlene Einstellungen wiederherstellen</string>
+    <string name="settings_restore_recommended_title">Empfohlene Einstellungen wiederherstellen?</string>
+    <string name="settings_restore_recommended_body">Das GPS-Intervall wird auf %1$d s gesetzt, die Auto-Pause eingeschaltet und die Ultra-Präzision ausgeschaltet. Gilt auch für eine laufende Aufzeichnung.</string>
+    <string name="settings_hint_recommended_restored">Empfohlene Einstellungen wiederhergestellt</string>
     <string name="settings_battery_optimization_label">Akkuoptimierung</string>
     <string name="settings_battery_optimization_exempted">Ausgenommen ✓</string>
     <string name="settings_battery_optimization_not_exempted">Nicht ausgenommen — das System kann die Aufzeichnung im Hintergrund beenden.</string>

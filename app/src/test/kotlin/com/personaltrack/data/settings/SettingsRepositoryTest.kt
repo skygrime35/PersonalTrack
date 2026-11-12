@@ -47,7 +47,7 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `intervalSeconds defaults to 7 and coerces a legacy stored value on read`() =
+    fun `intervalSeconds defaults to the recommended 3 and coerces a legacy stored value on read`() =
         runTest(testDispatcher) {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store =
@@ -56,7 +56,8 @@ class SettingsRepositoryTest {
                 }
             val settings = SettingsRepository(context, store)
 
-            assertEquals(7, settings.intervalSeconds.first { it == 7 })
+            assertEquals(3, settings.intervalSeconds.first())
+            assertEquals(RecommendedTrackingSettings.settings, settings.recordingSettings.first())
 
             settings.setIntervalSeconds(30)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -77,13 +78,13 @@ class SettingsRepositoryTest {
             val emissions = mutableListOf<Int>()
             val job = launch { settings.intervalSeconds.collect { emissions.add(it) } }
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(listOf(7), emissions)
+            assertEquals(listOf(3), emissions)
 
             // Every dataStore.data emission re-runs every flow's map{} regardless of which key
             // changed; distinctUntilChanged() must swallow the ones that produce the same value.
             store.edit { it[unrelatedKey] = true }
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(listOf(7), emissions)
+            assertEquals(listOf(3), emissions)
 
             job.cancel()
         }

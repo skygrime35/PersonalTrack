@@ -126,6 +126,11 @@ earlier process death (`ApplicationExitInfo`, API 30+) in the global `fieldlog/e
 uncaught-exception handler; flushes the recording's field log, appends a `crash` record (stack trace, 8 KB) to
 `fieldlog/exits.ndjson`, then chains to the previous handler.
 
+**Recommended tracking settings** -- `data/settings/RecommendedTrackingSettings`: 3 s, auto-pause on, ultra precision
+off. Single source of the fresh-install defaults and of the Settings > Recording "Restore recommended settings" button
+(`SettingsViewModel.restoreRecommendedTrackingSettings`, which also turns the random settings mode off in preprod).
+See ADR 0005 addendum 2026-11-12.
+
 **Random settings mode** (preprod only, ADR 0007) — `fieldlab/RandomSettingsMode.kt`: the field-test switch that writes a
 new combination of interval, ultra-precision and auto-pause (`RandomSettingsPlanner`, never the one in force) every 20
 to 60 minutes through `SettingsRepository.setRecordingSettings`; its changes are logged with source `random`.

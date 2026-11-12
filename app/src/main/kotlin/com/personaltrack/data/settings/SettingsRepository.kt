@@ -67,7 +67,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
     }
 
     companion object {
-        const val DEFAULT_INTERVAL_SECONDS = 7
+        const val DEFAULT_INTERVAL_SECONDS = RecommendedTrackingSettings.INTERVAL_SECONDS
         val INTERVAL_CHOICES = listOf(3, 7, 12)
         val DEFAULT_HUD_METRICS = listOf(HudMetric.DURATION, HudMetric.DISTANCE)
 
@@ -79,7 +79,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.data.map { coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS) }.distinctUntilChanged()
 
     val autoPauseEnabled: Flow<Boolean> =
-        dataStore.data.map { it[Keys.autoPauseEnabled] ?: true }.distinctUntilChanged()
+        dataStore.data.map { it[Keys.autoPauseEnabled] ?: RecommendedTrackingSettings.AUTO_PAUSE }.distinctUntilChanged()
 
     val heatmapMode: Flow<HeatmapMode> = enumFlow(Keys.heatmapMode, HeatmapMode.TRACES)
 
@@ -96,8 +96,8 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.data.map {
             RecordingSettings(
                 intervalSeconds = coerceInterval(it[Keys.intervalSeconds] ?: DEFAULT_INTERVAL_SECONDS),
-                ultraPrecision = it[Keys.ultraPrecisionEnabled] ?: false,
-                autoPause = it[Keys.autoPauseEnabled] ?: true,
+                ultraPrecision = it[Keys.ultraPrecisionEnabled] ?: RecommendedTrackingSettings.ULTRA_PRECISION,
+                autoPause = it[Keys.autoPauseEnabled] ?: RecommendedTrackingSettings.AUTO_PAUSE,
             )
         }.distinctUntilChanged()
 
@@ -167,7 +167,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     /** False (default). True: record at maximum GPS fidelity regardless of battery cost. */
     val ultraPrecisionEnabled: Flow<Boolean> =
-        dataStore.data.map { it[Keys.ultraPrecisionEnabled] ?: false }.distinctUntilChanged()
+        dataStore.data.map { it[Keys.ultraPrecisionEnabled] ?: RecommendedTrackingSettings.ULTRA_PRECISION }.distinctUntilChanged()
 
     suspend fun setUltraPrecisionEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.ultraPrecisionEnabled] = enabled }

@@ -206,3 +206,15 @@ sums but those of the smoothed geometry, live and stored alike. What stays from 
 authoritative in Room, every correction read-time, the geoid correction, the Room v7 columns (now
 read: `speedAccuracyMps` and `bearingDeg` feed the smoother's Doppler measurement). See
 `0006-record-everything-robust-smoothing.md`.
+
+## Addendum 2026-11-12 -- recommended tracking settings
+
+The preprod random settings mode (ADR 0007) gave about 120 h of field data across interval 3/7/12 s, auto-pause and ultra
+precision. Findings: 12 s is the worst interval; 3 s passes the cases that 7 s and 12 s leave open (an opened or cut
+trace); no measurable battery difference across 3, 7 and 12 s; ultra precision records three times the points of 3 s
+(memory, storage) without a gain that pays for it. The owner therefore fixed the recommended settings at **3 s, auto-pause
+on, ultra precision off**, defined once in `data/settings/RecommendedTrackingSettings` and used by both the defaults of a
+fresh install (interval was 7 s) and the Settings > Recording "Restore recommended settings" button. Stored values are
+not migrated: an existing install keeps its choice until the button is pressed. In the field lab the button also switches
+the random mode off; the write is logged as a `user` settings change. The eval and bench code is unaffected: it passes its
+intervals explicitly (`BENCH_INTERVALS`, `OwnerTripSchedule`, `OwnerTripVariants`), never the app default.

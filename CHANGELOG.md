@@ -7,6 +7,11 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+### Added
+- Settings > Recording: a "Restore recommended settings" button (with a confirmation) writes the recommended tracking
+  settings (3 s, auto-pause on, ultra precision off), also during a recording. In the preprod field lab it switches the
+  random settings mode off, so it does not overwrite them.
 ### Fixed
 - The global map no longer runs the app out of memory: with the owner's 250 000 points of long 1 Hz trips it read
   every point of the display filter at once, three copies over (about 520 bytes a point), and the preprod app crashed
@@ -16,6 +21,8 @@ bumped together by `scripts/bump.sh`.
 - The Stats tab reads the completed trips one at a time and keeps only what its figures use (23 MB instead of 56 MB
   for the same history, kept while the tab stays in the back stack); every figure is unchanged.
 ### Changed
+- Tracking defaults of a fresh install are now the recommended settings: GPS interval 3 s (was 7 s), auto-pause on,
+  ultra precision off. Stored values are not migrated: nothing changes until the button is pressed.
 - The global map's lines follow the zoom: a coarse line (10 m) when zoomed out, the former 2 m line from zoom 12, and
   the trip detail's own line (0.5 m) from zoom 15, the finer lines only for the trips in view; they refine when the
   camera comes to rest.

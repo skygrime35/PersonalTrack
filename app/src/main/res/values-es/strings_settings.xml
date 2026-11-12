@@ -28,6 +28,10 @@
     <string name="settings_ultra_precision_desc">Consumo de batería elevado.</string>
     <string name="settings_hint_ultra_precision_on">Ultra precisión activada</string>
     <string name="settings_hint_ultra_precision_off">Ultra precisión desactivada</string>
+    <string name="settings_restore_recommended_label">Restablecer los ajustes recomendados</string>
+    <string name="settings_restore_recommended_title">¿Restablecer los ajustes recomendados?</string>
+    <string name="settings_restore_recommended_body">El intervalo GPS pasará a %1$d s, la pausa automática se activará y la precisión ultra se desactivará. También se aplica a una grabación en curso.</string>
+    <string name="settings_hint_recommended_restored">Ajustes recomendados restablecidos</string>
     <string name="settings_battery_optimization_label">Optimización de batería</string>
     <string name="settings_battery_optimization_exempted">Exenta ✓</string>
     <string name="settings_battery_optimization_not_exempted">No exenta; el sistema podría detener la grabación en segundo plano.</string>
