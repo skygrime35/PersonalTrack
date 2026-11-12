@@ -144,7 +144,6 @@ private fun IntervalChoices(
             }
         }
     }
-
 }
 
 /** The "Restore recommended settings" button and its confirmation, writing [RecommendedTrackingSettings]. */

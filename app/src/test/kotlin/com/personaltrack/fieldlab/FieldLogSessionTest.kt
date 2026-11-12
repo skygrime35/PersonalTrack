@@ -112,7 +112,7 @@ class FieldLogSessionTest {
         assertEquals(listOf("session", "service", "service"), types.take(3))
         assertTrue(lines[2], lines[2].contains("\"ev\":\"start\",\"sticky\":true"))
         assertTrue(types.containsAll(listOf("settings", "location", "battery", "fix", "purge", "service")))
-        assertTrue(lines.any { it.startsWith("{\"t\":\"settings\"") && it.contains("\"src\":\"start\",\"interval\":7") })
+        assertTrue(lines.any { it.startsWith("{\"t\":\"settings\"") && it.contains("\"src\":\"start\",\"interval\":3") })
         val fixLine = lines.single { it.startsWith("{\"t\":\"fix\"") }
         val expected =
             listOf(

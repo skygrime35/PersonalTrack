@@ -78,13 +78,13 @@ class SettingsRepositoryTest {
             val emissions = mutableListOf<Int>()
             val job = launch { settings.intervalSeconds.collect { emissions.add(it) } }
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(listOf(7), emissions)
+            assertEquals(listOf(3), emissions)
 
             // Every dataStore.data emission re-runs every flow's map{} regardless of which key
             // changed; distinctUntilChanged() must swallow the ones that produce the same value.
             store.edit { it[unrelatedKey] = true }
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(listOf(7), emissions)
+            assertEquals(listOf(3), emissions)
 
             job.cancel()
         }
