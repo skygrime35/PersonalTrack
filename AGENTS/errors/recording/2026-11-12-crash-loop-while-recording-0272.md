@@ -38,6 +38,13 @@ fixed. Trip 19 itself is intact: the 6,925 stored points equal, point by point, 
   sticky restart (`seed`, `resumeAfterRestart`) with the live presenter, each of the 12 random-settings combinations
   switched at its end, and 60 seeded random fix streams (null, coarse and refused accuracies, zero and negative time
   steps, jumps, auto-pause switches). No exception.
+- 2026-11-12, lead (unverified): the second and third processes were most likely sticky restarts of the recording
+  service (the third died at foreground-service importance within 4 s; the fourth, which no longer recorded, ran
+  fine). No earlier field log on this phone shows a sticky restart (every `start` record of trips 14-19 reads
+  `sticky:false`), so that path is untried on Android 16, where a location foreground service started from the
+  background can be refused at `startForeground` (`ForegroundServiceStartNotAllowedException` or `SecurityException`,
+  uncaught in `RecordingService.publishAdopted`, which only runs after the whole trip is re-smoothed). That would explain
+  the loop, not the first crash.
 - 2026-11-12: an emulator run of the deployed APK (for the stack) was not done: no system image is installed on the host
   and downloading one was not authorised in that session.
 
