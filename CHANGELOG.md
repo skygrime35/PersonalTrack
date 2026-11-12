@@ -7,6 +7,8 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+
+## [0.27.3] - 2026-11-12
 ### Added
 - Preprod field lab: an app crash now leaves its stack trace in `fieldlog/exits.ndjson` (a `crash` record, cut at
   8 KB, in both exports) and first writes out the recording's field log, whose last 30 s a crash used to lose. The
