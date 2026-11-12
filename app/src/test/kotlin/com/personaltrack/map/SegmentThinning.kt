@@ -3,9 +3,8 @@ package com.personaltrack.map
 /**
  * Generic per-segment stride thinning: splits [points] into contiguous runs sharing the same
  * [segmentOf] value, then keeps every Nth point within each run plus that run's first and last
- * fix. Only for point densities ([com.personaltrack.ui.map.TrackDownsampler.downsample], the HALO
- * heatmap): a drawn line is bounded by [RenderedLine] instead, since a stride cuts every bend the
- * dropped points carried.
+ * fix. The stride the global map drew its lines with before [RenderedLine] ([RenderedLineCheck] measures what it cut),
+ * and the HALO thinning's reference ([com.personaltrack.ui.map.PackedPositions.thinned] keeps the same points).
  */
 internal object SegmentThinning {
     fun <T> thin(

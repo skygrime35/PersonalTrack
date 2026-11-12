@@ -203,9 +203,16 @@ hillshade layer, not from another style.
 (`TrackRenderer.addHeatmapHalo`, source `track-heatmap-source`); TRACES and CLASSIC are line
 overlays, SPEED and ALTITUDE are gradient renderings (`map/GradientTrackRenderer.kt` with
 `map/SpeedColorScale.kt` and `map/AltitudeColorScale.kt`). HALO is capped at
-`HEATMAP_POINT_THRESHOLD = 25_000` points (`ui/map/GlobalMapViewModel.kt`); the global map
-bounds its lines above `DOWNSAMPLE_THRESHOLD = 200_000` vertices (**Rendered line**,
-`TrackDownsampler.linesByTrip`) and strides HALO's points (`TrackDownsampler.downsample`).
+`HEATMAP_POINT_THRESHOLD = 25_000` points (`ui/map/GlobalMapLoader.kt`, a stride over
+`PackedPositions`); the global map's lines follow its **Level of detail**.
+
+**Level of detail** — `ui/map/LevelOfDetail.kt`: which line the global map shows per trip. Every
+trip has three **Rendered line** bands built once (`TripLevels`): COARSE 10 m (always shown,
+`TripOverview`), MID 2 m from zoom 12, FINE 0.5 m from zoom 15, the finer two only for the trips
+crossing the camera's visible area (grown by half) and within `SHOWN_DETAIL_BUDGET = 120_000`
+vertices, held by the bounded `TripLevelsCache` and rebuilt from Room on a miss. **Trip span**
+(`data/db/TripSpan.kt`): a trip's matching points summarised (count, first and last ts), the unit
+the global map streams and caches.
 
 **Offline area** — a downloadable region: `OfflineAreaEntity` (`data/db/Entities.kt`), table
 `offline_areas`, with a bounding box, a zoom range and **two independent contents**, each with
@@ -350,7 +357,7 @@ output carries the smoothed heading in `bearingDeg` (**Track curves**). Replaced
 presented points with their **Track curves**, then simplified within a tolerance in metres
 (`map/LineSimplifier.kt`, Douglas-Peucker) under a vertex cap that raises the tolerance only when
 exceeded; segment-change ends always kept. Trip detail and split/crop preview: 0.5 m, cap 16 000
-(`renderedForDetail`); global map above 200 000: 2 m. The SPEED/ALTITUDE counterpart is
+(`renderedForDetail`); global map: 10 m, 2 m and 0.5 m bands (**Level of detail**). The SPEED/ALTITUDE counterpart is
 `map/ColoredRuns.kt` (runs of similar value merged). Replaced the uniform stride (`TrackThinning`,
 removed in 0.24.1).
 

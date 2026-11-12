@@ -28,6 +28,7 @@ import com.personaltrack.ui.common.MapActionsMenu
 import com.personaltrack.ui.common.WaypointSelectionSaver
 import com.personaltrack.ui.common.rememberFeedbackHintState
 import com.personaltrack.ui.common.rememberTrackMapState
+import com.personaltrack.ui.offline.CameraIdleBoundsEffect
 
 /**
  * Global map screen (must-have #8): every recorded trace, switchable between overlaid TRACES and
@@ -82,6 +83,10 @@ fun GlobalMapScreen(
         GlobalPuckEffect(trackMapState, recordingSnapshot, fusedClient)
         GlobalWaypointEffects(trackMapState, uiState) { ids -> selectedWaypointIds = ids }
         GlobalCameraFitEffect(trackMapState, uiState)
+        // Levels of detail (LevelOfDetail): the lines refine for the area in view once the camera rests.
+        CameraIdleBoundsEffect(map) { b ->
+            map?.let { viewModel.onCameraIdle(MapViewport(it.cameraPosition.zoom, GeoBox(b.minLat, b.minLon, b.maxLat, b.maxLon))) }
+        }
 
         GlobalMapTopBar(uiState, completedTrips, mapHudSummary, hudMetrics, recordingSnapshot, onOpenStats) {
             dialogs.showFilterDialog = true

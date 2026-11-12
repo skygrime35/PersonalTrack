@@ -7,7 +7,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personaltrack.core.HudMetric
 import com.personaltrack.data.AppContainer
-import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.WaypointDao
@@ -47,15 +46,6 @@ import kotlinx.coroutines.withContext
 /** Grace period before the live trip stops being pulled once the screen stops observing [GlobalMapViewModel.uiState]. */
 private const val LIVE_STOP_TIMEOUT_MS = 5_000L
 
-/**
- * HALO/camera-bounds point cap (perf note, audit #1): additive GPU blending cost is proportional to
- * point count, and the pre-existing [TrackDownsampler.DOWNSAMPLE_THRESHOLD] (200k) is effectively a
- * no-op for any realistic history size, so up to ~200k raw fixes were being handed to the heatmap
- * layer. 25k stays fluid on pan at high zoom; TRACES/SPEED (line rendering, not per-point blending)
- * keep the original, much higher cap.
- */
-private const val HEATMAP_POINT_THRESHOLD = 25_000
-
 data class GlobalMapUiState(
     val isLoading: Boolean = true,
     val heatmapMode: HeatmapMode = HeatmapMode.TRACES,
@@ -63,7 +53,7 @@ data class GlobalMapUiState(
     val showWaypoints: Boolean = true,
     val map3dEnabled: Boolean = false,
     val mapMode: MapMode = MapMode.STANDARD,
-    /** Present only in TRACES mode: one line per trip. Includes the active trip, if any, growing live. */
+    /** One line per trip, each at its level of detail ([LevelOfDetail]). Includes the active trip, if any, growing live. */
     val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>> = emptyMap(),
     /** Present in both modes: every displayed fix, flattened (used by HALO and for camera bounds). */
     val allPoints: List<TrackRenderer.TrackPoint> = emptyList(),
@@ -102,31 +92,28 @@ private data class Snapshot(
 )
 
 /**
- * Result of the heavy path: DB read + downsample + groupBy over completed (period-filtered) trips.
- * Never includes the active trip's own rows — those are merged back in-memory from [LiveTrack] in
- * [GlobalMapViewModel.applySnapshot], which is what keeps a live GPS fix from re-triggering this.
+ * Result of the heavy path ([GlobalMapLoader]) for one display filter and camera: never the active trip's own rows —
+ * those are merged back in-memory from [LiveTrack] in [GlobalMapViewModel.applySnapshot], which is what keeps a live
+ * GPS fix from re-triggering this. A new instance only on a reload or a change of the levels of detail shown.
  */
-private data class HistoricalSnapshot(
-    /** Full-resolution (bar the pre-existing 200k safety cap): feeds TRACES/SPEED line rendering. */
-    val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+private class HistoricalSnapshot(val shown: ShownLines) {
+    /** Feeds TRACES/SPEED/ALTITUDE line rendering. */
+    val tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>> get() = shown.tracksByTrip
+
     /**
-     * Separately, more aggressively thinned to [HEATMAP_POINT_THRESHOLD]: feeds HALO + camera bounds
-     * only. Kept trip-keyed (like [tracksByTrip]), not pre-flattened: [applySnapshot] needs to
-     * re-exclude the *current* active trip by key — see its doc for why a flat list can't do that
-     * safely.
+     * Thinned to [HEATMAP_POINT_THRESHOLD]: feeds HALO + camera bounds only. Kept trip-keyed (like [tracksByTrip]), not
+     * pre-flattened: [GlobalMapViewModel.applySnapshot] needs to re-exclude the *current* active trip by key — see its
+     * doc for why a flat list can't do that safely.
      */
-    val heatmapByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
+    val heatmapByTrip: Map<Long, List<TrackRenderer.TrackPoint>> get() = shown.model.heatmapByTrip
+
     /**
-     * [HudAggregationCalculator] aggregate over every completed trip's own fixes in this snapshot
-     * (the same `relevant` list [heatmapByTrip]/[tracksByTrip] are built from, see [snapshotFrom]) —
-     * computed once per genuine historical reload, never on a live GPS tick, since it walks every
-     * point currently in scope. Null when there is nothing to aggregate (e.g. [TripDisplayFilter.ActiveOnly]
-     * or an empty filter). [GlobalMapViewModel.applySnapshot] merges this with the active trip's own
-     * live summary (cheap: [HudAggregationCalculator.merge] over at most two [TripSummary]s) to build
-     * [GlobalMapViewModel.mapHudSummary].
+     * [HudAggregationCalculator.merge] of every completed trip's summary in this snapshot, computed once per genuine
+     * reload. Null when there is nothing to aggregate. [GlobalMapViewModel.applySnapshot] merges this with the active
+     * trip's own live summary to build [GlobalMapViewModel.mapHudSummary].
      */
-    val hudSummary: TripSummary?,
-)
+    val hudSummary: TripSummary? get() = shown.model.hudSummary
+}
 
 /** Drives the global map + heatmap toggle + trip display filter (must-have #8). Never touches the UI toolkit. */
 class GlobalMapViewModel(
@@ -141,9 +128,20 @@ class GlobalMapViewModel(
     /** The trip being recorded, presented. Production shares [AppContainer.liveTrack] with the other
      *  live screens; the default builds a private feed so a unit test needs no container. */
     liveTrack: Flow<LiveTrack> = LiveTrackFeed(tripDao, settings.smoothedTracksEnabled, presenter).observe(),
-    /** Per-trip memo of the robust smoothing, so a reload re-smooths only the trips that changed. */
-    private val smoothingCache: TripSmoothingCache = TripSmoothingCache(),
 ) : ViewModel() {
+    // Its TripLevelsCache memoizes the built geometry, so a reload or a zoom rebuilds only the trips that changed.
+    private val loader =
+        GlobalMapLoader(
+            pointsOf = { span -> tripDao.getPointsOfTripBetween(span.tripId, span.firstTs, span.lastTs) },
+            present = presenter::mslCorrected,
+        )
+
+    /** The camera at rest, from the screen ([onCameraIdle]); null until the map first settles. */
+    private val viewport = MutableStateFlow<MapViewport?>(null)
+
+    // Last lines shown, so a camera move that changes no level of detail emits nothing (see GlobalMapLoader.show).
+    @Volatile private var lastShown: ShownLines? = null
+
     private val displayFilter = MutableStateFlow<TripDisplayFilter>(TripDisplayFilter.Period(PeriodFilter.AllTime))
     private val _uiState = MutableStateFlow(GlobalMapUiState())
     val uiState: StateFlow<GlobalMapUiState> = _uiState.asStateFlow()
@@ -187,11 +185,11 @@ class GlobalMapViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, LiveState())
 
     /**
-     * Heavy: full DB read (all points matching the current display filter) + downsample + groupBy.
-     * Recomputed only when the display filter, the completed-trip list, or which trip is actively
-     * recording changes — never on a live GPS fix, which under the old single-flow pipeline forced a
-     * full-table re-read + regroup on every insert (audit #2). [mapLatest] cancels a stale in-flight
-     * read if the user changes the filter again before the previous one finished.
+     * Heavy: the display filter's trips, streamed one at a time ([GlobalMapLoader.load]). Recomputed only when the
+     * display filter, the completed-trip list, or which trip is actively recording changes — never on a live GPS fix,
+     * which under the old single-flow pipeline forced a full-table re-read + regroup on every insert (audit #2).
+     * [mapLatest] cancels a stale in-flight load if the user changes the filter again before the previous one finished:
+     * the loader checks for cancellation between two trips, so two loads never run side by side for long.
      *
      * Deliberately its own [TripDao.observeCompletedTrips] subscription rather than reusing
      * [completedTrips] (tried once, reverted): sharing that eager, viewModelScope-lifetime StateFlow
@@ -204,7 +202,7 @@ class GlobalMapViewModel(
      * downsample/groupBy work this flow already does on every genuine change.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val historical: Flow<HistoricalSnapshot> =
+    private val model: Flow<GlobalMapModel> =
         combine(
             displayFilter,
             tripDao.observeCompletedTrips(),
@@ -212,6 +210,18 @@ class GlobalMapViewModel(
             settings.smoothedTracksEnabled,
         ) { filter, _, activeId, smoothed -> HistoricalKey(filter, activeId, smoothed) }
             .mapLatest { key -> loadHistorical(key.filter, key.activeId, key.smoothed) }
+
+    /** [model] at the levels of detail of the camera at rest ([LevelOfDetail]): a new snapshot only when they change. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val historical: Flow<HistoricalSnapshot> =
+        combine(model, viewport) { model, viewport -> model to viewport }
+            .mapLatest { (model, viewport) ->
+                val previous = lastShown
+                val shown = withContext(Dispatchers.IO) { loader.show(model, viewport, previous) }
+                lastShown = shown
+                shown
+            }.distinctUntilChanged { old, new -> old === new }
+            .map(::HistoricalSnapshot)
 
     /** Waypoints matching the current display filter, reactive on the table itself — not gated behind [historical]'s heavy path. */
     private val waypoints: Flow<List<WaypointEntity>> =
@@ -293,6 +303,11 @@ class GlobalMapViewModel(
         _uiState.update { it.copy(displayFilter = filter) }
     }
 
+    /** The camera came to rest: the levels of detail follow its zoom and visible area. */
+    internal fun onCameraIdle(viewport: MapViewport) {
+        this.viewport.value = viewport
+    }
+
     fun resetDisplayFilter() = setDisplayFilter(TripDisplayFilter.Period(PeriodFilter.AllTime))
 
     fun toggleWaypoints() {
@@ -333,61 +348,21 @@ class GlobalMapViewModel(
         filter: TripDisplayFilter,
         activeId: Long?,
         smoothed: Boolean,
-    ): HistoricalSnapshot =
+    ): GlobalMapModel =
         withContext(Dispatchers.IO) {
-            when (filter) {
-                is TripDisplayFilter.Period -> {
-                    val range = filter.period.range()
-                    val raw = if (range == null) tripDao.getAllPoints() else tripDao.getPointsBetween(range.first, range.last)
-                    snapshotFrom(raw, activeId, smoothed)
+            val spans =
+                when (filter) {
+                    is TripDisplayFilter.Period ->
+                        filter.period.range()?.let { tripDao.getTripSpansBetween(it.first, it.last) } ?: tripDao.getTripSpans()
+                    // The recording itself still shows (via the always-on liveState pipeline merged in
+                    // by applySnapshot) — this only empties the *historical* side, i.e. everything else.
+                    TripDisplayFilter.ActiveOnly -> emptyList()
+                    is TripDisplayFilter.Selection -> tripDao.getTripSpansOf(filter.tripIds)
                 }
-                // The recording itself still shows (via the always-on liveState pipeline merged in
-                // by applySnapshot) — this only empties the *historical* side, i.e. everything else.
-                TripDisplayFilter.ActiveOnly -> HistoricalSnapshot(emptyMap(), emptyMap(), hudSummary = null)
-                is TripDisplayFilter.Selection -> snapshotFrom(tripDao.getPointsForTrips(filter.tripIds), activeId, smoothed)
-            }
+            // The active trip's own rows are excluded here (they're merged back in from the live [liveState] flow
+            // instead, see [applySnapshot]), so growth during recording is immediate.
+            loader.load(spans.filter { it.tripId != activeId }, smoothed)
         }
-
-    /**
-     * Shared downsample + groupBy tail for both [TripDisplayFilter.Period] and
-     * [TripDisplayFilter.Selection]: the active trip's own rows are excluded here (they're merged
-     * back in from the live [liveState] flow instead, see [applySnapshot]), so growth during
-     * recording is immediate rather than waiting for the next display-filter/completed-trips/
-     * active-id change.
-     */
-    private fun snapshotFrom(
-        raw: List<TrackPointEntity>,
-        activeId: Long?,
-        smoothed: Boolean,
-    ): HistoricalSnapshot {
-        // Presented before both downsamples, so the lines drawn and the altitude colour scale describe
-        // the same track: sea-level altitudes first, then smoothing per trip when the toggle is on
-        // (this list is every trip in the filter, concatenated). The HUD's distance and moving time are
-        // the smoothed totals whatever the toggle says (the recording's own definition), read off the
-        // same per-trip smoothing the lines use: one pass per trip, not two.
-        val relevant = raw.filter { it.tripId != activeId }
-        val recorded = presenter.mslCorrected(relevant)
-        val smoothing = smoothingCache.tripwise(recorded)
-        val drawn = if (smoothed) smoothing.smoothedPoints() else TrackPresenter.straight(recorded)
-        val tracksByTrip = TrackDownsampler.linesByTrip(drawn)
-        // A separate, density-preserving stride for the HALO/camera-bounds-only view — see
-        // HEATMAP_POINT_THRESHOLD's doc and TrackDownsampler's. It always keeps each segment's first
-        // and last fix, so the camera-bounds fit is unaffected by this thinning in practice. Never
-        // derived from `tracksByTrip`: those lines are simplified (a straight keeps only its ends),
-        // which is right for a line and wrong for a point density.
-        val heatmapByTrip =
-            TrackDownsampler
-                .downsample(drawn, threshold = HEATMAP_POINT_THRESHOLD)
-                .groupBy({ it.tripId }, { it.toTrackPoint() })
-        return HistoricalSnapshot(
-            tracksByTrip,
-            heatmapByTrip,
-            hudSummary =
-                HudAggregationCalculator.aggregate(recorded) {
-                    smoothing.totals(it.first().tripId)
-                },
-        )
-    }
 
     /**
      * Merges the heavy [HistoricalSnapshot] with the light, live [LiveTrack] — no DB access, safe to

@@ -7,6 +7,16 @@ Versions track this app's own `versionCode`/`versionName` (see `app/build.gradle
 bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
+### Fixed
+- The global map no longer runs the app out of memory: with the owner's 250 000 points of long 1 Hz trips it read
+  every point of the display filter at once, three copies over (about 520 bytes a point), and the preprod app crashed
+  with an `OutOfMemoryError` as soon as the Map tab opened (also the cause of 0.27.2's crashes while recording with the
+  map open). It now loads one trip at a time and keeps 4 MB of geometry for the same history (24 MB at most, a bounded
+  cache). HUD totals and lines are unchanged.
+### Changed
+- The global map's lines follow the zoom: a coarse line (10 m) when zoomed out, the former 2 m line from zoom 12, and
+  the trip detail's own line (0.5 m) from zoom 15, the finer lines only for the trips in view; they refine when the
+  camera comes to rest.
 
 ## [0.27.3] - 2026-11-12
 ### Added

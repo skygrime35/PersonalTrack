@@ -105,15 +105,41 @@ interface TripDao {
     @Query("SELECT * FROM track_points ORDER BY ts DESC LIMIT 1")
     suspend fun getLastPoint(): TrackPointEntity?
 
-    @Query("SELECT * FROM track_points WHERE ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
-    suspend fun getPointsBetween(
+    /** Points of an explicit set of trips (the merge preview). */
+    @Query("SELECT * FROM track_points WHERE tripId IN (:tripIds) ORDER BY ts ASC")
+    suspend fun getPointsForTrips(tripIds: Set<Long>): List<TrackPointEntity>
+
+    /** Every trip with stored points, as a [TripSpan], oldest first: the global map's "all time" load. */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpans(): List<TripSpan>
+
+    /** [getTripSpans] restricted to the points between [fromTs] and [toTs]: a trip crossing a bound is cut there. */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "WHERE ts BETWEEN :fromTs AND :toTs GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpansBetween(
+        fromTs: Long,
+        toTs: Long,
+    ): List<TripSpan>
+
+    /** [getTripSpans] restricted to [tripIds] (the global map's trip selection). */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "WHERE tripId IN (:tripIds) GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpansOf(tripIds: Set<Long>): List<TripSpan>
+
+    /** One trip's points between two timestamps, both included: a [TripSpan]'s points. */
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId AND ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
+    suspend fun getPointsOfTripBetween(
+        tripId: Long,
         fromTs: Long,
         toTs: Long,
     ): List<TrackPointEntity>
-
-    /** Backs [TripDisplayFilter.Selection] (must-have #8): points for an explicit set of trips, chosen by the user. */
-    @Query("SELECT * FROM track_points WHERE tripId IN (:tripIds) ORDER BY ts ASC")
-    suspend fun getPointsForTrips(tripIds: Set<Long>): List<TrackPointEntity>
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId")
     suspend fun deletePointsOfTrip(tripId: Long)
