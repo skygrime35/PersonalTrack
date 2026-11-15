@@ -68,6 +68,9 @@ internal class RunInputs(capacity: Int) {
      *  [longStill], and its Doppler reading is no measurement ([VELOCITY_NONE]). */
     val positionWalk = BooleanArray(capacity)
 
+    /** A [positionWalk] fix through [CoherentWalks] alone: its reading stays a measurement (the Doppler confirmed the walk). */
+    val coherentWalk = BooleanArray(capacity)
+
     /** In a coast the positions deny ([CoastingSpeed]): its reading is a zero-velocity update, hence [dopplerStill]. */
     val coasting = BooleanArray(capacity)
 
@@ -161,7 +164,7 @@ internal class RunInputs(capacity: Int) {
         markLongStill()
         markStops()
         for (k in 0 until length) {
-            if (positionWalk[k]) velocityKind[k] = VELOCITY_NONE
+            if (positionWalk[k] && !coherentWalk[k]) velocityKind[k] = VELOCITY_NONE
             if (!longStill[k]) continue
             velocityKind[k] = VELOCITY_SPEED_ONLY
             speed[k] = 0.0
@@ -209,7 +212,7 @@ internal class RunInputs(capacity: Int) {
         markRunEndJumps()
         KinematicJumps.apply(points, from, this)
         CoarseFixes.apply(points, from, this)
-        PositionWalks.mark(points, from, from + length, positionWalk)
+        PositionWalks.mark(points, from, from + length, positionWalk, coherentWalk)
         CoastingSpeed.mark(points, from, from + length, coasting)
     }
 

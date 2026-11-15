@@ -42,6 +42,9 @@ import kotlin.math.hypot
  * [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS], each fix farther from the first one than the previous: those fixes are
  * marked too. On the six owner trips that run is the only one (at 4 m it would miss the 4.5 m step; nothing else qualifies
  * at 5 m).
+ *
+ * **Under uncertain readings, exact zeros included** (since 2026-11-15): [CoherentWalks], a walk whose fixes pass the
+ * same position tests and that the Doppler's own direction confirms, is marked too.
  */
 internal object PositionWalks {
     const val WINDOW_MILLIS = 20_000L
@@ -54,12 +57,14 @@ internal object PositionWalks {
     const val FAST_STEP_ACCURACY_FACTOR = 3.0
     const val FAST_MAX_ACCURACY_METERS = 5.0
 
-    /** Writes into [out] (entry 0 = [from]) whether each point of `[from, until)` belongs to a walk the positions show. */
+    /** Writes into [out] (entry 0 = [from]) whether each point of `[from, until)` belongs to a walk the positions show;
+     *  into [coherentOnly], when given, whether it does through [CoherentWalks] alone (its readings stay measurements). */
     fun mark(
         points: List<TrackPointEntity>,
         from: Int,
         until: Int,
         out: BooleanArray,
+        coherentOnly: BooleanArray? = null,
     ) {
         out.fill(false, 0, until - from)
         markFastSteps(points, from, until, out)
@@ -68,8 +73,14 @@ internal object PositionWalks {
         for (start in from until until) {
             if (end < start) end = start
             while (end < until - 1 && points[end].ts - points[start].ts < WINDOW_MILLIS) end++
-            if (points[end].ts - points[start].ts < WINDOW_MILLIS) return
+            if (points[end].ts - points[start].ts < WINDOW_MILLIS) break
             if (isWalk(points, start, end, counts)) out.fill(true, start - from, end - from + 1)
+        }
+        val coherent = BooleanArray(until - from)
+        CoherentWalks.mark(points, from, until, counts, coherent)
+        for (k in coherent.indices) {
+            coherentOnly?.set(k, coherent[k] && !out[k])
+            if (coherent[k]) out[k] = true
         }
     }
 
@@ -125,6 +136,17 @@ internal object PositionWalks {
         counts: Counts,
     ): Boolean {
         if (end - start + 1 < MIN_FIXES || !counts.stillWindow(start, end)) return false
+        return walksAlong(points, start, end, counts)
+    }
+
+    /** The fixes of `[start, end]` (one segment, no long step: the caller checks) walk straight on at walking pace, far
+     *  past their noise, in steps that are no jumps: the position tests of the class doc, also [CoherentWalks]'. */
+    fun walksAlong(
+        points: List<TrackPointEntity>,
+        start: Int,
+        end: Int,
+        counts: Counts,
+    ): Boolean {
         val a = points[start]
         val b = points[end]
         val chord = Geo.haversineMeters(a.lat, a.lon, b.lat, b.lon)
@@ -144,7 +166,7 @@ internal object PositionWalks {
 
     /** Prefix sums over `[from, until)`: path length, breaks (a new segment or a step over [SmoothingModel.MAX_GAP_MILLIS]),
      *  readings, moving readings and exact zeros. */
-    private class Counts(
+    class Counts(
         points: List<TrackPointEntity>,
         private val from: Int,
         until: Int,

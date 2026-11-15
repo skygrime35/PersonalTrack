@@ -8,6 +8,12 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+### Fixed
+- Smoothed tracks: a short walk next to a stop is no longer swallowed by the stop when the phone reads its speed as exactly
+  0 m/s with a poor speed accuracy, provided the phone's own velocity sees part of the walk (a walk out to the car and back
+  under such readings was drawn and counted as nothing; now 50 m on the owner's trip). A walk wholly under such readings
+  still rests: the positions alone look like the phone's indoor drift at night.
+
 ## [0.29.0] - 2026-11-15
 
 ### Added
