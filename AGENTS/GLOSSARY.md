@@ -503,11 +503,17 @@ horizon (`LiveSmoothedTotals.FREEZE_AGE_MILLIS`) but do not depend on this feed.
 **Setup checklist** — the "Make recording reliable" card at the top of Settings
 (`ui/settings/SettingsSetupCard.kt`). The pure model is `SetupChecklist.build` (`data/settings/SetupChecklist.kt`):
 inputs are a `DetectedSetupState` (fine location, background location, notifications, battery-optimization
-exemption, re-read on ON_RESUME), the manufacturer (`ManufacturerFamily`: XIAOMI for xiaomi/redmi/poco, SAMSUNG,
-GENERIC), the SDK and the manual ticks (`SettingsRepository.setupManualDone`, a string set of `SetupStepId` names);
-output is the applicable `SetupStep`s with a done flag. Manual steps (`LOCK_IN_RECENTS`, and on the Xiaomi family
-`XIAOMI_AUTOSTART`, `XIAOMI_BATTERY_SAVER`) cannot be detected. Fully done, the card collapses to an "All set" row,
-never hidden. System-screen shortcuts live in `SetupIntents` (`ui/settings/SetupSystem.kt`).
+exemption, re-read on ON_RESUME), `Build.MANUFACTURER` and `Build.BRAND` (`ManufacturerFamily.from`, case-insensitive,
+manufacturer first: XIAOMI = xiaomi/redmi/poco, SAMSUNG, HUAWEI = huawei/honor, OPPO = oppo/oneplus/realme,
+VIVO = vivo/iqoo, STOCK_LIKE = google/motorola/nokia/hmd/sony/nothing/fairphone/asus, else GENERIC), the SDK and the
+manual ticks (`SettingsRepository.setupManualDone`, a string set of `SetupStepId` names); output is the applicable
+`SetupStep`s with a done flag. Manual steps per family (`SetupChecklist.manualSteps`): `LOCK_IN_RECENTS`,
+`AUTOSTART` (autostart / auto launch / app launch list) and `OEM_BATTERY` (per-app background power screen) for
+XIAOMI, OPPO and VIVO; lock and `OEM_BATTERY` for SAMSUNG; lock and `AUTOSTART` for HUAWEI; lock only for GENERIC;
+none for STOCK_LIKE. Manual steps cannot be detected. Wording per family is mapped in `ui/settings/SetupSystem.kt`;
+the best-effort OEM screens (unofficial components, unverified on devices) live in one table, `SetupIntents.OEM_TARGETS`
+(`ui/settings/SetupIntents.kt`), each falling back to the app details screen. Fully done, the card collapses to an
+"All set" row, never hidden.
 
 **`AppContainer`** — `data/AppContainer.kt`, the manual DI singleton (database, settings, DAOs,
 recording controller, offline managers, DEM store, metrics-heal job). Built in
