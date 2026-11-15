@@ -7,26 +7,38 @@ enum class SetupStepId(val manual: Boolean) {
     NOTIFICATIONS(manual = false),
     BATTERY(manual = false),
     LOCK_IN_RECENTS(manual = true),
-    XIAOMI_AUTOSTART(manual = true),
-    XIAOMI_BATTERY_SAVER(manual = true),
+
+    /** The OEM "autostart" / "auto launch" / "app launch" list; wording and screen depend on the [ManufacturerFamily]. */
+    AUTOSTART(manual = true),
+
+    /** The OEM per-app background-power screen (Xiaomi "No restrictions", Samsung "Unrestricted", ...). */
+    OEM_BATTERY(manual = true),
 }
 
-/** Manufacturer families whose system cleaner or lock-in-recents gesture differs; picks the wording of the manual tutorials. */
-enum class ManufacturerFamily {
-    XIAOMI,
-    SAMSUNG,
-    GENERIC,
+/**
+ * Manufacturer families whose system cleaner, lock-in-recents gesture and autostart screens differ; picks the steps and the
+ * wording of the manual tutorials. [STOCK_LIKE] (near-stock Android) has no aggressive cleaner, so it gets no manual step;
+ * [GENERIC] is the unknown-brand fallback and keeps the lock tutorial only.
+ */
+enum class ManufacturerFamily(private val brands: Set<String>) {
+    XIAOMI(setOf("xiaomi", "redmi", "poco")),
+    SAMSUNG(setOf("samsung")),
+    HUAWEI(setOf("huawei", "honor")),
+    OPPO(setOf("oppo", "oneplus", "realme")),
+    VIVO(setOf("vivo", "iqoo")),
+    STOCK_LIKE(setOf("google", "motorola", "nokia", "hmd", "sony", "nothing", "fairphone", "asus")),
+    GENERIC(emptySet()),
     ;
 
     companion object {
-        private val XIAOMI_BRANDS = setOf("xiaomi", "redmi", "poco")
-
-        fun from(manufacturer: String): ManufacturerFamily =
-            when (manufacturer.trim().lowercase()) {
-                in XIAOMI_BRANDS -> XIAOMI
-                "samsung" -> SAMSUNG
-                else -> GENERIC
-            }
+        /** Matches [manufacturer] first, then [brand] (a POCO or iQOO may report another manufacturer); case-insensitive. */
+        fun from(
+            manufacturer: String,
+            brand: String = "",
+        ): ManufacturerFamily {
+            val keys = listOf(manufacturer, brand).map { it.trim().lowercase() }
+            return keys.firstNotNullOfOrNull { key -> entries.firstOrNull { key in it.brands } } ?: GENERIC
+        }
     }
 }
 
@@ -57,24 +69,32 @@ data class SetupChecklist(val family: ManufacturerFamily, val steps: List<SetupS
         fun build(
             detected: DetectedSetupState,
             manufacturer: String,
+            brand: String,
             sdk: Int,
             manualDone: Set<SetupStepId>,
         ): SetupChecklist {
-            val family = ManufacturerFamily.from(manufacturer)
+            val family = ManufacturerFamily.from(manufacturer, brand)
             val ids =
                 buildList {
                     add(SetupStepId.LOCATION)
                     add(SetupStepId.BACKGROUND_LOCATION)
                     if (sdk >= NOTIFICATION_PERMISSION_SDK) add(SetupStepId.NOTIFICATIONS)
                     add(SetupStepId.BATTERY)
-                    add(SetupStepId.LOCK_IN_RECENTS)
-                    if (family == ManufacturerFamily.XIAOMI) {
-                        add(SetupStepId.XIAOMI_AUTOSTART)
-                        add(SetupStepId.XIAOMI_BATTERY_SAVER)
-                    }
+                    addAll(manualSteps(family))
                 }
             return SetupChecklist(family, ids.map { SetupStep(it, isDone(it, detected, manualDone)) })
         }
+
+        /** The manual steps that apply to [family], in display order; the single source of truth for what each brand needs. */
+        fun manualSteps(family: ManufacturerFamily): List<SetupStepId> =
+            when (family) {
+                ManufacturerFamily.XIAOMI, ManufacturerFamily.OPPO, ManufacturerFamily.VIVO ->
+                    listOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.AUTOSTART, SetupStepId.OEM_BATTERY)
+                ManufacturerFamily.SAMSUNG -> listOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.OEM_BATTERY)
+                ManufacturerFamily.HUAWEI -> listOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.AUTOSTART)
+                ManufacturerFamily.GENERIC -> listOf(SetupStepId.LOCK_IN_RECENTS)
+                ManufacturerFamily.STOCK_LIKE -> emptyList()
+            }
 
         private fun isDone(
             id: SetupStepId,
@@ -86,7 +106,7 @@ data class SetupChecklist(val family: ManufacturerFamily, val steps: List<SetupS
                 SetupStepId.BACKGROUND_LOCATION -> detected.backgroundLocationGranted
                 SetupStepId.NOTIFICATIONS -> detected.notificationsGranted
                 SetupStepId.BATTERY -> detected.batteryOptimizationIgnored
-                SetupStepId.LOCK_IN_RECENTS, SetupStepId.XIAOMI_AUTOSTART, SetupStepId.XIAOMI_BATTERY_SAVER -> id in manualDone
+                SetupStepId.LOCK_IN_RECENTS, SetupStepId.AUTOSTART, SetupStepId.OEM_BATTERY -> id in manualDone
             }
     }
 }

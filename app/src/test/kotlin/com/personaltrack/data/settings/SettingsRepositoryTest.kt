@@ -280,14 +280,14 @@ class SettingsRepositoryTest {
             assertEquals(emptySet<SetupStepId>(), settings.setupManualDone.first())
 
             settings.setSetupStepDone(SetupStepId.LOCK_IN_RECENTS, true)
-            settings.setSetupStepDone(SetupStepId.XIAOMI_AUTOSTART, true)
+            settings.setSetupStepDone(SetupStepId.AUTOSTART, true)
             val key = stringSetPreferencesKey("setup_manual_done")
             store.edit { it[key] = (it[key] ?: emptySet()) + "GONE" }
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(setOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.XIAOMI_AUTOSTART), settings.setupManualDone.first())
+            assertEquals(setOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.AUTOSTART), settings.setupManualDone.first())
 
             settings.setSetupStepDone(SetupStepId.LOCK_IN_RECENTS, false)
             testDispatcher.scheduler.advanceUntilIdle()
-            assertEquals(setOf(SetupStepId.XIAOMI_AUTOSTART), settings.setupManualDone.first())
+            assertEquals(setOf(SetupStepId.AUTOSTART), settings.setupManualDone.first())
         }
 }

@@ -76,7 +76,7 @@ internal fun SetupChecklistSection(viewModel: SettingsViewModel) {
             if (!detected.notificationsGranted) SetupIntents.appNotifications(context)
         }
 
-    val checklist = SetupChecklist.build(detected, Build.MANUFACTURER, Build.VERSION.SDK_INT, manualDone)
+    val checklist = SetupChecklist.build(detected, Build.MANUFACTURER, Build.BRAND, Build.VERSION.SDK_INT, manualDone)
     var expanded by rememberSaveable(checklist.allDone) { mutableStateOf(!checklist.allDone) }
 
     fun openAction(id: SetupStepId) {
@@ -86,8 +86,7 @@ internal fun SetupChecklistSection(viewModel: SettingsViewModel) {
             SetupStepId.BACKGROUND_LOCATION -> SetupIntents.appDetails(context)
             SetupStepId.NOTIFICATIONS -> notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             SetupStepId.BATTERY -> SetupIntents.ignoreBatteryOptimizations(context)
-            SetupStepId.XIAOMI_AUTOSTART -> SetupIntents.miuiAutostart(context)
-            SetupStepId.XIAOMI_BATTERY_SAVER -> SetupIntents.miuiBatterySaver(context)
+            SetupStepId.AUTOSTART, SetupStepId.OEM_BATTERY -> SetupIntents.openOemScreen(context, checklist.family, id)
             SetupStepId.LOCK_IN_RECENTS -> Unit
         }
     }
@@ -102,6 +101,13 @@ internal fun SetupChecklistSection(viewModel: SettingsViewModel) {
                         checklist = checklist,
                         onAction = { openAction(step.id) },
                         onToggleDone = { viewModel.setSetupStepDone(step.id, it) },
+                    )
+                }
+                if (checklist.steps.any { it.id.manual }) {
+                    Text(
+                        stringResource(R.string.setup_version_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -150,7 +156,7 @@ private fun SetupStepRow(
     onAction: () -> Unit,
     onToggleDone: (Boolean) -> Unit,
 ) {
-    val content = setupStepContent(step.id)
+    val content = setupStepContent(step.id, checklist.family)
     val tutorial = setupTutorial(step.id, checklist.family)
     val statusLabel = stringResource(if (step.done) R.string.setup_status_done else R.string.setup_status_todo)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
