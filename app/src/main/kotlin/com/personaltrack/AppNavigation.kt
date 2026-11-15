@@ -125,8 +125,10 @@ internal fun AppNavHost(
     }
 }
 
-private fun NavHostController.openRecordTab() {
-    navigate(Destination.Record.route) {
+private fun NavHostController.openRecordTab() = openTab(Destination.Record.route)
+
+internal fun NavHostController.openTab(route: String) {
+    navigate(route) {
         popUpTo(graph.startDestinationId) { saveState = true }
         launchSingleTop = true
         restoreState = true

@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,9 +38,11 @@ import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.ThemeMode
+import com.personaltrack.ui.common.InterruptedRecordingDialog
 import com.personaltrack.ui.common.LocalMapMenuLabels
 import com.personaltrack.ui.common.LocalUnitSystem
 import com.personaltrack.ui.theme.PersonalTrackTheme
+import kotlinx.coroutines.launch
 import android.graphics.Color as AndroidColor
 
 class MainActivity : ComponentActivity() {
@@ -132,6 +135,18 @@ fun AppShell(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val notice by container.settings.interruptedRecording.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
+    notice?.let { pending ->
+        InterruptedRecordingDialog(
+            pending,
+            onOpenSetup = {
+                scope.launch { container.settings.setInterruptedRecording(null) }
+                navController.openTab(Destination.Settings.route)
+            },
+            onDismiss = { scope.launch { container.settings.setInterruptedRecording(null) } },
+        )
+    }
 
     Scaffold(
         // Top status-bar inset is left to each destination's own top bar (or, for full-bleed map

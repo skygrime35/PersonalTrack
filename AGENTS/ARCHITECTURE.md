@@ -283,6 +283,14 @@ recovery: a point lands either before the finalization, counted, or after it, re
 during the restart finalizes under the lock, and the service publishes its adoption only while the
 trip is still `RECORDING` (`ActiveTripLock.runIfStillRecording`), so no ghost RECORDING snapshot.
 
+When the recovery finalizes a trip it reports it through `RecordingControllerImpl`'s `onOrphanFinalized`
+callback (never on a clean stop). `AppContainer` answers by storing an `InterruptedRecordingNotice`
+(trip id, last point time, `InterruptionCause`) in DataStore (`SettingsRepository.interruptedRecording`).
+The cause is the most recent `getHistoricalProcessExitReasons` entry (API 30+, `ProcessExits`) newer than
+the last point, mapped by the pure `InterruptionCauses.from` (all builds; independent of the field lab).
+`AppShell` shows `InterruptedRecordingDialog` while a notice is pending; dismissing, or opening the setup
+checklist from it, clears the notice.
+
 On such a restart, `FixPipeline.resumeAfterRestart` starts the auto-pause detector paused, anchored at the trip's last stored point, when the first fix comes 120 s or more
 after it (not on a user's resume): a fresh detector would store two minutes of jitter at the stop and leave a
 phantom segment of a few points (the probable cause of a 4-fix segment on the owner's 2026-10-19 trip).

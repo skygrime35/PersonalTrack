@@ -500,6 +500,11 @@ horizon (`LiveSmoothedTotals.FREEZE_AGE_MILLIS`) but do not depend on this feed.
 
 ## Cross-cutting
 
+**Interrupted recording notice** - the pending `InterruptedRecordingNotice` (`recording/InterruptedRecording.kt`)
+stored when orphan recovery finalizes a trip that was recording: trip id, time of its last point and an
+`InterruptionCause` (CRASH, USER_CLOSED, SYSTEM, UPDATED, UNKNOWN, mapped from the process exit history). Shown once
+by `InterruptedRecordingDialog` at the next app open, then cleared.
+
 **Setup checklist** — the "Make recording reliable" card at the top of Settings
 (`ui/settings/SettingsSetupCard.kt`). The pure model is `SetupChecklist.build` (`data/settings/SetupChecklist.kt`):
 inputs are a `DetectedSetupState` (fine location, background location, notifications, battery-optimization

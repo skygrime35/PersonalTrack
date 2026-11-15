@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="interrupted_title">Enregistrement interrompu</string>
+    <string name="interrupted_body">Votre enregistrement s\'est arrêté à %1$s le %2$s : %3$s. Le trajet est sauvegardé jusqu\'à ce moment.</string>
+    <string name="interrupted_setup_hint">Pour éviter cela, suivez les étapes de configuration.</string>
+    <string name="interrupted_open_setup">Ouvrir la configuration</string>
+    <string name="interrupted_ok">OK</string>
+    <string name="interrupted_cause_crash">l\'application a planté</string>
+    <string name="interrupted_cause_closed">l\'application a été fermée (arrêt forcé ou balayage)</string>
+    <string name="interrupted_cause_system">arrêt par le système (économiseur de batterie ou nettoyeur de mémoire)</string>
+    <string name="interrupted_cause_updated">l\'application a été mise à jour</string>
+    <string name="interrupted_cause_unknown">l\'enregistrement a été interrompu</string>
+</resources>

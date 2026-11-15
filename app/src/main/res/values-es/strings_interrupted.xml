@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="interrupted_title">Grabación interrumpida</string>
+    <string name="interrupted_body">Tu grabación se detuvo a las %1$s el %2$s: %3$s. El trayecto se guardó hasta ese momento.</string>
+    <string name="interrupted_setup_hint">Para evitarlo, sigue los pasos de configuración.</string>
+    <string name="interrupted_open_setup">Abrir configuración</string>
+    <string name="interrupted_ok">OK</string>
+    <string name="interrupted_cause_crash">la aplicación se cerró por un error</string>
+    <string name="interrupted_cause_closed">la aplicación se cerró (forzar detención o deslizar)</string>
+    <string name="interrupted_cause_system">detenida por el sistema (ahorro de batería o limpiador de memoria)</string>
+    <string name="interrupted_cause_updated">la aplicación se actualizó</string>
+    <string name="interrupted_cause_unknown">la grabación se interrumpió</string>
+</resources>
