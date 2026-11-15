@@ -26,6 +26,9 @@ class RecordingControllerImpl(
     /** Wait before the eager orphan recovery: lets a `START_STICKY` restart's service come up first and
      *  keep its trip (see [ORPHAN_RECOVERY_GRACE_MILLIS]). Tests pass 0. */
     orphanRecoveryGraceMillis: Long = ORPHAN_RECOVERY_GRACE_MILLIS,
+    /** Called with the trip id and its last stored point's time once orphan recovery finalized a trip that was
+     *  recording (never on a clean stop): the app records the "interrupted recording" notice there. */
+    private val onOrphanFinalized: suspend (tripId: Long, lastPointTs: Long) -> Unit = { _, _ -> },
 ) : RecordingController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -77,6 +80,8 @@ class RecordingControllerImpl(
         if (ActiveTripLock.serviceAlive) return
         val active = tripDao.getActiveTrip() ?: return
         completeTrip(active.id)
+        val finalized = tripDao.getTrip(active.id) ?: return
+        runCatching { onOrphanFinalized(active.id, finalized.endTs ?: finalized.startTs) }
     }
 
     internal suspend fun startInternal() {

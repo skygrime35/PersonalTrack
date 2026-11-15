@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
+import com.personaltrack.recording.InterruptedRecordingNotice
+import com.personaltrack.recording.InterruptionCause
 import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -289,5 +291,26 @@ class SettingsRepositoryTest {
             settings.setSetupStepDone(SetupStepId.LOCK_IN_RECENTS, false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(setOf(SetupStepId.AUTOSTART), settings.setupManualDone.first())
+        }
+
+    @Test
+    fun `interrupted recording notice is stored, read back and cleared`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+            assertEquals(null, settings.interruptedRecording.first())
+
+            val notice = InterruptedRecordingNotice(3L, 1_700_000_000_000L, InterruptionCause.SYSTEM)
+            settings.setInterruptedRecording(notice)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(notice, settings.interruptedRecording.first())
+
+            settings.setInterruptedRecording(null)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(null, settings.interruptedRecording.first())
         }
 }

@@ -9,6 +9,7 @@ bumped together by `scripts/bump.sh`.
 ## [Unreleased]
 
 ### Added
+- Recording: when the app process was killed mid-recording and the next launch finalizes the orphaned trip, a dialog now says so ("Recording interrupted": time of the last point, cause from the process exit history on Android 11+ - crash, app closed, stopped by the system, app updated, or generic - and a shortcut to the setup checklist when it can help). Nothing is shown for a normal stop.
 - Settings: a "Make recording reliable" setup checklist at the top, so a new install records reliably in the
   background. It tracks precise location, location all the time, notifications (Android 13+) and the battery-optimization
   exemption automatically (re-read on return from a system screen), plus manual "Mark as done" steps that adapt to the

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
+import com.personaltrack.recording.InterruptedRecordingNotice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -66,6 +67,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val mapMenuLabels = booleanPreferencesKey("map_menu_labels")
         val smoothedTracksEnabled = booleanPreferencesKey("smoothed_tracks_enabled")
         val setupManualDone = stringSetPreferencesKey("setup_manual_done")
+        val interruptedRecording = stringPreferencesKey("interrupted_recording")
     }
 
     companion object {
@@ -267,6 +269,16 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         dataStore.edit {
             val current = it[Keys.setupManualDone] ?: emptySet()
             it[Keys.setupManualDone] = if (done) current + id.name else current - id.name
+        }
+    }
+
+    /** The pending "recording interrupted" notice, null when none; cleared once the user dismisses it. */
+    val interruptedRecording: Flow<InterruptedRecordingNotice?> =
+        dataStore.data.map { InterruptedRecordingNotice.decode(it[Keys.interruptedRecording]) }.distinctUntilChanged()
+
+    suspend fun setInterruptedRecording(notice: InterruptedRecordingNotice?) {
+        dataStore.edit {
+            if (notice == null) it.remove(Keys.interruptedRecording) else it[Keys.interruptedRecording] = notice.encode()
         }
     }
 

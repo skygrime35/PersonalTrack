@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="interrupted_title">Recording interrupted</string>
+    <string name="interrupted_body">Your recording stopped at %1$s on %2$s: %3$s. The trip is saved up to that point.</string>
+    <string name="interrupted_setup_hint">To prevent this, follow the setup steps.</string>
+    <string name="interrupted_open_setup">Open setup</string>
+    <string name="interrupted_ok">OK</string>
+    <string name="interrupted_cause_crash">the app crashed</string>
+    <string name="interrupted_cause_closed">the app was closed (force stop or swipe)</string>
+    <string name="interrupted_cause_system">stopped by the system (battery saver or memory cleaner)</string>
+    <string name="interrupted_cause_updated">the app was updated</string>
+    <string name="interrupted_cause_unknown">the recording was interrupted</string>
+</resources>

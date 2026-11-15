@@ -14,6 +14,9 @@ import com.personaltrack.map.dem.DemDownloader
 import com.personaltrack.map.dem.DemTileStore
 import com.personaltrack.map.dem.DemTileStoreApi
 import com.personaltrack.map.dem.OkHttpDemTileFetcher
+import com.personaltrack.recording.InterruptedRecordingNotice
+import com.personaltrack.recording.InterruptionCauses
+import com.personaltrack.recording.ProcessExits
 import com.personaltrack.recording.RecordingController
 import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.stats.LiveTrack
@@ -58,7 +61,11 @@ class AppContainer(
 
     /** Singleton recording engine: built eagerly so its orphan-trip recovery (crash/reboot) is scheduled at app init,
      *  after a grace that lets a sticky-restarted service keep its trip (see [com.personaltrack.recording.ActiveTripLock]). */
-    val recordingController: RecordingController = RecordingControllerImpl(context, tripDao, orphanRecoveryGraceMillis)
+    val recordingController: RecordingController =
+        RecordingControllerImpl(context, tripDao, orphanRecoveryGraceMillis) { tripId, lastPointTs ->
+            val cause = InterruptionCauses.from(ProcessExits.recent(appContext), lastPointTs)
+            settings.setInterruptedRecording(InterruptedRecordingNotice(tripId, lastPointTs, cause))
+        }
 
     /** One-shot healing pass over every COMPLETED trip's stored distance (see [MetricsHealer]):
      *  corrects trips whose distanceMeters was inflated by a corrupted point before
