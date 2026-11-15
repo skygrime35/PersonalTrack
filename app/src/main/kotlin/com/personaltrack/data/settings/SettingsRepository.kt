@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
@@ -64,6 +65,7 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
         val legendShowUnits = booleanPreferencesKey("legend_show_units")
         val mapMenuLabels = booleanPreferencesKey("map_menu_labels")
         val smoothedTracksEnabled = booleanPreferencesKey("smoothed_tracks_enabled")
+        val setupManualDone = stringSetPreferencesKey("setup_manual_done")
     }
 
     companion object {
@@ -250,6 +252,22 @@ class SettingsRepository(context: Context, private val dataStore: DataStore<Pref
 
     suspend fun setSmoothedTracksEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.smoothedTracksEnabled] = enabled }
+    }
+
+    /** Manual setup-checklist steps the user ticked (see [SetupChecklist]); unknown stored names are ignored. */
+    val setupManualDone: Flow<Set<SetupStepId>> =
+        dataStore.data
+            .map { prefs -> SetupStepId.entries.filter { it.name in (prefs[Keys.setupManualDone] ?: emptySet()) }.toSet() }
+            .distinctUntilChanged()
+
+    suspend fun setSetupStepDone(
+        id: SetupStepId,
+        done: Boolean,
+    ) {
+        dataStore.edit {
+            val current = it[Keys.setupManualDone] ?: emptySet()
+            it[Keys.setupManualDone] = if (done) current + id.name else current - id.name
+        }
     }
 
     /**

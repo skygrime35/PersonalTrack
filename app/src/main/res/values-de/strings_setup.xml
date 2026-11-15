@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Aufzeichnung zuverlässig machen</string>
+    <string name="setup_progress">%1$d / %2$d erledigt</string>
+    <string name="setup_all_set">Alles eingerichtet</string>
+    <string name="setup_expand">Checkliste anzeigen</string>
+    <string name="setup_collapse">Checkliste ausblenden</string>
+    <string name="setup_status_done">Erledigt</string>
+    <string name="setup_status_todo">Offen</string>
+    <string name="setup_mark_done">Als erledigt markieren</string>
+    <string name="setup_location_title">Genauer Standort</string>
+    <string name="setup_location_why">Die Aufzeichnung braucht den genauen GPS-Standort; der ungefähre reicht nicht.</string>
+    <string name="setup_allow_action">Erlauben</string>
+    <string name="setup_background_title">Standort immer</string>
+    <string name="setup_background_why">Liefert Positionen auch bei ausgeschaltetem Bildschirm und erlaubt einen sauberen Neustart der Aufzeichnung. Wähle „Immer zulassen“.</string>
+    <string name="setup_open_settings">Einstellungen öffnen</string>
+    <string name="setup_notifications_title">Benachrichtigungen</string>
+    <string name="setup_notifications_why">Die Aufzeichnungs-Benachrichtigung verhindert, dass Android den Dienst beendet.</string>
+    <string name="setup_battery_title">Keine Akkubeschränkung</string>
+    <string name="setup_battery_why">Verhindert, dass das System die Aufzeichnung zum Stromsparen anhält.</string>
+    <string name="setup_battery_action">Ausnehmen</string>
+    <string name="setup_lock_title">App in der Übersicht fixieren</string>
+    <string name="setup_lock_why">Manche Handys schließen Apps in der Übersicht; eine fixierte App bleibt verschont.</string>
+    <string name="setup_lock_tutorial_xiaomi">Öffne die Übersicht der letzten Apps, halte die Karte von PersonalTrack gedrückt und tippe auf das Schloss-Symbol. Danach erscheint ein Schloss auf der Karte.</string>
+    <string name="setup_lock_tutorial_samsung">Öffne die Übersicht der letzten Apps, tippe oben auf der Karte auf das PersonalTrack-Symbol und wähle „Geöffnet lassen“.</string>
+    <string name="setup_lock_tutorial_generic">Öffne die Übersicht der letzten Apps, halte die Karte von PersonalTrack gedrückt oder tippe auf ihr Symbol und wähle Sperren, Geöffnet lassen oder Anheften.</string>
+    <string name="setup_autostart_title">Autostart</string>
+    <string name="setup_autostart_why">Erlaubt der Xiaomi-Sicherheitsapp, den Aufzeichnungsdienst neu zu starten, falls das System ihn beendet hat.</string>
+    <string name="setup_autostart_tutorial">In der Sicherheits-App öffne Berechtigungen, dann Autostart, und aktiviere PersonalTrack.</string>
+    <string name="setup_autostart_action">Autostart öffnen</string>
+    <string name="setup_saver_title">Energiesparmodus: keine Beschränkungen</string>
+    <string name="setup_saver_why">Sonst friert der Xiaomi-Energiesparmodus die App kurz nach dem Ausschalten des Bildschirms ein.</string>
+    <string name="setup_saver_tutorial">Öffne die Akku-Einstellungen der App und wähle „Keine Einschränkungen“.</string>
+    <string name="setup_saver_action">Akku-Einstellungen öffnen</string>
+</resources>

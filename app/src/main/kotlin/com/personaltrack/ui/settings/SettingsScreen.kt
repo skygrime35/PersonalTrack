@@ -163,6 +163,7 @@ private fun SettingsContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
+        SetupChecklistSection(viewModel)
         AppearanceSection(viewModel, feedbackHints)
         HorizontalDivider()
         CustomizeRow(onOpenCustomize)

@@ -13,6 +13,7 @@ import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
 import com.personaltrack.data.settings.RecommendedTrackingSettings
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.settings.SetupStepId
 import com.personaltrack.data.settings.ThemeMode
 import com.personaltrack.fieldlab.RandomSettingsMode
 import kotlinx.coroutines.channels.Channel
@@ -99,6 +100,10 @@ class SettingsViewModel(
     val mapMenuLabels =
         settingsRepository.mapMenuLabels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
+    /** Backs the setup checklist's manual "Mark as done" toggles — mirrors [SettingsRepository.setupManualDone]. */
+    val setupManualDone =
+        settingsRepository.setupManualDone.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -164,6 +169,13 @@ class SettingsViewModel(
 
     fun setMapMenuLabels(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setMapMenuLabels(enabled) }
+    }
+
+    fun setSetupStepDone(
+        id: SetupStepId,
+        done: Boolean,
+    ) {
+        viewModelScope.launch { settingsRepository.setSetupStepDone(id, done) }
     }
 
     fun exportBackup(out: OutputStream) {
