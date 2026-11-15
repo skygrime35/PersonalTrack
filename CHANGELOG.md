@@ -8,6 +8,14 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+### Added
+- Settings: a "Make recording reliable" setup checklist at the top, so a new install records reliably in the
+  background. It tracks precise location, location all the time, notifications (Android 13+) and the battery-optimization
+  exemption automatically (re-read on return from a system screen), plus manual "Mark as done" steps: lock the app in
+  recent apps (tutorial per manufacturer: Xiaomi/Redmi/POCO, Samsung, other) and, on Xiaomi/Redmi/POCO, Autostart and
+  the battery saver set to "No restrictions" (best-effort shortcuts to the MIUI/HyperOS screens). Once every step is
+  done the card shrinks to an "All set" row that can be expanded again.
+
 ## [0.28.0] - 2026-11-12
 
 ### Added

@@ -37,6 +37,7 @@ is the one that holds your real history. Install production if you just want to 
    - Location: choose **Allow all the time** (not just "while using the app") — the recording service needs it to keep tracking with the screen off.
    - Notifications: allow them — the foreground recording notification (duration + distance) is how Android keeps the service alive.
 4. Disable battery optimization for the app (Settings → Apps → PersonalTrack → Battery → Unrestricted, or equivalent on your OEM's skin). Some manufacturers (Xiaomi, Samsung, etc.) aggressively kill background services otherwise, which would cut recordings short.
+   The **Make recording reliable** card at the top of Settings walks through these steps (and, on Xiaomi/Redmi/POCO, Autostart and battery saver) and shows what is still to do; lock the app in the recent apps screen too.
 5. Add the tile to your Quick Settings panel: open the panel, tap the pencil/edit icon, then drag the PersonalTrack tile into your active tiles. Both apps publish a tile — while testing the preprod build, keep only the one you mean to use.
 
 Each page also serves `version.json`, which says exactly which commit it is offering.

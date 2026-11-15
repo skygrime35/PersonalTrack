@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.core.HudMetric
 import com.personaltrack.core.UnitSystem
@@ -265,5 +266,28 @@ class SettingsRepositoryTest {
             settings.setSmoothedTracksEnabled(false)
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(false, settings.smoothedTracksEnabled.first { !it })
+        }
+
+    @Test
+    fun `setup manual steps persist, can be unticked and ignore unknown stored names`() =
+        runTest(testDispatcher) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store =
+                PreferenceDataStoreFactory.create(scope = dataStoreScope) {
+                    File(tmpFolder.root, "settings.preferences_pb")
+                }
+            val settings = SettingsRepository(context, store)
+            assertEquals(emptySet<SetupStepId>(), settings.setupManualDone.first())
+
+            settings.setSetupStepDone(SetupStepId.LOCK_IN_RECENTS, true)
+            settings.setSetupStepDone(SetupStepId.XIAOMI_AUTOSTART, true)
+            val key = stringSetPreferencesKey("setup_manual_done")
+            store.edit { it[key] = (it[key] ?: emptySet()) + "GONE" }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(setOf(SetupStepId.LOCK_IN_RECENTS, SetupStepId.XIAOMI_AUTOSTART), settings.setupManualDone.first())
+
+            settings.setSetupStepDone(SetupStepId.LOCK_IN_RECENTS, false)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(setOf(SetupStepId.XIAOMI_AUTOSTART), settings.setupManualDone.first())
         }
 }

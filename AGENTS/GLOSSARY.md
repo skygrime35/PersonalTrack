@@ -500,6 +500,15 @@ horizon (`LiveSmoothedTotals.FREEZE_AGE_MILLIS`) but do not depend on this feed.
 
 ## Cross-cutting
 
+**Setup checklist** — the "Make recording reliable" card at the top of Settings
+(`ui/settings/SettingsSetupCard.kt`). The pure model is `SetupChecklist.build` (`data/settings/SetupChecklist.kt`):
+inputs are a `DetectedSetupState` (fine location, background location, notifications, battery-optimization
+exemption, re-read on ON_RESUME), the manufacturer (`ManufacturerFamily`: XIAOMI for xiaomi/redmi/poco, SAMSUNG,
+GENERIC), the SDK and the manual ticks (`SettingsRepository.setupManualDone`, a string set of `SetupStepId` names);
+output is the applicable `SetupStep`s with a done flag. Manual steps (`LOCK_IN_RECENTS`, and on the Xiaomi family
+`XIAOMI_AUTOSTART`, `XIAOMI_BATTERY_SAVER`) cannot be detected. Fully done, the card collapses to an "All set" row,
+never hidden. System-screen shortcuts live in `SetupIntents` (`ui/settings/SetupSystem.kt`).
+
 **`AppContainer`** — `data/AppContainer.kt`, the manual DI singleton (database, settings, DAOs,
 recording controller, offline managers, DEM store, metrics-heal job). Built in
 `PersonalTrackApp.onCreate` **after** `MapLibreInit.ensure`: MapLibre must be bootstrapped before

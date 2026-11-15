@@ -29,6 +29,7 @@
 | `data/gpx/`, `data/trips/`, `data/backup/` | GPX I/O, split/crop/rename ops, the shared live-trip feed, full backup zip (db + photos + videos) | `GpxWriter/Parser`, `TripOperations`, `LiveTrackFeed`, `BackupManager` |
 | `map/` | MapLibre bootstrap, track rendering (traces/heatmap), offline areas | `TrackMap`, `TrackRenderer`, `OfflineAreaManager`, `PredefinedPacks` |
 | `map/` (3D), `map/dem/` | Pitched camera + Terrarium DEM hillshade relief, toggled on GlobalMap and TripDetail | `Map3dSpec`, `HillshadeRenderer` |
+| `ui/settings/` (setup) | Settings "Make recording reliable" checklist: detected permission and battery states, manual OEM steps persisted in DataStore (pure model in `data/settings/`, see GLOSSARY "Setup checklist") | `SetupChecklist`, `SettingsSetupCard`, `SetupIntents` |
 | `stats/` | Pure engines: periods, records, rhythms, exploration grid, HUD aggregation, read-time track presentation (see § Tracking precision below) | `StatsEngine`, `ExplorationEngine`, `HudAggregationCalculator`, `TrackPresenter`, `LiveTrackPresenter` |
 | `stats/smoothing/` | Robust read-time smoother and the distance/moving-time definition read off it | `RobustTrackSmoother`, `SmoothedTotals`, `LiveSmoothedTotals`, `TripwiseSmoothing` |
 | `stats/elevation/` | EGM96 geoid: stored ellipsoid heights to mean sea level, behind `TrackPresenter` | `Geoid`, `GeoidFactory` |

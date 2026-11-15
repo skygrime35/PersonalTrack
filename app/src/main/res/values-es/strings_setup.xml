@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Haz fiable la grabación</string>
+    <string name="setup_progress">%1$d / %2$d hechos</string>
+    <string name="setup_all_set">Todo listo</string>
+    <string name="setup_expand">Mostrar la lista de comprobación</string>
+    <string name="setup_collapse">Ocultar la lista de comprobación</string>
+    <string name="setup_status_done">Hecho</string>
+    <string name="setup_status_todo">Pendiente</string>
+    <string name="setup_mark_done">Marcar como hecho</string>
+    <string name="setup_location_title">Ubicación precisa</string>
+    <string name="setup_location_why">La grabación necesita la ubicación GPS precisa; la aproximada no basta.</string>
+    <string name="setup_allow_action">Permitir</string>
+    <string name="setup_background_title">Ubicación todo el tiempo</string>
+    <string name="setup_background_why">Mantiene las posiciones con la pantalla apagada y permite reiniciar bien una grabación. Elige «Permitir todo el tiempo».</string>
+    <string name="setup_open_settings">Abrir ajustes</string>
+    <string name="setup_notifications_title">Notificaciones</string>
+    <string name="setup_notifications_why">La notificación de grabación evita que Android detenga el servicio.</string>
+    <string name="setup_battery_title">Sin restricciones de batería</string>
+    <string name="setup_battery_why">Evita que el sistema suspenda la grabación para ahorrar batería.</string>
+    <string name="setup_battery_action">Excluir</string>
+    <string name="setup_lock_title">Bloquear la app en recientes</string>
+    <string name="setup_lock_why">Algunos móviles cierran apps desde la pantalla de recientes; una app bloqueada se salva.</string>
+    <string name="setup_lock_tutorial_xiaomi">Abre la pantalla de apps recientes, mantén pulsada la tarjeta de PersonalTrack y toca el icono del candado. Aparecerá un candado en la tarjeta cuando esté bloqueada.</string>
+    <string name="setup_lock_tutorial_samsung">Abre la pantalla de apps recientes, toca el icono de PersonalTrack en la parte superior de su tarjeta y elige «Mantener abierta».</string>
+    <string name="setup_lock_tutorial_generic">Abre la pantalla de apps recientes, mantén pulsada la tarjeta de PersonalTrack o toca su icono y elige Bloquear, Mantener abierta o Fijar.</string>
+    <string name="setup_autostart_title">Inicio automático</string>
+    <string name="setup_autostart_why">Permite que el centro de seguridad de Xiaomi reinicie el servicio de grabación si el sistema lo detuvo.</string>
+    <string name="setup_autostart_tutorial">En la app Seguridad, abre Permisos, luego Inicio automático, y activa PersonalTrack.</string>
+    <string name="setup_autostart_action">Abrir inicio automático</string>
+    <string name="setup_saver_title">Ahorro de batería: sin restricciones</string>
+    <string name="setup_saver_why">Si no, el ahorro de batería de Xiaomi congela la app poco después de apagar la pantalla.</string>
+    <string name="setup_saver_tutorial">Abre los ajustes de batería de la app y elige «Sin restricciones».</string>
+    <string name="setup_saver_action">Abrir ajustes de batería</string>
+</resources>

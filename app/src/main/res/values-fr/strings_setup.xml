@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Fiabiliser l\'enregistrement</string>
+    <string name="setup_progress">%1$d / %2$d faits</string>
+    <string name="setup_all_set">Tout est prêt</string>
+    <string name="setup_expand">Afficher la liste de vérification</string>
+    <string name="setup_collapse">Masquer la liste de vérification</string>
+    <string name="setup_status_done">Fait</string>
+    <string name="setup_status_todo">À faire</string>
+    <string name="setup_mark_done">Marquer comme fait</string>
+    <string name="setup_location_title">Position précise</string>
+    <string name="setup_location_why">L\'enregistrement a besoin de la position GPS précise ; la position approximative ne suffit pas.</string>
+    <string name="setup_allow_action">Autoriser</string>
+    <string name="setup_background_title">Position en permanence</string>
+    <string name="setup_background_why">Garde les positions disponibles écran éteint et permet à un enregistrement de redémarrer proprement. Choisissez « Toujours autoriser ».</string>
+    <string name="setup_open_settings">Ouvrir les réglages</string>
+    <string name="setup_notifications_title">Notifications</string>
+    <string name="setup_notifications_why">La notification d\'enregistrement empêche Android d\'arrêter le service.</string>
+    <string name="setup_battery_title">Aucune restriction de batterie</string>
+    <string name="setup_battery_why">Empêche le système de mettre l\'enregistrement en veille pour économiser la batterie.</string>
+    <string name="setup_battery_action">Exclure</string>
+    <string name="setup_lock_title">Verrouiller l\'app dans les récentes</string>
+    <string name="setup_lock_why">Certains téléphones ferment les apps depuis l\'écran des applications récentes ; une app verrouillée est épargnée.</string>
+    <string name="setup_lock_tutorial_xiaomi">Ouvrez l\'écran des applications récentes, appuyez longuement sur la carte PersonalTrack, puis touchez l\'icône de cadenas. Un cadenas s\'affiche sur la carte une fois verrouillée.</string>
+    <string name="setup_lock_tutorial_samsung">Ouvrez l\'écran des applications récentes, touchez l\'icône PersonalTrack en haut de sa carte, puis choisissez « Garder ouverte ».</string>
+    <string name="setup_lock_tutorial_generic">Ouvrez l\'écran des applications récentes, appuyez longuement sur la carte PersonalTrack ou touchez son icône, puis choisissez Verrouiller, Garder ouverte ou Épingler.</string>
+    <string name="setup_autostart_title">Démarrage automatique</string>
+    <string name="setup_autostart_why">Permet au centre de sécurité Xiaomi de relancer le service d\'enregistrement si le système l\'a arrêté.</string>
+    <string name="setup_autostart_tutorial">Dans l\'app Sécurité, ouvrez Autorisations, puis Démarrage automatique, et activez PersonalTrack.</string>
+    <string name="setup_autostart_action">Ouvrir le démarrage automatique</string>
+    <string name="setup_saver_title">Économie de batterie : sans restrictions</string>
+    <string name="setup_saver_why">Sinon, l\'économiseur de batterie Xiaomi fige l\'app peu après l\'extinction de l\'écran.</string>
+    <string name="setup_saver_tutorial">Ouvrez les réglages de batterie de l\'app et choisissez « Aucune restriction ».</string>
+    <string name="setup_saver_action">Ouvrir les réglages de batterie</string>
+</resources>
