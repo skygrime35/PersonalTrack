@@ -8,6 +8,8 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-11-16
+
 ### Fixed
 - Smoothed tracks: a short walk next to a stop is no longer swallowed by the stop when the phone reads its speed as exactly
   0 m/s with a poor speed accuracy, provided the phone's own velocity sees part of the walk (a walk out to the car and back
