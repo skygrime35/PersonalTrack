@@ -784,3 +784,56 @@ bench trace has a segment resuming from a stop with such a jump). Owner replays 
 trip 18 ground truth): 54 cells, no regression, only the trip 18 `ref` cell changes (15.270 -> 15.329 km); ground truth
 327 of 390 both (the trip 18 failures are the same on both sides: a segment opened in the bar after a 72 s hole with
 auto-pause off, the walk from the parked car drawn up to 170 m off on network fixes, the walk home never resumed). Periods matrix (`periods-sj4` against `periods-wave-0272`): 902 cells identical.
+
+## Addendum (2026-11-15): the owner's principle, short coherent walks under exact zeros, and a 1 Hz walk's shape
+
+**Owner principle (final, 2026-11-15).** The app exists to follow every movement. A 20 m walk along a logical trajectory is
+a real move; an abrupt 20 m jump from nowhere is not; points following a smooth, fluid trajectory are a real movement, and
+the map must show the back-and-forths made at a place. Every read-time rule that rests fixes is judged against it, within
+what the stored fields can tell apart.
+
+1. **Short walks under exact zeros** (`stats/smoothing/CoherentWalks`, read time only; record
+   `AGENTS/errors/recording/2026-11-15-short-walks-swallowed-by-asserted-stop.md`). Trip 22 (0.28.0 field log, ultra 1 Hz,
+   auto-pause off), 09:59-10:02 local: the owner walked 20 m between home and his car and back while the fused provider read
+   exactly 0 under a 1.2-2.7 m/s speed accuracy (0.4-0.96 m/s within it on the way out) and 2-3.5 m fixes stepped 1.5-2 m a
+   second. The window was one asserted stop (`StillStops`) and `PositionWalks` refuses exact zeros: drawn and credited 0 m.
+   The positions alone cannot separate it from this phone's sleeping nights: the provider walks its fixes indoors 15-50 m
+   along straight 1-2 m steps at 1-2.4 m/s under the same exact zeros and 3-4 m accuracies. Measured on the field logs of
+   trips 14-22: the `PositionWalks` position tests with exact zeros allowed mark 15 m per hour inside the owner's still
+   windows (3-6 m per hour with a median accuracy cap of 3-3.5 m, which also halves the real walk), several hundred metres
+   per hour over the unlabelled nights; step-heading autocorrelation, bearing agreement alone (1 100-2 100 agreeing readings
+   per night trip) and vertical accuracy do not separate either. What the drift lacks is the provider's velocity seeing the
+   move, mostly: a seed is a 10 s window (5 fixes or more) passing the position tests whose readings all read under 0.5 m/s
+   or within their accuracy and half of which read 0.3 m/s or more under a speed accuracy of 2.5 m/s or better with a real
+   bearing within 45 deg of the chord. Without the accuracy bound the periods matrix drew a 62-81 m walk at 05:32 on a
+   sleeping night (trip 14, readings of 1.4-1.5 m/s along the fixes' own path under a 2.9-3.3 m/s accuracy); the walk's
+   agreeing readings read 1.8-2.7 m/s (2.3 at the median). A 20 s window passing
+   the position tests under such readings (exact zeros allowed) joins when it follows a marked fix within 60 s, forward only
+   (the live tail never revises a decision). Marked fixes are position-walk fixes (no stop, pairs never rest), but keep their
+   readings as measurements: dropping them, as a position walk does, cost a held-out 1 Hz walk 1.2 deg of heading jitter.
+   Trip 22 window 09:59:20-10:02:27: drawn and credited 0 -> 50 m, moving 0 -> 0.56 min (the walk out to the car and back;
+   the moves around the door after 10:01:05 stay rested); trip 22 total 52.342 -> 52.393 km, 47.16 -> 47.75 min. Every other
+   field-log replay identical (the 2026-11-01 evening walk, seeded at a 2.9-3.3 m/s accuracy, is left as it was). Limits
+   (`TODO.md` §8): the accuracy bound separates one real walk from two drift bursts, a thin margin fitted on this phone;
+   a walk wholly under exact zeros, with no confident-enough reading seeing it, still rests (the positions alone are the
+   night drift's signature).
+2. **The 1 Hz walk of 2026-11-12 13:58-14:00 local** (trip 21, not changed). The smoothed line runs 8-16 m beside the raw
+   fixes (7-14 m accuracy) under confident 1.2-1.4 m/s readings (0.2 m/s accuracy) whose bearings follow the fixes' own
+   heading. Over 13:58:50-13:59:33 the offset is a translation: mean 10.9 m, shape residual once it is removed 2.3 m RMS
+   (5.0 m max); the smoothed shape is the Doppler's, the same as the fixes' (the provider integrates its velocity into its
+   positions), placed by the stop before and the robust fit. That is the requested "keep the relative motion, correct the
+   placement"; the smoother does not over-smooth there (raw path 56 m, smoothed 49 m, the difference the fixes' sub-second
+   jitter). The owner's 2026-11-15 answer also rates the smoothed line the more representative. Weighting bearings by their
+   accuracy (15-95 deg on that walk) needs the bearing accuracy, which the field log has and Room does not: a schema change,
+   not made (`TODO.md` §8).
+
+Bench (`20261115T183606Z-cm-v4` against `20261115T172133Z-cm-base`): decision 1.0000, TUNING 1.0000, SYNTHETIC 0.9998, hard
+constraints OK; HOLDOUT 1.0003, accepted against the protocol's letter: the changed held-out cells are real walks (Hervanta
+OnePlus 1 s: heading jitter 14.68 -> 15.17 deg on one, 7.38 -> 7.28 on another) whose marked windows are walking, every
+other metric unchanged; the 3 s FLP-like indoor-stop walk out distance -7.52 -> -7.21 %.
+
+Owner replays of the eight field-log archives (trips 14-18, 20-22): identical but trip 22 (+51 m, +0.59 min, the walk).
+Home rates (pairs within 80 m of home, per setting) unchanged outside that walk. Owner matrix (`cm-v4` against `cm-base`,
+develop 270dcdf): 60 cells, no regression. Periods matrix (`periods-v4` against `periods-base`, trips 14-18, 21, 22): 1414
+cells, 4 flagged: three are the trip 22 walk's own cells (moving time against a Doppler reference that cannot see it), one
+a 3 s resample at home (trip 14, 11:37 local) where the base already counted 60 m of a burst reading 1.2-1.75 m/s, +4.5 m.

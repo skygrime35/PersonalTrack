@@ -272,6 +272,19 @@ _(empty)_
   park). Left: the start jump's exit is a straight join (it crosses a building corner on trip 18), and a start jump at a
   trip's first fixes or at a segment starting away from the last stop is still arbitrated by the reweighting.
 
+- [ ] **Short walks under exact zeros** (2026-11-15, `CoherentWalks`, ADR 0006 addendum; owner principle: a smooth,
+  logical trajectory is a real move). Fixed when the provider's velocity sees part of the walk (trip 22 walk to the car and
+  back 0 -> 50 m). **Open**: a walk wholly under exact zeros (no reading at 0.3 m/s or more along it) still rests, and so
+  do the moves around the door after it (trip 22 10:01:05-10:02:27): on this phone the positions alone are the night
+  drift's signature (15-50 m smooth walks at 1-2.4 m/s while asleep, 15 m per hour in the still windows once exact zeros
+  are allowed). The seed's speed-accuracy bound (2.5 m/s) separates one real walk (1.8-2.7 m/s) from two night bursts of
+  agreeing readings (2.9-3.3 m/s, one drawn 62-81 m without it): a thin margin fitted on one phone. Needs more field logs with short real walks next to home, and another witness
+  (step counter, activity recognition: a new sensor, owner decision).
+- [ ] **Bearing accuracy is not stored** (2026-11-15, ADR 0006 addendum, item 2): the field log records it (15-95 deg on a
+  1 Hz walk), Room does not, so the smoother cannot weight a Doppler bearing by it. Adding it is a schema change (Room
+  migration); the 2026-11-12 walk that raised it showed no over-smoothing (offset a 10.9 m translation, shape residual
+  2.3 m RMS), so it waits for a case it would fix.
+
 - [ ] **A still phone with auto-pause off, at 3-12 s** (2026-11-09, `StillStops`, ADR 0006 addendum): fixed for the bulk
   (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per
   hour left (stop edges, GNSS bursts between still runs whose readings are not uncertain zeros), the 3 s FLP-like indoor

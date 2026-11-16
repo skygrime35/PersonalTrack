@@ -443,6 +443,14 @@ chord or faster than 2.5 m/s. The positions then override the Doppler: its fixes
 fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's climbing-gym visits); an exact 0 is its own
 standstill assertion, which the positions do not override (indoor sweeps of 25-90 m at home read 0 at every fix).
 
+**Coherent walk** (since 2026-11-15) — `stats/smoothing/CoherentWalks.kt`: a short walk under the fused provider's
+uncertain readings (exact zeros included), marked like a **Position walk**. A seed is a 10 s window (5 fixes or more) whose
+fixes pass the position-walk position tests, whose readings all read under 0.5 m/s or within their speed accuracy, and half
+of whose readings read 0.3 m/s or more under a speed accuracy of 2.5 m/s or better, with a real bearing within 45 deg of
+the window's chord (the provider's velocity sees the move); a 20 s window passing the same position tests under such readings then joins when it follows a marked fix within
+60 s (forward only). The positions alone cannot tell such a walk from this phone's indoor night drift (smooth 1-2 m steps
+under the same exact zeros); the Doppler direction can.
+
 **Fast position steps** (since 2026-11-01) — `PositionWalks.markFastSteps`: three or more consecutive steps, each longer
 than 3x the accuracy of its two fixes (5 m or better), under still Doppler readings, each farther from the run's first fix.
 Marked like a position walk (a drive away under a frozen still Doppler); `ProcessNoise` then takes the regime from the fixes'
