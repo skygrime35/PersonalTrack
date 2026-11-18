@@ -77,7 +77,19 @@ internal object HoleChords {
         val lastMovingTs: Long,
         /** That reading's speed (0 when none). */
         val lastMovingMps: Float = 0f,
-    )
+        /** The fastest confident reading within [EVIDENCE_MILLIS] before the latest one, and its time (a car braking into a
+         *  hole reads slow last; its approach speed bounds the hole's travel time). */
+        val peakMovingTs: Long = Long.MIN_VALUE,
+        val peakMovingMps: Float = 0f,
+    ) {
+        /** Fastest confident reading within [EVIDENCE_MILLIS] before [ts], 0 when none. */
+        fun speedBefore(ts: Long): Double =
+            when {
+                peakMovingTs >= ts - EVIDENCE_MILLIS -> peakMovingMps.toDouble()
+                lastMovingTs >= ts - EVIDENCE_MILLIS -> lastMovingMps.toDouble()
+                else -> 0.0
+            }
+    }
 
     /** Contexts of every point of [points] (one trip, ts-ascending). */
     fun contexts(points: List<TrackPointEntity>): List<Context> {
@@ -93,16 +105,22 @@ internal object HoleChords {
         point: TrackPointEntity,
     ): Context {
         val confident = isConfidentMove(point)
+        val speed = if (confident) point.speedMps!! else 0f
         if (previous == null || before == null || isInterruption(previous.segment, point.segment)) {
-            return Context(false, null, if (confident) point.ts else Long.MIN_VALUE, if (confident) point.speedMps!! else 0f)
+            val ts = if (confident) point.ts else Long.MIN_VALUE
+            return Context(false, null, ts, speed, ts, speed)
         }
         val lastMoving = if (confident) point.ts else before.lastMovingTs
-        val lastSpeed = if (confident) point.speedMps!! else before.lastMovingMps
+        val lastSpeed = if (confident) speed else before.lastMovingMps
+        val newPeak = confident && (speed >= before.peakMovingMps || before.peakMovingTs < point.ts - EVIDENCE_MILLIS)
+        val peakTs = if (newPeak) point.ts else before.peakMovingTs
+        val peakSpeed = if (newPeak) speed else before.peakMovingMps
         val opener = before.opener
         if (opener != null && (if (before.frozen) continuesRun(opener, point) else opensRun(opener, point))) {
-            return Context(true, opener, lastMoving, lastSpeed)
+            return Context(true, opener, lastMoving, lastSpeed, peakTs, peakSpeed)
         }
-        return Context(false, point.takeIf { confident && confirmedFast(previous, it) }, lastMoving, lastSpeed)
+        val canOpen = point.takeIf { confident && confirmedFast(previous, it) }
+        return Context(false, canOpen, lastMoving, lastSpeed, peakTs, peakSpeed)
     }
 
     /**
@@ -125,7 +143,7 @@ internal object HoleChords {
         val hole = (a.segment != b.segment || before.frozen) && span > MAX_MOVING_GAP_MILLIS && span <= MAX_SPAN_MILLIS
         if (!hole || chordMeters < MIN_SPEED_MPS * span / 1000.0) return null
         if (chordMeters <= 2.0 * hypot(a.accuracyMeters?.toDouble() ?: 0.0, b.accuracyMeters?.toDouble() ?: 0.0)) return null
-        val speedBefore = if (before.lastMovingTs >= a.ts - EVIDENCE_MILLIS) before.lastMovingMps.toDouble() else 0.0
+        val speedBefore = before.speedBefore(a.ts)
         val speedAfter = movingAfter(points, index)
         if (!before.frozen && speedBefore == 0.0 && speedAfter == 0.0) return null
         if (before.frozen) return TripTotals(chordMeters, span)
@@ -149,18 +167,19 @@ internal object HoleChords {
         return speed >= MOVING_READING_MPS && speed > (point.speedAccuracyMps ?: 0f)
     }
 
-    /** Speed of the first confident moving reading within [EVIDENCE_MILLIS] after the hole in its segment, 0 when none. */
+    /** Fastest confident moving reading within [EVIDENCE_MILLIS] after the hole in its segment, 0 when none. */
     private fun movingAfter(
         points: List<TrackPointEntity>,
         index: Int,
     ): Double {
         val first = points[index]
+        var fastest = 0.0
         var j = index
         while (j < points.size && points[j].segment == first.segment && points[j].ts - first.ts <= EVIDENCE_MILLIS) {
-            if (isConfidentMove(points[j])) return points[j].speedMps!!.toDouble()
+            if (isConfidentMove(points[j])) fastest = maxOf(fastest, points[j].speedMps!!.toDouble())
             j++
         }
-        return 0.0
+        return fastest
     }
 
     /** [point]'s reading is confirmed by the pair into it: the chord implies half of it, or [previous] reads as fast. */

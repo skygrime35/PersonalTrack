@@ -72,6 +72,10 @@ class HoleChordsTest {
         val credit = HoleChords.credit(points, points.indexOfFirst { it.segment == 1 }, HoleChords.contexts(points)::get, 270.0)!!
         assertEquals(270.0, credit.distanceMeters, 0.0)
         assertEquals(45_000L, credit.movingTimeMillis)
+        // Braking before the hole (a last reading of 2 m/s): the approach speed, not the last reading, bounds the travel.
+        val braking = drive(0, 294, 12f, 0) + point(12.0 * 294 + 20.0, 301, 0, 2f) + still(12.0 * 301 + 270.0, 616, 736, 1)
+        val bounded = HoleChords.credit(braking, braking.indexOfFirst { it.segment == 1 }, HoleChords.contexts(braking)::get, 270.0)!!
+        assertEquals(45_000L, bounded.movingTimeMillis)
     }
 
     @Test

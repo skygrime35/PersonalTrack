@@ -920,8 +920,9 @@ walker's stopping distance is centimetres). The run is forward-only (`HoleChords
 alongside its buffer), and the after-side evidence looks 30 s ahead, under the 60 s live freeze horizon: live and stored
 totals agree (`HoleChordsTest`).
 
-**Moving time.** A credited hole counts its span, at most twice its chord over the faster confident reading beside it
-(`TRAVEL_CHORD_FACTOR`): on the owner's trip 18 a car drove the last 270 m into a car park and parked inside a 5 minute
+**Moving time.** A credited hole counts its span, at most twice its chord over the fastest confident reading within 30 s
+on either side of it (`TRAVEL_CHORD_FACTOR`; the fastest, not the last: a car braking into the hole reads slow last): on
+the owner's trip 18 a car drove the last 270 m into a car park and parked inside a 5 minute
 hole; the span alone counted 5.25 minutes of moving time where the car moved about a minute (now 45 s at its 12 m/s
 approach). Twice leaves a winding walk its time (the synthetic walk's chord is 0.63 of its readings across its silence).
 After a frozen run the whole span counts, from the run's opener: the frozen minutes were a drive (a stop there is
