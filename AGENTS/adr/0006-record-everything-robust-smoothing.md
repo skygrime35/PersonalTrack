@@ -837,3 +837,43 @@ Home rates (pairs within 80 m of home, per setting) unchanged outside that walk.
 develop 270dcdf): 60 cells, no regression. Periods matrix (`periods-v4` against `periods-base`, trips 14-18, 21, 22): 1414
 cells, 4 flagged: three are the trip 22 walk's own cells (moving time against a Doppler reference that cannot see it), one
 a 3 s resample at home (trip 14, 11:37 local) where the base already counted 60 m of a burst reading 1.2-1.75 m/s, +4.5 m.
+
+## Addendum (2026-11-18): a departure drawn across a building, the placeholder bearing's drift
+
+Owner's trip 25 (0.29.1 field log, 3 s, auto-pause on, ultra off; private analysis, aggregates only; record
+`AGENTS/errors/recording/2026-11-18-departure-drawn-across-building-placeholder-bearing.md`). Leaving a car park, the car
+drove about 80 m north, then east along the street (the owner drew the path); the drawn departure went east first and
+then north 28 m beside its fixes, across a building, 47 m off at worst. Distance and moving time were not at stake.
+
+**Cause.** The first two moving fixes read 6 and 5.5 m/s (speed accuracy 0.25-0.29 m/s) at 90.3 and 95.3 deg, the
+provider's heading filter starting from its east prior: the field log gives them bearing accuracies of 180 and 73.5 deg.
+The fix after them (22.5 m) was pulled east by the same velocity, the Doppler vectors drew 30 m of eastward travel, and
+the reweighting gave up the two correct fixes on the west side. `FakeBearing` only knew exactly 90.0 carried back to a fix
+without speed; this chain opened after a fix with a speed but no bearing, at 90.26. Neither `StartJumps` (the 58 m step
+was real, the fixes before it wrong) nor `CoarseFixes` (every fix had a speed) applies.
+
+**Decision** (`stats/smoothing/FakeBearing`). A bearing chain opens on a fix without speed, a segment's first fix after
+another, or the first bearing after a fix without speed or bearing. An opener within 0.5 deg of 90, and the chain's next
+bearings while they stay within 10 deg of 90, are the placeholder, for 30 s at most: speed-only readings. Evidence, field
+logs of trips 14-25 (one phone): 633 such openers, bearing accuracy 180 deg at the 10th percentile; the chain's second
+bearing within 10 deg, 180 at the median and 96 at the 10th percentile. Of the 265 chain bearings after an opener, 18 carry
+an accuracy under 30 deg: readings under 1 m/s (bearing unused), one 25 m/s motorway chain of integer bearings 92-99 (its
+2 m fixes carry the direction) and one 3.6 m/s reading. A real heading near east that opens a chain loses its direction
+for at most 30 s and keeps its speed. Rejected: dropping the opener alone (47 -> 34 m, still
+across the building); a chord test at departures (the next fix was biased the same way; weighting the bearing by its
+accuracy needs a Room field, `TODO.md` §8).
+
+Trip 25 as replayed: departure drawn within 10 m of the owner's path (20 m before; no line vertex left inside the
+building, 10 before), trip 9.181 -> 9.183 km, 10.51 -> 10.45 min (a parked pair before the departure no longer counted moving). Every
+other field-log replay (trips 14-18, 20-22, 24) identical in totals but trip 24 (-1 m); drawn lines moved 1.4 m at most
+elsewhere (trip 24 during a drive, trip 22 on a motorway) and are unchanged at the earlier departure cases (11-09 car-park
+exit, 11-12 1 Hz walk, 11-15 walks, looked at). Bench
+(`20261117T234940Z-cpx-base` against the candidate): decision 1.0000, TUNING and HOLDOUT 1.0000, SYNTHETIC 1.0001 (the
+FLP-like indoor-stop walk at 3 s, corner mean 5.25 -> 5.45 m; the eastward placeholder guards slightly better), hard
+constraints OK. Owner matrix (`cpx-v1` against `cpx-base`, develop e50c484): 70 cells, ground truth 327 of 390 both, 6
+better (10-21 night 12 s moving time FAIL -> PASS), one flag: trip 25 at 7 s, moving -0.29 -> -1.70 % (still a pass; the
+parked pair above). Periods matrix (`cpx-periods-v1` against `cpx-periods-base`, trips 14-18, 21, 22, 24, 25): 1478 cells, 5
+flagged, all explained: the same trip 25 parked pair at 7 s (2), a phantom burst at home at 07:29 local on trip 15 whose
+readings were the placeholder chain 90.00-90.89 under a 180 deg accuracy (now resting, -3 s, -2 m), and two 7 s resamples
+of trip 18 periods where an exact 90.00 reading after a fix without bearing is no longer a direction (+7 m on a home
+drift excursion; -6 s and -5 m at the start of a walk on network-grade fixes, its reference cell unchanged).

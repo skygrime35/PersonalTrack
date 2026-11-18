@@ -47,7 +47,8 @@ class CoherentWalksTest {
         readings: (Double) -> Fix.(Double) -> Fix = { _ -> { this } },
     ): List<Fix> {
         val steps = (kotlin.math.abs(to - from) / 1.3).toInt()
-        val bearing = if (to > from) 90.5f else 270.5f
+        // Not within half a degree of 90: an eastward chain opening there is the provider's placeholder ([FakeBearing]).
+        val bearing = if (to > from) 91.5f else 271.5f
         return (1..steps).map { k ->
             val east = from + (to - from) * k / steps
             val fix = Fix(east, 0.4 * sin(k * 0.8))

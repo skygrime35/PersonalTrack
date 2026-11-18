@@ -8,6 +8,12 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+### Fixed
+- Smoothed tracks: a departure whose first speed readings carry the phone's placeholder direction (east, while the phone
+  does not know its heading yet) is no longer drawn along that direction. A car leaving a car park northward was drawn
+  going east first, across a building, up to 47 m from its points; it now follows its points. Distance and moving time
+  are unchanged but for a few seconds of a parked stretch no longer counted as moving.
+
 ## [0.29.1] - 2026-11-16
 
 ### Fixed

@@ -25,8 +25,8 @@ import kotlin.math.sin
  * update near standstill, which is what keeps a stop from drifting. A bearing stream the positions
  * contradict ([BearingConsistency], judged over every run of the window before any is smoothed) is
  * used as speed alone throughout: a device sending 0, a frozen or a random bearing must not steer the
- * track. The fused provider's placeholder bearing ([FakeBearing], exactly 90.0 from a fix without speed) is
- * no bearing, fix by fix.
+ * track. The fused provider's placeholder bearing ([FakeBearing], a chain opening within half a degree of 90
+ * and drifting less than 10 deg from it) is no bearing, fix by fix.
  *
  * **Process noise** ([ProcessNoise]) from the apparent regime (walk, cycle, drive) read off the
  * Doppler speed around each point, raised where the Doppler saw a lasting manoeuvre, lowered where

@@ -51,17 +51,43 @@ class FakeBearingTest {
     }
 
     @Test
-    fun `a 90 reached from another bearing or after a fix without bearing is kept`() {
+    fun `a 90 reached from another bearing is kept`() {
         val points =
             points(
                 Triple(13f, 89f, 0),
                 Triple(13f, 90f, 0),
                 Triple(13f, 90f, 0),
                 Triple(null, 90f, 0),
-                Triple(1.1f, null, 0),
+                Triple(1.1f, 100f, 0),
                 Triple(1.2f, 90f, 0),
             )
         assertEquals(listOf(false, false, false, true, false, false), fakes(points))
+    }
+
+    @Test
+    fun `a bearing within half a degree of 90 after a fix without bearing opens a chain fake while within 10 deg`() {
+        val points =
+            points(
+                Triple(0.05f, null, 0),
+                Triple(6f, 90.3f, 0),
+                Triple(5.5f, 95.3f, 0),
+                Triple(4.3f, 4.1f, 0),
+                Triple(4.2f, 89f, 0),
+            )
+        assertEquals(listOf(false, true, true, false, false), fakes(points))
+    }
+
+    @Test
+    fun `an opener past half a degree of 90 is a real heading`() {
+        val points = points(Triple(0.05f, null, 0), Triple(6f, 90.6f, 0), Triple(5.5f, 95f, 0))
+        assertEquals(listOf(false, false, false), fakes(points))
+    }
+
+    @Test
+    fun `a chain near 90 lasting over 30 s is a real heading from then on`() {
+        val points = points(Triple(null, null, 0), *Array(14) { Triple(8f, 90f + (it % 3), 0) })
+        val expected = listOf(false) + List(14) { it < 11 }
+        assertEquals(expected, fakes(points))
     }
 
     @Test
