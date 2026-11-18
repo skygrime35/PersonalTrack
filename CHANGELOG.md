@@ -8,6 +8,8 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-11-18
+
 ### Fixed
 - Smoothed tracks: a departure whose first speed readings carry the phone's placeholder direction (east, while the phone
   does not know its heading yet) is no longer drawn along that direction. A car leaving a car park northward was drawn
