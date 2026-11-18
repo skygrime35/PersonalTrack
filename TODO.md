@@ -283,7 +283,11 @@ _(empty)_
 - [ ] **Bearing accuracy is not stored** (2026-11-15, ADR 0006 addendum, item 2): the field log records it (15-95 deg on a
   1 Hz walk), Room does not, so the smoother cannot weight a Doppler bearing by it. Adding it is a schema change (Room
   migration); the 2026-11-12 walk that raised it showed no over-smoothing (offset a 10.9 m translation, shape residual
-  2.3 m RMS), so it waits for a case it would fix.
+  2.3 m RMS), so it waits for a case it would fix. **2026-11-18**: the trip 25 car-park exit (readings at 6 m/s pointing
+  east under a 180 / 73.5 deg bearing accuracy, drawn 47 m off across a building) was such a case; fixed without the field
+  by the placeholder's signature (`FakeBearing`: a chain opening within 0.5 deg of 90 and drifting under 10 deg). Still
+  open: a wrong bearing with a poor accuracy away from 90 (the provider's heading filter converging from another start,
+  e.g. 45-90 deg accuracies on chain openers elsewhere) is taken as a confident direction.
 
 - [ ] **A still phone with auto-pause off, at 3-12 s** (2026-11-09, `StillStops`, ADR 0006 addendum): fixed for the bulk
   (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per

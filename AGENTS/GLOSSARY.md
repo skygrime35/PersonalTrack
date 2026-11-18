@@ -393,9 +393,11 @@ amid a GNSS drive. Its position carries the minimal weight in every smoothing pa
 it is drawn where its neighbours put it; never applied without a moving GNSS fix on both sides.
 
 **Fake bearing** (since 2026-10-21) — `stats/smoothing/FakeBearing.kt`: the fused provider's placeholder
-bearing, exactly 90.0 on a fix without speed or on the first fix of a segment after another, then carried unchanged by
-the next fixes with a speed until another bearing (or none) appears. The smoother reads such a fix as speed only; the
-stored bearing stays as received. Per fix, by signature, unlike the broken bearing stream below.
+bearing. A bearing chain opens on a fix without speed, on the first fix of a segment after another, or on the first
+bearing after a fix without speed or bearing; when the opener reads within 0.5 deg of 90 (east), it and the next bearings
+that stay within 10 deg of 90 are fake, for 30 s at most (since 2026-11-18; before, exactly 90.0 carried unchanged). The
+field log gives these bearings an accuracy of 180 deg. The smoother reads such a fix as speed only; the stored bearing
+stays as received. Per fix, by signature, unlike the broken bearing stream below.
 
 **Broken bearing stream** — `stats/smoothing/BearingConsistency.kt`: a device whose bearings do not
 measure the direction of travel (stuck at 0 like the emulator's `geo fix`, frozen, random). Each
