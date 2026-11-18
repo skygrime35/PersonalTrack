@@ -143,7 +143,8 @@ _(empty)_
 
 - [ ] **0.21 constants chosen on synthetic data only**: `SmoothedTotals.MOVING_SPEED_MPS = 0.3`
   (moving time), `TrackPointProcessor.MAX_ACCURACY_METERS = 100f` (sanity ceiling), the 60 s limit
-  under which a hole's straight line counts as distance (`SmoothedTotals.pairDistanceMeters`), and
+  under which a hole's straight line counts as distance (`SmoothedTotals.pairDistanceMeters`), the hole chord's bounds
+  (`HoleChords`: 0.5 m/s of chord, 30 s of evidence, 30 minutes, the frozen run's 8 m/s^2; fitted on trip 24), and
   the smoother's own `SmoothingModel`. The synthetic noise is 60 % white; fused-provider output is
   more time-correlated. Owed: a few real trips with a known path (a mapped road, a track) compared
   against the owner's feel for distance and moving time, at 7 s and in ultra-precision. Since
@@ -151,13 +152,12 @@ _(empty)_
   (`DOCS/research/tracking-precision-2/bench.md`, `improvement-loop.md`): cars only on Bay Area
   freeways (2020 Pixel 4 / Mi 8), walks mostly open sky; no bike, no urban drive, no tunnel.
 
-- [ ] **A hole over 60 s drops its straight-line distance even when the app never stopped**
-  (`SmoothedTotals.pairDistanceMeters`): `TraceContinuityTest` measures -14 % on a walk with a 3 min
-  provider silence and -5 % with 60 s of fixes past the 100 m ceiling; the trace itself is drawn
-  continuous since the fix after 0.21.0. The 60 s limit exists so an auto-pause or the resume of a completed trip
-  adds no distance; with the departure stored on resume (same fix) an auto-pause join is a few metres,
-  so only the resume and merge joins still need it. Counting a long hole would need moving time to
-  stay 0 there (`MAX_MOVING_GAP_MILLIS`), which inflates the average moving speed. Owner decision.
+- [x] **A hole over 60 s drops its straight-line distance even when the app never stopped** (closed 2026-11-18, owner
+  decision, ADR 0006 addendum: a hole crossed while moving counts its chord and its span, `HoleChords`; resumes, restarts
+  and merges are marked as interruptions by a two-step segment number). Original entry: `TraceContinuityTest` measured
+  -14 % on a walk with a 3 min provider silence; the 60 s limit existed so an auto-pause or a resume added no distance.
+  **Left**: trips recorded before, GPX imports and GPX replays carry no interruption marker; an auto-pause relies on its
+  join's chord speed.
 
 - [ ] **Slow-walk moving time reads a few percent low** (`PipelineEvaluationTest`: -3.6 % at 0.8 m/s
   and 1 s): below `SmoothingModel.LOW_SPEED_LINEARIZATION_MPS` the speed-only Doppler constraint
@@ -263,8 +263,8 @@ _(empty)_
 
 - [ ] **Network and refused fixes at 12 s** (2026-11-10, ADR 0006 addendum; owner trip 18): fixed, a paused departure
   across a fix refused at the ceiling, segments shredded at a stop on network fixes, coarse network fixes amid a drive.
-  **Open**: a moving recorder still breaks a segment at a hole made of refused fixes (stored-to-stored rule; bridging it
-  would change the 60 s distance decision above); a coarse fix at a segment's last GNSS fix (no reading after it in the
+  **Open**: a moving recorder still breaks a segment at a hole made of refused fixes (stored-to-stored rule; since
+  2026-11-18 such a hole over 60 s counts its chord when crossed while moving, `HoleChords`); a coarse fix at a segment's last GNSS fix (no reading after it in the
   segment) stays drawn where reported (trip 18 23:22:51, 37 m); the departure's 38 s refused pair is drawn straight and
   the criterion lists it as a hole. Owner answers (2026-11-11, ADR 0006 addendum): D3 fixed (`StartJumps`); D5 and D6
   not defects once looked at (the "180 m in the destination stop" window held a real 140 m walk, the bar credits 35 m in

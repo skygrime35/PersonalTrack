@@ -201,9 +201,10 @@ The Room v7 columns `speedAccuracyMps` and `bearingDeg` feed the smoother's Dopp
 **Distance and moving time are the smoothed geometry's.** `stats/smoothing/SmoothedTotals` is the one
 definition: every consecutive pair's plausible distance between smoothed positions, along the drawn
 curve where the map draws one (`HeadingCurves.lengthRatio`) (across a segment
-change only when the hole lasted at most 60 s), and a pair's dt up to 60 s as moving time when the
+change when the hole lasted at most 60 s), and a pair's dt up to 60 s as moving time when the
 smoothed geometry moved at `MOVING_SPEED_MPS` (0.3 m/s) or more (plain gap rule for points without
-Doppler speed). `TrackPointProcessor` keeps it live through `LiveSmoothedTotals` (pairs older than 60 s
+Doppler speed). A longer hole crossed while moving counts its chord and its span (`HoleChords`, since 2026-11-18;
+never an interruption: a resume, a service restart or a merge steps the segment by two, `INTERRUPTION_SEGMENT_STEP`). `TrackPointProcessor` keeps it live through `LiveSmoothedTotals` (pairs older than 60 s
 frozen into a running total, the tail re-smoothed on every stored fix: a window's work, not the
 trip's), `TripFinalizer` stores it at stop, `TripMetrics` recomputes it after split, crop, merge and
 GPX import, `HudAggregationCalculator` aggregates it, and `StatsEngine` spreads each trip's stored

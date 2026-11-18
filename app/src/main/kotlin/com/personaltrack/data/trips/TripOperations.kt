@@ -1,6 +1,7 @@
 package com.personaltrack.data.trips
 
 import android.content.Context
+import com.personaltrack.core.INTERRUPTION_SEGMENT_STEP
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
@@ -103,8 +104,8 @@ class TripOperations(
      * trip's points/waypoints are reparented onto it, then the source trip rows are deleted.
      *
      * Each reparented trip's points get their `segment` shifted past the target's current max
-     * segment before the move, so the join is a segment break: [TripMetrics] never counts it as
-     * travelled distance unless the two trips are at most 60 s apart (see
+     * segment by [INTERRUPTION_SEGMENT_STEP] before the move, so the join is an interruption: [TripMetrics] never counts it
+     * as travelled distance unless the two trips are at most 60 s apart (see
      * [SmoothedTotals][com.personaltrack.stats.smoothing.SmoothedTotals]); the map draws the merged trip
      * continuous, a straight line across the join (see `continuousLineOf` in `map/TrackGeometry.kt`).
      *
@@ -117,7 +118,7 @@ class TripOperations(
 
         val target = ordered.first()
         ordered.drop(1).forEach { source ->
-            val offset = tripDao.maxSegment(target.id) + 1
+            val offset = tripDao.maxSegment(target.id) + INTERRUPTION_SEGMENT_STEP
             tripDao.reassignAllPoints(source.id, target.id, offset)
             waypointDao.reassignToTrip(source.id, target.id)
             tripDao.deleteTrip(source.id)

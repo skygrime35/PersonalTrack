@@ -110,6 +110,16 @@ class TraceContinuityTest {
         }
     }
 
+    @Test
+    fun `a hole crossed while moving counts its chord, so the trip loses only the path beside it`() {
+        rows.filter { it.case.holeSeconds != null }.forEach { row ->
+            val name = row.case.scenario.name
+            // Short of the truth by at most the path the straight join cannot show (the walk winds: -14 % before the chord).
+            val missing = 100.0 * (row.now.maxBridgeTruthTravel - row.now.maxBridge) / row.track.truthLength
+            assertTrue("$name distance error ${row.now.distanceErrorPercent} %", row.now.distanceErrorPercent >= -missing - 3.0)
+        }
+    }
+
     private fun measure(
         track: SyntheticTrack,
         result: ReplayResult,

@@ -1,8 +1,10 @@
 package com.personaltrack.eval
 
 import com.personaltrack.core.Geo
+import com.personaltrack.core.MAX_MOVING_GAP_MILLIS
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.map.TrackRenderer
+import com.personaltrack.stats.smoothing.HoleChords
 import com.personaltrack.stats.smoothing.SmoothedTotals
 import com.personaltrack.stats.smoothing.SmoothedTrack
 import java.io.File
@@ -58,32 +60,29 @@ internal object OwnerTripOutput {
     ) = file.printWriter().use { w ->
         val resting = SmoothedTotals.restingPairs(points, track)
         val dopplerKnown = SmoothedTotals.carriesDoppler(points)
-        w.println("ts_ms,dt_ms,pair_m,counted_m,moving_ms,resting,short_stop")
+        val holes = HoleChords.contexts(points)
+        w.println("ts_ms,dt_ms,pair_m,counted_m,moving_ms,resting,short_stop,hole_chord")
         for (i in 1 until points.size) {
+            val start = SmoothedTotals.End(track.lat[i - 1], track.lon[i - 1], track.headingDeg(i - 1), track.speedMps[i - 1])
+            val end = SmoothedTotals.End(track.lat[i], track.lon[i], track.headingDeg(i), track.speedMps[i])
             val pair =
                 SmoothedTotals.pairDistanceMeters(
                     points[i - 1],
-                    track.lat[i - 1],
-                    track.lon[i - 1],
-                    track.headingDeg(i - 1),
+                    start.lat,
+                    start.lon,
+                    start.heading,
                     points[i],
-                    track.lat[i],
-                    track.lon[i],
-                    track.headingDeg(i),
+                    end.lat,
+                    end.lon,
+                    end.heading,
                 )
-            val moving =
-                SmoothedTotals.pairMovingMillis(
-                    points[i - 1],
-                    points[i],
-                    pair,
-                    resting[i] || stopped[i],
-                    track.speedMps[i - 1],
-                    track.speedMps[i],
-                    dopplerKnown,
-                )
-            val counted = SmoothedTotals.countedDistance(pair, resting[i])
+            val counted = SmoothedTotals.pairTotals(points, i, holes::get, start, end, resting[i], stopped[i], dopplerKnown)
+            val dt = points[i].ts - points[i - 1].ts
+            val crossed = points[i].segment != points[i - 1].segment && dt > MAX_MOVING_GAP_MILLIS && counted.distanceMeters > 0.0
+            val hole = crossed || (holes[i - 1].frozen && counted.movingTimeMillis > dt)
             w.println(
-                "${points[i].ts},${points[i].ts - points[i - 1].ts},$pair,$counted,$moving,${resting[i].bit()},${stopped[i].bit()}",
+                "${points[i].ts},${points[i].ts - points[i - 1].ts},$pair,${counted.distanceMeters},${counted.movingTimeMillis}," +
+                    "${(resting[i] || holes[i].frozen).bit()},${stopped[i].bit()},${hole.bit()}",
             )
         }
     }

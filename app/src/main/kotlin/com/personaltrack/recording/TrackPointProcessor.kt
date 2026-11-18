@@ -1,6 +1,7 @@
 package com.personaltrack.recording
 
 import com.personaltrack.core.Geo
+import com.personaltrack.core.INTERRUPTION_SEGMENT_STEP
 import com.personaltrack.core.MAX_MOVING_GAP_MILLIS
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.stats.RobustSpeedPeak
@@ -52,6 +53,9 @@ class TrackPointProcessor {
     /** Set by [seed]'s `forceSegmentBreakOnNextFix`, consumed by the next stored fix. */
     private var pendingSegmentBreak: Boolean = false
 
+    /** Set by [seed]'s `interrupted`, consumed by the next stored fix: a break there is an interruption. */
+    private var pendingInterruption: Boolean = false
+
     /**
      * Rebuilds the state from the points already persisted for the trip: service restart mid-trip,
      * the resume of a COMPLETED trip ([RecordingControllerImpl.resumeInternal]), or the cleaned list
@@ -59,10 +63,16 @@ class TrackPointProcessor {
      *
      * [forceSegmentBreakOnNextFix]: true only when reopening a COMPLETED trip, whose new session must
      * start a new segment even when it resumes within the break gap.
+     *
+     * [interrupted]: the recording was interrupted before these points' successor (a resume or a service restart on a trip
+     * already recording, not an auto-pause purge): the next segment break steps the segment by
+     * [com.personaltrack.core.INTERRUPTION_SEGMENT_STEP], so the totals never take that gap for a hole crossed while moving
+     * ([com.personaltrack.stats.smoothing.HoleChords]). A forced break is always an interruption.
      */
     fun seed(
         points: List<TrackPointEntity>,
         forceSegmentBreakOnNextFix: Boolean = false,
+        interrupted: Boolean = false,
     ) {
         lastStored = points.lastOrNull()?.let { StoredFix(it.lat, it.lon, it.ts, it.accuracyMeters, it.speedMps, it.speedAccuracyMps) }
         currentSegment = points.lastOrNull()?.segment ?: 0
@@ -73,6 +83,7 @@ class TrackPointProcessor {
         pendingOutlier = null
         outlierStreak = 0
         pendingSegmentBreak = forceSegmentBreakOnNextFix
+        pendingInterruption = interrupted || forceSegmentBreakOnNextFix
         storedSinceSeed = 0
     }
 
@@ -133,8 +144,9 @@ class TrackPointProcessor {
             val stillHole = !resuming && isStillHole(previous, fix, gap)
             val delivered = deliveredThroughout && !resuming && gap <= MAX_MOVING_GAP_MILLIS
             continuesPrevious = !pendingSegmentBreak && (gap <= segmentGapMillis(intervalMillis) || stillHole || delivered)
-            if (!continuesPrevious) currentSegment++
+            if (!continuesPrevious) currentSegment += if (pendingInterruption) INTERRUPTION_SEGMENT_STEP else 1
             pendingSegmentBreak = false
+            pendingInterruption = false
             resuming = false
         }
         recordSpeedSample(previous.takeIf { continuesPrevious }, fix)
