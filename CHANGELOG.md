@@ -8,6 +8,13 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+### Changed
+- Distance and moving time: when the GPS signal is lost in the middle of a move (a tunnel, a phone whose position froze
+  while driving) for more than a minute, the straight line between the last point before the gap and the first point
+  after it now counts as distance, and the gap's duration as moving time; the map still draws that stretch dashed (the
+  path there is unknown, so the figure is a lower bound). A stop with a gap in it, an auto-pause, a resumed or merged trip
+  and a restart of the recording still count nothing there. Trips already recorded keep their totals until edited.
+
 ## [0.29.2] - 2026-11-18
 
 ### Fixed

@@ -151,7 +151,10 @@ class RecordingService : LifecycleService() {
         // trip once, so it runs off the main thread on a fresh processor, swapped in back here.
         val persisted = app.container.tripDao.getPoints(trip.id)
         val forceBreak = preSeededForThisTrip && preSeeded.resumed
-        pipeline.adoptSeeded(withContext(Dispatchers.Default) { TrackPointProcessor().apply { seed(persisted, forceBreak) } })
+        // Any earlier point means this session continues an interrupted one (a resume or a restart): its first break is an
+        // interruption, never a hole crossed while moving (TrackPointProcessor.seed's interrupted).
+        val interrupted = persisted.isNotEmpty()
+        pipeline.adoptSeeded(withContext(Dispatchers.Default) { TrackPointProcessor().apply { seed(persisted, forceBreak, interrupted) } })
         // A restart on a trip already recording (process death, STICKY restart) starts auto-paused when its
         // last point is old enough (see FixPipeline.resumeAfterRestart); a user's resume starts running.
         if (!forceBreak) pipeline.resumeAfterRestart(persisted.lastOrNull())

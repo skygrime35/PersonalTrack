@@ -171,7 +171,8 @@ class TripOperationsTest {
 
             val blockA = points.filter { it.ts < 100_000L }
             val blockB = points.filter { it.ts >= 100_000L }
-            assertTrue(blockA.maxOf { it.segment } < blockB.minOf { it.segment })
+            // The join is an interruption (the segment steps by two): its chord never counts as a hole crossed while moving.
+            assertEquals(blockA.maxOf { it.segment } + 2, blockB.minOf { it.segment })
 
             val trip = db.tripDao().getTrip(targetId)!!
             assertTrue(trip.distanceMeters > 0.0)

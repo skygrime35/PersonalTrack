@@ -26,8 +26,9 @@ every fix the fused provider delivers is stored while not auto-paused (see **San
 **Segment** — an `Int` column on the point, not a table. It increments after every auto-pause or
 GPS gap. A segment break is declared when the gap between two stored points exceeds
 `SEGMENT_GAP_MULTIPLIER = 3` times the effective request interval, at least `SEGMENT_GAP_FLOOR_MILLIS = 15 s` (so 1 Hz indoor drops of 7 s stay in the segment), on the
-resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole in the
-distance only when it lasted over 60 s (see **Smoothed totals**), never in the drawing: after 0.21.0
+resume of a completed trip (`recording/TrackPointProcessor.kt`), and at a merge join. A hole steps the number by one; an
+**Interruption** by two. A hole in the distance only when it lasted over 60 s and was not crossed while moving (see
+**Hole chord**), never in the drawing: after 0.21.0
 a trip is drawn as one continuous line, a straight join across each break
 (`map/TrackGeometry.kt` `continuousLineOf`), dashed when long (**Dashed join**).
 
@@ -419,11 +420,29 @@ letting it wander with their noise, which is what keeps a stored stop from addin
 
 **Smoothed totals** — `stats/smoothing/SmoothedTotals.kt`, the one definition of a trip's distance
 and moving time since 0.21 (`TripTotals`): every consecutive pair's plausible distance between
-smoothed positions, along the **Track curves** arc where one is drawn — across a segment change only when the hole lasted at most 60 s — and the moving
-time above. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, and live by
+smoothed positions, along the **Track curves** arc where one is drawn — across a segment change when the hole lasted at
+most 60 s, or as a **Hole chord** — and the moving time above. One per-pair rule (`SmoothedTotals.pairTotals`) for the
+stored and the live figures. Used by `TripFinalizer`, `TripMetrics`, `HudAggregationCalculator`, and live by
 `LiveSmoothedTotals` (pairs older than 60 s frozen into a running total, the tail re-smoothed on
 every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a list mixing several
 trips once per trip, for the lines and the totals together.
+
+**Hole chord** (since 2026-11-18, owner decision) — `stats/smoothing/HoleChords.kt`: a hole over 60 s crossed while
+moving counts its straight line as distance and its duration as moving time; the join stays a **Dashed join**. Credited
+when the chord over the span implies 0.5 m/s or more (and passes the 70 m/s plausibility gate), exceeds twice the hypot of
+the two accuracies, the span lasts 30 minutes at most, it is not an **Interruption**, and one side shows the move (a
+confident moving reading within 30 s, or a **Frozen run** before it). A stop with a gap in it (still on both sides, or a
+chord of a few metres: every auto-pause join) counts nothing.
+
+**Frozen run** (since 2026-11-18) — `HoleChords.Context.frozen`: fixes the fused provider froze while the car drove on,
+the same position under exact-zero readings after a fix reading v, closer to it than any stop from v allows
+(v^2 / 16 m, less the two accuracies; v less its speed accuracy). Its pairs rest; a **Hole chord** leaving it is measured
+from the run's first fix (owner's trip 24: four minutes frozen after a 20.5 m/s fix).
+
+**Interruption** (since 2026-11-18) — a `segment` step of two or more (`core/TrackSegments.kt`
+`INTERRUPTION_SEGMENT_STEP`, `isInterruption`): the resume of a completed trip, a service restart on a trip already
+recording (`TrackPointProcessor.seed(interrupted)`), a merge join. Never a **Hole chord**. Trips recorded before, GPX
+imports and the owner-trip GPX replays number every break by one.
 
 **Long stillness** — `RunInputs.longStill`: a run of at least 60 s (`LONG_STILL_MILLIS`) where the
 Doppler reads still (`dopplerStill`) and the raw fixes drift under 30 m per 60 s. Inside it the smoother

@@ -215,8 +215,20 @@ class TrackPointProcessorTest {
         // The provider replays the old session's last fix: refused as a duplicate, flag kept.
         assertNull(processor.process(fix(45.0, 5.0, 10_000L), intervalMillis))
         val first = requireNotNull(processor.process(fix(45.0, east(3.0), 14_000L), intervalMillis))
-        assertEquals(1, first.segment)
-        assertEquals(1, requireNotNull(processor.process(fix(45.0, east(6.0), 21_000L), intervalMillis)).segment)
+        // A resume is an interruption: the segment steps by two, never read as a hole crossed while moving.
+        assertEquals(2, first.segment)
+        assertEquals(2, requireNotNull(processor.process(fix(45.0, east(6.0), 21_000L), intervalMillis)).segment)
+    }
+
+    @Test
+    fun `after a restart the first break is an interruption, a continuation clears it`() {
+        val last = TrackPointEntity(tripId = 1L, ts = 10_000L, lat = 45.0, lon = 5.0, segment = 3)
+        processor.seed(listOf(last), interrupted = true)
+        assertEquals(5, requireNotNull(processor.process(fix(45.0, east(300.0), 200_000L), intervalMillis)).segment)
+        assertEquals(6, requireNotNull(processor.process(fix(45.0, east(900.0), 400_000L), intervalMillis)).segment)
+        processor.seed(listOf(last), interrupted = true)
+        assertEquals(3, requireNotNull(processor.process(fix(45.0, east(3.0), 14_000L), intervalMillis)).segment)
+        assertEquals(4, requireNotNull(processor.process(fix(45.0, east(900.0), 400_000L), intervalMillis)).segment)
     }
 
     // --- Distance and moving time ----------------------------------------------------------------------

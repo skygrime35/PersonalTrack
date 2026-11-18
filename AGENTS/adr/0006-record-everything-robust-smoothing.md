@@ -877,3 +877,49 @@ flagged, all explained: the same trip 25 parked pair at 7 s (2), a phantom burst
 readings were the placeholder chain 90.00-90.89 under a 180 deg accuracy (now resting, -3 s, -2 m), and two 7 s resamples
 of trip 18 periods where an exact 90.00 reading after a fix without bearing is no longer a direction (+7 m on a home
 drift excursion; -6 s and -5 m at the start of a walk on network-grade fixes, its reference cell unchanged).
+
+## Addendum (2026-11-18): a hole crossed while moving counts its chord
+
+**Owner decision (final, 2026-11-18).** When the GNSS signal is lost in the middle of a move, without the app pausing,
+the straight line between the last point before the hole and the first point after it counts as distance; the join stays
+dashed (`DashedJoins`, 60 s / 300 m, unchanged) to show the path there is unknown. This reverses the 2026-10-12 and
+2026-11-10 choices that kept a hole over 60 s at zero (TODO §8 "A hole over 60 s drops its straight-line distance even
+when the app never stopped", closed). Motivating case: the owner's trip 24 (16 November, 12 s, auto-pause off): the
+fused provider froze its position for minutes while the car drove on, the fixes in between refused at the ceiling or
+frozen; about 4.7 km of road between the stored fixes was credited 0 km.
+
+**Rule** (`stats/smoothing/HoleChords`, read time; one per-pair rule for the stored and the live totals,
+`SmoothedTotals.pairTotals`). A pair is a candidate when it crosses a one-step segment change more than 60 s apart, or
+leaves a frozen run begun more than 60 s before. It counts its chord (smoothed ends, `Geo.plausibleDistanceMeters`) as
+distance and its span as moving time when:
+- the chord over the span implies 0.5 m/s or more: an auto-pause join is a few metres (the departure is stored from the
+  stop, within the 15 m drift radius) over two minutes or more, 0.1-0.25 m/s; the synthetic winding walk crosses its
+  3 minute silence at 0.77-0.82 m/s of chord;
+- the chord exceeds twice the hypot of the two accuracies, and the span lasts 30 minutes at most;
+- one side shows the move: a confident moving reading (0.5 m/s or more, above its speed accuracy) within 30 s before the
+  hole or after it in the same segment, or a frozen run before it. A stop with a gap in it (still on both sides) counts
+  nothing, whatever lies after it.
+
+**Interruptions are marked, not inferred.** The stored points did not say why a segment broke. A resume of a completed
+trip, a service restart on a trip already recording (`TrackPointProcessor.seed(interrupted)`, from
+`RecordingService.beginRecording` whenever the trip already has points) and a merge join (`TripOperations.mergeTrips`)
+now step the segment by two (`core/TrackSegments.kt` `INTERRUPTION_SEGMENT_STEP`); a hole or an auto-pause steps it by
+one. Every other use of `segment` compares numbers for equality (drawing, GPX `trkseg`, smoother runs, Stats pairs), so
+the gap in the numbering changes nothing else. Limits: trips recorded before, a GPX import (one step per `trkseg`) and the
+owner-trip GPX replays carry no marker, so there a resume whose two sides pass the rule would be credited; an auto-pause
+is not marked either and relies on the chord speed (its join is the stop itself).
+
+**Frozen runs.** On trip 24 the provider delivered a fix reading 20.5 m/s (speed accuracy 3.4 m/s), then four minutes of
+fixes at the same position under exact zeros with claimed accuracies of 1.2-11.6 m. A car cannot stop there: from v (less
+its speed accuracy) it needs v^2 / (2 x 8 m/s^2), and the still fix lies closer than that less the two accuracies. Such a
+pair opens a run when the opener's reading is confirmed by the pair into it (its chord implies half the reading, or the
+fix before reads as fast); still or speedless fixes within max(15 m, twice the hypot of the accuracies) of the opener
+continue it, for 30 minutes at most. Its pairs rest, and a hole chord leaving it is measured from the opener, so the
+frozen minutes count as moving time. A real stop is never a run (a braking car moves at least the stopping distance; a
+walker's stopping distance is centimetres). The run is forward-only (`HoleChords.Context`, kept by `LiveSmoothedTotals`
+alongside its buffer), and the after-side evidence looks 30 s ahead, under the 60 s live freeze horizon: live and stored
+totals agree (`HoleChordsTest`).
+
+**Moving time.** A credited hole counts its whole span (from the frozen run's opener when there is one): the owner wants
+the totals to reflect the move, and the chord speed already says the user was moving; the average moving speed of the hole
+is its chord speed, a lower bound like the distance.

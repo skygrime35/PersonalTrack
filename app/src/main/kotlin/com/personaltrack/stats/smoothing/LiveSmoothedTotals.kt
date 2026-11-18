@@ -39,6 +39,9 @@ class LiveSmoothedTotals {
     private val buffer = ArrayList<TrackPointEntity>()
     private var firstUnfrozen = 0
 
+    /** [HoleChords.Context] of each point of [buffer], same indices: forward state that survives the trims. */
+    private val holes = ArrayList<HoleChords.Context>()
+
     private var frozenDistance = 0.0
     private var frozenMoving = 0L
 
@@ -67,6 +70,7 @@ class LiveSmoothedTotals {
     /** Starts over from [points] (one trip, ts-ascending), e.g. those left after a purge. */
     fun reset(points: List<TrackPointEntity>) {
         buffer.clear()
+        holes.clear()
         firstUnfrozen = 0
         frozenDistance = 0.0
         frozenHeading = null
@@ -84,29 +88,13 @@ class LiveSmoothedTotals {
         while (points[unfrozen].ts <= cutoff) unfrozen++
         val resting = SmoothedTotals.restingPairs(points, track)
         val stopped = ShortStops.pairs(points, 0)
+        val contexts = HoleChords.contexts(points)
         for (i in 1 until points.size) {
-            val pairDistance =
-                SmoothedTotals.pairDistanceMeters(
-                    points[i - 1],
-                    track.lat[i - 1],
-                    track.lon[i - 1],
-                    track.headingDeg(i - 1),
-                    points[i],
-                    track.lat[i],
-                    track.lon[i],
-                    track.headingDeg(i),
-                )
-            val moving =
-                SmoothedTotals.pairMovingMillis(
-                    points[i - 1],
-                    points[i],
-                    pairDistance,
-                    resting[i] || stopped[i],
-                    track.speedMps[i - 1],
-                    track.speedMps[i],
-                    dopplerKnown,
-                )
-            val distance = SmoothedTotals.countedDistance(pairDistance, resting[i])
+            val start = SmoothedTotals.End(track.lat[i - 1], track.lon[i - 1], track.headingDeg(i - 1), track.speedMps[i - 1])
+            val end = SmoothedTotals.End(track.lat[i], track.lon[i], track.headingDeg(i), track.speedMps[i])
+            val pair = SmoothedTotals.pairTotals(points, i, contexts::get, start, end, resting[i], stopped[i], dopplerKnown)
+            val distance = pair.distanceMeters
+            val moving = pair.movingTimeMillis
             if (i < unfrozen) {
                 frozenDistance += distance
                 frozenMoving += moving
@@ -125,11 +113,13 @@ class LiveSmoothedTotals {
         val historyStart = RobustTrackSmoother.tailHistoryStart(points, unfrozen)
         val keepFrom = minOf(historyStart, unfrozen - 1, firstAtOrAfter(points, tally.neededFromTs)).coerceAtLeast(0)
         buffer.addAll(points.subList(keepFrom, points.size))
+        holes.addAll(contexts.subList(keepFrom, contexts.size))
         firstUnfrozen = unfrozen - keepFrom
     }
 
     /** Adds the newest stored [point] (ts after every point already seen) and refreshes the totals. */
     fun append(point: TrackPointEntity) {
+        holes += HoleChords.next(buffer.lastOrNull(), holes.lastOrNull(), point)
         buffer.add(point)
         dopplerKnown = dopplerKnown || point.speedMps != null
         val track = RobustTrackSmoother.smoothTail(buffer, firstUnfrozen, tally)
@@ -145,33 +135,26 @@ class LiveSmoothedTotals {
             var distance = 0.0
             var moving = 0L
             if (i > 0) {
-                val previousLat = if (k == 0) frozenLat else track.lat[k - 1]
-                val previousLon = if (k == 0) frozenLon else track.lon[k - 1]
-                val previousHeading = if (k == 0) frozenHeading else track.headingDeg(k - 1)
-                val previousSpeed = if (k == 0) frozenSpeed else track.speedMps[k - 1]
-                val pairDistance =
-                    SmoothedTotals.pairDistanceMeters(
-                        buffer[i - 1],
-                        previousLat,
-                        previousLon,
-                        previousHeading,
-                        buffer[i],
-                        track.lat[k],
-                        track.lon[k],
-                        track.headingDeg(k),
-                    )
-                val pairResting = resting[i - firstUnfrozen]
-                moving =
-                    SmoothedTotals.pairMovingMillis(
-                        buffer[i - 1],
-                        buffer[i],
-                        pairDistance,
-                        pairResting || stopped[i - firstUnfrozen],
-                        previousSpeed,
-                        track.speedMps[k],
+                val start =
+                    if (k == 0) {
+                        SmoothedTotals.End(frozenLat, frozenLon, frozenHeading, frozenSpeed)
+                    } else {
+                        SmoothedTotals.End(track.lat[k - 1], track.lon[k - 1], track.headingDeg(k - 1), track.speedMps[k - 1])
+                    }
+                val end = SmoothedTotals.End(track.lat[k], track.lon[k], track.headingDeg(k), track.speedMps[k])
+                val pair =
+                    SmoothedTotals.pairTotals(
+                        buffer,
+                        i,
+                        holes::get,
+                        start,
+                        end,
+                        resting[i - firstUnfrozen],
+                        stopped[i - firstUnfrozen],
                         dopplerKnown,
                     )
-                distance = SmoothedTotals.countedDistance(pairDistance, pairResting)
+                distance = pair.distanceMeters
+                moving = pair.movingTimeMillis
             }
             freezing = freezing && buffer[i].ts <= cutoff
             if (freezing) {
@@ -208,6 +191,7 @@ class LiveSmoothedTotals {
             )
         if (keepFrom <= 0) return
         buffer.subList(0, keepFrom).clear()
+        holes.subList(0, keepFrom).clear()
         firstUnfrozen -= keepFrom
     }
 

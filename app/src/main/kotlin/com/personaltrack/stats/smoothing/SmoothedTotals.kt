@@ -34,8 +34,8 @@ data class TripTotals(
  * through its corners and roundabout. Across a `segment` change (drawn as a straight join, see
  * `continuousLineOf` in `map/TrackGeometry.kt`) of at most [MAX_MOVING_GAP_MILLIS] (a tunnel, a
  * delivery hiccup) the straight line between its two ends is counted, since the user did travel at
- * least that far. A longer hole (an auto-pause, which lasts at least two minutes, or the resume of a
- * completed trip) counts nothing (TODO §8).
+ * least that far. A longer hole counts its chord and its duration only when it was crossed while moving
+ * ([HoleChords], [pairTotals]: owner decision of 2026-11-18); an auto-pause, a resume, a restart or a merge counts nothing.
  *
  * **Moving time**: a pair's `dt` within [MAX_MOVING_GAP_MILLIS] (the gap rule every moving time
  * already used), counted only when the smoothed geometry moved over it at [MOVING_SPEED_MPS] or
@@ -87,32 +87,52 @@ object SmoothedTotals {
         val resting = restingPairs(points, track)
         val dopplerKnown = carriesDoppler(points)
         val stopped = ShortStops.pairs(points, 0)
+        val holes = HoleChords.contexts(points)
         for (i in 1 until points.size) {
-            val pair =
-                pairDistanceMeters(
-                    points[i - 1],
-                    track.lat[i - 1],
-                    track.lon[i - 1],
-                    track.headingDeg(i - 1),
-                    points[i],
-                    track.lat[i],
-                    track.lon[i],
-                    track.headingDeg(i),
-                )
-            val pairMoving =
-                pairMovingMillis(
-                    points[i - 1],
-                    points[i],
-                    pair,
-                    resting[i] || stopped[i],
-                    track.speedMps[i - 1],
-                    track.speedMps[i],
-                    dopplerKnown,
-                )
-            distance += countedDistance(pair, resting[i])
-            moving += pairMoving
+            val end = End(track.lat[i], track.lon[i], track.headingDeg(i), track.speedMps[i])
+            val start = End(track.lat[i - 1], track.lon[i - 1], track.headingDeg(i - 1), track.speedMps[i - 1])
+            val pair = pairTotals(points, i, holes::get, start, end, resting[i], stopped[i], dopplerKnown)
+            distance += pair.distanceMeters
+            moving += pair.movingTimeMillis
         }
         return TripTotals(distance, moving)
+    }
+
+    /** One end of a pair as the smoothing draws it: position, heading ([SmoothedTrack.headingDeg]) and speed. */
+    internal class End(
+        val lat: Double,
+        val lon: Double,
+        val heading: Float?,
+        val speedMps: Double,
+    )
+
+    /**
+     * Counted distance and moving time of the pair (`points[index - 1]`, `points[index]`) drawn from [start] to [end], the one
+     * per-pair rule of the stored ([of]) and live ([LiveSmoothedTotals]) totals: a hole crossed while moving counts its chord
+     * and its span ([HoleChords]); otherwise [pairDistanceMeters] and [pairMovingMillis], none of it for a resting pair
+     * ([restingPairs], or inside a frozen run, [HoleChords.Context.frozen]) and no time for a short stop ([ShortStops]).
+     * [contextOf]: [HoleChords.Context] by index.
+     */
+    internal fun pairTotals(
+        points: List<TrackPointEntity>,
+        index: Int,
+        contextOf: (Int) -> HoleChords.Context,
+        start: End,
+        end: End,
+        resting: Boolean,
+        stopped: Boolean,
+        dopplerKnown: Boolean,
+    ): TripTotals {
+        val a = points[index - 1]
+        val b = points[index]
+        if (b.ts - a.ts > MAX_MOVING_GAP_MILLIS || contextOf(index - 1).frozen) {
+            val chord = HoleChords.chordMeters(a, start.lat, start.lon, b, end.lat, end.lon)
+            HoleChords.credit(points, index, contextOf, chord)?.let { return it }
+        }
+        val rests = resting || contextOf(index).frozen
+        val pair = pairDistanceMeters(a, start.lat, start.lon, start.heading, b, end.lat, end.lon, end.heading)
+        val moving = pairMovingMillis(a, b, pair, rests || stopped, start.speedMps, end.speedMps, dopplerKnown)
+        return TripTotals(countedDistance(pair, rests), moving)
     }
 
     /**
