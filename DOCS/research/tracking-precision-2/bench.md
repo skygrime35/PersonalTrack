@@ -384,7 +384,8 @@ more at one place) and writes its evidence. From a GPX the recorder replays stor
 recorder of the time dropped while paused is not there to resume on (a preprod field log has them: "Field log" below).
 
 Outputs in `<out>/replay/`: `input.csv` (the GPX, plus the `PositionWalks` and `FakeBearing` flags), `stored_smoothed.csv`,
-`stored_pairs.csv` (each pair's drawn and counted distance, moving time, resting / short-stop flags), `*_line.csv` (the
+`stored_pairs.csv` (each pair's drawn and counted distance, moving time, resting / short-stop flags, and since 2026-11-18
+the `hole_chord` flag; counted through `SmoothedTotals.pairTotals`, the production per-pair rule), `*_line.csv` (the
 curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live totals per minute), `recorder_stored.csv`,
 `recorder_events.csv` (per fix: settings, paused, stored, pause anchor, purged), `segments.csv`, `schedule.txt`,
 `metrics.json`.
@@ -403,14 +404,16 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
    `owner_trip.py --truth`) is listed apart as exempt (`gaps_exempt`), not failed: the night travel the recorder drops
    is the intended result (since 2026-11-01, final wave);
 3. distance within +-2 % of the Doppler integral over the replay's spans (trapezoid, readings under 0.3 m/s zeroed); the
-   raw chord over the moving pairs is the cross-check;
+   raw chord over the moving pairs is the cross-check; since 2026-11-18 both references add the replay's own credited hole
+   chords (`hole_chord` pairs of `*_pairs.csv`, `HoleChords`): no reading covers a hole, and without them a credited hole
+   would read as excess distance (a replay of earlier code has no such column and adds nothing);
 4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more
    (since 2026-11-10: a reading within its own speed accuracy counts only with a confident moving reading, over its
    accuracy, within 30 s of it in the same span; at home the fused provider reads 1.2-2.4 m/s under a 4-5 m/s accuracy
    alone, 30 minutes of reference movement on trip 18; dropping every reading within its accuracy also dropped 2.4 min of
    slow walks between confident readings on a 12 s cell; every earlier label is re-judged with it before a comparison,
    `owner_matrix.py summarize` on a copy),
-   plus the dips the positions crossed (a run of 2 or more readings under 0.5 m/s or without speed, bracketed within 30 s
+   plus the credited hole chords' spans (since 2026-11-18, as in item 3), plus the dips the positions crossed (a run of 2 or more readings under 0.5 m/s or without speed, bracketed within 30 s
    by moving readings whose raw chord implies 0.5 m/s or more and exceeds hypot of their accuracies), plus the pairs inside
    a walk the positions show (`PositionWalks`, which the Doppler cannot see);
 5. every drawn offset over 15 m and over 3x the fix's accuracy is rendered and judged by looking at it: a visible defect

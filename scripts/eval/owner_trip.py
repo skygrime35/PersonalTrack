@@ -268,6 +268,24 @@ def split_exempt(found: list, windows) -> tuple:
     return [g for g in found if g not in inside], inside
 
 
+def add_hole_chords(ref: dict, pairs_csv: Path) -> None:
+    """Credited hole chords (since 2026-11-18, `HoleChords`): no reading covers a hole, so the replay's own credit for each
+    (its chord and its span, the `hole_chord` pairs) joins the distance and moving-time references, which otherwise only
+    cover the replay's spans. Absent column (a replay of earlier code): nothing added."""
+    ref.update(hole_chords=0, hole_chord_km=0.0, hole_chord_min=0.0)
+    if not pairs_csv.exists():
+        return
+    pairs = load(pairs_csv)
+    if "hole_chord" not in pairs:
+        return
+    m = pairs["hole_chord"] > 0
+    ref.update(hole_chords=int(m.sum()), hole_chord_km=float(pairs["counted_m"][m].sum() / 1000),
+               hole_chord_min=float(pairs["moving_ms"][m].sum() / 60000))
+    ref["doppler_km"] += ref["hole_chord_km"]
+    ref["chord_moving_km"] += ref["hole_chord_km"]
+    ref["mt_ref_min"] += ref["hole_chord_min"]
+
+
 def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
     replay = out / "replay"
     metrics = json.loads((replay / "metrics.json").read_text())
@@ -275,6 +293,7 @@ def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
     pm = metrics[path]
     key = span_keys(p, s)
     ref = references(p, key)
+    add_hole_chords(ref, replay / ("recorder_pairs.csv" if path == "recorder" else "stored_pairs.csv"))
     km, mt = pm["final_distance_m"] / 1000, pm["final_moving_ms"] / 60000
     segs = segment_table(s)
     switched = opened_by_switch_off(s, switch_offs(replay))
@@ -314,7 +333,8 @@ def report(res: dict, metrics: dict) -> str:
                   f"vs moving chord {f['chord_moving_km']:.3f} ({pct(r['distance_err_vs_chord_pct'])} %); live {r['live_distance_m'] / 1000:.3f} km",
                   f"- moving {r['moving_min']:.2f} min vs reference {f['mt_ref_min']:.2f} ({pct(r['moving_err_pct'])} %): either "
                   f"{f['mt_either_min']:.2f} + crossed dips {f['mt_crossed_min']:.2f} ({f['crossed_dips']}) + walk pairs {f['mt_walk_min']:.2f}; "
-                  f"live {r['live_moving_ms'] / 60000:.2f} min",
+                  f"live {r['live_moving_ms'] / 60000:.2f} min; references include {f['hole_chords']} hole chords "
+                  f"({f['hole_chord_km']:.3f} km, {f['hole_chord_min']:.2f} min)",
                   f"- segments {len(r['segments'])}, phantom {len(r['phantom_segments'])} (exempt, opened by a switch-off: {len(r['phantom_exempt'])}); needles {len(r['needles'])}; gaps {len(r['gaps'])} "
                   f"(exempt, inside ground-truth windows: {len(r.get('gaps_exempt', []))})",
                   f"- offsets > 15 m and > 3x accuracy (review the images): {len(r['offsets_for_review'])}, max "

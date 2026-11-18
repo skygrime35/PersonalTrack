@@ -9,8 +9,9 @@ import kotlin.math.hypot
 /**
  * The hole chord (owner decision, 2026-11-18, ADR 0006 addendum): when the GNSS signal is lost in the middle of a move,
  * the straight line between the last point before the hole and the first point after it counts as distance, and the
- * hole's duration as moving time. The map keeps drawing that join dashed (`DashedJoins`): the path is unknown, only its
- * length is estimated, from below.
+ * hole's duration as moving time, at most [TRAVEL_CHORD_FACTOR] times the chord over the faster confident reading beside
+ * it (a stop inside the hole is no moving time), all of it after a frozen run (the frozen minutes were a drive). The map
+ * keeps drawing that join dashed (`DashedJoins`): the path is unknown, only its length is estimated, from below.
  *
  * **A hole, not a stop.** A pair is a candidate when it crosses a `segment` change of one step (a hole the recorder
  * broke on; resumes, service restarts and merges step the segment by more, see [isInterruption]) more than
@@ -44,6 +45,13 @@ internal object HoleChords {
     /** Longest hole credited: past it a resume or a day's interruption is more likely than one move. */
     const val MAX_SPAN_MILLIS = 30 * 60_000L
 
+    /**
+     * Moving time of a hole is at most this many times its chord over the faster confident reading beside it: a car that
+     * drives 270 m into a car park and stops inside a 5 minute hole (owner's trip 18) moved about a minute, not five. Two
+     * leaves a winding path its length (the synthetic walk's chord is 0.63 of its 1.3 m/s readings across its silence).
+     */
+    const val TRAVEL_CHORD_FACTOR = 2.0
+
     /** How far from the hole a confident moving reading still shows the move. */
     const val EVIDENCE_MILLIS = 30_000L
 
@@ -67,6 +75,8 @@ internal object HoleChords {
         val opener: TrackPointEntity?,
         /** Time of the latest confident moving reading at or before this point since the last interruption. */
         val lastMovingTs: Long,
+        /** That reading's speed (0 when none). */
+        val lastMovingMps: Float = 0f,
     )
 
     /** Contexts of every point of [points] (one trip, ts-ascending). */
@@ -84,14 +94,15 @@ internal object HoleChords {
     ): Context {
         val confident = isConfidentMove(point)
         if (previous == null || before == null || isInterruption(previous.segment, point.segment)) {
-            return Context(false, null, if (confident) point.ts else Long.MIN_VALUE)
+            return Context(false, null, if (confident) point.ts else Long.MIN_VALUE, if (confident) point.speedMps!! else 0f)
         }
         val lastMoving = if (confident) point.ts else before.lastMovingTs
+        val lastSpeed = if (confident) point.speedMps!! else before.lastMovingMps
         val opener = before.opener
         if (opener != null && (if (before.frozen) continuesRun(opener, point) else opensRun(opener, point))) {
-            return Context(true, opener, lastMoving)
+            return Context(true, opener, lastMoving, lastSpeed)
         }
-        return Context(false, point.takeIf { confident && confirmedFast(previous, it) }, lastMoving)
+        return Context(false, point.takeIf { confident && confirmedFast(previous, it) }, lastMoving, lastSpeed)
     }
 
     /**
@@ -114,9 +125,12 @@ internal object HoleChords {
         val hole = (a.segment != b.segment || before.frozen) && span > MAX_MOVING_GAP_MILLIS && span <= MAX_SPAN_MILLIS
         if (!hole || chordMeters < MIN_SPEED_MPS * span / 1000.0) return null
         if (chordMeters <= 2.0 * hypot(a.accuracyMeters?.toDouble() ?: 0.0, b.accuracyMeters?.toDouble() ?: 0.0)) return null
-        val movingBefore = before.frozen || before.lastMovingTs >= a.ts - EVIDENCE_MILLIS
-        if (!movingBefore && !movingAfter(points, index)) return null
-        return TripTotals(chordMeters, span)
+        val speedBefore = if (before.lastMovingTs >= a.ts - EVIDENCE_MILLIS) before.lastMovingMps.toDouble() else 0.0
+        val speedAfter = movingAfter(points, index)
+        if (!before.frozen && speedBefore == 0.0 && speedAfter == 0.0) return null
+        if (before.frozen) return TripTotals(chordMeters, span)
+        val travelMillis = (TRAVEL_CHORD_FACTOR * chordMeters / maxOf(speedBefore, speedAfter) * 1000.0).toLong()
+        return TripTotals(chordMeters, minOf(span, travelMillis))
     }
 
     /** The straight line between two drawn ends, through the plausibility gate of every stored distance. */
@@ -135,17 +149,18 @@ internal object HoleChords {
         return speed >= MOVING_READING_MPS && speed > (point.speedAccuracyMps ?: 0f)
     }
 
+    /** Speed of the first confident moving reading within [EVIDENCE_MILLIS] after the hole in its segment, 0 when none. */
     private fun movingAfter(
         points: List<TrackPointEntity>,
         index: Int,
-    ): Boolean {
+    ): Double {
         val first = points[index]
         var j = index
         while (j < points.size && points[j].segment == first.segment && points[j].ts - first.ts <= EVIDENCE_MILLIS) {
-            if (isConfidentMove(points[j])) return true
+            if (isConfidentMove(points[j])) return points[j].speedMps!!.toDouble()
             j++
         }
-        return false
+        return 0.0
     }
 
     /** [point]'s reading is confirmed by the pair into it: the chord implies half of it, or [previous] reads as fast. */

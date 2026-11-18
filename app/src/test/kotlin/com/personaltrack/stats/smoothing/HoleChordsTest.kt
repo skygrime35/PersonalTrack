@@ -66,6 +66,15 @@ class HoleChordsTest {
     }
 
     @Test
+    fun `a stop inside the hole is no moving time`() {
+        // A drive at 12 m/s into a car park: the last 270 m and a parked wait inside a 5 minute hole, parked after it.
+        val points = drive(0, 301, 12f, 0) + still(12.0 * 301 + 270.0, 616, 736, 1, speedAccuracy = 0.8f)
+        val credit = HoleChords.credit(points, points.indexOfFirst { it.segment == 1 }, HoleChords.contexts(points)::get, 270.0)!!
+        assertEquals(270.0, credit.distanceMeters, 0.0)
+        assertEquals(45_000L, credit.movingTimeMillis)
+    }
+
+    @Test
     fun `the same hole across a resume or a restart is an interruption and counts nothing`() {
         val hole = drive(0, 301, 15f, 0) + drive(427, 700, 15f, 1)
         val interrupted = drive(0, 301, 15f, 0) + drive(427, 700, 15f, 2)

@@ -428,7 +428,9 @@ every stored fix) inside `TrackPointProcessor`. `TripwiseSmoothing` smooths a li
 trips once per trip, for the lines and the totals together.
 
 **Hole chord** (since 2026-11-18, owner decision) — `stats/smoothing/HoleChords.kt`: a hole over 60 s crossed while
-moving counts its straight line as distance and its duration as moving time; the join stays a **Dashed join**. Credited
+moving counts its straight line as distance and its duration as moving time (at most twice the chord over the faster
+confident reading beside it, so a stop inside the hole counts none; the whole span after a **Frozen run**); the join
+stays a **Dashed join**. Credited
 when the chord over the span implies 0.5 m/s or more (and passes the 70 m/s plausibility gate), exceeds twice the hypot of
 the two accuracies, the span lasts 30 minutes at most, it is not an **Interruption**, and one side shows the move (a
 confident moving reading within 30 s, or a **Frozen run** before it). A stop with a gap in it (still on both sides, or a
