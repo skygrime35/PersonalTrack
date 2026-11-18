@@ -8,6 +8,8 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-18
+
 ### Changed
 - Distance and moving time: when the GPS signal is lost in the middle of a move (a tunnel, a phone whose position froze
   while driving) for more than a minute, the straight line between the last point before the gap and the first point
