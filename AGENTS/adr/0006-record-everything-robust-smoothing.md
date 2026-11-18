@@ -927,3 +927,20 @@ hole; the span alone counted 5.25 minutes of moving time where the car moved abo
 approach). Twice leaves a winding walk its time (the synthetic walk's chord is 0.63 of its readings across its silence).
 After a frozen run the whole span counts, from the run's opener: the frozen minutes were a drive (a stop there is
 physically impossible), and the readings beside it are the frozen zeros.
+
+**Verified before merge.** Unit tests: `HoleChordsTest` (a moving hole credited with its chord and span; a stop with a
+gap, an auto-pause join, chords under 0.5 m/s or past 70 m/s not credited; the same hole across a resume or restart
+counts nothing; a frozen stretch inside a hole credited from its opener, a real braking stop never frozen; a stop inside
+a hole bounded to the travel time; live equals stored), `TrackPointProcessorTest` (resume and restart step the segment
+by two, a continuation clears the mark), `TripOperationsTest` (merge join steps by two), `TraceContinuityTest` (3 minute
+silence walk -14.2 -> -4.9 % at 7 s, -4.5 % at 1 s). Bench (`20261118T064828Z-hc-cand` against
+`20261118T064252Z-hc-base-0.29.2`, develop fa6ba70): every quality metric of every cell identical (no bench trace has a
+hole over 60 s), composite 1.0000 in every set, hard constraints OK. Owner field-log replays (trips 14-18, 20-22, 24,
+25): identical but trip 18 (one hole, a motorway gap of 62 s and 933 m at 15 m/s read 19-21 m/s on both sides: 16.573 ->
+17.507 km, 37.12 -> 38.15 min) and trip 24 (7.705 -> 12.373 km, 14.10 -> 20.87 min: 2 402 m in 69 s after the parked
+fixes, then 2 267 m over 337 s from the 20.5 m/s fix through the frozen run to the arrival); every credited hole looked
+at on the map. Owner matrix (`hc-v3` against `cpx-v1`): 70 common cells, no regression, ground truth 327 of 390 both;
+changed cells: trip 24 (`ref`, 12 s without auto-pause), trip 18 (the motorway hole, and at 12 s / `ref` a car parking
+inside a 5 minute hole: 269 m credited, about 46 s of moving time), 10-22 (a 68 m walk to the car over 118 s, the seven
+cells +65-73 m, +1.6-1.8 min). Periods matrix (`hc-periods-v3` against `cpx-periods-v1`): 1478 cells, no regression,
+5 changed, all trip 18's motorway hole and trip 24's drive.
