@@ -15,18 +15,19 @@ import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
-import kotlinx.coroutines.Dispatchers
+import com.personaltrack.testing.MainDispatcherRule
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 class GlobalMapViewModelTest {
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: GlobalMapViewModel
+    private lateinit var collectorScope: CoroutineScope
 
     // GlobalMapViewModel throttles its live-trip merge via Flow.sample(1_000) on Dispatchers.Main
     // (see its own private SAMPLE_INTERVAL_MS): a dedicated, manually-driven scheduler backs Main
@@ -50,27 +52,32 @@ class GlobalMapViewModelTest {
     // scheduler. Kept separate, it's simply discarded with the test instance — nothing to hang.
     private val mainScheduler = TestCoroutineScheduler()
 
+    @get:Rule
+    val main = MainDispatcherRule(UnconfinedTestDispatcher(mainScheduler))
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        main.closeAtEnd(db::close)
         // RecordingControllerImpl.state is RecordingState.snapshot itself (see its own doc) — safe to
         // construct directly against this fresh, empty db, same rationale as RecordViewModelTest's own
         // real AppContainer.recordingController.
         val recordingController = RecordingControllerImpl(application, db.tripDao())
-        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
+        viewModel = main.register(GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController))
+        // The live trip is only pulled while uiState is observed (see GlobalMapViewModel.liveState),
+        // exactly as GlobalMapScreen always observes it.
+        collectorScope = main.scope()
+        collectorScope.launch { viewModel.uiState.collect {} }
     }
 
     @After
     fun tearDown() {
-        db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
-        Dispatchers.resetMain()
     }
 
     private suspend fun completeTrip(
@@ -401,8 +408,8 @@ class GlobalMapViewModelTest {
                     movingTimeMillis = 25_000L,
                 )
 
-            // activeTrip is itself sample()d at a fixed 1s cadence independent of when the trip
-            // started (see GlobalMapViewModel.activeTrip's own doc): liveSummary can turn non-null
+            // The live trip is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see LiveTrackFeed's own doc): liveSummary can turn non-null
             // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
             // pointCount to actually catch up rather than just for non-null.
             awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }
@@ -420,15 +427,15 @@ class GlobalMapViewModelTest {
     fun `toggleWaypoints flips the visibility flag`() =
         runBlocking {
             awaitCondition { !viewModel.uiState.value.isLoading }
-            assertEquals(false, viewModel.uiState.value.showWaypoints)
-
-            viewModel.toggleWaypoints()
-            awaitCondition { viewModel.uiState.value.showWaypoints }
-            assertTrue(viewModel.uiState.value.showWaypoints)
+            assertEquals(true, viewModel.uiState.value.showWaypoints)
 
             viewModel.toggleWaypoints()
             awaitCondition { !viewModel.uiState.value.showWaypoints }
             assertTrue(!viewModel.uiState.value.showWaypoints)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.uiState.value.showWaypoints }
+            assertTrue(viewModel.uiState.value.showWaypoints)
         }
 
     private suspend fun awaitCondition(

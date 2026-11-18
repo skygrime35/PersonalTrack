@@ -14,9 +14,12 @@ Thresholds (AGENTS.md § project conventions):
              exceed the threshold and are exempt by construction.
 
 Allowlist: ``scripts/monolith_allowlist.txt`` (one repo-relative path per
-line, ``#`` comments). A listed file gets a 600 LOC tolerance and is fully
-exempt from the function-LOC check. Beyond 600 LOC even when allowlisted:
-non-blocking WARNING.
+line, optionally followed by ``max=N``; ``#`` comments). A listed file gets a
+600 LOC tolerance and is fully exempt from the function-LOC check. A listed
+file already over 600 LOC carries ``max=N``, its LOC when the ceiling was
+recorded: it is BLOCKING beyond N (growth is refused; splitting it stays debt
+in TODO.md section 5), and a NOTE is printed when it has shrunk below N so the
+ceiling can be lowered. Without ``max=``, beyond 600 LOC is BLOCKING.
 
 Excluded: build/, .gradle/, .git/.
 
@@ -63,12 +66,12 @@ class Violation(NamedTuple):
     limit: int
 
 
-class SizeWarning(NamedTuple):
-    """A non-blocking warning (allowlisted file exceeding the 600 LOC tolerance)."""
+class CeilingNote(NamedTuple):
+    """A non-blocking note: an allowlisted file now below its recorded ``max=`` ceiling."""
 
     path: str
     loc: int
-    limit: int
+    ceiling: int
 
 
 # ---------------------------------------------------------------------------
@@ -76,24 +79,46 @@ class SizeWarning(NamedTuple):
 # ---------------------------------------------------------------------------
 
 
-def load_allowlist(root: Path) -> set[str]:
-    """Load ``monolith_allowlist.txt`` and return a set of relative paths.
+def parse_allowlist(text: str) -> dict[str, int | None]:
+    """Parse the allowlist text into ``{path: ceiling}``.
+
+    Args:
+        text: Content of ``monolith_allowlist.txt``.
+
+    Returns:
+        Repo-relative POSIX path mapped to its ``max=N`` ceiling, or ``None``
+        when the entry has no ceiling (600 LOC tolerance applies).
+
+    Raises:
+        ValueError: On a malformed entry (extra token, non-integer ``max=``).
+    """
+    result: dict[str, int | None] = {}
+    for line_no, raw in enumerate(text.splitlines(), start=1):
+        tokens = raw.split("#")[0].split()
+        if not tokens:
+            continue
+        ceiling: int | None = None
+        for token in tokens[1:]:
+            if not token.startswith("max=") or not token[4:].isdigit():
+                raise ValueError(f"monolith_allowlist.txt:{line_no}: unexpected token {token!r} (expected max=N)")
+            ceiling = int(token[4:])
+        result[tokens[0].replace("\\", "/")] = ceiling
+    return result
+
+
+def load_allowlist(root: Path) -> dict[str, int | None]:
+    """Load ``monolith_allowlist.txt`` (see :func:`parse_allowlist`).
 
     Args:
         root: Repo root.
 
     Returns:
-        Set of repo-relative POSIX paths.
+        Repo-relative POSIX path mapped to its ceiling (or ``None``).
     """
     p = root / "scripts" / "monolith_allowlist.txt"
     if not p.exists():
-        return set()
-    result: set[str] = set()
-    for raw in p.read_text(encoding="utf-8").splitlines():
-        line = raw.split("#")[0].strip()
-        if line:
-            result.add(line.replace("\\", "/"))
-    return result
+        return {}
+    return parse_allowlist(p.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +288,7 @@ def _classify_after_signature(cleaned: str, sig_end: int) -> tuple[str, int] | N
             return ("body", j)
         if c == "=":
             return ("expr", j)
-        if c == ";":
+        if c == ";" or c == "}":
             return ("abstract", j)
         if cleaned[j : j + 3] == "fun" and (j == 0 or not (cleaned[j - 1].isalnum() or cleaned[j - 1] == "_")):
             return ("abstract", j)
@@ -335,19 +360,22 @@ def find_functions(cleaned: str) -> list[FunctionSpan]:
 # ---------------------------------------------------------------------------
 
 
-def check_files(files: list[Path], root: Path, allowlist: set[str]) -> tuple[list[Violation], list[SizeWarning]]:
-    """Analyse files and return blocking violations and non-blocking warnings.
+def check_files(
+    files: list[Path], root: Path, allowlist: dict[str, int | None]
+) -> tuple[list[Violation], list[CeilingNote]]:
+    """Analyse files and return blocking violations and non-blocking notes.
 
     Args:
         files: Files to analyse.
         root: Repo root.
-        allowlist: Repo-relative paths tolerated up to 600 LOC.
+        allowlist: Repo-relative paths tolerated up to 600 LOC, or up to
+            their ``max=`` ceiling when one is recorded.
 
     Returns:
-        Tuple of (violations, warnings).
+        Tuple of (violations, notes).
     """
     violations: list[Violation] = []
-    warnings: list[SizeWarning] = []
+    notes: list[CeilingNote] = []
     for f in files:
         try:
             rel = f.relative_to(root).as_posix()
@@ -361,8 +389,12 @@ def check_files(files: list[Path], root: Path, allowlist: set[str]) -> tuple[lis
         loc = code_loc(cleaned)
 
         if rel in allowlist:
-            if loc > FILE_LOC_ALLOWLIST_TOLERANCE:
-                warnings.append(SizeWarning(rel, loc, FILE_LOC_ALLOWLIST_TOLERANCE))
+            ceiling = allowlist[rel]
+            limit = ceiling if ceiling is not None else FILE_LOC_ALLOWLIST_TOLERANCE
+            if loc > limit:
+                violations.append(Violation(rel, "file", f.name, loc, limit))
+            elif ceiling is not None and loc < ceiling:
+                notes.append(CeilingNote(rel, loc, ceiling))
             continue  # allowlisted files are also exempt from the function check
 
         if loc > FILE_LOC_LIMIT:
@@ -373,7 +405,7 @@ def check_files(files: list[Path], root: Path, allowlist: set[str]) -> tuple[lis
             if func_loc > FUNC_LOC_LIMIT:
                 violations.append(Violation(rel, "function", span.name, func_loc, FUNC_LOC_LIMIT))
 
-    return violations, warnings
+    return violations, notes
 
 
 # ---------------------------------------------------------------------------
@@ -400,15 +432,19 @@ def main() -> int:
     """
     args = _build_parser().parse_args()
     root = Path(__file__).resolve().parent.parent
-    allowlist = load_allowlist(root)
+    try:
+        allowlist = load_allowlist(root)
+    except ValueError as exc:
+        print(f"FAIL -- {exc}")
+        return 1
     scan_paths = [Path(p) for p in args.paths] if args.paths else [root / "app" / "src"]
     files = collect_files(scan_paths)
-    violations, warnings = check_files(files, root, allowlist)
+    violations, notes = check_files(files, root, allowlist)
 
-    if warnings:
-        print(f"WARNINGS (non-blocking) -- {len(warnings)} allowlisted file(s) exceeding {FILE_LOC_ALLOWLIST_TOLERANCE} LOC:")
-        for w in warnings:
-            print(f"  [WARN]  {w.path}  ({w.loc} LOC > {w.limit})")
+    if notes:
+        print(f"NOTES (non-blocking) -- {len(notes)} allowlisted file(s) below their max= ceiling, lower it:")
+        for n in notes:
+            print(f"  [NOTE]  {n.path}  ({n.loc} LOC < max={n.ceiling})")
         print()
 
     if violations:
@@ -417,7 +453,7 @@ def main() -> int:
             print(f"  [FAIL]  {v.path}  |  {v.kind} '{v.name}'  ({v.loc} > {v.limit})")
         return 1
 
-    print(f"OK -- {len(files)} file(s) analysed, no blocking violation. ({len(warnings)} warning(s))")
+    print(f"OK -- {len(files)} file(s) analysed, no blocking violation. ({len(notes)} note(s))")
     return 0
 
 

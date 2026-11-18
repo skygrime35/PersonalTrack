@@ -1,10 +1,12 @@
-"""Check the absence of emoji in the project's documentation and strings.
+"""Check the absence of emoji in the project's documentation, strings and code.
 
-Rule (AGENTS.md): no emoji anywhere in the docs or in user-facing string
-resources. Scan scope:
+Rule (AGENTS.md): no emoji anywhere. Scan scope:
 - ``*.md`` at the repo root, and under ``AGENTS/``, ``DOCS/``, ``deploy/``,
   ``scripts/``.
 - ``app/src/main/res/values*/strings.xml`` (all locale variants).
+- Production Kotlin: ``app/src/main/**/*.kt`` and the ``*.gradle.kts`` build
+  scripts. ``app/src/test`` is not scanned: waypoint emoji are user data there.
+Not scanned: commit messages (no commit-msg hook).
 
 Excluded: build/, .git/, AGENTS/graphify-out/.
 
@@ -84,6 +86,22 @@ def collect_strings_xml(root: Path) -> list[Path]:
     )
 
 
+def collect_kotlin_files(root: Path) -> list[Path]:
+    """Collect production Kotlin sources and Gradle build scripts.
+
+    Args:
+        root: Repo root.
+
+    Returns:
+        ``app/src/main/**/*.kt`` plus ``*.gradle.kts`` at the root and in ``app/``.
+    """
+    main_dir = root / "app" / "src" / "main"
+    files = [f for f in main_dir.rglob("*.kt") if not _is_excluded(f)] if main_dir.is_dir() else []
+    for d in (root, root / "app"):
+        files.extend(f for f in d.glob("*.gradle.kts") if f.is_file())
+    return files
+
+
 def scan_file(path: Path) -> list[Finding]:
     """Scan a file line by line for emoji.
 
@@ -106,12 +124,12 @@ def scan_file(path: Path) -> list[Finding]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Check the absence of emoji in docs and string resources.")
+    parser = argparse.ArgumentParser(description="Check the absence of emoji in docs, string resources and Kotlin.")
     parser.add_argument(
         "--paths",
         nargs="+",
         metavar="PATH",
-        help="Files or directories to scan (default: documented doc/strings scope)",
+        help="Files or directories to scan (default: documented doc/strings/Kotlin scope)",
     )
     return parser
 
@@ -136,8 +154,9 @@ def main() -> int:
             elif path.is_dir():
                 files.extend(f for f in path.rglob("*.md") if not _is_excluded(f))
                 files.extend(f for f in path.rglob("strings.xml") if not _is_excluded(f))
+                files.extend(f for f in path.rglob("*.kt") if not _is_excluded(f))
     else:
-        files = collect_md_files(root) + collect_strings_xml(root)
+        files = collect_md_files(root) + collect_strings_xml(root) + collect_kotlin_files(root)
 
     files = sorted(set(files), key=str)
 

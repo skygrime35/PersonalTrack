@@ -23,8 +23,9 @@ data class TripEntity(
 enum class TripState { RECORDING, COMPLETED }
 
 /**
- * A recorded GPS fix. `segment` increments after every auto-pause or GPS gap so
- * the UI draws disconnected polylines instead of straight lines across gaps.
+ * A recorded GPS fix. `segment` increments after every auto-pause or GPS gap (and at the resume or
+ * merge of a trip): distance and moving time do not count a long hole, the smoother restarts there,
+ * and the GPX export writes one `trkseg` per segment. The map draws a trip continuous across segments.
  */
 @Entity(
     tableName = "track_points",
@@ -40,6 +41,15 @@ data class TrackPointEntity(
     val accuracyMeters: Float? = null,
     val speedMps: Float? = null,
     val segment: Int = 0,
+    val verticalAccuracyMeters: Float? = null,
+    val speedAccuracyMps: Float? = null,
+    val bearingDeg: Float? = null,
+    /** Nearest barometer sample (0.19.x ultra mode only). No barometer is sampled since 0.20.0: always
+     *  null for new rows, the column kept because a schema never downgrades. */
+    val pressureHpa: Float? = null,
+    /** `Location.getProvider()` of the fix: "fused", the only source since 0.20.0 (0.19.x rows may
+     *  also read "gps"). */
+    val provider: String? = null,
 )
 
 /** A user-marked point of interest: name + note, taken mid-trip or standalone. Media (photos/videos) live in [WaypointMediaEntity]. */

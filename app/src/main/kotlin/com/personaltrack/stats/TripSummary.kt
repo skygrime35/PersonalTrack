@@ -35,6 +35,9 @@ object TripSummaryCalculator {
      */
     private const val ALTITUDE_NOISE_THRESHOLD_METERS = 3.0
 
+    /** Half-width of the time window averaged before the hysteresis, see [smoothedAltitudes]. */
+    private const val ALTITUDE_SMOOTHING_HALF_WINDOW_MILLIS = 45_000L
+
     fun compute(
         points: List<TrackPointEntity>,
         distanceMeters: Double,
@@ -42,7 +45,7 @@ object TripSummaryCalculator {
         movingMillis: Long,
     ): TripSummary {
         val altitudes = points.mapNotNull { it.altitude }
-        val (ascentMeters, descentMeters) = ascentDescent(altitudes)
+        val (ascentMeters, descentMeters) = ascentDescent(smoothedAltitudes(points))
         val avgSpeedMps = if (movingMillis <= 0) 0.0 else distanceMeters / (movingMillis / 1000.0)
 
         return TripSummary(
@@ -60,7 +63,30 @@ object TripSummaryCalculator {
     }
 
     /**
-     * Cumulative gain/loss across [altitudes] (in point order), anchored at the first sample and
+     * The altitudes of [points] (those that carry one), each replaced by the mean of the fixes within
+     * [ALTITUDE_SMOOTHING_HALF_WINDOW_MILLIS] of its timestamp. Since 0.21 every fix is stored, and a
+     * 3 m hysteresis over dense, time-correlated altitude noise counts the noise itself: on a synthetic
+     * 1 Hz hour with 5 m noise (10 s correlation) a flat walk read +1940 m and a 175 m hilly one
+     * +1960 m. Averaging over a time window, not a fix count, keeps the result independent of the
+     * recording interval (7 s fixes within the window are few, 1 s fixes many); fixes farther apart
+     * than the window are left untouched. O(n) with a moving window over prefix sums.
+     */
+    private fun smoothedAltitudes(points: List<TrackPointEntity>): List<Double> {
+        val withAltitude = points.filter { it.altitude != null }
+        val prefix = DoubleArray(withAltitude.size + 1)
+        for (i in withAltitude.indices) prefix[i + 1] = prefix[i] + withAltitude[i].altitude!!
+        var lo = 0
+        var hi = 0
+        return withAltitude.mapIndexed { i, point ->
+            while (withAltitude[lo].ts < point.ts - ALTITUDE_SMOOTHING_HALF_WINDOW_MILLIS) lo++
+            if (hi < i) hi = i
+            while (hi + 1 < withAltitude.size && withAltitude[hi + 1].ts <= point.ts + ALTITUDE_SMOOTHING_HALF_WINDOW_MILLIS) hi++
+            (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1)
+        }
+    }
+
+    /**
+     * Cumulative gain/loss across the smoothed [altitudes] (in point order), anchored at the first sample and
      * re-anchored only once a fix drifts past [ALTITUDE_NOISE_THRESHOLD_METERS] from the current
      * anchor — noise below the threshold is ignored rather than accumulated.
      */

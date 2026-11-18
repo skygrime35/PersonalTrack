@@ -23,6 +23,16 @@ package com.personaltrack.map
  *   empty draw made the first *real* point set wait out a whole window before it could be uploaded,
  *   and every fix arriving meanwhile restarted the wait. Coming back from another tab hid the bug
  *   because the cached `StateFlow` value is already non-empty on the very first composition there.
+ * - only *growth* is throttled ([reachMs]: how far the content reaches in recording time). Content
+ *   reaching [minIntervalMs] or more past the drawn content is a *catch-up*, and content reaching no
+ *   further than it is a *re-presentation* of the same span (the smoothed twin of a straight preview,
+ *   a smoothing toggle, a purged suffix): both draw at once. Steady growth adds less than a window of
+ *   recording per window, so neither rule costs an upload while recording. The catch-up rule is for a
+ *   screen coming back to a running recording: its first draw is the last track it had (the shared
+ *   feed's cached value), its second, a moment later, adds everything recorded while it was away, and
+ *   throttled, that second draw waited out the window the first one had just armed (the 5 to 8 s
+ *   "trace appears late" of 0.25.7). Equal content never reaches the gate twice as a new instance:
+ *   the `StateFlow`s in front of it drop equal values.
  *
  * Pure: no MapLibre, no Compose, and no clock of its own — [nowMs] is always supplied by the caller,
  * which makes every rule above directly JVM-testable.
@@ -30,8 +40,13 @@ package com.personaltrack.map
 class LiveRenderGate<C : Any>(
     private val minIntervalMs: Long,
     /**
+     * How far [C] reaches in recording time (its newest fix's timestamp), null when unknown, for the
+     * growth-only rule above. Defaults to unknown: the window alone decides.
+     */
+    private val reachMs: (C) -> Long? = { null },
+    /**
      * True when uploading [C] would put nothing on screen (an empty point list, or a polyline of
-     * fewer than two points — see `TrackRenderer.multiLineStringOf`). Such a draw costs nothing and
+     * fewer than two points — see `continuousLineOf` in TrackGeometry.kt). Such a draw costs nothing and
      * shows nothing, so it must not arm the throttle window. Defaults to "everything draws".
      */
     private val drawsNothing: (C) -> Boolean = { false },
@@ -64,10 +79,18 @@ class LiveRenderGate<C : Any>(
         if (force) return Decision.RenderNow
         if (renderedContent === content) return Decision.UpToDate
         val startedAt = windowStartedAtMs ?: return Decision.RenderNow
+        if (skipsWindow(content)) return Decision.RenderNow
         val elapsed = nowMs - startedAt
         // A backwards clock jump (elapsed < 0) draws instead of stalling for however long the jump was.
         if (elapsed < 0L || elapsed >= minIntervalMs) return Decision.RenderNow
         return Decision.RenderAfter(minIntervalMs - elapsed)
+    }
+
+    /** A catch-up or a re-presentation of the drawn span (see the class doc); false when either reach is unknown. */
+    private fun skipsWindow(content: C): Boolean {
+        val drawnReach = renderedContent?.let(reachMs) ?: return false
+        val reach = reachMs(content) ?: return false
+        return reach <= drawnReach || reach - drawnReach >= minIntervalMs
     }
 
     /**

@@ -48,7 +48,7 @@ class RecordingControllerImplTest {
             Room.inMemoryDatabaseBuilder(context, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        controller = RecordingControllerImpl(context, db.tripDao())
+        controller = RecordingControllerImpl(context, db.tripDao(), orphanRecoveryGraceMillis = 0L)
         // Joins the constructor's own fire-and-forget orphan-recovery coroutine (see its KDoc) before
         // any test body inserts a trip of its own: otherwise that unconditional, unstructured launch
         // can land arbitrarily late on the IO dispatcher, read a trip a test only just inserted to

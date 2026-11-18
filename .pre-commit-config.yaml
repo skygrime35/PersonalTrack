@@ -16,8 +16,9 @@ repos:
     rev: v4.6.0
     hooks:
       - id: check-added-large-files
-        # Generated knowledge-graph snapshot (graph.json/graph.html are several MB by design).
-        exclude: ^AGENTS/graphify-out/
+        # Generated knowledge-graph snapshot (graph.json/graph.html are several MB by design), and
+        # the EGM96 geoid grid (2 MB, immutable, generated once by scripts/gen_egm96_grid.py).
+        exclude: ^(AGENTS/graphify-out/|app/src/main/res/raw/egm96_15min\.bin$)
         # Blocks files > 500 kB (videos, heavy images, DB dumps).
         args: ["--maxkb=500"]
       - id: check-merge-conflict
@@ -66,11 +67,11 @@ repos:
   - repo: local
     hooks:
       - id: check-file-size
-        name: Anti-monolith (400 LOC file, 75 LOC function)
+        name: Anti-monolith (400 LOC file, 75 LOC function, allowlist ceilings)
         language: python
         entry: python3 scripts/check_file_size.py
         pass_filenames: false
-        files: \.(kt|kts)$
+        files: \.(kt|kts)$|^scripts/(check_file_size\.py|monolith_allowlist\.txt)$
 
   # ---------------------------------------------------------------------
   # Error registry -- AGENTS/errors/
@@ -87,17 +88,17 @@ repos:
         files: ^AGENTS/errors/
 
   # ---------------------------------------------------------------------
-  # Anti-emoji -- docs and Android string resources
+  # Anti-emoji -- docs, Android string resources, production Kotlin
   # Stdlib-only script: no pip install needed.
   # ---------------------------------------------------------------------
   - repo: local
     hooks:
       - id: check-no-emoji
-        name: Anti-emoji (docs and app/src/main/res/values*/strings.xml)
+        name: Anti-emoji (docs, app/src/main/res/values*/strings.xml, app/src/main Kotlin)
         language: python
         entry: python3 scripts/check_no_emoji.py
         pass_filenames: false
-        files: \.md$|strings\.xml$
+        files: \.md$|strings\.xml$|^app/src/main/.*\.kt$|\.gradle\.kts$
 
   # ---------------------------------------------------------------------
   # Agent-orchestration consistency -- AGENTS.md doctrine vs installed

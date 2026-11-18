@@ -28,6 +28,10 @@
     <string name="settings_ultra_precision_desc">Hoher Akkuverbrauch.</string>
     <string name="settings_hint_ultra_precision_on">Ultra-Präzision aktiviert</string>
     <string name="settings_hint_ultra_precision_off">Ultra-Präzision deaktiviert</string>
+    <string name="settings_restore_recommended_label">Empfohlene Einstellungen wiederherstellen</string>
+    <string name="settings_restore_recommended_title">Empfohlene Einstellungen wiederherstellen?</string>
+    <string name="settings_restore_recommended_body">Das GPS-Intervall wird auf %1$d s gesetzt, die Auto-Pause eingeschaltet und die Ultra-Präzision ausgeschaltet. Gilt auch für eine laufende Aufzeichnung.</string>
+    <string name="settings_hint_recommended_restored">Empfohlene Einstellungen wiederhergestellt</string>
     <string name="settings_battery_optimization_label">Akkuoptimierung</string>
     <string name="settings_battery_optimization_exempted">Ausgenommen ✓</string>
     <string name="settings_battery_optimization_not_exempted">Nicht ausgenommen — das System kann die Aufzeichnung im Hintergrund beenden.</string>
@@ -38,6 +42,8 @@
     <string name="settings_customize_title">Anpassung</string>
     <string name="settings_tracks_over_roads_label">Spuren oben</string>
     <string name="settings_hillshade_label">Reliefschattierung</string>
+    <string name="settings_smoothed_tracks_label">Geglättete Aufzeichnungen</string>
+    <string name="settings_smoothed_tracks_desc">Zeigt Aufzeichnungen über den Kalman-Glätter an. Deaktiviert zeigt die rohen GPS-Punkte. Die Rohdaten bleiben immer erhalten; jederzeit umschaltbar.</string>
     <string name="settings_direction_display_label">Fahrtrichtung</string>
     <string name="settings_direction_display_off">Aus</string>
     <string name="settings_direction_display_chevrons">Pfeile</string>
@@ -56,6 +62,8 @@
     <string name="settings_hint_tracks_on_top_off">Spuren oben deaktiviert</string>
     <string name="settings_hint_hillshade_on">Reliefschattierung aktiviert</string>
     <string name="settings_hint_hillshade_off">Reliefschattierung deaktiviert</string>
+    <string name="settings_hint_smoothed_tracks_on">Geglättete Aufzeichnungen aktiviert</string>
+    <string name="settings_hint_smoothed_tracks_off">Geglättete Aufzeichnungen deaktiviert</string>
     <string name="settings_hint_hints_on">Hinweise aktiviert</string>
     <string name="settings_hint_hints_off">Hinweise deaktiviert</string>
     <string name="settings_section_backup">Sicherung</string>

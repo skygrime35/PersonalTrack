@@ -1,16 +1,18 @@
 package com.personaltrack.data.trips
 
-import com.personaltrack.core.Geo
-import com.personaltrack.core.groupConsecutiveBySegment
-import com.personaltrack.core.movingTimeContributionMillis
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.stats.smoothing.SmoothedTotals
 import com.personaltrack.core.MAX_MOVING_GAP_MILLIS as CORE_MAX_MOVING_GAP_MILLIS
 
 /**
  * Recomputes a trip's distance, moving time and start/end timestamps from its current points.
- * Shared by GPX import, split and crop so the three operations never drift apart.
+ * Shared by GPX import, split, crop and merge so the operations never drift apart, and by
+ * [com.personaltrack.stats.HudAggregationCalculator]. Distance and moving time are [SmoothedTotals]:
+ * the definition [com.personaltrack.recording.TripFinalizer] applies at stop (ADR 0006), so an edited
+ * trip is measured the way a freshly recorded one is. Only an operation recomputes: a trip nobody
+ * edits keeps the figures it was stored with.
  */
 object TripMetrics {
     /** Re-exported for callers that referred to it here before it moved to core/TrackSegments.kt
@@ -40,22 +42,10 @@ object TripMetrics {
         if (points.isEmpty()) {
             return trip.copy(distanceMeters = 0.0, movingTimeMillis = 0)
         }
-        var distance = 0.0
-        var movingTime = 0L
-        groupConsecutiveBySegment(points).forEach { segment ->
-            segment.zipWithNext().forEach { (a, b) ->
-                // Plausibility-gated (see Geo.plausibleDistanceMeters's own doc): this recompute backs
-                // every point-set edit (GPX import, split, crop, merge) — a single corrupted point
-                // (e.g. a stray near-(0,0) GPX fix) must not inject an absurd distance into the trip's
-                // stored total, which would then contaminate records/"biggest day" — the "1400 km"
-                // bug, seen on real device data.
-                distance += Geo.plausibleDistanceMeters(a.lat, a.lon, a.ts, b.lat, b.lon, b.ts)
-                movingTime += movingTimeContributionMillis(b.ts - a.ts)
-            }
-        }
+        val totals = SmoothedTotals.of(points)
         return trip.copy(
-            distanceMeters = distance,
-            movingTimeMillis = movingTime,
+            distanceMeters = totals.distanceMeters,
+            movingTimeMillis = totals.movingTimeMillis,
             startTs = points.first().ts,
             endTs = points.last().ts,
         )

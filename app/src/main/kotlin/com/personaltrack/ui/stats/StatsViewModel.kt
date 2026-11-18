@@ -7,15 +7,20 @@ import com.personaltrack.data.AppContainer
 import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripDao
 import com.personaltrack.data.db.TripEntity
+import com.personaltrack.data.trips.LiveTrackFeed
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingStatus
 import com.personaltrack.stats.ExplorationEngine
 import com.personaltrack.stats.Granularity
+import com.personaltrack.stats.LiveTrack
 import com.personaltrack.stats.SpeedEngine
 import com.personaltrack.stats.SpeedRecords
 import com.personaltrack.stats.StatsEngine
+import com.personaltrack.stats.StatsPoints
+import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.stats.TripSummary
 import com.personaltrack.stats.TripSummaryCalculator
+import com.personaltrack.ui.common.whileObserved
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -34,20 +40,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
+/** Grace period before the session card stops pulling the live trip once nothing observes it. */
+private const val LIVE_STOP_TIMEOUT_MS = 5_000L
+
 /**
  * Every Stats section — including the points-based ones (hourly/weekday rhythms, exploration, top
  * speed) — updates live while a trip is RECORDING, not just once it lands as a completed trip.
  * Two data sources feed one unified recompute, run entirely off the main thread:
  *
  *  - **Completed-trip cache** ([completedPoints]): rebuilt only when [TripDao.observeCompletedTrips]
- *    emits a *new* list reference (once per finished/edited/deleted trip, never per fix) via a
- *    single [TripDao.getAllPoints] read, filtered down to points whose `tripId` belongs to a
- *    completed trip. The filter is load-bearing, not defensive: [TripDao.getAllPoints] returns
- *    every stored point regardless of the owning trip's state, including a RECORDING trip's
- *    already-persisted points, and [com.personaltrack.recording.RecordingController.resume] flips a
- *    previously COMPLETED trip back to RECORDING (same id, points kept) — without the filter, that
- *    trip's history would sit in both this cache and the live flow below at once and get counted
- *    twice.
+ *    emits a *new* list reference (once per finished/edited/deleted trip, never per fix) by reading
+ *    each completed trip's points ([TripDao.getPoints], slimmed by [StatsPoints]) and ordering them by
+ *    ts. Reading the completed trips only is load-bearing, not defensive: the table also holds a
+ *    RECORDING trip's already-persisted points, and [com.personaltrack.recording.RecordingController.resume]
+ *    flips a previously COMPLETED trip back to RECORDING (same id, points kept) — read regardless of
+ *    state, that trip's history would sit in both this cache and the live flow below at once and get
+ *    counted twice.
  *  - **Live flow** ([TripDao.observePoints]): [TripDao.observeActiveTrip] mapped to just the active
  *    trip's id, `distinctUntilChanged`, then `flatMapLatest`'d to [TripDao.observePoints] (empty flow
  *    when there is none). Keying on the id alone — not on every [recordingState] tick — means the
@@ -59,8 +67,8 @@ import java.time.LocalDate
  * [StatsEngine.weekdayProfile], [ExplorationEngine.explorationStats], [SpeedEngine.speedRecords] —
  * over `completed trips + a synthetic trip mirroring the live snapshot` and `completedPoints
  * (cached) + live points (current session only)`. No code path outside the cache-rebuild branch
- * ever calls [TripDao.getAllPoints]: a GPS fix only ever grows the small, already-loaded live-points
- * list, never triggers a full-table read.
+ * reads the completed trips: a GPS fix only ever grows the small, already-loaded live-points list,
+ * never triggers a full-table read.
  *
  * **Throttling**: recomputing every engine on every fix would mean re-deriving hourly/weekday/
  * exploration/speed profiles (all O(total points)) many times a second. The combine flow is
@@ -72,9 +80,17 @@ import java.time.LocalDate
  * immediately, then guarantees at least [liveSampleMillis] between recomputes while always resuming
  * from the freshest buffered emission once the cooldown ends.
  *
+ * **Session card.** [sessionSummary] shows one trip's altitude range and ascent/descent, so it reads
+ * sea-level altitudes ([TrackPresenter.mslCorrected]) over the recorded geometry; while that trip is
+ * the one RECORDING, those points come from the shared live feed
+ * ([com.personaltrack.data.AppContainer.liveTrack]) rather than a presentation of its own, and only
+ * while the card is observed ([whileObserved]). Every other section reads distance, time, position
+ * and speed, never altitude, and stays on raw points.
+ *
  * `topSpeedMps` is the one field that can still legitimately diverge from the points-based recompute:
- * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live running max
- * propagated fix by fix by [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
+ * [liveBoostedSpeedRecords] folds in [RecordingSnapshot.topSpeedMps] — the live robust peak (the
+ * [SpeedEngine] rule, see [com.personaltrack.stats.RobustSpeedPeak]) propagated fix by fix by
+ * [com.personaltrack.recording.TrackPointProcessor], ahead of that fix's own
  * DB commit and the `observePoints` re-emission it triggers — as a `maxOf` safety net over whatever
  * [SpeedEngine.speedRecords] just derived from points. It never lowers the record.
  */
@@ -89,6 +105,13 @@ class StatsViewModel(
      *  so tests can pass 0 (`delay(0)` returns without suspending, no virtual-clock dispatcher
      *  needed) and get a recompute on every combine tick instead of waiting out the real cooldown. */
     private val liveSampleMillis: Long = 2_000L,
+    /** Sea-level altitudes for [sessionSummary] (see [TrackPresenter]). Defaults to a presenter with no
+     *  geoid so a unit test can build this ViewModel without the Android-backed grid. */
+    private val presenter: TrackPresenter = TrackPresenter(),
+    /** The trip being recorded, presented. Production shares
+     *  [com.personaltrack.data.AppContainer.liveTrack]; the default builds a private feed (sampled like
+     *  the rest of this class) so a unit test needs no container. */
+    private val liveTrack: Flow<LiveTrack> = LiveTrackFeed(tripDao, flowOf(false), presenter, liveSampleMillis).observe(),
 ) : ViewModel() {
     private var completedTrips: List<TripEntity> = emptyList()
     private var completedPoints: List<TrackPointEntity> = emptyList()
@@ -138,13 +161,14 @@ class StatsViewModel(
         }
     }
 
-    /** While [id] is the trip currently RECORDING: live snapshot fields + its points so far, sampled
-     *  at [liveSampleMillis] rather than on every fix — see class doc's "Throttling" for why a raw
-     *  per-fix recompute is avoided. [liveSampleMillis] <= 0 (tests) skips `sample()` entirely: it
+    /** While [id] is the trip currently RECORDING: live snapshot fields + its points so far (the shared
+     *  live feed's recorded points), sampled at [liveSampleMillis] rather than on every fix — see
+     *  class doc's "Throttling" for why a raw per-fix recompute is avoided — and computed only while
+     *  [sessionSummary] is observed. [liveSampleMillis] <= 0 (tests) skips `sample()` entirely: it
      *  relies on a real wall-clock ticker that a virtual-time test dispatcher never advances on its
      *  own, same reasoning as the `delay(0)` short-circuit above. */
     private fun liveSessionSummary(id: Long): Flow<SessionSummary> {
-        val pointsFlow = tripDao.observePoints(id)
+        val pointsFlow = liveTrack.filter { it.tripId == id }.map { it.recorded }
         val sampledPoints = if (liveSampleMillis > 0) pointsFlow.sample(liveSampleMillis) else pointsFlow
         return combine(recordingState, tripDao.observeTrip(id), sampledPoints) { liveSnapshot, trip, points ->
             SessionSummary(
@@ -158,7 +182,7 @@ class StatsViewModel(
                     ),
                 live = true,
             )
-        }
+        }.whileObserved(_sessionSummary, LIVE_STOP_TIMEOUT_MS)
     }
 
     /** One-shot load for a trip that is not (or no longer) the live recording: its own stored
@@ -170,7 +194,7 @@ class StatsViewModel(
                 emit(null)
                 return@flow
             }
-            val points = tripDao.getPoints(id)
+            val points = withContext(Dispatchers.Default) { presenter.mslCorrected(tripDao.getPoints(id)) }
             emit(
                 SessionSummary(
                     tripName = trip.name,
@@ -194,10 +218,11 @@ class StatsViewModel(
         snapshot = tick.liveSnapshot
 
         if (tripsChanged) {
-            val completedIds = tick.completed.mapTo(mutableSetOf()) { it.id }
+            // One completed trip at a time, slimmed as it is read ([StatsPoints]): never the whole table's entities at once.
             completedPoints =
-                withContext(Dispatchers.IO) { tripDao.getAllPoints() }
-                    .filter { it.tripId in completedIds }
+                withContext(Dispatchers.IO) {
+                    tick.completed.flatMap { trip -> tripDao.getPoints(trip.id).map(StatsPoints::slim) }.sortedBy { it.ts }
+                }
         }
 
         _state.value = withContext(Dispatchers.Default) { recompute() }
@@ -268,7 +293,13 @@ class StatsViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    StatsViewModel(container.tripDao, container.recordingController.state, tripId = tripId) as T
+                    StatsViewModel(
+                        container.tripDao,
+                        container.recordingController.state,
+                        tripId = tripId,
+                        presenter = container.trackPresenter,
+                        liveTrack = container.liveTrack,
+                    ) as T
             }
     }
 }

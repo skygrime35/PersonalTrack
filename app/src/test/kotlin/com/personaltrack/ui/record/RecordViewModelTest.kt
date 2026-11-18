@@ -12,25 +12,24 @@ import com.personaltrack.data.db.WaypointShape
 import com.personaltrack.data.settings.HeatmapMode
 import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.trips.TripNaming
+import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
+import com.personaltrack.testing.MainDispatcherRule
 import com.personaltrack.ui.common.PinStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -63,18 +62,24 @@ class RecordViewModelTest {
     // so nothing here risks an infinite-ticker hang at test end.
     private val mainScheduler = TestCoroutineScheduler()
 
+    @get:Rule
+    val main = MainDispatcherRule(UnconfinedTestDispatcher(mainScheduler))
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
-        container = AppContainer(application)
-        viewModel = RecordViewModel(container, application)
+        // The shared live-track feed's sharing scope is the rule's, so it stops with the test.
+        container = AppContainer(application, liveTrackScope = main.scope(Dispatchers.Main.immediate), orphanRecoveryGraceMillis = 0L)
+        // The live track follows the trip that is RECORDING in Room (AppContainer.liveTrack): the
+        // container's own orphan recovery must be done before a test inserts one, or it may finalize it.
+        runBlocking { (container.recordingController as RecordingControllerImpl).orphanRecoveryJob.join() }
+        viewModel = main.register(RecordViewModel(container, application))
         // mapMode/map3dEnabled/heatmapMode/waypoints are all stateIn(WhileSubscribed(...)): the
         // upstream flow only starts once something subscribes — exactly what RecordScreen's
         // collectAsStateWithLifecycle calls do in production. Without an active collector here,
         // reading `.value` alone would never see anything past the initial default.
-        collectorScope = CoroutineScope(UnconfinedTestDispatcher(mainScheduler) + SupervisorJob())
+        collectorScope = main.scope()
         collectorScope.launch { viewModel.mapMode.collect {} }
         collectorScope.launch { viewModel.map3dEnabled.collect {} }
         collectorScope.launch { viewModel.heatmapMode.collect {} }
@@ -87,9 +92,7 @@ class RecordViewModelTest {
 
     @After
     fun tearDown() {
-        collectorScope.cancel()
         RecordingState.snapshot.value = RecordingSnapshot()
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -151,17 +154,18 @@ class RecordViewModelTest {
         }
 
     @Test
-    fun `showWaypoints defaults to false and toggleWaypoints flips it back and forth`() =
+    fun `showWaypoints defaults to true and toggleWaypoints flips it back and forth`() =
         runBlocking {
-            awaitCondition { !viewModel.showWaypoints.value }
-
-            viewModel.toggleWaypoints()
             awaitCondition { viewModel.showWaypoints.value }
             assertTrue(viewModel.showWaypoints.value)
 
             viewModel.toggleWaypoints()
             awaitCondition { !viewModel.showWaypoints.value }
             assertTrue(!viewModel.showWaypoints.value)
+
+            viewModel.toggleWaypoints()
+            awaitCondition { viewModel.showWaypoints.value }
+            assertTrue(viewModel.showWaypoints.value)
         }
 
     @Test
@@ -217,8 +221,8 @@ class RecordViewModelTest {
                     movingTimeMillis = 50_000L,
                 )
 
-            // tripPoints is itself sample()d at a fixed 1s cadence independent of when the trip
-            // started (see RecordViewModel.tripPoints's own doc): liveSummary can turn non-null
+            // The live trip is itself sample()d at a fixed 1s cadence independent of when the trip
+            // started (see LiveTrackFeed's own doc): liveSummary can turn non-null
             // on an earlier tick still carrying the pre-recording (empty) point list, so wait for
             // pointCount to actually catch up rather than just for non-null.
             awaitCondition { viewModel.liveSummary.value?.pointCount == 1 }
@@ -300,10 +304,14 @@ class RecordViewModelTest {
 
             val olderId = container.tripDao.insertTrip(TripEntity(startTs = 0L, endTs = 1_000L, state = TripState.COMPLETED))
             awaitCondition { viewModel.resumableTrips.value.size == 1 }
+            // lastCompletedTrip is a second stateIn hop off resumableTrips, updated on the Room thread
+            // just after it: await it too, or a loaded host reads it one emission behind.
+            awaitCondition { viewModel.lastCompletedTrip.value?.id == olderId }
             assertEquals(olderId, viewModel.lastCompletedTrip.value?.id)
 
             val newerId = container.tripDao.insertTrip(TripEntity(startTs = 5_000L, endTs = 6_000L, state = TripState.COMPLETED))
             awaitCondition { viewModel.resumableTrips.value.size == 2 }
+            awaitCondition { viewModel.lastCompletedTrip.value?.id == newerId }
             assertEquals(newerId, viewModel.lastCompletedTrip.value?.id)
         }
 

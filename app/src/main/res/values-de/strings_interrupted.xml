@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="interrupted_title">Aufzeichnung unterbrochen</string>
+    <string name="interrupted_body">Deine Aufzeichnung wurde um %1$s am %2$s beendet: %3$s. Die Tour ist bis zu diesem Zeitpunkt gespeichert.</string>
+    <string name="interrupted_setup_hint">Um das zu verhindern, folge den Einrichtungsschritten.</string>
+    <string name="interrupted_open_setup">Einrichtung öffnen</string>
+    <string name="interrupted_ok">OK</string>
+    <string name="interrupted_cause_crash">die App ist abgestürzt</string>
+    <string name="interrupted_cause_closed">die App wurde geschlossen (Beenden erzwingen oder Wegwischen)</string>
+    <string name="interrupted_cause_system">vom System gestoppt (Energiesparmodus oder Speicherbereinigung)</string>
+    <string name="interrupted_cause_updated">die App wurde aktualisiert</string>
+    <string name="interrupted_cause_unknown">die Aufzeichnung wurde unterbrochen</string>
+</resources>

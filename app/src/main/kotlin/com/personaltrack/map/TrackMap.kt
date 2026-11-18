@@ -76,7 +76,6 @@ fun TrackMap(
     onMapViewReady: (MapView) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val styleUrl = MapStyles.forModeAndTheme(mapMode, darkTheme)
 
     val mapView =
@@ -85,6 +84,41 @@ fun TrackMap(
             MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(textureMode))
         }
 
+    MapViewLifecycleEffect(mapView)
+
+    DisposableEffect(styleUrl) {
+        onStyleLoading()
+        mapView.getMapAsync { map ->
+            map.uiSettings.isAttributionEnabled = false
+            map.uiSettings.isLogoEnabled = false
+            map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
+            map.setStyle(styleUrl) { style ->
+                // Only STANDARD/TERRAIN share the liberty/dark styles this lightening was built for;
+                // SATELLITE (near-black background by design) and MINIMAL (positron, already light in
+                // both themes) must not be touched.
+                if (darkTheme && (mapMode == MapMode.STANDARD || mapMode == MapMode.TERRAIN)) {
+                    DarkStyleLightener.apply(style)
+                }
+                onMapReady(map, style)
+            }
+        }
+        onDispose { }
+    }
+
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = {
+            onMapViewReady(mapView)
+            mapView
+        },
+    )
+}
+
+/** Drives [mapView]'s lifecycle from the host lifecycle and forwards the system memory-trim callbacks to it. */
+@Composable
+private fun MapViewLifecycleEffect(mapView: MapView) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, mapView) {
         val observer =
             LifecycleEventObserver { _, event ->
@@ -122,31 +156,4 @@ fun TrackMap(
             context.applicationContext.unregisterComponentCallbacks(componentCallbacks)
         }
     }
-
-    DisposableEffect(styleUrl) {
-        onStyleLoading()
-        mapView.getMapAsync { map ->
-            map.uiSettings.isAttributionEnabled = false
-            map.uiSettings.isLogoEnabled = false
-            map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
-            map.setStyle(styleUrl) { style ->
-                // Only STANDARD/TERRAIN share the liberty/dark styles this lightening was built for;
-                // SATELLITE (near-black background by design) and MINIMAL (positron, already light in
-                // both themes) must not be touched.
-                if (darkTheme && (mapMode == MapMode.STANDARD || mapMode == MapMode.TERRAIN)) {
-                    DarkStyleLightener.apply(style)
-                }
-                onMapReady(map, style)
-            }
-        }
-        onDispose { }
-    }
-
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = {
-            onMapViewReady(mapView)
-            mapView
-        },
-    )
 }

@@ -21,6 +21,13 @@ import kotlinx.coroutines.flow.first
  * next time the recompute rule changes in a way existing devices need corrected again; the `>=`
  * comparison (not `==`) means every device below the new version re-heals exactly once, and a device
  * already past it (e.g. a reverted bump) never redundantly re-runs a now-stale pass.
+ *
+ * 0.21 changed what the recompute measures (the smoothed geometry,
+ * [com.personaltrack.stats.smoothing.SmoothedTotals]) and deliberately did **not** bump the version:
+ * that would silently rewrite the distance and moving time of every trip on the device. A trip keeps
+ * the figures it was stored with until an operation (split, crop, merge) recomputes it (ADR 0006).
+ * Only a device that has not run version 1 yet heals with the new definition, and a fresh install
+ * runs it on its empty database at first launch.
  */
 object MetricsHealer {
     const val CURRENT_HEAL_VERSION = 1

@@ -12,18 +12,20 @@ import com.personaltrack.recording.RecordingControllerImpl
 import com.personaltrack.recording.RecordingSnapshot
 import com.personaltrack.recording.RecordingState
 import com.personaltrack.recording.RecordingStatus
-import kotlinx.coroutines.Dispatchers
+import com.personaltrack.testing.MainDispatcherRule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,29 +39,35 @@ import org.robolectric.RobolectricTestRunner
 class GlobalMapHudSummaryTest {
     private lateinit var db: PersonalTrackDatabase
     private lateinit var viewModel: GlobalMapViewModel
+    private lateinit var collectorScope: CoroutineScope
 
     // See GlobalMapViewModelTest's own identical field for why this is separate from runBlocking's
     // scheduler.
     private val mainScheduler = TestCoroutineScheduler()
 
+    @get:Rule
+    val main = MainDispatcherRule(UnconfinedTestDispatcher(mainScheduler))
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher(mainScheduler))
         RecordingState.snapshot.value = RecordingSnapshot()
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        main.closeAtEnd(db::close)
         val recordingController = RecordingControllerImpl(application, db.tripDao())
-        viewModel = GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController)
+        viewModel = main.register(GlobalMapViewModel(db.tripDao(), db.waypointDao(), SettingsRepository(application), recordingController))
+        // The live trip is only pulled while uiState is observed (see GlobalMapViewModel.liveState),
+        // exactly as GlobalMapScreen always observes it.
+        collectorScope = main.scope()
+        collectorScope.launch { viewModel.uiState.collect {} }
     }
 
     @After
     fun tearDown() {
-        db.close()
         RecordingState.snapshot.value = RecordingSnapshot()
-        Dispatchers.resetMain()
     }
 
     private suspend fun completeTrip(
@@ -87,22 +95,23 @@ class GlobalMapHudSummaryTest {
                 points =
                     listOf(
                         TrackPointEntity(tripId = 0, ts = 0L, lat = 45.000, lon = 5.000, altitude = 100.0),
-                        TrackPointEntity(tripId = 0, ts = 10_000L, lat = 45.002, lon = 5.000, altitude = 110.0),
+                        TrackPointEntity(tripId = 0, ts = 120_000L, lat = 45.002, lon = 5.000, altitude = 110.0),
                     ),
             )
             completeTrip(
-                startTs = 20_000L,
+                startTs = 300_000L,
                 points =
                     listOf(
-                        TrackPointEntity(tripId = 0, ts = 20_000L, lat = 46.000, lon = 6.000, altitude = 200.0),
-                        TrackPointEntity(tripId = 0, ts = 30_000L, lat = 46.002, lon = 6.000, altitude = 190.0),
+                        TrackPointEntity(tripId = 0, ts = 300_000L, lat = 46.000, lon = 6.000, altitude = 200.0),
+                        TrackPointEntity(tripId = 0, ts = 420_000L, lat = 46.002, lon = 6.000, altitude = 190.0),
                     ),
             )
 
-            awaitCondition { viewModel.mapHudSummary.value != null }
+            // Both trips' reload, not an intermediate one that only saw the first trip completed.
+            awaitCondition { viewModel.mapHudSummary.value?.pointCount == 4 }
             val summary = viewModel.mapHudSummary.value!!
-            assertEquals(4, summary.pointCount)
             assertTrue(summary.distanceMeters > 0.0)
+            // Fixes are two minutes apart: altitudes are averaged over +-45 s before the hysteresis.
             // Trip 1 climbs 100 -> 110 (+10 ascent); trip 2 descends 200 -> 190 (+10 descent) — grouped
             // per trip, so no fake jump is invented between the two trips' altitudes.
             assertEquals(10.0, summary.ascentMeters, 0.0001)
@@ -156,6 +165,36 @@ class GlobalMapHudSummaryTest {
             )
 
             awaitCondition { viewModel.mapHudSummary.value == null }
+        }
+
+    /**
+     * This ViewModel outlives its screen (bottom-nav back stack, display off): once nothing observes
+     * [GlobalMapViewModel.uiState] for the grace period, the live trip must stop being pulled, and
+     * come back as soon as the screen observes it again.
+     */
+    @Test
+    fun `the live trip is only pulled while the screen observes uiState`() =
+        runBlocking {
+            awaitCondition { !viewModel.uiState.value.isLoading }
+            collectorScope.cancel()
+            mainScheduler.advanceTimeBy(6_000)
+            mainScheduler.runCurrent()
+
+            val activeTripId = db.tripDao().insertTrip(TripEntity(startTs = 0L, state = TripState.RECORDING))
+            db.tripDao().insertPoint(TrackPointEntity(tripId = activeTripId, ts = 0L, lat = 46.0, lon = 6.0))
+            RecordingState.snapshot.value = RecordingSnapshot(status = RecordingStatus.RECORDING, tripId = activeTripId)
+            repeat(20) {
+                mainScheduler.advanceTimeBy(1_000)
+                mainScheduler.runCurrent()
+                delay(10)
+            }
+            assertTrue(activeTripId !in viewModel.uiState.value.tracksByTrip.keys)
+            assertNull(viewModel.liveSummary.value)
+
+            collectorScope = main.scope()
+            collectorScope.launch { viewModel.uiState.collect {} }
+            awaitCondition { activeTripId in viewModel.uiState.value.tracksByTrip.keys }
+            awaitCondition { viewModel.liveSummary.value != null }
         }
 
     private suspend fun awaitCondition(

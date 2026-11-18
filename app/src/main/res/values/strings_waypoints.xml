@@ -18,9 +18,6 @@
     <string name="waypoint_sheet_remove_media">Remove media</string>
     <string name="waypoint_media_title_label">Title</string>
     <string name="waypoint_media_description_label">Description</string>
-    <string name="waypoint_media_add_photo">Add photo</string>
-    <string name="waypoint_media_add_video">Add video</string>
-    <string name="waypoint_media_from_gallery">From gallery</string>
     <string name="waypoint_sheet_delete">Delete</string>
     <string name="waypoint_delete_dialog_title">Delete waypoint?</string>
     <string name="waypoint_delete_dialog_text">This waypoint and its photos/videos will be permanently deleted. This can\'t be undone.</string>

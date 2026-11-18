@@ -18,9 +18,6 @@
     <string name="waypoint_sheet_remove_media">Medien entfernen</string>
     <string name="waypoint_media_title_label">Titel</string>
     <string name="waypoint_media_description_label">Beschreibung</string>
-    <string name="waypoint_media_add_photo">Foto hinzufügen</string>
-    <string name="waypoint_media_add_video">Video hinzufügen</string>
-    <string name="waypoint_media_from_gallery">Aus Galerie</string>
     <string name="waypoint_sheet_delete">Löschen</string>
     <string name="waypoint_delete_dialog_title">Wegpunkt löschen?</string>
     <string name="waypoint_delete_dialog_text">Dieser Wegpunkt und seine Fotos/Videos werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.</string>

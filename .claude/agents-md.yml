@@ -10,30 +10,42 @@ structure:
   product_dir: DOCS
   debt_register: TODO.md
 verified:
-  date: 2026-09-01
+  date: 2026-10-12
+  sha: 3970f2c                                 # develop 0.21.1, synced on branch docs/agentic-sync
   commands_executed:
-    - "python3 scripts/check_no_todos.py"      # OK, 199 files scanned
-    - "python3 scripts/check_no_stubs.py"      # OK, 194 files analysed
-    - "python3 scripts/check_file_size.py"     # OK, 4 allowlisted warnings, no blocking violation
-    - "ls / find over AGENTS/, DOCS/, .claude/, deploy/, scripts/, app/schemas/"
+    - "python3 scripts/check_no_todos.py"
+    - "python3 scripts/check_no_stubs.py"
+    - "python3 scripts/check_file_size.py"     # allowlist max=N ceilings blocking since 2026-10-12
+    - "python3 scripts/check_errors_registry.py"
+    - "python3 scripts/check_no_emoji.py"      # now also app/src/main Kotlin and *.gradle.kts
+    - "python3 .claude/orchestration/check_agent_refs.py --doc AGENTS.md --agents-dir ~/.claude/agents --agents-dir .claude/agents --config .claude/orchestration.yml"
+    - "pre-commit run --all-files"
+    - "./gradlew testDebugUnitTest --tests 'com.personaltrack.stats.MeasureFormatterTest' --tests 'com.personaltrack.stats.smoothing.*'"
+    - "scripts/deploy.sh prod --dry-run --allow-unpushed"   # in a scratch clone, release worktree on main
   not_executed_this_run:
-    - "./gradlew ktlintCheck lintDebug"        # verified 2026-08-11; not re-run: frugal shared host, build slot in use
-    - "./gradlew testDebugUnitTest"
+    - "./gradlew ktlintCheck lintDebug"        # no Kotlin change; audit 2026-10-12 ran it green on 8feda34
     - "./gradlew assembleDebug"
     - "./gradlew assemblePreprod"
     - "./gradlew assembleRelease"
     - "./gradlew ktlintFormat"
+    - "scripts/deploy.sh preprod|prod (real)"  # state-changing
+budget:                                        # heuristic hand count, structure.md method, +/-10%
+  date: 2026-10-12
+  always_loaded: 112                           # AGENTS.md ~111 + CLAUDE.md ~1 (was ~101 before this sync)
+  harness: 50
+  total_vs_band: "162 / 150-200"
+  first_cuts: ["section 5 session naming", "section 5 ask before dispatch", "Doc sync rule (duplicates Documentation structure)"]
 guardrails:
   scripts_installed: true                      # scripts/check_*.py + .claude/orchestration/check_agent_refs.py
-  wired: [pre-commit, ".github/workflows/ci.yml"]
+  wired:
+    pre-commit: [check_no_todos, check_no_stubs, check_file_size, check_errors_registry, check_no_emoji, check_agent_refs]
+    ci: [check_no_todos, check_no_stubs, check_file_size, check_errors_registry, check_no_emoji]   # check_agent_refs needs ~/.claude/agents
 notes: >
-  Rebuilt 2026-09-01 on the DebriefLab documentation shape: AGENTS.md restructured
-  (documentation structure, knowledge graph slot, agent behaviour sections 1-13,
-  project, absolute guardrails, conventions, accepted UX limitations, branches and
-  deployment, verified commands, doc sync rule, knowledge index), thin CLAUDE.md
-  pointer, AGENTS/ knowledge folder (ARCHITECTURE with a doc map and build variants,
-  COMMANDS, DEPLOYMENT, PRE_MAIN_MERGE_CHECKLIST, GLOSSARY, adr/README + ADR 0004,
-  errors/ registry with 6 domains), DOCS/ for product notes and TODO.md for debt.
-  Single-module Android app; no per-domain AGENTS.md needed at this size. Guardrail
-  scripts now installed (they were not in the 2026-08-11 state). AGENTS/graphify-out/
-  is declared in AGENTS.md but not generated yet.
+  Rebuilt 2026-09-01 on the DebriefLab documentation shape; synced 2026-10-12 from the agents-md and
+  orchestration audits (AM-01..16, OR-01..18): orchestration doctrine merged into one section 5
+  with a role-based Haiku-default ladder, behaviour sections renumbered 6-9, thin CLAUDE.md
+  pointer, single doc index (AGENTS.md Knowledge index; ARCHITECTURE.md doc map says when to load),
+  accepted UX limitations moved to ARCHITECTURE.md, promotion to main from a dedicated release
+  worktree. Single-module Android app; no per-domain AGENTS.md needed at this size.
+  AGENTS/graphify-out/ regenerated 2026-10-12: built_at_commit 309ebcf (develop); regenerate with
+  /graphify when it drifts tens of commits behind HEAD.

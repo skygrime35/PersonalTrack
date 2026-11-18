@@ -31,12 +31,11 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
 /**
@@ -53,7 +52,9 @@ object TrackRenderer {
      * only [SpeedTrackRenderer] (SPEED heatmap mode) needs them, to derive a per-pair speed via
      * [com.personaltrack.stats.SpeedEngine.plausibleSpeedBetween]; [altitude] is consumed by the
      * ALTITUDE heatmap mode (see `AltitudeTrackRenderer`/`AltitudeTrackCalculator`) and the
-     * terrain-3D GeoJSON serializer; every other mode ignores all three.
+     * terrain-3D GeoJSON serializer; every other mode ignores all three. [bearingDeg] is the direction
+     * of travel at the point (the smoothed heading on a smoothed track): when both ends of a pair carry
+     * one, [continuousLineOf] draws a curve between them instead of a chord ([TrackCurves]).
      */
     data class TrackPoint(
         val lat: Double,
@@ -62,6 +63,7 @@ object TrackRenderer {
         val ts: Long? = null,
         val speedMps: Float? = null,
         val altitude: Double? = null,
+        val bearingDeg: Float? = null,
     )
 
     /** Shared with [DirectionRenderer], which draws chevrons/flow on this same source — never its own geometry. */
@@ -97,9 +99,9 @@ object TrackRenderer {
     // --- single trip (live or history detail) ---
 
     /**
-     * Adds the trip polyline: one LineString per `segment` value, so a GPS/auto-pause gap never
-     * draws a straight line. [opacity]/[widthDp] default to the plain, fully-opaque look every
-     * pre-existing call site relied on.
+     * Adds the trip polyline: one continuous line, `segment` breaks joined (see [continuousLineOf]),
+     * the long joins in a dashed twin layer ([DashedJoinLayers]). [opacity]/[widthDp] default to the
+     * plain, fully-opaque look every pre-existing call site relied on.
      */
     fun addTripTrack(
         style: Style,
@@ -112,6 +114,7 @@ object TrackRenderer {
         val source = GeoJsonSource(TRIP_SOURCE_ID, tripFeatureCollection(points))
         style.addSource(source)
         addAnchored(style, tripLayer(accentColorHex, opacity, widthDp), aboveRoads)
+        addAnchored(style, DashedJoinLayers.twin(TRIP_LAYER_ID, TRIP_SOURCE_ID, *linePaint(accentColorHex, widthDp, opacity)), aboveRoads)
     }
 
     /**
@@ -143,7 +146,7 @@ object TrackRenderer {
             addFresh = { addTripTrack(style, points, accentColorHex, aboveRoads, opacity, widthDp) },
             buildLayer = { tripLayer(accentColorHex, opacity, widthDp) },
             props = LineProps(accentColorHex, widthDp, opacity),
-            applyProps = { it.setProperties(lineColor(accentColorHex), lineWidth(widthDp), lineOpacity(opacity)) },
+            joinLayer = { DashedJoinLayers.twin(TRIP_LAYER_ID, TRIP_SOURCE_ID, *linePaint(accentColorHex, widthDp, opacity)) },
         )
     }
 
@@ -154,6 +157,7 @@ object TrackRenderer {
      * trusting the source's absence.
      */
     fun removeTripTrack(style: Style) {
+        style.removeLayer(DashedJoinLayers.idOf(TRIP_LAYER_ID))
         style.removeLayer(TRIP_LAYER_ID)
         style.removeSource(TRIP_SOURCE_ID)
     }
@@ -163,13 +167,9 @@ object TrackRenderer {
         opacity: Float,
         widthDp: Float,
     ): LineLayer =
-        LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID).withProperties(
-            lineColor(accentColorHex),
-            lineWidth(widthDp),
-            lineOpacity(opacity),
-            lineCap(LINE_CAP_ROUND),
-            lineJoin(LINE_JOIN_ROUND),
-        )
+        LineLayer(TRIP_LAYER_ID, TRIP_SOURCE_ID)
+            .withProperties(*linePaint(accentColorHex, widthDp, opacity), lineCap(LINE_CAP_ROUND), lineJoin(LINE_JOIN_ROUND))
+            .withFilter(DashedJoinLayers.solidFilter())
 
     /**
      * Fits the camera to every point, with [paddingPx] on all sides. No-op on an empty list.
@@ -230,6 +230,7 @@ object TrackRenderer {
         val source = GeoJsonSource(OVERLAY_SOURCE_ID, overlayFeatureCollection(tracksByTrip))
         style.addSource(source)
         addAnchored(style, overlayLayer(colorHex, opacity, widthDp), aboveRoads)
+        addAnchored(style, DashedJoinLayers.twin(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID, *linePaint(colorHex, widthDp, opacity)), aboveRoads)
     }
 
     /**
@@ -257,11 +258,12 @@ object TrackRenderer {
             addFresh = { addAllTracksOverlay(style, tracksByTrip, aboveRoads, colorHex, opacity, widthDp) },
             buildLayer = { overlayLayer(colorHex, opacity, widthDp) },
             props = LineProps(colorHex, widthDp, opacity),
-            applyProps = { it.setProperties(lineColor(colorHex), lineWidth(widthDp), lineOpacity(opacity)) },
+            joinLayer = { DashedJoinLayers.twin(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID, *linePaint(colorHex, widthDp, opacity)) },
         )
     }
 
     fun removeAllTracksOverlay(style: Style) {
+        style.removeLayer(DashedJoinLayers.idOf(OVERLAY_LAYER_ID))
         style.removeLayer(OVERLAY_LAYER_ID)
         style.removeSource(OVERLAY_SOURCE_ID)
     }
@@ -271,13 +273,9 @@ object TrackRenderer {
         opacity: Float,
         widthDp: Float,
     ): LineLayer =
-        LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID).withProperties(
-            lineColor(colorHex),
-            lineWidth(widthDp),
-            lineOpacity(opacity),
-            lineCap(LINE_CAP_ROUND),
-            lineJoin(LINE_JOIN_ROUND),
-        )
+        LineLayer(OVERLAY_LAYER_ID, OVERLAY_SOURCE_ID)
+            .withProperties(*linePaint(colorHex, widthDp, opacity), lineCap(LINE_CAP_ROUND), lineJoin(LINE_JOIN_ROUND))
+            .withFilter(DashedJoinLayers.solidFilter())
 
     // --- multi-trip preview: one distinct color per trip ---
 
@@ -299,35 +297,31 @@ object TrackRenderer {
         val source = GeoJsonSource(COLORED_SOURCE_ID, coloredFeatureCollection(tracks, colors))
         style.addSource(source)
         addAnchored(style, coloredLayer(widthDp), aboveRoads)
+        addAnchored(
+            style,
+            DashedJoinLayers.twin(COLORED_LAYER_ID, COLORED_SOURCE_ID, lineColor(get(COLOR_PROPERTY)), lineWidth(widthDp)),
+            aboveRoads,
+        )
     }
 
     fun removeColoredTracks(style: Style) {
+        style.removeLayer(DashedJoinLayers.idOf(COLORED_LAYER_ID))
         style.removeLayer(COLORED_LAYER_ID)
         style.removeSource(COLORED_SOURCE_ID)
     }
 
     private fun coloredLayer(widthDp: Float): LineLayer =
-        LineLayer(COLORED_LAYER_ID, COLORED_SOURCE_ID).withProperties(
-            lineColor(get(COLOR_PROPERTY)),
-            lineWidth(widthDp),
-            lineCap(LINE_CAP_ROUND),
-            lineJoin(LINE_JOIN_ROUND),
-        )
+        LineLayer(COLORED_LAYER_ID, COLORED_SOURCE_ID)
+            .withProperties(lineColor(get(COLOR_PROPERTY)), lineWidth(widthDp), lineCap(LINE_CAP_ROUND), lineJoin(LINE_JOIN_ROUND))
+            .withFilter(DashedJoinLayers.solidFilter())
 
     private fun coloredFeatureCollection(
         tracks: Map<Long, List<TrackPoint>>,
         colors: Map<Long, String>,
-    ): FeatureCollection {
-        val features =
-            tracks.mapNotNull { (tripId, points) ->
-                multiLineStringOf(points)?.let { geometry ->
-                    Feature.fromGeometry(geometry).also {
-                        it.addStringProperty(COLOR_PROPERTY, colors[tripId] ?: DEFAULT_OVERLAY_COLOR)
-                    }
-                }
-            }
-        return FeatureCollection.fromFeatures(features)
-    }
+    ): FeatureCollection =
+        tripsFeatureCollection(tracks) { feature, tripId ->
+            feature.addStringProperty(COLOR_PROPERTY, colors[tripId] ?: DEFAULT_OVERLAY_COLOR)
+        }
 
     // --- global map: heatmap halo mode ---
 
@@ -440,10 +434,11 @@ object TrackRenderer {
      * `add*` functions) rebuilds source and layer from scratch; when the source survives but
      * [layerId]'s layer doesn't — see [updateTripTrack]'s doc for why that split state exists — only
      * the layer is rebuilt via [buildLayer], through [addAnchored]; otherwise the source's GeoJson is
-     * refreshed in place and, when [props] is given, it is re-applied via [applyProps] only if it
-     * differs from the last value applied to [sourceId] (memoized in [lastAppliedLineProps]). [props]
-     * stays null for [updateHeatmapHalo] (no mutable per-call paint props to begin with), which is
-     * exactly that layer's original never-reapply behavior.
+     * refreshed in place and, when [props] is given, it is re-applied to the layer and its dashed-join
+     * twin only if it differs from the last value applied to [sourceId] (memoized in
+     * [lastAppliedLineProps]). [props] stays null for [updateHeatmapHalo] (no mutable per-call paint
+     * props to begin with), which is exactly that layer's original never-reapply behavior. A line layer
+     * passes [joinLayer], its dashed-join twin ([DashedJoinLayers]), re-added whenever missing.
      */
     private inline fun <reified L : Layer> updateTrackLayer(
         style: Style,
@@ -454,7 +449,7 @@ object TrackRenderer {
         addFresh: () -> Unit,
         buildLayer: () -> L,
         props: LineProps? = null,
-        applyProps: (L) -> Unit = {},
+        noinline joinLayer: (() -> LineLayer)? = null,
     ) {
         val source = style.getSourceAs<GeoJsonSource>(sourceId)
         if (source == null) {
@@ -466,52 +461,33 @@ object TrackRenderer {
             return
         }
         source.setGeoJson(geoJson())
-        val layer = style.getLayerAs<L>(layerId)
-        if (layer == null) {
+        val joinLayerId = DashedJoinLayers.idOf(layerId)
+        if (style.getLayerAs<L>(layerId) == null) {
+            style.removeLayer(joinLayerId)
             addAnchored(style, buildLayer(), aboveRoads)
             if (props != null) lastAppliedLineProps[sourceId] = props
         } else if (props != null && lastAppliedLineProps[sourceId] != props) {
-            applyProps(layer)
+            style.getLayer(layerId)?.setProperties(*linePaint(props.colorHex, props.widthDp, props.opacity))
+            style.getLayer(joinLayerId)?.setProperties(*linePaint(props.colorHex, props.widthDp, props.opacity))
             lastAppliedLineProps[sourceId] = props
         }
+        if (joinLayer != null && style.getLayer(joinLayerId) == null) addAnchored(style, joinLayer(), aboveRoads)
     }
 
-    private fun tripFeatureCollection(points: List<TrackPoint>): FeatureCollection {
-        val geometry = multiLineStringOf(points) ?: return FeatureCollection.fromFeatures(emptyList())
-        return FeatureCollection.fromFeature(Feature.fromGeometry(geometry))
-    }
+    private fun tripFeatureCollection(points: List<TrackPoint>): FeatureCollection = FeatureCollection.fromFeatures(tripFeaturesOf(points))
 
-    private fun overlayFeatureCollection(tracksByTrip: Map<Long, List<TrackPoint>>): FeatureCollection {
-        val features =
-            tracksByTrip.mapNotNull { (tripId, points) ->
-                multiLineStringOf(points)?.let { geometry ->
-                    Feature.fromGeometry(geometry).also { it.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
-                }
-            }
-        return FeatureCollection.fromFeatures(features)
-    }
+    private fun overlayFeatureCollection(tracksByTrip: Map<Long, List<TrackPoint>>): FeatureCollection =
+        tripsFeatureCollection(tracksByTrip) { feature, tripId -> feature.addNumberProperty(TRIP_ID_PROPERTY, tripId) }
+
+    /** Colour, width and opacity of a line layer, shared by its solid and dashed-join layers. */
+    private fun linePaint(
+        colorHex: String,
+        widthDp: Float,
+        opacity: Float,
+    ): Array<PropertyValue<*>> = arrayOf(lineColor(colorHex), lineWidth(widthDp), lineOpacity(opacity))
 
     private fun heatmapFeatureCollection(allPoints: List<TrackPoint>): FeatureCollection =
         FeatureCollection.fromFeatures(allPoints.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
-
-    /** Groups consecutive same-`segment` points into their own LineString; segments with <2 points are dropped. */
-    private fun multiLineStringOf(points: List<TrackPoint>): MultiLineString? {
-        if (points.size < 2) return null
-        val lineStrings = mutableListOf<LineString>()
-        var currentSegment = points.first().segment
-        var buffer = mutableListOf(points.first())
-        for (p in points.drop(1)) {
-            if (p.segment != currentSegment) {
-                if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
-                buffer = mutableListOf(p)
-                currentSegment = p.segment
-            } else {
-                buffer.add(p)
-            }
-        }
-        if (buffer.size >= 2) lineStrings += LineString.fromLngLats(buffer.map { Point.fromLngLat(it.lon, it.lat) })
-        return if (lineStrings.isEmpty()) null else MultiLineString.fromLineStrings(lineStrings)
-    }
 
     /**
      * Inserts [layer] either at the very top of the style (above roads, buildings and labels — the
@@ -575,7 +551,16 @@ internal fun Layer.kind(): LayerAnchor.Kind =
  * its private version. [TrackPointEntity.ts]/[TrackPointEntity.speedMps]/[TrackPointEntity.altitude]
  * are only consumed by SPEED/ALTITUDE modes and 3D coloring — see [TrackRenderer.TrackPoint]'s own doc.
  */
-fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint = TrackRenderer.TrackPoint(lat, lon, segment, ts, speedMps, altitude)
+fun TrackPointEntity.toTrackPoint(): TrackRenderer.TrackPoint =
+    TrackRenderer.TrackPoint(
+        lat,
+        lon,
+        segment,
+        ts,
+        speedMps,
+        altitude,
+        bearingDeg,
+    )
 
 /** [List] counterpart of [toTrackPoint], mapping every point in order. */
 fun List<TrackPointEntity>.toTrackPoints(): List<TrackRenderer.TrackPoint> = map { it.toTrackPoint() }

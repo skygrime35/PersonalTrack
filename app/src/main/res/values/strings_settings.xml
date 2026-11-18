@@ -32,6 +32,10 @@
     <string name="settings_ultra_precision_desc">Heavy battery use.</string>
     <string name="settings_hint_ultra_precision_on">Ultra precision enabled</string>
     <string name="settings_hint_ultra_precision_off">Ultra precision disabled</string>
+    <string name="settings_restore_recommended_label">Restore recommended settings</string>
+    <string name="settings_restore_recommended_title">Restore recommended settings?</string>
+    <string name="settings_restore_recommended_body">This sets the GPS interval to %1$d s, auto-pause on and ultra precision off. It also applies to a recording in progress.</string>
+    <string name="settings_hint_recommended_restored">Recommended settings restored</string>
     <string name="settings_battery_optimization_label">Battery optimization</string>
     <string name="settings_battery_optimization_exempted">Exempted ✓</string>
     <string name="settings_battery_optimization_not_exempted">Not exempted — the system may kill recording in the background.</string>
@@ -42,6 +46,8 @@
     <string name="settings_customize_title">Customize</string>
     <string name="settings_tracks_over_roads_label">Tracks on top</string>
     <string name="settings_hillshade_label">Hillshade</string>
+    <string name="settings_smoothed_tracks_label">Smoothed tracks</string>
+    <string name="settings_smoothed_tracks_desc">Display tracks through the Kalman smoother. Off shows the raw GPS points. Raw data is always kept; switch any time.</string>
     <string name="settings_direction_display_label">Direction of travel</string>
     <string name="settings_direction_display_off">Off</string>
     <string name="settings_direction_display_chevrons">Chevrons</string>
@@ -60,6 +66,8 @@
     <string name="settings_hint_tracks_on_top_off">Tracks on top disabled</string>
     <string name="settings_hint_hillshade_on">Hillshade enabled</string>
     <string name="settings_hint_hillshade_off">Hillshade disabled</string>
+    <string name="settings_hint_smoothed_tracks_on">Smoothed tracks enabled</string>
+    <string name="settings_hint_smoothed_tracks_off">Smoothed tracks disabled</string>
     <string name="settings_hint_hints_on">Hints enabled</string>
     <string name="settings_hint_hints_off">Hints disabled</string>
     <string name="settings_section_backup">Backup</string>

@@ -1,6 +1,7 @@
 package com.personaltrack.ui.history
 
 import android.app.Application
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personaltrack.data.db.PersonalTrackDatabase
@@ -8,56 +9,55 @@ import com.personaltrack.data.db.TrackPointEntity
 import com.personaltrack.data.db.TripEntity
 import com.personaltrack.data.db.TripState
 import com.personaltrack.data.settings.SettingsRepository
-import kotlinx.coroutines.DelicateCoroutinesApi
+import com.personaltrack.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
  * Exercises [HistoryViewModel]'s delegation to [com.personaltrack.data.trips.TripOperations] —
  * rename/delete/split/crop — plus the refusal messages it pushes through [HistoryViewModel.events].
- * [UnconfinedTestDispatcher] as the Main dispatcher lets the `withContext(Dispatchers.IO)` inside
+ * [kotlinx.coroutines.test.UnconfinedTestDispatcher] as the Main dispatcher lets the `withContext(Dispatchers.IO)` inside
  * each call resume its continuation (and any onDone callback) on the real IO thread that finished
  * the work, so a [CountDownLatch] on that callback is enough to synchronize — no Robolectric main
  * looper idling needed.
  */
-@OptIn(DelicateCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HistoryViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    /** Off-Main collectors, as `GlobalScope` gave them, but cancelled and awaited at test end. */
+    private val background = main.scope(Dispatchers.Default)
+
     private lateinit var db: PersonalTrackDatabase
+    private lateinit var settings: SettingsRepository
     private lateinit var viewModel: HistoryViewModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         val application = ApplicationProvider.getApplicationContext<Application>()
         db =
             Room.inMemoryDatabaseBuilder(application, PersonalTrackDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        viewModel = HistoryViewModel(application, db.tripDao(), db.waypointDao(), SettingsRepository(application))
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
-        Dispatchers.resetMain()
+        main.closeAtEnd(db::close)
+        settings = SettingsRepository(application)
+        viewModel = main.register(HistoryViewModel(application, db.tripDao(), db.waypointDao(), settings))
     }
 
     /**
@@ -140,7 +140,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -202,7 +202,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -242,7 +242,7 @@ class HistoryViewModelTest {
         runBlocking {
             val tripId = seedTrip()
             val job =
-                GlobalScope.launch {
+                background.launch {
                     message = viewModel.events.first()
                     eventLatch.countDown()
                 }
@@ -313,7 +313,7 @@ class HistoryViewModelTest {
     fun `activeTrip emits the RECORDING trip and null when completed`() {
         // stateIn(WhileSubscribed) only starts collecting the DAO flow once someone subscribes —
         // keep a collector alive for the whole test so `.value` reflects the DB in real time.
-        val job = GlobalScope.launch { viewModel.activeTrip.collect {} }
+        val job = background.launch { viewModel.activeTrip.collect {} }
         runBlocking {
             assertNull(viewModel.activeTrip.value)
 
@@ -328,6 +328,79 @@ class HistoryViewModelTest {
             assertNull(viewModel.activeTrip.value)
         }
         job.cancel()
+    }
+
+    /** A track that zig-zags either side of a straight line, so smoothing has something to remove. */
+    private suspend fun seedZigzagTrip(): Long {
+        val tripId = db.tripDao().insertTrip(TripEntity(name = "Zigzag", startTs = 0L))
+        db.tripDao().insertPoints(
+            (0 until 8).map { index ->
+                TrackPointEntity(
+                    tripId = tripId,
+                    ts = index * 5_000L,
+                    lat = 45.0 + index * 0.0005,
+                    lon = 5.0 + if (index % 2 == 0) 0.0002 else -0.0002,
+                    accuracyMeters = 10f,
+                )
+            },
+        )
+        return tripId
+    }
+
+    /**
+     * The read side's contract: what a screen collects is presented, and flipping the setting
+     * reaches a flow that is already being collected — no navigation, no reload. The ViewModel's
+     * default [com.personaltrack.stats.TrackPresenter] carries no geoid, so only the geometry side
+     * shows here; the elevation side is [com.personaltrack.stats.TrackPresenterTest]'s job.
+     */
+    @Test
+    fun `observePoints presents the stored track and re-emits when the smoothing toggle flips`() {
+        val emissions = CopyOnWriteArrayList<List<TrackPointEntity>>()
+        runBlocking {
+            val tripId = seedZigzagTrip()
+            val raw = db.tripDao().getPoints(tripId)
+            settings.setSmoothedTracksEnabled(true)
+
+            val job = background.launch { viewModel.observePoints(tripId).collect { emissions.add(it) } }
+            try {
+                awaitCondition { emissions.lastOrNull()?.let { it.size == raw.size && it != raw } == true }
+                val smoothed = emissions.last()
+                assertEquals(raw.map { it.id }, smoothed.map { it.id })
+                assertEquals(raw.map { it.ts }, smoothed.map { it.ts })
+                val rawSpread = raw.maxOf { it.lon } - raw.minOf { it.lon }
+                val smoothedSpread = smoothed.maxOf { it.lon } - smoothed.minOf { it.lon }
+                assertTrue("smoothing must flatten the zig-zag", smoothedSpread < rawSpread * 0.9)
+
+                settings.setSmoothedTracksEnabled(false)
+                awaitCondition { emissions.last() == raw }
+                assertEquals(raw, emissions.last())
+            } finally {
+                job.cancel()
+            }
+        }
+    }
+
+    /** An export carries what was recorded: the smoothing toggle is a display preference only. */
+    @Test
+    fun `exportGpx writes the recorded geometry even with smoothing on`() {
+        val messages = CopyOnWriteArrayList<String>()
+        val file = File.createTempFile("export", ".gpx")
+        runBlocking {
+            val tripId = seedZigzagTrip()
+            val raw = db.tripDao().getPoints(tripId)
+            settings.setSmoothedTracksEnabled(true)
+
+            val job = background.launch { viewModel.events.collect { messages.add(it) } }
+            try {
+                viewModel.exportGpx(tripId, Uri.fromFile(file))
+                awaitCondition { messages.isNotEmpty() }
+                val gpx = file.readText()
+                raw.forEach { point -> assertTrue(gpx.contains("<trkpt lat=\"${point.lat}\" lon=\"${point.lon}\"")) }
+            } finally {
+                job.cancel()
+                file.delete()
+            }
+        }
     }
 
     private suspend fun awaitCondition(

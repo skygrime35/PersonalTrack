@@ -23,40 +23,26 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.personaltrack.core.UnitSystem
 import com.personaltrack.data.AppContainer
 import com.personaltrack.data.settings.AppLocale
 import com.personaltrack.data.settings.ThemeMode
+import com.personaltrack.ui.common.InterruptedRecordingDialog
 import com.personaltrack.ui.common.LocalMapMenuLabels
 import com.personaltrack.ui.common.LocalUnitSystem
-import com.personaltrack.ui.history.HistoryScreen
-import com.personaltrack.ui.map.GlobalMapScreen
-import com.personaltrack.ui.offline.OfflineMapsScreen
-import com.personaltrack.ui.record.RecordScreen
-import com.personaltrack.ui.settings.CustomizeScreen
-import com.personaltrack.ui.settings.SettingsScreen
-import com.personaltrack.ui.stats.StatsScreen
 import com.personaltrack.ui.theme.PersonalTrackTheme
+import kotlinx.coroutines.launch
 import android.graphics.Color as AndroidColor
 
 class MainActivity : ComponentActivity() {
@@ -72,6 +58,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
         val container = (application as PersonalTrackApp).container
+        container.warmUpTrackPresenter()
         setContent {
             val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val unitSystem by container.settings.unitSystem.collectAsStateWithLifecycle(initialValue = UnitSystem.METRIC)
@@ -140,7 +127,7 @@ enum class Destination(
 fun Destination.routeFor(tripId: Long?): String = "${route.substringBefore("?")}?tripId=${tripId ?: -1L}"
 
 /** Destinations reached only via Settings (no bottom-bar item of their own) that still highlight it. */
-private val SETTINGS_TAB_DESTINATIONS =
+internal val SETTINGS_TAB_DESTINATIONS =
     listOf(Destination.OfflineMaps, Destination.Stats, Destination.History, Destination.Customize)
 
 @Composable
@@ -148,6 +135,18 @@ fun AppShell(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val notice by container.settings.interruptedRecording.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
+    notice?.let { pending ->
+        InterruptedRecordingDialog(
+            pending,
+            onOpenSetup = {
+                scope.launch { container.settings.setInterruptedRecording(null) }
+                navController.openTab(Destination.Settings.route)
+            },
+            onDismiss = { scope.launch { container.settings.setInterruptedRecording(null) } },
+        )
+    }
 
     Scaffold(
         // Top status-bar inset is left to each destination's own top bar (or, for full-bleed map
@@ -156,103 +155,9 @@ fun AppShell(container: AppContainer) {
         // status-bar height below the top of the screen.
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
         bottomBar = {
-            NavigationBar {
-                Destination.entries.filter { it.inBottomBar }.forEach { dest ->
-                    NavigationBarItem(
-                        selected =
-                            currentDestination?.hierarchy?.any { it.route == dest.route } == true ||
-                                (
-                                    dest == Destination.Settings &&
-                                        SETTINGS_TAB_DESTINATIONS.any { other ->
-                                            currentDestination?.route?.substringBefore("?") ==
-                                                other.route.substringBefore("?")
-                                        }
-                                ),
-                        onClick = {
-                            navController.navigate(dest.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        // contentDescription null: the label below carries the name; duplicating it
-                        // on the icon makes TalkBack announce each destination twice ("Map, Map").
-                        icon = { Icon(dest.icon, contentDescription = null) },
-                        label = { Text(stringResource(dest.labelRes)) },
-                    )
-                }
-            }
+            AppBottomBar(navController, currentDestination)
         },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Destination.Record.route,
-            modifier = Modifier.padding(padding),
-        ) {
-            composable(Destination.Record.route) {
-                RecordScreen(
-                    container,
-                    onOpenStats = { tripId -> navController.navigate(Destination.Stats.routeFor(tripId)) { launchSingleTop = true } },
-                )
-            }
-            composable(Destination.History.route) {
-                HistoryScreen(
-                    container,
-                    onOpenRecord = {
-                        navController.navigate(Destination.Record.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(Destination.Map.route) {
-                GlobalMapScreen(
-                    container,
-                    onOpenStats = { tripId -> navController.navigate(Destination.Stats.routeFor(tripId)) { launchSingleTop = true } },
-                )
-            }
-            composable(
-                Destination.Stats.route,
-                arguments =
-                    listOf(
-                        navArgument("tripId") {
-                            type = NavType.LongType
-                            defaultValue = -1L
-                        },
-                    ),
-            ) { backStackEntry ->
-                val tripId = backStackEntry.arguments?.getLong("tripId")?.takeIf { it != -1L }
-                StatsScreen(
-                    container,
-                    tripId = tripId,
-                    onOpenRecord = {
-                        navController.navigate(Destination.Record.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(Destination.OfflineMaps.route) {
-                OfflineMapsScreen(container, onBack = { navController.popBackStack() })
-            }
-            composable(Destination.Customize.route) {
-                CustomizeScreen(container, onBack = { navController.popBackStack() })
-            }
-            composable(Destination.Settings.route) {
-                SettingsScreen(
-                    container,
-                    onOpenOfflineMaps = { navController.navigate(Destination.OfflineMaps.route) { launchSingleTop = true } },
-                    onOpenHistory = { navController.navigate(Destination.History.route) { launchSingleTop = true } },
-                    onOpenStats = { navController.navigate(Destination.Stats.routeFor(null)) { launchSingleTop = true } },
-                    onOpenCustomize = { navController.navigate(Destination.Customize.route) { launchSingleTop = true } },
-                )
-            }
-        }
+        AppNavHost(navController, container, Modifier.padding(padding))
     }
 }

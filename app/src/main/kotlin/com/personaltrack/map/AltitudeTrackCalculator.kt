@@ -14,30 +14,43 @@ object AltitudeTrackCalculator {
         val toLat: Double,
         val toLon: Double,
         val altitudeM: Double,
+        /** The pair is a long `segment` break, drawn dashed ([DashedJoins]). */
+        val dashedJoin: Boolean = false,
+        /** The curve's vertices between the two ends ([TrackCurves.between]), drawn in the same colour:
+         *  empty for a straight pair. */
+        val via: List<TrackRenderer.TrackPoint> = emptyList(),
     )
 
     /**
-     * Builds altitude segments for every trip in [tracksByTrip]. A pair's value is the average of
+     * Builds altitude segments for every trip in [tracksByTrip], one per consecutive pair, a `segment`
+     * break included so the trip draws continuous (see `continuousLineOf` in TrackGeometry.kt). A pair's value is the average of
      * its two endpoints' altitudes when both are known, the single known altitude when only one
      * is, and the pair is skipped entirely when neither endpoint carries one — unlike
-     * [SpeedTrackCalculator], no timestamp is required. Applies [SpeedTrackCalculator.PAIR_THRESHOLD]
-     * thinning (shared with SPEED mode, via [TrackThinning.buildThinnedSegments]) across the combined
-     * set when the raw pair count would exceed it.
+     * [SpeedTrackCalculator], no timestamp is required. Bounded by SPEED mode's
+     * [SpeedTrackCalculator.PAIR_THRESHOLD] across the combined set ([ColoredRuns.bounded], runs
+     * within [ALTITUDE_BAND_METERS] at first).
      */
     fun altitudeSegments(
         tracksByTrip: Map<Long, List<TrackRenderer.TrackPoint>>,
         pairThreshold: Int = SpeedTrackCalculator.PAIR_THRESHOLD,
-    ): List<AltitudeSegment> = TrackThinning.buildThinnedSegments(tracksByTrip, pairThreshold, ::segmentsForTrip)
+    ): List<AltitudeSegment> =
+        ColoredRuns.bounded(tracksByTrip.values.map(::pairsForTrip), pairThreshold, ALTITUDE_BAND_METERS).map {
+            AltitudeSegment(it.fromLat, it.fromLon, it.toLat, it.toLon, it.value, it.dashed, it.via)
+        }
 
-    private fun segmentsForTrip(points: List<TrackRenderer.TrackPoint>): List<AltitudeSegment> {
+    /** Initial altitude band of a merged run past the pair cap ([ColoredRuns]). */
+    const val ALTITUDE_BAND_METERS = 1.0
+
+    private fun pairsForTrip(points: List<TrackRenderer.TrackPoint>): List<ColoredPair> {
         if (points.size < 2) return emptyList()
-        val result = mutableListOf<AltitudeSegment>()
+        val result = mutableListOf<ColoredPair>()
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val curr = points[i]
-            if (prev.segment != curr.segment) continue
             val altitude = pairAltitude(prev.altitude, curr.altitude) ?: continue
-            result += AltitudeSegment(prev.lat, prev.lon, curr.lat, curr.lon, altitude)
+            val dashed = DashedJoins.isDashed(prev, curr)
+            val via = if (dashed) emptyList() else TrackCurves.between(prev, curr)
+            result += ColoredPair(prev.lat, prev.lon, curr.lat, curr.lon, altitude, dashed, via)
         }
         return result
     }

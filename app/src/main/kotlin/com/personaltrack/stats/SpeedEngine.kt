@@ -46,11 +46,12 @@ object SpeedEngine {
      * otherwise derived from the gap to the previous point of the *same* trip and segment (a segment
      * change means an auto-pause or GPS gap, so it never yields a fake sprint). Filters GPS noise:
      * gaps under [MIN_SAMPLE_DT_SECONDS] and speeds above [MAX_PLAUSIBLE_SPEED_MPS] are dropped.
+     * Returns the raw samples per trip id, in time order.
      */
-    private fun plausibleSpeedSamples(points: List<TrackPointEntity>): List<Pair<Long, Double>> {
-        val samples = mutableListOf<Pair<Long, Double>>()
-        for ((tripId, tripPoints) in points.groupBy { it.tripId }) {
+    internal fun plausibleSpeedSamples(points: List<TrackPointEntity>): Map<Long, List<Double>> =
+        points.groupBy { it.tripId }.mapValues { (_, tripPoints) ->
             val sorted = tripPoints.sortedBy { it.ts }
+            val samples = ArrayList<Double>(sorted.size)
             for (i in sorted.indices) {
                 val curr = sorted[i]
                 val speed =
@@ -60,11 +61,18 @@ object SpeedEngine {
                     } else {
                         rawSpeedIfPlausible(curr.speedMps)
                     }
-                if (speed != null) samples += tripId to speed
+                if (speed != null) samples += speed
             }
+            samples
         }
-        return samples
-    }
+
+    /**
+     * Robust peak of one trip's time-ordered [samples]: the maximum of the median over every sliding
+     * window of [TOP_SPEED_WINDOW] consecutive samples. Since 0.21 every fused fix is stored, so a
+     * single Doppler glitch (a 60 m/s reading in a 10 m/s drive, still under the plausibility cap)
+     * would otherwise set the record. The rule lives in [RobustSpeedPeak], shared with the live path.
+     */
+    internal fun robustPeak(samples: List<Double>): Double = RobustSpeedPeak().apply { samples.forEach(::accept) }.value
 
     /**
      * A single plausible speed sample between two consecutive fixes of the same trip/segment: the
@@ -90,10 +98,10 @@ object SpeedEngine {
         return (distance / dtSeconds).takeIf { it <= MAX_PLAUSIBLE_SPEED_MPS }
     }
 
-    private fun rawSpeedIfPlausible(speedMps: Float?): Double? = speedMps?.toDouble()?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
+    internal fun rawSpeedIfPlausible(speedMps: Float?): Double? = speedMps?.toDouble()?.takeIf { it in 0.0..MAX_PLAUSIBLE_SPEED_MPS }
 
-    /** Highest plausible speed observed across [points], filtered for GPS noise. 0.0 when none. */
-    fun topSpeedMps(points: List<TrackPointEntity>): Double = plausibleSpeedSamples(points).maxOfOrNull { it.second } ?: 0.0
+    /** Highest sustained plausible speed across [points] (see [robustPeak]), filtered for GPS noise. 0.0 when none. */
+    fun topSpeedMps(points: List<TrackPointEntity>): Double = plausibleSpeedSamples(points).values.maxOfOrNull { robustPeak(it) } ?: 0.0
 
     /**
      * Fastest trip by average moving speed (see [MIN_FASTEST_TRIP_DISTANCE_METERS]), or null if none
@@ -118,7 +126,7 @@ object SpeedEngine {
 
         val fastest = fastestTrip(trips)
 
-        val topSample = plausibleSpeedSamples(points).maxByOrNull { it.second }
+        val topSample = plausibleSpeedSamples(points).mapValues { robustPeak(it.value) }.maxByOrNull { it.value }
         val topSpeedTripDate =
             topSample?.let { (tripId, _) ->
                 trips.find { it.id == tripId }?.let { Instant.ofEpochMilli(it.startTs).atZone(zone).toLocalDate() }
@@ -128,7 +136,7 @@ object SpeedEngine {
             globalAvgMovingSpeedMps = globalAvgMovingSpeedMps(trips),
             fastestTrip = fastest,
             fastestTripAvgSpeedMps = fastest?.let { avgMovingSpeedMps(it) } ?: 0.0,
-            topSpeedMps = topSample?.second ?: 0.0,
+            topSpeedMps = topSample?.value ?: 0.0,
             topSpeedDate = topSpeedTripDate,
         )
     }

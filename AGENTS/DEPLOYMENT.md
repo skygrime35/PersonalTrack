@@ -46,13 +46,17 @@ never deploys. The same guardrail scripts run locally through pre-commit
    regenerates the page from `deploy/preprod/index.html` and writes `version.json`. No commit.
 5. **Test on the phone**, for real, with the preprod app installed next to production. This is
    the project's only end-to-end coverage — see § 6.
-6. **Promote**: follow `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`, then merge `develop` into `main`
-   with `--no-ff` and push `main`. **Do not tag by hand** — step 7 does it.
-7. **Deploy production**: `bash scripts/deploy.sh prod`. It refuses unless `main` is clean, equal
-   to `origin/main`, and contains `develop`; then it builds, publishes, keeps the previous APK
-   and `version.json` as `.rollback`, and **creates and pushes the annotated tag `vX.Y.Z`** read
-   from `app/build.gradle.kts`.
-8. **Verify**, then remove the worktree: `git worktree remove ../PersonalTrack-<task>`.
+6. **Promote**: follow `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`, then, in a dedicated release
+   worktree on `main` (`git worktree add ../PersonalTrack-release main`; the main checkout stays
+   on `develop` and never switches branch), merge `develop` with `--no-ff` and push `main`.
+   **Do not tag by hand** — step 7 does it.
+7. **Deploy production**: `bash scripts/deploy.sh prod`, from the release worktree. It refuses
+   unless the checkout is on `main`, clean, equal to `origin/main`, contains `develop` and holds
+   `keystore.properties` (gitignored: symlinked from the main checkout, checklist step 7); then it
+   builds, publishes, keeps the previous APK and `version.json` as `.rollback`, and **creates and
+   pushes the annotated tag `vX.Y.Z`** read from `app/build.gradle.kts`.
+8. **Verify**, then remove the release worktree and the task worktree
+   (`git worktree remove ../PersonalTrack-release`, `git worktree remove ../PersonalTrack-<task>`).
 
 ## 3. Scripts
 
@@ -81,10 +85,12 @@ scripts/deploy.sh rollback [--dry-run]
   matching `origin/develop` (`--allow-unpushed` to skip). Builds
   `./gradlew assemblePreprod -PgitSha=<short HEAD sha>`, verifies the APK is signed, then
   publishes `personaltrack-preprod.apk`, `index.html` (rendered from `deploy/preprod/index.html`),
-  `qr.png` and `version.json` into `/srv/personaltrack/preprod/public/`. Never commits, tags or
-  pushes.
-- `prod` — requires branch `main`, a clean tree, HEAD matching `origin/main` (`--allow-unpushed`
-  to skip), and `develop` being an ancestor of HEAD (`main` only ever receives merges). The tag
+  `qr.png` (`deploy/preprod/qr.png`) and `version.json` into `/srv/personaltrack/preprod/public/`.
+  Never commits, tags or pushes.
+- `prod` — requires branch `main` (run from the release worktree, the main checkout never
+  switches branch), `keystore.properties` at the checkout root (else the APK would be unsigned), a
+  clean tree, HEAD matching `origin/main` (`--allow-unpushed` to skip), and `develop` being an
+  ancestor of HEAD (`main` only ever receives merges). The tag
   `vX.Y.Z` — `X.Y.Z` read from `app/build.gradle.kts` — must either not exist yet or already
   point at HEAD; a tag pointing anywhere else means the version was not bumped, and the deploy is
   refused. Builds `./gradlew assembleRelease -PgitSha=<short HEAD sha>`, copies the served
@@ -108,7 +114,8 @@ scripts/deploy.sh rollback [--dry-run]
 `bump.sh` makes exactly one commit and never pushes; `deploy.sh` never commits, and pushes only
 the production tag.
 
-`qr.png` is a single shared image, `deploy/prod/qr.png`, copied into **both** public directories.
+`qr.png` is per environment: `deploy/preprod/qr.png` and `deploy/prod/qr.png` (two distinct
+images), each copied into its own environment's public directory.
 
 ### `version.json`
 
@@ -159,11 +166,14 @@ scoped to PersonalTrack; nothing else on this host is ever touched.
   containers.
 
 **Host traps already met** (records in `AGENTS/errors/tooling/`): the `ubuntu` crontab runs
-`/home/ubuntu/clean_disk.sh` every 30 minutes and wipes `~/.gradle/caches` and
-`~/.gradle/wrapper/dists` even while a build runs, so start long Gradle runs right after a
-`:00`/`:30` tick; and `dl.google.com` answers 404 over IPv6, so SDK reinstalls must force IPv4
-(`curl -4`, `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true`). The SDK lives in
-`/home/ubuntu/android-sdk` (`local.properties`, gitignored, must exist in every worktree).
+`/home/ubuntu/clean_disk.sh` every 30 minutes; it deletes `~/.gradle/caches` only when no
+Gradle or Kotlin daemon is running (`pgrep GradleDaemon|GradleWrapperMain|KotlinCompileDaemon`)
+and never touches `~/.gradle/wrapper/dists` (fixed 2026-09-02), so a build is no longer cut
+mid-run, but the first build after an idle purge re-downloads its dependencies. And
+`dl.google.com` answers 404 over IPv6, so SDK reinstalls must force IPv4 (`curl -4`,
+`JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true`). The SDK lives in `/home/ubuntu/android-sdk`,
+found through `ANDROID_HOME` (exported in `~/.bashrc`) or a gitignored `local.properties`; a
+worktree builds without the latter.
 
 ## 5. Rollback, and what it cannot undo
 

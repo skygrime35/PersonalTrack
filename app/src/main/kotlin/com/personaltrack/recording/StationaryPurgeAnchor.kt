@@ -1,32 +1,41 @@
 package com.personaltrack.recording
 
+import com.personaltrack.core.Geo
 import com.personaltrack.data.db.TrackPointEntity
+import com.personaltrack.stats.smoothing.RobustTrackSmoother
+import com.personaltrack.stats.smoothing.SmoothedTotals
 
 /**
- * Independent backstop for `RecordingService.cleanUpStationaryJitter`'s retroactive DELETE, protecting
- * real, already-persisted movement from a purge anchor that [AutoPauseDetector] itself failed to keep
- * in sync with. [AutoPauseDetector.forceAnchor] closes the most common gap (a fix that starts a brand
- * new segment), but this function is what actually stands between a bug in that reasoning — or in
- * [AutoPauseDetector]'s own drift/Doppler heuristics for a fix that does NOT start a new segment (see
- * [AutoPauseDetector.forceAnchor]'s doc) — and deleting a whole segment of genuine, physically-plausible
- * movement that [TrackPointProcessor] already accepted and stored.
+ * Where `RecordingService.cleanUpStationaryJitter`'s retroactive DELETE may start once auto-pause
+ * engages: everything stored after the returned timestamp is deleted. Two independent protections
+ * stand between [AutoPauseDetector]'s anchor and real, stored movement.
  *
- * The rule is intentionally conservative rather than clever: [TrackPointProcessor] is the sole
- * authority on what is real, stored movement, and this function has no independent way to tell, from
- * persisted points alone, exactly where within the CURRENT segment real movement ends and trailing
- * jitter begins — that boundary is precisely what [detectorAnchorTs] is supposed to supply. So: if
- * [detectorAnchorTs] falls at or after the current segment's first point, trust it completely (the
- * common, correctly-tracked case — jitter still gets purged promptly). If it falls BEFORE the current
- * segment even starts — whether because [AutoPauseDetector]'s anchor genuinely never caught up with a
- * new segment, or because more of the trip was recorded after this purge was triggered but before it
- * actually ran — the entire current segment is left untouched rather than guessing which of its points
- * are "real". A few stray jitter points surviving is a far cheaper mistake than deleting real distance.
+ * 1. **Current segment.** [AutoPauseDetector]'s anchor can lag behind the stored trip (its drift and
+ *    Doppler heuristics are coarser than any stored point, and a Doppler median full of near-zero
+ *    readings from before a hole can veto its resume). If the anchor falls before the current
+ *    segment even starts, nothing in that segment is deleted rather than guessing which of its
+ *    points are real: a few stray jitter points surviving is far cheaper than deleting real distance.
+ * 2. **Smoothed motion.** Since 0.21 every fix is stored, so the points after the anchor include
+ *    whatever was really travelled before the stop: up to two fixes at a walk (the Doppler resume
+ *    streak), up to about 20 s at a slow walk (the drift band), or a whole movement burst the
+ *    Doppler veto hid. The boundary therefore never falls before the last point the smoothed geometry
+ *    reached moving (at [SmoothedTotals.MOVING_SPEED_MPS] or more): only the trailing stationary run
+ *    is purged. A stop's zero-velocity update keeps its smoothed jitter well under that speed, so the
+ *    jitter still goes.
+ * 3. **A segment that never left its start** ([isJitterOnly], since 2026-10-21). Protection 2 fails where
+ *    the smoothed line follows the jitter: indoors the fused provider reads exactly 0 m/s under a
+ *    0.1-rounded speed accuracy of about 2.4 m/s, so the zero-velocity update is weak, and the positions
+ *    jumping 15-20 m read as motion (owner trip 2026-10-21: a recording started at home kept 23 fixes,
+ *    27.5 m and 41 s of moving time). When the anchor is the current segment's first point, no later point
+ *    left the anchor's drift band and no Doppler reading was confidently over the resume speed, nothing in
+ *    the segment ever moved: the purge goes back to the anchor. Only at a segment's start: elsewhere the
+ *    anchor is a point the walker arrived at, and the same test ate 2-3 m of real approach at real arrivals.
  */
 object StationaryPurgeAnchor {
     /**
-     * [points] must already be ordered by ts (every `TripDao` query already returns them that way) and
-     * must be read fresh, immediately before the DELETE it guards — not any earlier snapshot — so the
-     * "current segment" it reasons about reflects whatever [TrackPointProcessor] has committed by then.
+     * [points] must be ordered by ts (every `TripDao` query already returns them that way) and read
+     * fresh, immediately before the DELETE it guards, so the "current segment" and the smoothed motion
+     * reflect whatever [TrackPointProcessor] has committed by then.
      */
     fun computeSafeAfterTs(
         points: List<TrackPointEntity>,
@@ -34,8 +43,60 @@ object StationaryPurgeAnchor {
     ): Long {
         val currentSegment = points.lastOrNull()?.segment ?: return detectorAnchorTs
         val currentSegmentPoints = points.filter { it.segment == currentSegment }
-        val firstTsOfCurrentSegment = currentSegmentPoints.first().ts
-        if (detectorAnchorTs < firstTsOfCurrentSegment) return currentSegmentPoints.last().ts
-        return detectorAnchorTs
+        if (detectorAnchorTs < currentSegmentPoints.first().ts) return currentSegmentPoints.last().ts
+        if (currentSegmentPoints.first().ts == detectorAnchorTs && isJitterOnly(currentSegmentPoints)) return detectorAnchorTs
+        return lastMovingTs(points, detectorAnchorTs) ?: detectorAnchorTs
+    }
+
+    /**
+     * Every point after the segment's first (the anchor) lies within the anchor's drift band (the detector's
+     * ambiguous band, twice the adaptive radius of [AutoPauseDetector], from that point's own accuracy) and
+     * reads no confident Doppler motion: a speed over [AutoPauseDetector.DOPPLER_RESUME_MPS] and over its own
+     * speed accuracy.
+     */
+    private fun isJitterOnly(segmentPoints: List<TrackPointEntity>): Boolean {
+        val anchor = segmentPoints.first()
+        return segmentPoints.drop(1).all { point ->
+            val radius =
+                maxOf(
+                    AutoPauseDetector.DEFAULT_DRIFT_THRESHOLD_METERS,
+                    AutoPauseDetector.ADAPTIVE_ACCURACY_MULTIPLIER * (point.accuracyMeters?.toDouble() ?: 0.0),
+                )
+            val band = AutoPauseDetector.AMBIGUOUS_BAND_MULTIPLIER * radius
+            val withinBand = Geo.haversineMeters(anchor.lat, anchor.lon, point.lat, point.lon) < band
+            val speed = point.speedMps
+            val confidentMotion =
+                speed != null && speed > AutoPauseDetector.DOPPLER_RESUME_MPS && speed > (point.speedAccuracyMps ?: 0f)
+            withinBand && !confidentMotion
+        }
+    }
+
+    /**
+     * Timestamp of the last point after [afterTs] that the smoothed geometry reached moving
+     * ([SmoothedTotals.movedOver] over the pair ending at it), if any. The pair entering the window
+     * counts too: a walk up to the first point after the anchor keeps that point.
+     */
+    private fun lastMovingTs(
+        points: List<TrackPointEntity>,
+        afterTs: Long,
+    ): Long? {
+        val first = points.indexOfFirst { it.ts > afterTs }
+        if (first < 0) return null
+        val from = maxOf(first - 1, 0)
+        val track = RobustTrackSmoother.smoothTail(points, from)
+        for (i in points.size - 1 downTo from + 1) {
+            val k = i - from
+            val distance =
+                SmoothedTotals.pairDistanceMeters(
+                    points[i - 1],
+                    track.lat[k - 1],
+                    track.lon[k - 1],
+                    points[i],
+                    track.lat[k],
+                    track.lon[k],
+                )
+            if (SmoothedTotals.movedOver(distance, points[i].ts - points[i - 1].ts)) return points[i].ts
+        }
+        return null
     }
 }

@@ -11,8 +11,11 @@ import com.personaltrack.data.backup.BackupManager
 import com.personaltrack.data.backup.RestoreError
 import com.personaltrack.data.backup.RestoreResult
 import com.personaltrack.data.settings.DirectionDisplay
+import com.personaltrack.data.settings.RecommendedTrackingSettings
 import com.personaltrack.data.settings.SettingsRepository
+import com.personaltrack.data.settings.SetupStepId
 import com.personaltrack.data.settings.ThemeMode
+import com.personaltrack.fieldlab.RandomSettingsMode
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -42,6 +45,8 @@ sealed interface SettingsEvent {
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val backupManager: BackupManager,
+    /** The preprod random settings mode, null in every other build. */
+    private val randomSettings: RandomSettingsMode? = null,
 ) : ViewModel() {
     val intervalSeconds =
         settingsRepository.intervalSeconds.stateIn(
@@ -65,6 +70,10 @@ class SettingsViewModel(
 
     val ultraPrecisionEnabled =
         settingsRepository.ultraPrecisionEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    /** Backs the Settings > Map "Smoothed tracks" switch — mirrors [SettingsRepository.smoothedTracksEnabled]. */
+    val smoothedTracksEnabled =
+        settingsRepository.smoothedTracksEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     val directionDisplay =
         settingsRepository.directionDisplay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DirectionDisplay.OFF)
@@ -91,6 +100,10 @@ class SettingsViewModel(
     val mapMenuLabels =
         settingsRepository.mapMenuLabels.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
+    /** Backs the setup checklist's manual "Mark as done" toggles — mirrors [SettingsRepository.setupManualDone]. */
+    val setupManualDone =
+        settingsRepository.setupManualDone.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -101,6 +114,17 @@ class SettingsViewModel(
 
     fun setAutoPauseEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
+    }
+
+    /**
+     * Writes [RecommendedTrackingSettings] in one edit, exactly as changing the three settings by hand (a recording in
+     * progress follows). Preprod: the random mode is switched off first, or it would overwrite them at its next change.
+     */
+    fun restoreRecommendedTrackingSettings() {
+        viewModelScope.launch {
+            randomSettings?.setEnabled(false)
+            settingsRepository.setRecordingSettings(RecommendedTrackingSettings.settings)
+        }
     }
 
     fun setTracesAboveRoads(above: Boolean) {
@@ -117,6 +141,10 @@ class SettingsViewModel(
 
     fun setUltraPrecisionEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setUltraPrecisionEnabled(enabled) }
+    }
+
+    fun setSmoothedTracksEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setSmoothedTracksEnabled(enabled) }
     }
 
     fun setDirectionDisplay(mode: DirectionDisplay) {
@@ -141,6 +169,13 @@ class SettingsViewModel(
 
     fun setMapMenuLabels(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setMapMenuLabels(enabled) }
+    }
+
+    fun setSetupStepDone(
+        id: SetupStepId,
+        done: Boolean,
+    ) {
+        viewModelScope.launch { settingsRepository.setSetupStepDone(id, done) }
     }
 
     fun exportBackup(out: OutputStream) {
@@ -173,7 +208,11 @@ class SettingsViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    SettingsViewModel(container.settings, BackupManager(context.applicationContext, container.database)) as T
+                    SettingsViewModel(
+                        container.settings,
+                        BackupManager(context.applicationContext, container.database),
+                        container.fieldLab?.random,
+                    ) as T
             }
     }
 }

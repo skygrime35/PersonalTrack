@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -22,6 +23,12 @@ import kotlinx.coroutines.launch
 class RecordingControllerImpl(
     private val context: Context,
     private val tripDao: TripDao,
+    /** Wait before the eager orphan recovery: lets a `START_STICKY` restart's service come up first and
+     *  keep its trip (see [ORPHAN_RECOVERY_GRACE_MILLIS]). Tests pass 0. */
+    orphanRecoveryGraceMillis: Long = ORPHAN_RECOVERY_GRACE_MILLIS,
+    /** Called with the trip id and its last stored point's time once orphan recovery finalized a trip that was
+     *  recording (never on a clean stop): the app records the "interrupted recording" notice there. */
+    private val onOrphanFinalized: suspend (tripId: Long, lastPointTs: Long) -> Unit = { _, _ -> },
 ) : RecordingController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -33,8 +40,18 @@ class RecordingControllerImpl(
      *  before inserting any trip of its own, rather than racing an arbitrary IO-dispatcher delay. */
     internal val orphanRecoveryJob: Job
 
+    /** The orphan recovery runs once per process, the first of the delayed launch below, [startInternal]
+     *  and [resumeInternal]: a RECORDING trip can only be orphaned by an earlier process, and a later run
+     *  could finalize a trip this process just started before its service came up. Guarded by
+     *  [ActiveTripLock]. */
+    private var recoveryPending = true
+
     init {
-        orphanRecoveryJob = scope.launch { recoverOrphanTripIfAny() }
+        orphanRecoveryJob =
+            scope.launch {
+                delay(orphanRecoveryGraceMillis)
+                recoverOrphanTripIfAny()
+            }
     }
 
     override fun start() {
@@ -51,30 +68,40 @@ class RecordingControllerImpl(
 
     /**
      * A trip left RECORDING with no service to write into it (crash or reboot, no boot receiver
-     * declared on purpose) is finalized from whatever points made it to disk. See recording/README
-     * notes in the wave report for the accepted race with a STICKY service restart.
+     * declared on purpose) is finalized from whatever points made it to disk. Skipped when a
+     * [RecordingService] is alive in this process: that is a `START_STICKY` restart, which adopts and
+     * continues the trip (see [ActiveTripLock] for why the two can never both act on it).
      */
-    internal suspend fun recoverOrphanTripIfAny() {
+    internal suspend fun recoverOrphanTripIfAny() = ActiveTripLock.withLock { recoverOrphanLocked() }
+
+    private suspend fun recoverOrphanLocked() {
+        if (!recoveryPending) return
+        recoveryPending = false
+        if (ActiveTripLock.serviceAlive) return
         val active = tripDao.getActiveTrip() ?: return
-        // Cold start: this runs once from the constructor, before any RecordingService has run in this
-        // process, so PendingWrites.lastInsert is at its fresh default (null) -- nothing in flight to
-        // wait for. Joined anyway for symmetry with stopInternal below and because it is a correct
-        // no-op either way (see PendingWrites' own doc).
-        PendingWrites.lastInsert?.join()
-        finalizeTrip(active)
+        completeTrip(active.id)
+        val finalized = tripDao.getTrip(active.id) ?: return
+        runCatching { onOrphanFinalized(active.id, finalized.endTs ?: finalized.startTs) }
     }
 
     internal suspend fun startInternal() {
-        if (tripDao.getActiveTrip() != null) return
-        val now = System.currentTimeMillis()
-        val tripId = tripDao.insertTrip(TripEntity(startTs = now, state = TripState.RECORDING))
-        RecordingState.snapshot.value =
-            RecordingSnapshot(
-                status = RecordingStatus.RECORDING,
-                tripId = tripId,
-                startedAtTs = now,
-            )
-        context.startForegroundService(Intent(context, RecordingService::class.java))
+        val started =
+            ActiveTripLock.withLock {
+                // A start inside the recovery's grace period at a cold start finalizes the orphan now
+                // instead of being refused by it.
+                recoverOrphanLocked()
+                if (tripDao.getActiveTrip() != null) return@withLock false
+                val now = System.currentTimeMillis()
+                val tripId = tripDao.insertTrip(TripEntity(startTs = now, state = TripState.RECORDING))
+                RecordingState.snapshot.value =
+                    RecordingSnapshot(
+                        status = RecordingStatus.RECORDING,
+                        tripId = tripId,
+                        startedAtTs = now,
+                    )
+                true
+            }
+        if (started) context.startForegroundService(Intent(context, RecordingService::class.java))
     }
 
     /**
@@ -86,8 +113,14 @@ class RecordingControllerImpl(
      * the displayed duration counts only the new session, not the trip's full history.
      */
     internal suspend fun resumeInternal(tripId: Long) {
-        if (tripDao.getActiveTrip() != null) return
-        val trip = tripDao.getTrip(tripId) ?: return
+        val resumed = ActiveTripLock.withLock { reopenLocked(tripId) }
+        if (resumed) context.startForegroundService(Intent(context, RecordingService::class.java))
+    }
+
+    private suspend fun reopenLocked(tripId: Long): Boolean {
+        recoverOrphanLocked()
+        if (tripDao.getActiveTrip() != null) return false
+        val trip = tripDao.getTrip(tripId) ?: return false
         tripDao.updateTrip(trip.copy(state = TripState.RECORDING, endTs = null))
         RecordingState.snapshot.value =
             RecordingSnapshot(
@@ -102,39 +135,45 @@ class RecordingControllerImpl(
                 // adopts the trip and re-seeds TrackPointProcessor from its persisted points.
                 topSpeedMps = 0.0,
                 // Consumed by RecordingService.beginRecording: forces a segment break on the next
-                // accepted fix, since the provider often replays one near-identical to the old
-                // session's last point, which would otherwise mask the resume gap (see
-                // TrackPointProcessor.pendingSegmentBreak's doc).
+                // stored fix, since a resume within the time-gap threshold would otherwise continue
+                // the old session's segment (see TrackPointProcessor.seed's forceSegmentBreakOnNextFix).
                 resumed = true,
             )
-        context.startForegroundService(Intent(context, RecordingService::class.java))
+        return true
     }
 
     internal suspend fun stopInternal() {
-        val tripId = RecordingState.snapshot.value.tripId ?: tripDao.getActiveTrip()?.id
-        val active = tripId?.let { tripDao.getTrip(it) }
-        if (active != null) {
-            // Wait out whatever point insert RecordingService still has in flight before reading points
-            // back for finalizeTrip: without this, a fix mid-insert when Stop is pressed can land in
-            // the DB after the trip is already finalized, silently missing from distanceMeters/endTs
-            // (and, downstream, from StatsViewModel's completed-trip cache). See PendingWrites' own doc.
-            PendingWrites.lastInsert?.join()
-            finalizeTrip(active)
+        // Under the lock so a service adopting the trip during a restart either publishes its snapshot
+        // before this reset or sees the trip COMPLETED and stops (ActiveTripLock.runIfStillRecording).
+        ActiveTripLock.withLock {
+            val tripId = RecordingState.snapshot.value.tripId ?: tripDao.getActiveTrip()?.id
+            if (tripId != null) {
+                // Wait out whatever point insert RecordingService still has in flight before reading points
+                // back: without this, a fix mid-insert when Stop is pressed would be refused once the trip
+                // is COMPLETED and silently missing from distanceMeters/endTs. See PendingWrites' own doc.
+                PendingWrites.lastInsert?.join()
+                completeTrip(tripId)
+            }
+            RecordingState.snapshot.value = RecordingSnapshot()
         }
-        RecordingState.snapshot.value = RecordingSnapshot()
         context.stopService(Intent(context, RecordingService::class.java))
     }
 
-    private suspend fun finalizeTrip(trip: TripEntity) {
-        val points = tripDao.getPoints(trip.id)
-        val result = TripFinalizer.finalize(trip.startTs, points)
-        tripDao.updateTrip(
-            trip.copy(
-                endTs = result.endTs,
-                distanceMeters = result.distanceMeters,
-                movingTimeMillis = result.movingTimeMillis,
-                state = TripState.COMPLETED,
-            ),
-        )
+    /** No-op unless [tripId] is still RECORDING (see [TripDao.completeRecordingTrip]). */
+    private suspend fun completeTrip(tripId: Long) {
+        tripDao.completeRecordingTrip(tripId) { trip, points ->
+            val result = TripFinalizer.finalize(trip.startTs, points)
+            trip.copy(endTs = result.endTs, distanceMeters = result.distanceMeters, movingTimeMillis = result.movingTimeMillis)
+        }
+    }
+
+    companion object {
+        /** Longer than the gap between `Application.onCreate` and the restarted service's `onCreate` in the
+         *  same process (milliseconds; the service is created right after the application binds), with a
+         *  wide margin for a device under the memory pressure that killed the process. Its only cost: a
+         *  genuine orphan stays RECORDING that long after a cold start, unless the user starts or resumes
+         *  first, which recovers it at once. If the service still comes up later, the recovery wins and
+         *  the service stops: the session ends, safely. */
+        const val ORPHAN_RECOVERY_GRACE_MILLIS = 10_000L
     }
 }

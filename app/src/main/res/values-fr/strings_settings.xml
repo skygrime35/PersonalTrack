@@ -28,6 +28,10 @@
     <string name="settings_ultra_precision_desc">Consommation de batterie élevée.</string>
     <string name="settings_hint_ultra_precision_on">Précision ultra activée</string>
     <string name="settings_hint_ultra_precision_off">Précision ultra désactivée</string>
+    <string name="settings_restore_recommended_label">Rétablir les réglages recommandés</string>
+    <string name="settings_restore_recommended_title">Rétablir les réglages recommandés ?</string>
+    <string name="settings_restore_recommended_body">L\'intervalle GPS passera à %1$d s, la pause automatique sera activée et la précision ultra désactivée. S\'applique aussi à un enregistrement en cours.</string>
+    <string name="settings_hint_recommended_restored">Réglages recommandés rétablis</string>
     <string name="settings_battery_optimization_label">Optimisation de la batterie</string>
     <string name="settings_battery_optimization_exempted">Exemptée ✓</string>
     <string name="settings_battery_optimization_not_exempted">Non exemptée — le système peut interrompre l\'enregistrement en arrière-plan.</string>
@@ -38,6 +42,8 @@
     <string name="settings_customize_title">Personnalisation</string>
     <string name="settings_tracks_over_roads_label">Traces au premier plan</string>
     <string name="settings_hillshade_label">Ombrage du relief</string>
+    <string name="settings_smoothed_tracks_label">Traces lissées</string>
+    <string name="settings_smoothed_tracks_desc">Affiche les traces via le lisseur de Kalman. Désactivé, affiche les points GPS bruts. Les données brutes sont toujours conservées ; changez d\'avis à tout moment.</string>
     <string name="settings_direction_display_label">Sens de parcours</string>
     <string name="settings_direction_display_off">Désactivé</string>
     <string name="settings_direction_display_chevrons">Chevrons</string>
@@ -56,6 +62,8 @@
     <string name="settings_hint_tracks_on_top_off">Traces au premier plan désactivées</string>
     <string name="settings_hint_hillshade_on">Ombrage du relief activé</string>
     <string name="settings_hint_hillshade_off">Ombrage du relief désactivé</string>
+    <string name="settings_hint_smoothed_tracks_on">Traces lissées activées</string>
+    <string name="settings_hint_smoothed_tracks_off">Traces lissées désactivées</string>
     <string name="settings_hint_hints_on">Astuces activées</string>
     <string name="settings_hint_hints_off">Astuces désactivées</string>
     <string name="settings_section_backup">Sauvegarde</string>

@@ -16,8 +16,8 @@ android {
         applicationId = "com.personaltrack"
         minSdk = 29
         targetSdk = 35
-        versionCode = 61
-        versionName = "0.18.0"
+        versionCode = 93
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keeps the APK's packaged resources to the languages the app actually ships (see
         // res/xml/locales_config.xml and data/settings/AppLocale.kt) instead of every locale a
@@ -26,6 +26,9 @@ android {
         // Short commit SHA baked in by scripts/deploy.sh (-PgitSha=...); "unknown" for local/IDE
         // builds that don't pass it. Not surfaced in the UI — for crash triage / support only.
         buildConfigField("String", "GIT_SHA", "\"${(project.findProperty("gitSha") as String?) ?: "unknown"}\"")
+        // Preprod-only field instrumentation (random settings mode, field log, field export; ADR 0007). A
+        // compile-time constant: false here, so release and debug never run it and R8 strips it from release.
+        buildConfigField("boolean", "FIELD_LAB", "false")
     }
 
     signingConfigs {
@@ -57,6 +60,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".preprod"
             versionNameSuffix = "-preprod"
+            buildConfigField("boolean", "FIELD_LAB", "true")
             matchingFallbacks += listOf("release")
             if (rootProject.file("keystore.properties").exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -85,6 +89,18 @@ android {
     }
     lint {
         error += setOf("MissingTranslation", "ExtraTranslation")
+    }
+}
+
+// GNSS bench (scripts/eval/run_bench.sh) and owner-trip replay (scripts/eval/run_owner_trip.sh): forwards -Pbench.* and
+// -Powner.* to the unit-test JVM as system properties. Without them BenchRunnerTest and OwnerTripReplayTest skip
+// themselves, so testDebugUnitTest stays offline, fast and free of private data.
+tasks.withType<Test>().configureEach {
+    val benchProperties = project.properties.filterKeys { it.startsWith("bench.") || it.startsWith("owner.") }
+    benchProperties.forEach { (key, value) -> systemProperty(key, value.toString()) }
+    if (benchProperties.isNotEmpty()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
     }
 }
 

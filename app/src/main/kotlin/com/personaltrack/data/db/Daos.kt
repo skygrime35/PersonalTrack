@@ -55,29 +55,88 @@ interface TripDao {
     @Insert
     suspend fun insertPoints(points: List<TrackPointEntity>)
 
+    /** The recorder's only write path for a fix: inserts [point] only while its trip is still RECORDING,
+     *  checked in the same transaction, so a trip finalized meanwhile (user stop, orphan recovery) never
+     *  receives a point its stored totals did not count. False when refused. */
+    @Transaction
+    suspend fun insertPointIfRecording(point: TrackPointEntity): Boolean {
+        if (getTrip(point.tripId)?.state != TripState.RECORDING) return false
+        insertPoint(point)
+        return true
+    }
+
+    /** Finalizes trip [id] in one transaction with the point read [finalize] derives it from, and only
+     *  while it is still RECORDING: a point insert lands either before (counted) or after (refused by
+     *  [insertPointIfRecording]), never in between. False when the trip is absent or already COMPLETED. */
+    @Transaction
+    suspend fun completeRecordingTrip(
+        id: Long,
+        finalize: (TripEntity, List<TrackPointEntity>) -> TripEntity,
+    ): Boolean {
+        val trip = getTrip(id)?.takeIf { it.state == TripState.RECORDING } ?: return false
+        updateTrip(finalize(trip, getPoints(id)).copy(state = TripState.COMPLETED))
+        return true
+    }
+
+    /** The recorder's only retroactive purge: deletes the points of [tripId] after [afterTs] only while the
+     *  trip is still RECORDING, checked in the same transaction as the delete, so a trip finalized meanwhile
+     *  (user stop, orphan recovery) keeps the points its stored totals were computed from. False when refused. */
+    @Transaction
+    suspend fun purgePointsAfterIfRecording(
+        tripId: Long,
+        afterTs: Long,
+    ): Boolean {
+        if (getTrip(tripId)?.state != TripState.RECORDING) return false
+        deletePointsAfter(tripId, afterTs)
+        return true
+    }
+
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY ts ASC")
     suspend fun getPoints(tripId: Long): List<TrackPointEntity>
 
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY ts ASC")
     fun observePoints(tripId: Long): Flow<List<TrackPointEntity>>
 
-    @Query("SELECT * FROM track_points ORDER BY ts ASC")
-    suspend fun getAllPoints(): List<TrackPointEntity>
-
     /** Most recent fix across every trip — backs [com.personaltrack.ui.map.GlobalMapViewModel.lastKnownTrackPoint]'s
-     *  "center on me" fallback with a single indexed lookup instead of [getAllPoints] plus an in-memory `maxByOrNull`. */
+     *  "center on me" fallback with a single indexed lookup instead of reading every point. */
     @Query("SELECT * FROM track_points ORDER BY ts DESC LIMIT 1")
     suspend fun getLastPoint(): TrackPointEntity?
 
-    @Query("SELECT * FROM track_points WHERE ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
-    suspend fun getPointsBetween(
+    /** Points of an explicit set of trips (the merge preview). */
+    @Query("SELECT * FROM track_points WHERE tripId IN (:tripIds) ORDER BY ts ASC")
+    suspend fun getPointsForTrips(tripIds: Set<Long>): List<TrackPointEntity>
+
+    /** Every trip with stored points, as a [TripSpan], oldest first: the global map's "all time" load. */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpans(): List<TripSpan>
+
+    /** [getTripSpans] restricted to the points between [fromTs] and [toTs]: a trip crossing a bound is cut there. */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "WHERE ts BETWEEN :fromTs AND :toTs GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpansBetween(
+        fromTs: Long,
+        toTs: Long,
+    ): List<TripSpan>
+
+    /** [getTripSpans] restricted to [tripIds] (the global map's trip selection). */
+    @Query(
+        "SELECT tripId, COUNT(*) AS count, MIN(ts) AS firstTs, MAX(ts) AS lastTs FROM track_points " +
+            "WHERE tripId IN (:tripIds) GROUP BY tripId ORDER BY firstTs, tripId",
+    )
+    suspend fun getTripSpansOf(tripIds: Set<Long>): List<TripSpan>
+
+    /** One trip's points between two timestamps, both included: a [TripSpan]'s points. */
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId AND ts BETWEEN :fromTs AND :toTs ORDER BY ts ASC")
+    suspend fun getPointsOfTripBetween(
+        tripId: Long,
         fromTs: Long,
         toTs: Long,
     ): List<TrackPointEntity>
-
-    /** Backs [TripDisplayFilter.Selection] (must-have #8): points for an explicit set of trips, chosen by the user. */
-    @Query("SELECT * FROM track_points WHERE tripId IN (:tripIds) ORDER BY ts ASC")
-    suspend fun getPointsForTrips(tripIds: Set<Long>): List<TrackPointEntity>
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId")
     suspend fun deletePointsOfTrip(tripId: Long)

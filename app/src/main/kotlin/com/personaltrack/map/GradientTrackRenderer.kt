@@ -23,7 +23,8 @@ import kotlin.math.roundToLong
 import android.graphics.Color as AndroidColor
 
 /**
- * Generic "per-segment gradient" renderer: draws one mini-LineString per consecutive point pair,
+ * Generic "per-segment gradient" renderer: draws one mini-LineString per consecutive point pair (its
+ * curve vertices included when the pair bends, see [TrackCurves.between]),
  * colored by a single numeric property via a cooked-in `interpolate(linear, get(propertyKey), ...)`
  * ramp. Extracted from the original SPEED-only renderer so the hard-won tuning below (tolerance,
  * buffer, maxzoom, coordinate rounding) lives at exactly one place, shared by every gradient mode
@@ -90,6 +91,10 @@ object GradientTrackRenderer {
         val toLat: Double,
         val toLon: Double,
         val value: Double,
+        /** Drawn by the dashed-join twin layer instead ([DashedJoinLayers]). */
+        val dashedJoin: Boolean = false,
+        /** Vertices between the two ends when the pair is drawn as a curve ([TrackCurves.between]). */
+        val via: List<TrackRenderer.TrackPoint> = emptyList(),
     )
 
     /**
@@ -114,6 +119,7 @@ object GradientTrackRenderer {
         style: Style,
         spec: Spec,
     ) {
+        style.removeLayer(DashedJoinLayers.idOf(spec.layerId))
         style.removeLayer(spec.layerId)
         style.removeSource(spec.sourceId)
     }
@@ -140,8 +146,10 @@ object GradientTrackRenderer {
                 lineWidth(LINE_WIDTH_DP),
                 lineCap(LINE_CAP_ROUND),
                 lineJoin(LINE_JOIN_ROUND),
-            )
+            ).withFilter(DashedJoinLayers.solidFilter())
         TrackRenderer.addAnchored(style, layer, aboveRoads)
+        val join = DashedJoinLayers.twin(spec.layerId, spec.sourceId, lineColor(colorExpression(spec)), lineWidth(LINE_WIDTH_DP))
+        TrackRenderer.addAnchored(style, join, aboveRoads)
     }
 
     private fun featureCollection(
@@ -150,14 +158,19 @@ object GradientTrackRenderer {
     ): FeatureCollection {
         val features =
             segments.map { segment ->
+                val (fromLon, fromLat) = round6(segment.fromLon) to round6(segment.fromLat)
+                val (toLon, toLat) = round6(segment.toLon) to round6(segment.toLat)
                 val line =
-                    LineString.fromLngLats(
-                        listOf(
-                            Point.fromLngLat(round6(segment.fromLon), round6(segment.fromLat)),
-                            Point.fromLngLat(round6(segment.toLon), round6(segment.toLat)),
-                        ),
-                    )
-                Feature.fromGeometry(line).also { it.addNumberProperty(spec.propertyKey, segment.value) }
+                    if (segment.dashedJoin) {
+                        DashedJoins.dashesOf(fromLon, fromLat, toLon, toLat)
+                    } else {
+                        val inner = segment.via.map { Point.fromLngLat(round6(it.lon), round6(it.lat)) }
+                        LineString.fromLngLats(listOf(Point.fromLngLat(fromLon, fromLat)) + inner + Point.fromLngLat(toLon, toLat))
+                    }
+                Feature.fromGeometry(line).also {
+                    it.addNumberProperty(spec.propertyKey, segment.value)
+                    it.addBooleanProperty(DashedJoins.PROPERTY, segment.dashedJoin)
+                }
             }
         return FeatureCollection.fromFeatures(features)
     }

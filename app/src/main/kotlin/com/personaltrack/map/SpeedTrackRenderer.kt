@@ -38,7 +38,7 @@ object SpeedTrackRenderer {
     }
 
     private fun SpeedTrackCalculator.SpeedSegment.toGradientSegment() =
-        GradientTrackRenderer.Segment(fromLat = fromLat, fromLon = fromLon, toLat = toLat, toLon = toLon, value = speedMps)
+        GradientTrackRenderer.Segment(fromLat, fromLon, toLat, toLon, speedMps, dashedJoin, via)
 
     /**
      * Builds the SPEED [GradientTrackRenderer.Spec], its stops mapped from [SpeedColorScale.STOPS]

@@ -22,6 +22,7 @@ import com.personaltrack.data.settings.MapMode
 import com.personaltrack.data.settings.SettingsRepository
 import com.personaltrack.data.trips.TripNaming
 import com.personaltrack.data.trips.TripOperations
+import com.personaltrack.stats.TrackPresenter
 import com.personaltrack.ui.common.nextMapMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,6 +53,10 @@ class HistoryViewModel(
     private val tripDao: TripDao,
     private val waypointDao: WaypointDao,
     private val settings: SettingsRepository,
+    /** Read-side presentation of stored points (see [TrackPresenter]). Defaults to a presenter with no
+     *  geoid so a unit test can build this ViewModel without the Android-backed grid; production
+     *  wiring comes from [AppContainer.trackPresenter] via [factory]. */
+    private val presenter: TrackPresenter = TrackPresenter(),
 ) : AndroidViewModel(application) {
     private val operations = TripOperations(tripDao, waypointDao, application)
     private val gpxImporter = GpxImporter(tripDao)
@@ -87,7 +95,16 @@ class HistoryViewModel(
 
     fun observeTrip(tripId: Long) = tripDao.observeTrip(tripId)
 
-    fun observePoints(tripId: Long): Flow<List<TrackPointEntity>> = tripDao.observePoints(tripId)
+    /**
+     * [TripDetailScreen]'s points, presented (see [TrackPresenter]) rather than raw: this is the one
+     * place a stored trip is drawn full-resolution, so the smoothing toggle has to reach it, and
+     * combining the two flows is what makes flipping the toggle re-emit without leaving the screen.
+     * Crop/split still work off this list: presentation never touches `ts` or `segment`.
+     */
+    fun observePoints(tripId: Long): Flow<List<TrackPointEntity>> =
+        combine(tripDao.observePoints(tripId), settings.smoothedTracksEnabled) { points, smoothed ->
+            presenter.present(points, smoothed)
+        }.flowOn(Dispatchers.Default)
 
     fun observeWaypoints(tripId: Long): Flow<List<WaypointEntity>> = waypointDao.observeForTrip(tripId)
 
@@ -168,7 +185,10 @@ class HistoryViewModel(
                     if (trips.size < 2) {
                         null
                     } else {
-                        val points = tripDao.getPointsForTrips(trips.map { it.id }.toSet()).groupBy { it.tripId }
+                        // presentByTrip, not present: this list mixes several trips and each must be
+                        // smoothed on its own (see [TrackPresenter.presentByTrip]).
+                        val raw = tripDao.getPointsForTrips(trips.map { it.id }.toSet())
+                        val points = presenter.presentByTrip(raw, settings.smoothedTracksEnabled.first()).groupBy { it.tripId }
                         MergePreview(trips, points)
                     }
                 }
@@ -273,7 +293,10 @@ class HistoryViewModel(
         uri: Uri,
     ): String {
         val trip = tripDao.getTrip(tripId) ?: return getString(R.string.history_export_missing_trip)
-        val points = tripDao.getPoints(tripId)
+        // The recorded geometry, never the smoothed one (an export carries what was measured, whatever
+        // the display toggle says), with <ele> as a height above mean sea level, which is what every
+        // other tool reading the file expects.
+        val points = presenter.mslCorrected(tripDao.getPoints(tripId))
         val waypoints = waypointDao.getForTrip(tripId)
         return try {
             val opened =
@@ -300,7 +323,7 @@ class HistoryViewModel(
         ) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                HistoryViewModel(application, container.tripDao, container.waypointDao, container.settings) as T
+                HistoryViewModel(application, container.tripDao, container.waypointDao, container.settings, container.trackPresenter) as T
         }
     }
 }
