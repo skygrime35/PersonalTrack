@@ -38,7 +38,7 @@ git diff main..develop -- 'app/build.gradle.kts' 'gradle/libs.versions.toml' 'gr
 git diff main..develop -- 'app/src/main/AndroidManifest.xml'
 
 # Deploy pipeline
-git diff main..develop --stat -- 'scripts/**' 'deploy/**' '.github/workflows/**'
+git diff main..develop --stat -- 'scripts/**' '.github/workflows/**'
 ```
 
 Read every changed file under `app/schemas/com.personaltrack.data.db.PersonalTrackDatabase/` and
@@ -70,7 +70,7 @@ Mandatory when the diff touches `app/schemas/` or the Room code. Cheap enough to
 
 Only meaningful if step 1 flagged a schema change; skip explicitly otherwise.
 
-- [ ] Install the preprod app (`personaltrack-preprod.apk`, `applicationId
+- [ ] Install the preprod app (`personaltrack-preprod-X.Y.Z.apk` from the pre-release, `applicationId
       com.personaltrack.preprod`) — it sits **beside** production and never touches its database.
 - [ ] Restore the backup from step 2 into the preprod app through the in-app restore.
 - [ ] Confirm the app starts (the migration runs at first database access, not at install) and
@@ -81,15 +81,17 @@ Only meaningful if step 1 flagged a schema change; skip explicitly otherwise.
 A crash here is the whole point of the exercise. Fix on `develop`, redeploy preprod, restart at
 step 3 with a fresh restore — never with the database the failed migration already touched.
 
-## Step 4 — Confirm preproduction actually serves `develop`
+## Step 4 — Confirm the preprod pre-release is `develop`
 
 ```bash
-git rev-parse --short develop
-curl -fsS -u '<user>:<pass>' https://preprod-personaltrack.51-178-48-244.nip.io/version.json
+git rev-parse develop
+gh release list --limit 5
+gh release view v<X.Y.Z>-preprod.<versionCode> --json targetCommitish,isPrerelease,assets
 ```
 
-- [ ] The `sha` field matches the short SHA of `develop`. If not, the preprod page is stale:
-      `bash scripts/deploy.sh preprod` and check again.
+- [ ] `targetCommitish` equals the SHA of `develop` and `isPrerelease` is `true`. If not, the
+      pre-release is stale: `bash scripts/deploy.sh preprod` (after a `scripts/bump.sh` or a
+      `gh release delete <tag> --cleanup-tag`, as `AGENTS/DEPLOYMENT.md` § 7 says) and check again.
 - [ ] The build served is the one that was installed and used on the phone in step 3 — not a
       later commit that nobody tried.
 
@@ -160,20 +162,22 @@ From the release worktree (its first Gradle build is cold, so expect a longer ru
 
 ```bash
 cd /home/ubuntu/projects/PersonalTrack-release
-bash scripts/deploy.sh prod --dry-run     # read what it will do (runs git fetch, nothing else)
+bash scripts/deploy.sh prod --dry-run     # read what it will do (git fetch and read-only gh queries)
 bash scripts/deploy.sh prod
 ```
 
 The script refuses unless the checkout is on `main`, clean, equal to `origin/main`, contains
 `develop` and holds `keystore.properties`, and unless the tag `vX.Y.Z` is either absent or already
-on HEAD. It keeps the previous APK and `version.json` as `.rollback`, and pushes the tag at the
-end.
+on HEAD, and the GitHub release `vX.Y.Z` is absent. It pushes the tag, then publishes the
+GitHub Release (latest) with the APK and its `.sha256`. This step is public and permanent: go/no-go
+is decided before it.
 
 ## Step 9 — Post-deployment verification
 
-- [ ] `curl -fsS -u '<user>:<pass>' https://personaltrack.51-178-48-244.nip.io/version.json` →
-      `sha` = `git rev-parse --short main`, `version` = `X.Y.Z`, `env` = `prod`.
-- [ ] The page downloads the APK and the QR code points at it.
+- [ ] `gh release view vX.Y.Z --json tagName,isLatest,isPrerelease,targetCommitish,assets` →
+      `isLatest` true, `isPrerelease` false, `targetCommitish` = `git rev-parse main`, the assets
+      `personaltrack-X.Y.Z.apk` and its `.sha256`; the notes are the CHANGELOG section.
+- [ ] Download the APK from the Releases page and `sha256sum -c` it against the `.sha256` asset.
 - [ ] Install it on the phone over the existing production app. It starts, the existing history is
       intact, trip and point counts match what step 3 predicted.
 - [ ] Record one short trip end to end from the tile.
@@ -183,9 +187,10 @@ end.
 
 ## Step 10 — If something breaks
 
-- **Bad page or bad APK, nothing installed yet**: `bash scripts/deploy.sh rollback`.
-- **Bad APK already installed, no migration involved**: reinstall the previous version from the
-  `.rollback` file, or from the previous tag rebuilt locally.
+- **Bad release, nothing installed yet**: `bash scripts/deploy.sh rollback` (marks the previous
+  release latest, demotes the bad one to a pre-release).
+- **Bad APK already installed, no migration involved**: reinstall the previous version from its
+  release asset.
 - **Bad APK already installed, migration applied**: the schema on the phone has moved. Downgrading
   will fail or crash. Restore the step 2 backup into a clean install, then fix forward on
   `develop`. This is the scenario steps 2 and 3 exist to prevent.
@@ -194,7 +199,7 @@ end.
 
 ## Links
 
-- `AGENTS/DEPLOYMENT.md` — pipeline detail, host, scripts, `version.json`, rollback limits
+- `AGENTS/DEPLOYMENT.md` — pipeline detail, GitHub Releases, scripts, rollback limits
 - `AGENTS/adr/0004-develop-main-preprod-flow.md` — why this flow exists
 - `AGENTS/COMMANDS.md` — full command reference
 - `AGENTS/errors/README.md` — fixed-error registry

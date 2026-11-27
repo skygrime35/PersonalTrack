@@ -10,7 +10,7 @@
 | `AGENTS.md` (root) | Always — behaviour, guardrails, conventions, branches, vital commands |
 | `AGENTS/ARCHITECTURE.md` | This file — packages, build variants, data flow, offline maps, 3D, accepted UX limitations |
 | `AGENTS/COMMANDS.md` | You need the exact command: Gradle, scripts, pre-commit, containers, git |
-| `AGENTS/DEPLOYMENT.md` | Touching the pipeline, the host, `deploy/**`, or installing preprod on the phone |
+| `AGENTS/DEPLOYMENT.md` | Touching the pipeline, the GitHub Releases, or installing preprod on the phone |
 | `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md` | Promoting `develop` to `main` — every time, in full |
 | `AGENTS/GLOSSARY.md` | Naming anything, or meeting an unfamiliar domain term |
 | `AGENTS/errors/README.md` | Before debugging (search it) and after fixing (write the record) |
@@ -89,7 +89,7 @@ export archives), `RecordingProbe.create` (the recording service's hooks; `Recor
 
 `BuildConfig.GIT_SHA` carries the short commit SHA, injected by `scripts/deploy.sh` through
 `-PgitSha=...` and defaulting to `"unknown"` for local and IDE builds. It is not surfaced in the
-UI — it exists for crash triage, and it is what `version.json` reports.
+UI — it exists for crash triage, and it is what the release notes of a pre-release quote.
 
 **`preprod` is what makes the pipeline safe**: a different `applicationId` means Android treats
 it as a separate app, so it installs *beside* production with its own empty database. A preprod

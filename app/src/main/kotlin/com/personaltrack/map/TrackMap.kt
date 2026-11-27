@@ -46,10 +46,10 @@ private const val SHOVE_MAX_ANGLE_DEGREES = 45f
  * fix (0.5.0): switching base-map mode reloads the style far more often than a rare theme flip
  * used to, which is what turned this from a latent race into a routine crash.
  *
- * On-map attribution is off: OSM/ODbL (and Mapzen/Tilezen terrain, and — SATELLITE mode — Esri)
- * credit is centralized in Settings > About instead — an owner's-choice for this personal,
- * non-distributed app; see AGENTS.md before reusing this composable in a context that ships to
- * other users.
+ * On-map attribution is on: MapLibre's compact "i" button lists the credits each loaded source declares
+ * (OpenFreeMap/OpenMapTiles/OSM from the OpenFreeMap styles, Esri in SATELLITE, Géoplateforme in IGN,
+ * Mapzen/Tilezen when the hillshade source is added), so the text follows the active style and mode. The
+ * MapLibre logo stays off. Settings > About repeats the full credits.
  *
  * Two-finger tilt/rotate stay available on every map; the 3D toggle only drives hillshade +
  * default camera pitch (TERRAIN mode adds the same hillshade at a flat camera — see call sites).
@@ -89,7 +89,7 @@ fun TrackMap(
     DisposableEffect(styleUrl) {
         onStyleLoading()
         mapView.getMapAsync { map ->
-            map.uiSettings.isAttributionEnabled = false
+            map.uiSettings.isAttributionEnabled = true
             map.uiSettings.isLogoEnabled = false
             map.gesturesManager.shoveGestureDetector.maxShoveAngle = SHOVE_MAX_ANGLE_DEGREES
             map.setStyle(styleUrl) { style ->

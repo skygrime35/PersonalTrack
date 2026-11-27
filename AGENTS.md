@@ -216,8 +216,7 @@ vocabulary: `AGENTS/GLOSSARY.md`.
   telemetry, no accounts, no cloud sync of any kind.
 - **Never commit secrets**: `release.keystore`, `keystore.properties`, `.keystore-pass.txt`,
   `local.properties` are gitignored and must stay out of git. The release keystore signs both the
-  `release` and `preprod` variants and never leaves the host. Sole owner-decided exception: the
-  download pages' basic-auth credentials live in `README.md` (private repo, single user).
+  `release` and `preprod` variants and never leaves the host. The repository is public: no credential of any kind in a tracked file.
 - **Do not raise Gradle memory settings** in `gradle.properties`. This project builds on a shared
   11 GB host running other live services; the frugal values are deliberate.
 - **Never modify or push `main` directly.** Work lands on `develop` through a worktree branch;
@@ -245,9 +244,10 @@ vocabulary: `AGENTS/GLOSSARY.md`.
 - **Bash CWD**: the working directory persists between calls — prefix every command with the
   absolute path of the project or worktree.
 - **Docs are updated in the same commit as the code that obsoletes them.**
-- OSM/ODbL and Mapzen/Tilezen attribution is centralized in Settings > About (owner's decision
-  for this personal, non-distributed app) — keep that section accurate; on-map attribution must
-  be restored before any public distribution.
+- Map attribution (OSM/ODbL, OpenMapTiles, Mapzen/Tilezen, Esri, Géoplateforme) is shown on every
+  map through MapLibre's attribution button (`TrackMap`), fed by the `attribution` of each style
+  source, and repeated in Settings > About — a new map style, source or mode must declare its
+  attribution and be added to that About list.
 
 ---
 
@@ -280,17 +280,19 @@ stacked screens).
 
 ## Branches and deployment
 
-`develop` = preproduction (`bash scripts/deploy.sh preprod`), `main` = production
-(`bash scripts/deploy.sh prod`, from the release worktree), `<type>/<task>` = work branch merged
-into `develop` with `--no-ff`. Pages, ports, containers: `AGENTS/DEPLOYMENT.md` § 1.
+`develop` = preproduction (`bash scripts/deploy.sh preprod`: a GitHub pre-release), `main` =
+production (`bash scripts/deploy.sh prod`, from the release worktree: a normal GitHub Release marked
+latest), `<type>/<task>` = work branch merged into `develop` with `--no-ff`. Distribution is GitHub
+Releases only: `AGENTS/DEPLOYMENT.md` § 1.
 
 The preprod APK carries `applicationId com.personaltrack.preprod` and installs **beside**
 production: a preprod test never touches the production Room database — the owner's only copy of
-their data, with no server-side backup. Nothing deploys on push; both pages are behind basic auth
-and expose `version.json` (`{"env","version","versionCode","sha","date"}`).
+their data, with no server-side backup. Nothing deploys on push: a release is an explicit script
+run. A GitHub Release is public: its tag names the commit and its notes carry the sha.
 
 Pipeline, host, rollback, side-by-side install: `AGENTS/DEPLOYMENT.md`. Promotion gate:
-`AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`. Why: ADR `AGENTS/adr/0004-develop-main-preprod-flow.md`.
+`AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`. Why: ADR `AGENTS/adr/0004-develop-main-preprod-flow.md` (flow) and
+`AGENTS/adr/0008-distribute-through-github-releases.md` (distribution).
 
 ---
 
@@ -313,10 +315,10 @@ python3 scripts/check_no_todos.py        # also check_no_stubs, check_file_size,
 bash scripts/bump.sh X.Y.Z               # versionCode +1, versionName, CHANGELOG (not on main)
 bash scripts/deploy.sh preprod           # from a clean, pushed develop
 bash scripts/deploy.sh prod              # release worktree on main == origin/main, contains develop; tags vX.Y.Z
-bash scripts/deploy.sh rollback          # restore the previous production APK
+bash scripts/deploy.sh rollback          # re-mark the previous GitHub Release as latest
 ```
 
-Full reference (tests, containers, `version.json`, worktrees): `AGENTS/COMMANDS.md`.
+Full reference (tests, releases, worktrees): `AGENTS/COMMANDS.md`.
 
 ## Doc sync rule
 
@@ -331,7 +333,7 @@ Exception: `AGENTS/graphify-out/` is a generated dated snapshot, exempt.
 - `AGENTS/ARCHITECTURE.md` — packages, build variants, data flow, offline maps, 3D, accepted UX
   limitations; its doc map says when to load each file.
 - `AGENTS/COMMANDS.md` — full command reference (Gradle, tests, scripts, pre-commit, containers, git).
-- `AGENTS/DEPLOYMENT.md` — develop/main pipeline, host, `version.json`, rollback, side-by-side install.
+- `AGENTS/DEPLOYMENT.md` — develop/main pipeline, GitHub Releases, rollback, side-by-side install, retired-pages decommission runbook.
 - `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md` — the gate before promoting `develop` to `main`.
 - `AGENTS/GLOSSARY.md` — domain vocabulary, each term anchored on a real class.
 - `AGENTS/errors/README.md` — fixed-error registry: rules, template, index.

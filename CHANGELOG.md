@@ -8,6 +8,15 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+### Changed
+- Distribution moves to GitHub Releases: production is a normal release marked latest with the signed APK and its
+  SHA-256, preproduction is a pre-release installing beside it. `scripts/deploy.sh` publishes with `gh release create`;
+  `rollback` re-marks the previous release as latest. The download pages are retired (runbook in
+  `AGENTS/DEPLOYMENT.md`) and `deploy/` is removed. See ADR 0008.
+- The maps show their attribution again (MapLibre attribution button, text following the active style and map mode:
+  OpenStreetMap/OpenFreeMap, Esri, IGN, Mapzen/Tilezen terrain); Settings > About still lists the credits.
+- README: install instructions point to the Releases page; the download credentials are gone.
+
 ## [1.0.0] - 2026-11-18
 
 ### Changed

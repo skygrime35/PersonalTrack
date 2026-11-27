@@ -6,10 +6,9 @@ import com.personaltrack.data.settings.MapMode
  * OpenFreeMap style endpoints (public, keyless, unlimited use — see the "Amendement vague 0" in
  * SPECS.md: MapLibre `OfflineManager` + OpenFreeMap replaces the originally planned PMTiles path),
  * plus the local satellite (0.5.0) and IGN (0.6.0) style assets — both owner's-choice decisions,
- * see AGENTS.md. The OpenFreeMap styles embed their own ODbL attribution (© OpenFreeMap ©
- * OpenMapTiles © OpenStreetMap contributors); the satellite style's Esri credit and the IGN
- * style's Géoplateforme credit are centralized in Settings > About instead, like every other map
- * credit in this app — see [TrackMap]'s class doc.
+ * see AGENTS.md. Every style declares its own attribution on its sources (OpenFreeMap styles: ©
+ * OpenFreeMap © OpenMapTiles © OpenStreetMap contributors; satellite: Esri; IGN: Géoplateforme),
+ * shown by the on-map "i" button — see [TrackMap]'s class doc; Settings > About repeats them.
  */
 object MapStyles {
     const val LIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"

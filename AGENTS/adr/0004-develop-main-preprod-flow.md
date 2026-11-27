@@ -1,6 +1,7 @@
 # ADR 0004 — `develop`/`main` flow with a side-by-side `preprod` build type
 
-Date: 2026-09-01 · Status: accepted
+Date: 2026-09-01 · Status: accepted; the download pages (retired), ports, containers, served directory and
+`version.json` described below are superseded by ADR 0008 (GitHub Releases); the host is a placeholder. The branch flow stands.
 
 ## Context
 
@@ -19,9 +20,9 @@ database".
 
 Two branches, two environments, two installable apps.
 
-- **`main` = production.** Page `https://personaltrack.51-178-48-244.nip.io` (local port 6401,
+- **`main` = production.** Page `https://<host>` (local port 6401,
   container `personaltrack-web`), APK `personaltrack.apk`, `applicationId com.personaltrack`.
-- **`develop` = preproduction.** Page `https://preprod-personaltrack.51-178-48-244.nip.io` (local
+- **`develop` = preproduction.** Page `https://preprod.<host>` (local
   port 6403, container `personaltrack-preprod`), APK `personaltrack-preprod.apk`.
 - **A dedicated `preprod` build type** with `applicationId com.personaltrack.preprod`, app name
   "PersonalTrack Preprod" and `versionName X.Y.Z-preprod`, signed with the same release key. It

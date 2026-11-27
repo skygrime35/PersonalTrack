@@ -4,15 +4,15 @@
 environments:
   prod:
     branch: main
-    url: https://personaltrack.51-178-48-244.nip.io     # port 6401, container personaltrack-web
+    url: https://github.com/skygrime35/PersonalTrack/releases/latest   # GitHub Release marked latest
     out_of_reach: true                                  # never deployed, never tested by this skill
   preprod:
     branch: develop
-    url: https://preprod-personaltrack.51-178-48-244.nip.io   # port 6403, container personaltrack-preprod
-    apk: personaltrack-preprod.apk                      # applicationId com.personaltrack.preprod, installs beside prod
+    url: https://github.com/skygrime35/PersonalTrack/releases   # GitHub pre-release vX.Y.Z-preprod.<versionCode>
+    apk: personaltrack-preprod-X.Y.Z.apk                      # applicationId com.personaltrack.preprod, installs beside prod
 
-version_endpoint: /version.json     # {"env","version","versionCode","sha","date"} written by deploy.sh
-sha_compare: prefix                 # served sha is a short SHA: compare full[:len(served)]
+version_endpoint: "gh release view <tag> --json targetCommitish"   # no served page any more: the release tag names the commit
+sha_compare: full                   # targetCommitish is the full SHA
 
 deploy:
   trigger: manual                   # no auto-deploy on push: nothing ships without someone running the script
@@ -53,8 +53,8 @@ backup:
 blind_spots:
   - "No instrumented tests, no device E2E, no screenshot tests: preprod validation is a MANUAL pass on the phone. A green run here proves lint + JVM units only."
   - "Nothing automated ever exercises the foreground service, the Quick Settings tile, battery-optimisation survival, or a real Room migration on real data."
-  - "Both pages are behind nginx basic auth: an unauthenticated curl returns 401, which is not a deployment failure."
-  - "Deploy is manual by design: this skill must not assume a push updated preprod — check /version.json before trusting the environment."
+  - "Distribution is GitHub Releases (ADR 0008): there is no served page to probe, check the release with gh."
+  - "Deploy is manual by design: this skill must not assume a push updated preprod — check `gh release view` before trusting the environment."
 
 resources:
   host: local                       # this machine hosts both containers, shared with other projects

@@ -88,7 +88,7 @@ PersonalTrack/
 ## Livraison & hébergement
 
 - **Artefact** : APK release signé (keystore auto-signé, hors git, conservé dans le projet et livré dans le rapport).
-- **Page de téléchargement** : `personaltrack.51-178-48-244.nip.io` — page statique (QR code + lien APK + notes d'installation), conteneur nginx sur `127.0.0.1:6401` (port libre, plage 6400-6499), vhost nginx + certbot, **basic auth** (gate vie-privée : artefact personnel), enregistrée dans le registre de déploiement. Les *données* de l'app, elles, ne quittent jamais le téléphone.
+- **Page de téléchargement** : `<host>` (page retired, see ADR 0008) — page statique (QR code + lien APK + notes d'installation), conteneur nginx sur `127.0.0.1:6401` (port libre, plage 6400-6499), vhost nginx + certbot, **basic auth** (gate vie-privée : artefact personnel), enregistrée dans le registre de déploiement. Les *données* de l'app, elles, ne quittent jamais le téléphone.
 - **Preuve** : émulateur headless (KVM dispo) — installation APK, `adb emu geo fix` pour simuler un parcours, toggle de la pastille via adb, captures d'écran des écrans clés (live, historique, heatmap, stats, hors-ligne en mode avion).
 
 ## Definition of Done (instanciée)
