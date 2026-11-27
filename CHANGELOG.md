@@ -8,6 +8,8 @@ bumped together by `scripts/bump.sh`.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-27
+
 ### Changed
 - Distribution moves to GitHub Releases: production is a normal release marked latest with the signed APK and its
   SHA-256, preproduction is a pre-release installing beside it. `scripts/deploy.sh` publishes with `gh release create`;
