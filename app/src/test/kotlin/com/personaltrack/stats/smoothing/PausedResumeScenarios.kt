@@ -14,7 +14,7 @@ package com.personaltrack.stats.smoothing
  *   under a rounded speed accuracy of 0.9-1.6 m/s for the first 39 s. Must resume and keep its departure.
  * - **Start from rest after a poor first fix** (addition of 2026-10-20, departure offset): 4 min standing
  *   outdoors (paused), then a walk at 1.4 m/s whose Doppler under-reads by 8.5 % while claiming 0.25 m/s, as
- *   the owner's phone does on foot; the departure's first two fixes land 12 and 6 m to the right of the path
+ *   the test phone does on foot; the departure's first two fixes land 12 and 6 m to the right of the path
  *   at a 16 and 9 m accuracy, their Doppler bearings 59 deg right of it. The drawn start must follow the path.
  * - **Walker leaving a building**: 5 min indoors (paused), then a walk at 1.2 m/s whose first 90 s read a
  *   rounded speed accuracy of 1.5-1.9 m/s, above every reading of the speed. Must resume on its drift

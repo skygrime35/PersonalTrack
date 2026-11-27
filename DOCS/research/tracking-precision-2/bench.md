@@ -272,21 +272,21 @@ directories (comma-separated).
   `20261021T204936Z-base-0.25.8-daytrip-b` (all three sets, images). Before: that stop counts +12.9 % of moving time and
   +4.7 % of distance, 41.5 m drawn while still, cross max 10.6 m.
 
-- **Scenario addition (2026-10-21, indoor walk, score formula unchanged).** The owner's climbing-gym visits (2026-10-13 at
-  1 Hz, 2026-10-21 in ultra 1 Hz with 2-3 Hz extras, both auto-pause off; owner's ground truth: he walks in and leaves the
-  phone in a locker) walked the indoor fixes 15-30 m at 0.6-1.1 m/s while the Doppler read 0.06-0.15 m/s, never exactly 0.
+- **Scenario addition (2026-10-21, indoor walk, score formula unchanged).** The owner's indoor venue visits (2026-10-13 at
+  1 Hz, 2026-10-21 in ultra 1 Hz with 2-3 Hz extras, both auto-pause off; field ground truth: the phone is carried in and left at
+  one spot) walked the indoor fixes 15-30 m at 0.6-1.1 m/s while the Doppler read 0.06-0.15 m/s, never exactly 0.
   `IndoorWalkScenarios` (through `FlpLikeScenarios`) adds an FLP-like walk outdoors, about 40 m indoors at 1 m/s round a
   corner under such a Doppler (`FlpProfile.quietWalking`: 0.1 +- 0.03 m/s, course along the path) at the constant 3.0 m
-  indoor accuracy, 20 minutes in a locker with the indoor wander, and the same walk out, at 1 s and 3 s; and a guard at 1 s,
+  indoor accuracy, 20 minutes at one spot with the indoor wander, and the same walk out, at 1 s and 3 s; and a guard at 1 s,
   a 10-minute indoor stop whose Doppler reads exactly 0 throughout while the positions sweep 40 m out and back at 2 m/s
-  (the 2026-10-13 home evening). They pool into the `walk-flp` 1 s and 3 s cells (TUNING and HOLDOUT unchanged). Baseline:
+  (the 2026-10-13 indoor evening). They pool into the `walk-flp` 1 s and 3 s cells (TUNING and HOLDOUT unchanged). Baseline:
   develop 3aafc69 (0.25.9) with these scenarios, run `20261021T224758Z-base-0.25.9-indoorwalk` (all three sets, images).
-  Before: the walk in is cut (locker walk at 1 s distance -19.5 %, moving time -32.3 %, corner mean 8.7 m; at 3 s distance
+  Before: the walk in is cut (indoor walk-in at 1 s distance -19.5 %, moving time -32.3 %, corner mean 8.7 m; at 3 s distance
   -5.7 %, corner mean 13.8 m).
 
 - **Scenario addition (2026-11-01, nights, departures and arrivals; score formula unchanged).** The owner's ninth preprod
-  trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only; owner's ground truth: asleep
-  at home through two nights) resumed 44 times at home and stored 44 segments, 10.5 km and 130 minutes of moving time there,
+  trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only; field ground truth: stationary
+  through two nights) resumed 44 times during a long indoor stay and stored 44 segments, 10.5 km and 130 minutes of moving time there,
   drew a 20-minute coast of the fused speed, cut 79 m off a drive away under a frozen still Doppler, resumed on garbage
   readings, drew false fast fixes at a signal loss and opened a 5-fix segment after a 15.2 s hole at a car park.
   `NightScenarios` and `ArrivalScenarios` (through `FlpLikeScenarios`) add, no real coordinate: a 40-minute night at 3 s with
@@ -356,7 +356,7 @@ directories (comma-separated).
   -49 % (walk) at 7 s; `rendered_corner_max_m` within 0.45 m of `corner_max_m` in every case; the
   composite's six metrics identical to the before run (they read the full line).
 
-## Owner trips
+## Field trips
 
 The owner's own preprod trips are the bench's field check: real fused-provider fixes with no truth, judged against
 references read off their own Doppler. One command replays a trip exported from the app as GPX:
@@ -409,7 +409,7 @@ curved line), `*_rendered.csv` (the trip detail's line), `*_live.csv` (live tota
    would read as excess distance (a replay of earlier code has no such column and adds nothing);
 4. moving time within +-3 % of the Doppler reference over the replay's spans: pairs with either end at 0.5 m/s or more
    (since 2026-11-10: a reading within its own speed accuracy counts only with a confident moving reading, over its
-   accuracy, within 30 s of it in the same span; at home the fused provider reads 1.2-2.4 m/s under a 4-5 m/s accuracy
+   accuracy, within 30 s of it in the same span; during a long indoor stay the fused provider reads 1.2-2.4 m/s under a 4-5 m/s accuracy
    alone, 30 minutes of reference movement on trip 18; dropping every reading within its accuracy also dropped 2.4 min of
    slow walks between confident readings on a 12 s cell; every earlier label is re-judged with it before a comparison,
    `owner_matrix.py summarize` on a copy),
@@ -465,7 +465,7 @@ a difference measures what the code under test changes on a real trip.
 
 ### Regression matrix
 
-Before a release, every fix is replayed on every owner trip under every setting its fixes can stand for (GPS points are
+Before a release, every fix is replayed on every field trip under every setting its fixes can stand for (GPS points are
 GPS points: a fix tuned on one trip at 3 s must not break another at 12 s):
 
 ```bash
@@ -486,7 +486,7 @@ night and 10-22 (3 s, with ultra from 10-28 on 10-22) 7 each; 10-21 day (3 s, 7 
 auto-pause is gone. A variant can add pauses (auto-pause on over a source recorded without it) but never recover a
 paused stretch: auto-pause off over such a stretch replays a time gap, not the indoor fixes the recorder would have
 stored. Affected (gaps of 2 min or more between stored segments, `source_pauses` in `matrix.json`): 10-15 (7 pauses,
-514 min), 10-19 (8, 1 343 min), 10-21 night (1, 255 min), 10-21 day (3, 203 min, the morning until 12:13 UTC) and 10-22
+514 min), 10-19 (8, 1 343 min), 10-21 night (1, 255 min), 10-21 day (3, 203 min, the morning) and 10-22
 (76, 11 777 min, most of both nights); 10-13 (auto-pause off throughout) has none. The `-noap` cells of those trips
 therefore judge the recorder on the stretches the old auto-pause let through (its false resumes included), not on a
 night of indoor fixes; their segment counts include the breaks those gaps force.
@@ -494,15 +494,15 @@ night of indoor fixes; their segment counts include the breaks those gaps force.
 **Per cell**: `OwnerTripReplay` (recorder path only, plus `recorder_pairs.csv`: the distance and moving time the finalized
 totals credit each stored pair), the revised criterion items 1-4 (item 5 counted, judged on images), and the ground truth
 of `/home/ubuntu/data/owner-trips/ground-truth/<trip>.json` (private; `scripts/eval/owner_matrix_truth.py`):
-- **still windows** (10-22: both nights, owner asleep): at most 1 min of moving time and 100 m credited over pairs ending
+- **still windows** (10-22: both nights, stationary): at most 1 min of moving time and 100 m credited over pairs ending
   inside, and no segment opened inside (judged with auto-pause on only);
 - **real departures** (proposed from the Doppler by `owner_matrix_truth.py propose`: a moving reading after 3 min without
   one, or the first fix after a recorded pause, followed within 3 min by 100 m of Doppler distance reaching 50 m;
-  checked against the analyses, nights and known home resumes excluded): the first stored fix within 60 s, and 70 % of
+  checked against the analyses, nights and known indoor-stay resumes excluded): the first stored fix within 60 s, and 70 % of
   the delivered fixes' Doppler distance over the next 3 min credited;
-- **unjudged windows** (10-22: three resumes the analyses classed uncertain or home, export segments 30, 34 and 89,
+- **unjudged windows** (10-22: three resumes the analyses classed uncertain or indoor-stay, export segments 30, 34 and 89,
   also left out of the departures): no check of their own; they and the still windows exempt the criterion's gap check;
-- **walk-ins** (the 10-13 and 10-21 day gym visits: the walk to the locker is real): 80 % of the delivered fixes stored,
+- **walk-ins** (the 10-13 and 10-21 day indoor visits: the walk to the stop point is real): 80 % of the delivered fixes stored,
   half the walk's chord credited, no drawn offset over 15 m and 3x accuracy from the walk to 2 min into the stop after it.
 
 **Outputs** (`/home/ubuntu/data/owner-trips/matrix/<label>/`, 700/600): `<trip>/<variant>/replay/` and
@@ -518,12 +518,12 @@ stay under `/home/ubuntu/data/owner-trips/`; reports carry aggregates and UTC ti
 peak RSS 0.6 GB): every `ref` cell reproduces the figures above (10-22: item 1 FAIL, one phantom segment, item 4 -4.21 %);
 item 3 (distance) passes in all 42 cells; 16 cells pass items 1-4. Failures by cause: phantom segments in every `-noap`
 cell of 10-15 and 10-19 (the old false resumes' fixes replayed without a pause) and in every 10-22 cell; needles of
-60-150 m at 7 s and 12 s (10-13, 10-21 night, 10-22) and dropped travel (gaps) with auto-pause on over 10-13 (its 20:55
-home evening) and over the 10-22 nights; moving time beyond 3 % in 15 cells: at 12 s (10-13 +4.4 %, 10-15 -4.2 %, 10-21
+60-150 m at 7 s and 12 s (10-13, 10-21 night, 10-22) and dropped travel (gaps) with auto-pause on over 10-13 (its
+indoor evening) and over the 10-22 nights; moving time beyond 3 % in 15 cells: at 12 s (10-13 +4.4 %, 10-15 -4.2 %, 10-21
 night -3.0 %), in `-noap` cells at 3-12 s (-3.3 to +4.8 %) and on 10-22 `ref` / 3 s (-3.7 to -4.2 %). Ground truth 271 of 306 checks: both 10-22 nights fail in every cell (46 / 84 min of moving
-time in `ref`), the 10-13 locker walk is cut whenever auto-pause is on (3 s, 7 s, 12 s, ultra) and drawn up to 18-21 m off
+time in `ref`), the 10-13 indoor walk-in is cut whenever auto-pause is on (3 s, 7 s, 12 s, ultra) and drawn up to 18-21 m off
 at 7 s and 12 s without it (10-13 and 10-21 day), and 11 departures start 60-206 s late or under-credited at 7 s / 12 s
-(and 10-22 10-28 17:31 at 3 s, the ultra stretch resampled).
+(and 10-22 10-28 at 3 s, the ultra stretch resampled).
 
 **Final wave `final-wave`** (2026-11-01, develop 0.25.11 + the final wave, every label re-judged with the final scripts:
 exempt gaps, turn loops): items 1-4 pass in 19 cells (0.25.10: 18, 0.25.11: 18), ground truth 273 of 306 (271, 265),
@@ -533,11 +533,11 @@ auto-pause (night sampling, below); moving time beyond 3 % at 7 s / 12 s and in 
 drift at sparse cadence against references that count a stop edge whole; 10-22 `-noap` -3 / -8 %, the coast the reference
 counts); night 1 at 12 s with auto-pause (3 segments, 419 m: a 12 s cadence samples 4 bursts in a row and never their
 dips) and night 2 at 7 s (1 segment, 140 m); departures whose first move is a short walk under 30 s before a wait
-(10-27 21:56, 10-28 17:31 and 10-30 21:45 at 3 s: delay 104-134 s, distance credited 1.03-1.17), 10-28 15:59 at 7 s / 12 s
-(0.47 / 0.61), 10-30 21:45 at 7 s (none: 3.5 minutes of parking manoeuvres whose readings and positions are out of phase,
-4 m/s on frozen fixes and 0 m/s on 6 m steps), 10-21 16:58 at 12 s (0.73), 10-15 16:35 at 12 s (0.92, delay 81 s; its
-walk's readings within their speed accuracy), 10-13 16:33 at 7 s / 12 s / ultra and 10-19 17:56 at 12 s (delay 60.1-62.4 s
-for a 60 s limit, credited 0.99-1.04); the gym walk-in at 7 s / 12 s (too few fixes for a position test).
+(10-27, 10-28 and 10-30 at 3 s: delay 104-134 s, distance credited 1.03-1.17), 10-28 at 7 s / 12 s
+(0.47 / 0.61), 10-30 at 7 s (none: 3.5 minutes of parking manoeuvres whose readings and positions are out of phase,
+4 m/s on frozen fixes and 0 m/s on 6 m steps), 10-21 at 12 s (0.73), 10-15 at 12 s (0.92, delay 81 s; its
+walk's readings within their speed accuracy), 10-13 at 7 s / 12 s / ultra and 10-19 at 12 s (delay 60.1-62.4 s
+for a 60 s limit, credited 0.99-1.04); the indoor walk-in at 7 s / 12 s (too few fixes for a position test).
 
 ## Known biases
 

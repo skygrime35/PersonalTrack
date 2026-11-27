@@ -12,7 +12,7 @@ class IndoorWalkSmoothingTest {
     private class Measure(
         /** Largest distance from a drawn point to its truth over the indoor walk in. */
         val walkMax: Double,
-        /** Median distance from a drawn point to its truth while the truth stands in the locker. */
+        /** Median distance from a drawn point to its truth while the truth stands in the stop point. */
         val stopMedian: Double,
         /** Drawn length while the truth stands still. */
         val stillDrawn: Double,

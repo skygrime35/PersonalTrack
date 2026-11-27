@@ -15,7 +15,7 @@ package com.personaltrack.stats.smoothing
  *
  * Since the addition of 2026-10-21 (day trip, [DayTripScenarios]): stop-and-go with short held stops and fixes without
  * speed, a 2-3 Hz walk with a bearing bias, and a pull-away under a confident still Doppler, all at 1 Hz. Since the addition
- * of 2026-10-21 (indoor walk, [IndoorWalkScenarios]): an indoor walk to a locker under a still Doppler (1 Hz and 3 s), and
+ * of 2026-10-21 (indoor walk, [IndoorWalkScenarios]): an indoor walk to a stop point under a still Doppler (1 Hz and 3 s), and
  * a sweep of the positions under exact zeros (1 Hz). Since the addition of 2026-11-01 (night, [NightScenarios] and
  * [ArrivalScenarios]): short indoor Doppler bursts at night and laps of a 30 m circle (1 Hz), false fast fixes at a signal
  * loss (1 Hz).

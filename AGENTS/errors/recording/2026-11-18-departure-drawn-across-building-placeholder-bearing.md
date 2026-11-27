@@ -8,9 +8,9 @@ last_seen: 2026-11-18
 # A departure drawn across a building after the provider's near-90 placeholder bearings
 
 ## Symptom
-Owner's trip 25 (0.29.1 field log, 3 s, auto-pause on, ultra off; aggregates only): leaving a car park, the car drove
-about 80 m north along its west side, then east along the street (owner's own drawing). The drawn line went east first,
-then north 28 m east of the fixes, across the shop building (offset 47 m at the third moving fix, 42 m at the fourth).
+Field trip 25 (0.29.1 field log, 3 s, auto-pause on, ultra off; aggregates only): leaving a car park, the car drove
+about 80 m along one side of a building, then turned (owner's own drawing). The drawn line took the wrong first leg,
+then ran 28 m beside the fixes, across the building (offset 47 m at the third moving fix, 42 m at the fourth).
 Distance and moving time were unaffected.
 
 ## Location

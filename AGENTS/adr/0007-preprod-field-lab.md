@@ -4,7 +4,7 @@ Date: 2026-11-01 · Status: accepted
 
 ## Context
 
-The tracking pipeline is tuned on the owner's own trips (`DOCS/research/tracking-precision-2/bench.md`, "Owner trips"),
+The tracking pipeline is tuned on the owner's own trips (`DOCS/research/tracking-precision-2/bench.md`, "Field trips"),
 but a GPX export holds only the stored fixes: what the phone delivered and the recorder dropped (paused, past the
 ceiling, refused as a teleport, purged) is gone, and the settings in force (interval, ultra-precision, auto-pause) have to
 be inferred from the cadence. Field testing several settings also needs the owner to switch them by hand on the move.

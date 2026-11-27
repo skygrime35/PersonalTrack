@@ -27,7 +27,7 @@ reweighting normalises residuals by the nominal sigma and restores a 1.5-2.3 sig
   First replay of trip 18: no effect at all. At 12 s deliveries arrive 13-18 s apart and a gap over 15 s
   (`SmoothingModel.MAX_GAP_MILLIS`) cuts the smoother's run: the coarse fix was a run's last fix (drawn where it lies) and
   the neighbour search, bounded to the run, found no fix after it. The neighbours are now searched across run cuts within
-  the segment, and a coarse fix in a run too short to smooth (1-2 fixes, drawn raw: 23:20:08, 227 m off its neighbours'
+  the segment, and a coarse fix in a run too short to smooth (1-2 fixes, drawn raw: 227 m off its neighbours'
   line, between deliveries 13 and 16 s apart) is drawn on the line between its nearest non-coarse neighbours, at their
   interpolated velocity (`IsolatedFixes`).
 

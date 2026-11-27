@@ -9,7 +9,7 @@ last_seen: 2026-11-10
 
 ## Symptom
 Owner's 0.27.1 preprod field log (trip 18; aggregates only): 29 segments, 15 of them opened at a stop with auto-pause
-off, 13 at the destination within 40 minutes and 2-3 at home, each at a hole of 16-54 s around 1-4 fixes refused at the
+off, 13 at the destination within 40 minutes and 2-3 during a long indoor stay, each at a hole of 16-54 s around 1-4 fixes refused at the
 ceiling, between network fixes without a speed reading lying within their accuracy of each other.
 
 ## Location

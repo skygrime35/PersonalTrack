@@ -62,7 +62,7 @@ internal class FlpProfile(
     /** The walking Doppler's dips to 0 (see [FlpFixes]); off for a scenario that isolates another effect. */
     val walkingDips: Boolean = true,
     /** Seconds a moving receiver's Doppler reads like a standstill: about 0.1 m/s, never exactly 0, its course along the path
-     *  (the owner's walks into a climbing gym, 2026-10-13 and 2026-10-21: 0.06-0.15 m/s, no exact zero, while the indoor fixes
+     *  (the owner's walks into an indoor venue, 2026-10-13 and 2026-10-21: 0.06-0.15 m/s, no exact zero, while the indoor fixes
      *  walked 15-30 m at 0.6-1.1 m/s). */
     val quietWalking: List<ClosedFloatingPointRange<Double>> = emptyList(),
 )

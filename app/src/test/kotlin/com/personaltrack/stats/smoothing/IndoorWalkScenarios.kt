@@ -1,33 +1,33 @@
 package com.personaltrack.stats.smoothing
 
 /**
- * FLP-like scenarios (bench scenario addition of 2026-10-21, indoor walk) from the owner's climbing-gym visits of 2026-10-13
+ * FLP-like scenarios (bench scenario addition of 2026-10-21, indoor walk) from the owner's indoor venue visits of 2026-10-13
  * (1 Hz, auto-pause off) and 2026-10-21 (ultra 1 Hz with 2-3 Hz extras, auto-pause off); private analysis, aggregates
- * only, no real coordinate. Ground truth from the owner: he walks in, crosses to the changing room and leaves the phone in
- * a locker for the session.
+ * only, no real coordinate. Field ground truth: the phone is carried in, across the venue, and left at
+ * one spot for the session.
  *
- * - **Walk to a locker under a still Doppler**: a walk outdoors, then about 40 m indoors at 1 m/s round a corner while the
+ * - **Walk to a stop point under a still Doppler**: a walk outdoors, then about 40 m indoors at 1 m/s round a corner while the
  *   Doppler reads about 0.1 m/s (never exactly 0, course along the path) at a constant 3.0 m accuracy, then 20 minutes in
- *   the locker with the indoor wander, then the same walk out. On the trips the indoor fixes walked 15-30 m at 0.6-1.1 m/s
+ *   the stop point with the indoor wander, then the same walk out. On the trips the indoor fixes walked 15-30 m at 0.6-1.1 m/s
  *   over 20-35 s while the Doppler read 0.06-0.15 m/s; the drawn line cut the walk and held the stop 15-20 m off it.
  * - **Guard, a sweep under exact zeros**: a 10-minute indoor stop whose Doppler reads exactly 0 throughout while the
- *   positions sweep 40 m out and back at 2 m/s (the 2026-10-13 trip's home evening: exact zeros at every fix while the
+ *   positions sweep 40 m out and back at 2 m/s (the 2026-10-13 trip's indoor evening: exact zeros at every fix while the
  *   fixes swept 25-90 m at 1.3-4.5 m/s, drift the drawn line must keep ignoring).
  */
 internal object IndoorWalkScenarios {
-    fun scenarios(): List<Scenario> = listOf(lockerWalk(1, 1_501L), zeroSweepStop())
+    fun scenarios(): List<Scenario> = listOf(indoorWalkIn(1, 1_501L), zeroSweepStop())
 
-    fun scenarios3s(): List<Scenario> = listOf(lockerWalk(3, 3_501L))
+    fun scenarios3s(): List<Scenario> = listOf(indoorWalkIn(3, 3_501L))
 
-    private fun lockerWalk(
+    private fun indoorWalkIn(
         interval: Int,
         seed: Long,
     ): Scenario {
-        val stop = LOCKER_FROM.toDouble()..(LOCKER_FROM + LOCKER_SECONDS).toDouble()
-        val walkIn = INDOOR_FROM.toDouble()..LOCKER_FROM.toDouble()
+        val stop = STOP_FROM.toDouble()..(STOP_FROM + STOP_SECONDS).toDouble()
+        val walkIn = INDOOR_FROM.toDouble()..STOP_FROM.toDouble()
         val walkOut = stop.endInclusive..(stop.endInclusive + INDOOR_WALK_SECONDS)
         return Scenario(
-            "walk, FLP-like indoor walk to a locker under a still Doppler, 20 min stop, auto-pause off @${interval}s",
+            "walk, FLP-like indoor walk to a stop point under a still Doppler, 20 min stop, auto-pause off @${interval}s",
             listOf(
                 Straight(OUTDOOR_METERS, 1.3),
                 Straight(15.0, 1.0),
@@ -86,8 +86,8 @@ internal object IndoorWalkScenarios {
     private const val OUTDOOR_SECONDS = 130
     private const val INDOOR_FROM = 118
     private const val INDOOR_WALK_SECONDS = 45
-    private const val LOCKER_FROM = INDOOR_FROM + INDOOR_WALK_SECONDS
-    private const val LOCKER_SECONDS = 1_200
+    private const val STOP_FROM = INDOOR_FROM + INDOOR_WALK_SECONDS
+    private const val STOP_SECONDS = 1_200
     private const val SWEEP_STOP_FROM = 120
     private const val SWEEP_STOP_SECONDS = 600
     private const val SWEEP_AFTER_SECONDS = 240

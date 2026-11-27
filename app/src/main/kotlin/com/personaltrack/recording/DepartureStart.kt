@@ -7,7 +7,7 @@ import com.personaltrack.core.Geo
  * 2026-11-01). The 30 s confirmation of [AutoPauseDetector] is a gate on the decision, not on the trace: once it confirms,
  * the release should start where the movement started, not where the confirming streak happened to begin. A car pulling
  * out of a parking space curves within the stop's 15 m drift radius for 10-15 s at 0.3-3.5 m/s before its Doppler streak
- * runs, and the walk to the car comes before it, separated by a short wait; both were lost (the owner's 2026-10-28 15:59
+ * runs, and the walk to the car comes before it, separated by a short wait; both were lost (the owner's 2026-10-28
  * departure: 0.42-0.49 of its distance credited, its first stored fix 150 s late).
  *
  * [extend] moves the release start back in two steps, each ending on a fix whose reading is still (under [STILL_MPS]),

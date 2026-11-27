@@ -113,7 +113,7 @@ skipped unless `-Powner.gpx` is given (`app/build.gradle.kts` forwards `-Powner.
 the repository. `scripts/eval/owner_trip.py` computes the revised stop criterion (`criterion.json`, `criterion.md`) and
 renders every drawn offset over 15 m on an OpenStreetMap background (tiles by z/x/y, cached in
 `/home/ubuntu/data/owner-trips/tile-cache`; venv `/home/ubuntu/data/owner-trips/venv`, created with `uv` if missing).
-Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Owner trips".
+Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Field trips".
 
 Given a preprod trip archive (trip detail > "export with field log": `trip.gpx` + `fieldlog.ndjson` + `manifest.json`;
 `-Powner.fieldlog`), the recorder replays every fix the phone delivered (not only the stored ones) under the settings

@@ -8,11 +8,11 @@ import kotlin.math.atan2
 /**
  * Short walks under the fused provider's uncertain readings, kept when the Doppler's own direction confirms them. Owner
  * principle (2026-11-15): the app follows every movement; a 20 m walk along a smooth, logical trajectory is a real move,
- * an abrupt jump from nowhere is not. On 2026-11-15 the owner walked 20 m from home to his car and back, several times,
+ * an abrupt jump from nowhere is not. On 2026-11-15 a 20 m walk out to a car and back was recorded several times,
  * at 1 Hz under readings of exactly 0 (or 0.4-0.96 m/s within a 1.8-2.7 m/s speed accuracy) while 2-3.5 m fixes stepped
  * 1.5-2 m a second along the walk; [StillStops] took the whole of it for an asserted stop and drew nothing.
  *
- * The positions alone cannot tell such a walk from this phone's indoor drift: asleep, the fixes walk 15-50 m at 1-2.4 m/s
+ * The positions alone cannot tell such a walk from this phone's indoor drift: during a stationary night, the fixes walk 15-50 m at 1-2.4 m/s
  * along straight 1-2 m steps under the same exact zeros and 3-4 m accuracies (0.26.0 field logs, about a hundred 20 s
  * windows a night pass every [PositionWalks] position test once exact zeros are allowed: 15 m per hour inside the owner's
  * still windows, several hundred metres per hour over a night). What the drift lacks is the provider's velocity seeing
@@ -20,7 +20,7 @@ import kotlin.math.atan2
  * and at least [SEED_MIN_SHARE] of whose readings read [SEED_MIN_SPEED_MPS] or more under a speed accuracy of
  * [SEED_MAX_SPEED_ACCURACY_MPS] or better, with a real bearing ([FakeBearing]) within [SEED_MAX_BEARING_OFF_DEGREES] of the
  * window's chord. The accuracy bound is the only field found to separate the walk (1.8-2.7 m/s, 2.3 at the median of its
- * agreeing readings) from the drift's own bursts of agreeing readings (2.9-3.3 m/s; 2026-11-02 05:32, asleep: 62-81 m
+ * agreeing readings) from the drift's own bursts of agreeing readings (2.9-3.3 m/s; 2026-11-02, stationary night: 62-81 m
  * drawn without it): one real walk against two bursts, a thin margin. Every reading of the window reads still or within its
  * own speed accuracy: a confident moving reading is the Doppler's business. Then a **coherent window**
  * ([PositionWalks.WINDOW_MILLIS], the same position tests, readings under 0.5 m/s or within their accuracy, exact zeros

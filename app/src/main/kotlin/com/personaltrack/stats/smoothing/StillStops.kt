@@ -10,7 +10,7 @@ import kotlin.math.max
  * Stops at any cadence, decided on the raw fixes over the whole smoothing window ([RobustTrackSmoother]) before any run is
  * smoothed. The long stillness ([RunInputs.longStill]) and the dense resting run ([SmoothedTotals.restingPairs]) only see
  * a stop whose Doppler reads under 0.5 m/s fix after fix and whose fixes drift under 30 m a minute, and resting pairs need
- * 1 Hz. With auto-pause off the owner's phone lay still at home for hours
+ * 1 Hz. With auto-pause off the test phone lay still during a long indoor stay for hours
  * (0.26.0 field logs, 2026-11-01 to 2026-11-08) and the drawn line scribbled 10-60 m loops, counting 160-230 m and 3-4
  * minutes of moving time per hour at 3, 7 and 12 s (87 m and 1.3 minutes at 1 Hz): the readings were exact zeros
  * under a 3-5 m/s speed accuracy while the fixes swept 30-200 m, or 0.2-0.3 m/s within their own speed accuracy while
@@ -21,14 +21,14 @@ import kotlin.math.max
  *   [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS] or within the reading's own speed accuracy, or no reading) and whose fixes
  *   lie within max([QUIET_EXTENT_FLOOR_METERS], [QUIET_EXTENT_ACCURACY_FACTOR] times their median accuracy) of their mean,
  *   but for lone fixes (both neighbours within), one in [QUIET_OUTLIER_DIVISOR] at most: the positions confirm what the
- *   Doppler cannot (a walker at 0.5 m/s leaves 30 m in a minute), and a lone GNSS fix 50-65 m off every 2 minutes at home
+ *   Doppler cannot (a walker at 0.5 m/s leaves 30 m in a minute), and a lone GNSS fix 50-65 m off every 2 minutes during a long indoor stay
  *   does not deny it (tolerating any one in ten fixes off let a slow walk's first fixes in);
  * - an **asserted stop**: a run of fixes without speed or reading within their own speed accuracy, bounded by *uncertain
  *   zeros* (exactly 0 under a speed accuracy of [ASSERTED_MIN_SPEED_ACCURACY_MPS] or more), at least
  *   [ASSERTED_MIN_READINGS] of them and [ASSERTED_MIN_ZERO_SHARE] of its readings, lasting [ASSERTED_MIN_MILLIS] or more,
  *   whose first and last fixes lie under [TRAVEL_MAX_SPEED_MPS] apart over its span (fixes without speed just before or
  *   after it belong to it). Indoors the fused provider asserts a standstill it cannot measure (92-93 % of the exact zeros
- *   of days at home read an accuracy of 1 m/s or more, 3 m/s at the median) while its fixes sweep 30-200 m; its positions
+ *   of days during a long indoor stay read an accuracy of 1 m/s or more, 3 m/s at the median) while its fixes sweep 30-200 m; its positions
  *   do not override that, as in [PositionWalks]. A walking Doppler reads exactly 0 for 12 s at most. An exact 0 under a
  *   confident accuracy is a GNSS receiver holding a stop whose fixes hold too (the bench's walks start and end on 1-3
  *   minutes of them, which the long stillness already pins; taking them as stops cost those walks the stop drift their
@@ -40,7 +40,7 @@ import kotlin.math.max
  * update and a near-zero process noise, so the smoother draws the stop as one robust position, its steps are resting pairs
  * ([SmoothedTrack.longStillStep]: no distance, no moving time) and its 100-200 m GNSS excursions of a night (exact zeros
  * at 6-17 m, out and back within 15-136 s) keep the smallest robust weight. A gap of up to [MAX_STEP_MILLIS] between two
- * fixes of one stop never cuts the run ([bridges]): at home the fused provider slips in a fix without speed every 20 s,
+ * fixes of one stop never cuts the run ([bridges]): during a long indoor stay the fused provider slips in a fix without speed every 20 s,
  * and each one cut the stop into runs collapsed apart.
  */
 internal object StillStops {
@@ -59,7 +59,7 @@ internal object StillStops {
     const val DEPARTURE_ACCURACY_FACTOR = 2.0
 
     /** The gap into `points[index]` lies inside one stop of [stops] (marks from [windowStart]): the smoother keeps both ends
-     *  in one run, a stationary bridge whatever their Doppler (fixes without speed every 20 s cut a stop at home). */
+     *  in one run, a stationary bridge whatever their Doppler (fixes without speed every 20 s cut a stop during a long indoor stay). */
     fun bridges(
         points: List<TrackPointEntity>,
         index: Int,
@@ -216,7 +216,7 @@ internal object StillStops {
      * departure is the run's suffix whose distance from the run's median position grows fix after fix and ends farther
      * than max([DEPARTURE_MIN_METERS], [DEPARTURE_ACCURACY_FACTOR] times its accuracy), followed by a confident moving
      * reading ([isConfidentMove]: the walk goes on); the stop keeps the suffix's first fix. An approach is the mirror at the
-     * run's start, after a confident moving reading. Without one the suffix is a sweep of the fixes at home, and stays.
+     * run's start, after a confident moving reading. Without one the suffix is a sweep of the fixes during a long indoor stay, and stays.
      */
     private fun withoutApproachAndDeparture(
         points: List<TrackPointEntity>,

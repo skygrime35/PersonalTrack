@@ -79,7 +79,7 @@ class StationaryPurgeAnchorTest {
         speedAccuracyMps = speedAccuracy,
     )
 
-    /** The owner trip's indoor start (2026-10-21), at 3 s: a first fix without speed, then positions jumping
+    /** The field trip's indoor start (2026-10-21), at 3 s: a first fix without speed, then positions jumping
      *  15-20 m under exact-zero Doppler readings with a 0.1-rounded speed accuracy. */
     private fun indoorStart(): List<TrackPointEntity> {
         val offsets =

@@ -39,7 +39,7 @@ bumped together by `scripts/bump.sh`.
 ### Fixed
 - Smoothed tracks: a short walk next to a stop is no longer swallowed by the stop when the phone reads its speed as exactly
   0 m/s with a poor speed accuracy, provided the phone's own velocity sees part of the walk (a walk out to the car and back
-  under such readings was drawn and counted as nothing; now 50 m on the owner's trip). A walk wholly under such readings
+  under such readings was drawn and counted as nothing; now 50 m on the field trip). A walk wholly under such readings
   still rests: the positions alone look like the phone's indoor drift at night.
 
 ## [0.29.0] - 2026-11-15
@@ -96,7 +96,7 @@ bumped together by `scripts/bump.sh`.
   preprod trip).
 ### Changed
 - Owner-trip criterion (scripts only): a segment opened by switching auto-pause off is no phantom, and the moving-time
-  reference ignores readings within their own speed accuracy (30 minutes of reference movement at home on one trip).
+  reference ignores readings within their own speed accuracy (30 minutes of reference movement during a long indoor stay on one trip).
 
 ## [0.27.1] - 2026-11-09
 ### Added
@@ -107,10 +107,10 @@ bumped together by `scripts/bump.sh`.
 ## [0.27.0] - 2026-11-09
 ### Fixed
 - With auto-pause off, a phone lying still (on a table, overnight) no longer counts distance and moving time nor draws
-  loops at any GPS interval: about 160-230 m and 3-4 min per hour at home at 3-12 s are now about 30 m and half a
+  loops at any GPS interval: about 160-230 m and 3-4 min per hour during a long indoor stay at 3-12 s are now about 30 m and half a
   minute. The 130-210 m jumps of the position at night are no longer drawn or counted.
 - Turning auto-pause off while the recording is paused records from that moment: it no longer stores the paused minutes
-  after the fact (up to 70 min of stillness at each switch on the owner's preprod trips, segments at home that never
+  after the fact (up to 70 min of stillness at each switch on the owner's preprod trips, segments during a long indoor stay that never
   moved). Turning it back on starts stop detection afresh: it no longer pauses at once against where the last pause began,
   hours earlier, nor in the middle of a walk, and never erases what was recorded before the switch.
 ### Changed
@@ -130,23 +130,23 @@ bumped together by `scripts/bump.sh`.
 ### Fixed
 - A departure after an auto-pause is drawn from where the movement began, not from where the 30 s confirmation started: a car
   pulling out of its space (its first 15-40 m at 0.3-3.5 m/s) and the walk to the car before a wait of under 2 minutes are
-  kept (owner's 9-day trip: a 15:59 departure credited 0.42-0.49 of its distance -> 0.97).
-- With auto-pause on, a walk indoors that the phone's speed misses (into a climbing gym, to the locker) no longer lets the
+  kept (owner's 9-day trip: a departure credited 0.42-0.49 of its distance -> 0.97).
+- With auto-pause on, a walk indoors that the phone's speed misses (into an indoor venue, to the stop point) no longer lets the
   trip pause in the middle of it and erase its end: the pause comes 2 minutes after the walk ends (at 1-3 s intervals; at
   7 s and 12 s there are too few positions to see such a walk).
 
 ## [0.25.11] - 2026-11-01
 ### Fixed
 - A phone lying still at night no longer records trips: speed bursts the phone reports indoors (1-4 m/s for up to 30 s, the
-  positions moving with them 30-90 m at a 15-50 m accuracy) no longer end an auto-pause (owner's 9-day trip: two nights at
-  home, 44 segments, 10.5 km and 130 minutes of moving time -> none). A departure from a pause is now confirmed over 30 s
+  positions moving with them 30-90 m at a 15-50 m accuracy) no longer end an auto-pause (owner's 9-day trip: two stationary nights,
+  44 segments, 10.5 km and 130 minutes of moving time -> none). A departure from a pause is now confirmed over 30 s
   instead of 8 s (the trace keeps the whole departure); a move between two pauses that ends within 30 s and 30 m is no longer
   recorded.
 - A speed reading the positions contradict for minutes (the phone reporting 1-1.3 m/s with high confidence while its
-  position stays put) no longer draws loops nor counts distance and moving time (owner's trip: a 20-minute "walk" at home,
+  position stays put) no longer draws loops nor counts distance and moving time (field trip: a 20-minute "walk" during a long indoor stay,
   1.2 km and 19 minutes, removed).
 - A drive whose first seconds the phone still reports as standing (speed frozen near 0 while the positions move 15-25 m every
-  3 s) is no longer cut at its start (owner's trip: 79 m missing at a car park).
+  3 s) is no longer cut at its start (field trip: 79 m missing at a car park).
 - Positions thrown 60-180 m away and back at a signal loss, with speeds that match them, are no longer drawn as a spike nor
   counted.
 - A gap of a few seconds in the fixes while parked no longer starts a new trace segment.
@@ -154,8 +154,8 @@ bumped together by `scripts/bump.sh`.
 ## [0.25.10] - 2026-10-22
 ### Fixed
 - A walk indoors that the phone's speed reading misses (about 0.1 m/s while the positions walk on at a walking pace, as
-  into a climbing gym) is now drawn and counted, and the stop that follows starts where the walk ended instead of 15-20 m
-  away (owner's trips of 2026-10-13 and 2026-10-21; bench walk to a locker: distance -19.5 -> +2.9 %). Indoor drift and
+  into an indoor venue) is now drawn and counted, and the stop that follows starts where the walk ended instead of 15-20 m
+  away (field trips of 2026-10-13 and 2026-10-21; bench walk to a stop point: distance -19.5 -> +2.9 %). Indoor drift and
   sweeps the phone itself reports as standing still keep collapsing to a point.
 
 ## [0.25.9] - 2026-10-21
@@ -181,11 +181,11 @@ bumped together by `scripts/bump.sh`.
 ### Fixed
 - A recording started indoors no longer keeps the position jitter of its first minutes: when auto-pause engages
   and nothing since the first fix left the stop or read a confident speed, the stored jitter goes back to that
-  first fix (owner trip: 23 fixes, 27.5 m and 41 s of moving time removed; distance +2.1 -> +1.8 % against the
+  first fix (field trip: 23 fixes, 27.5 m and 41 s of moving time removed; distance +2.1 -> +1.8 % against the
   Doppler, moving time back within its references).
 - The smoothed trace no longer draws hooks at walking arrivals and departures where the phone reports a placeholder
   heading (exactly 90 degrees, east) right after a fix without speed: those headings are ignored, the speed is kept
-  (owner trip: hooks of 10.8, 7.0 and 3.2 m down to 6.8, 5.2 and 1.6 m).
+  (field trip: hooks of 10.8, 7.0 and 3.2 m down to 6.8, 5.2 and 1.6 m).
 
 ## [0.25.6] - 2026-10-21
 ### Changed
@@ -208,8 +208,8 @@ bumped together by `scripts/bump.sh`.
 ## [0.25.3] - 2026-10-20
 ### Fixed
 - Auto-pause no longer resumes indoors on a longer burst of false speed readings: once paused, a speed reading
-  no larger than its own reported accuracy is not taken as movement (owner trip at 3 s: four false resumes at
-  home gone, 8 -> 4 segments, drawn length while still 171 -> 24 m, moving time +10.5 % -> within the Doppler
+  no larger than its own reported accuracy is not taken as movement (field trip at 3 s: four false resumes
+  gone, 8 -> 4 segments, drawn length while still 171 -> 24 m, moving time +10.5 % -> within the Doppler
   references). A car pulling away or a walker leaving a building under a poor speed accuracy still resumes.
 - A recording service restarted by the system at a stop (two minutes or more after the trip's last point)
   starts auto-paused instead of storing a short phantom segment of standstill points.
@@ -218,7 +218,7 @@ bumped together by `scripts/bump.sh`.
 ### Fixed
 - Default trip names (`yyyy-MM-dd HH:mm`) are formatted in the device's time zone instead of UTC; trips created from now on are named in local time, existing names are unchanged.
 - Auto-pause no longer resumes indoors on a burst of false speed readings: once paused, movement must be
-  confirmed for 8 seconds (owner trip at 3 s: three false resumes at home, 116 m of indoor scribble and
+  confirmed for 8 seconds (field trip at 3 s: three false resumes during a long indoor stay, 116 m of indoor scribble and
   their segment breaks are gone; the real departures still start from the stop).
 - Moving time no longer counts the whole interval at each start and stop of a drive: at 3 s or 7 s a
   drive's moving time read 1-2.5 % high on the bench, now within 0.4 %.
@@ -240,11 +240,11 @@ bumped together by `scripts/bump.sh`.
   points and the SPEED/ALTITUDE colourings above 15 000 pairs are bounded the same way (no corner cut
   beyond 2 m and 0.5 m respectively) instead of a uniform stride.
 - A stop of a minute or more reported by the Doppler is drawn as one point instead of a wandering cloud
-  (owner trip: 1,152 m of still drawn path became 194 m).
-- Distance and moving time no longer count the drift of a stop: owner trip distance 28.53 -> 27.48 km
+  (field trip: 1,152 m of still drawn path became 194 m).
+- Distance and moving time no longer count the drift of a stop: field trip distance 28.53 -> 27.48 km
   and moving time 46.9 -> 44.6 min.
 - Indoor recordings at 1 Hz with 7 s drops are no longer cut into many GPX segments: a hole is a segment
-  break only past max(3 x interval, 15 s) (owner trip: 13 segments -> 5).
+  break only past max(3 x interval, 15 s) (field trip: 13 segments -> 5).
 - The live distance (notification, Record screen) no longer creeps up during a long indoor stop; it
   stays within 0.2 % of the distance stored at stop (was up to +5 %).
 

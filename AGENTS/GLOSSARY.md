@@ -439,7 +439,7 @@ chord of a few metres: every auto-pause join) counts nothing.
 **Frozen run** (since 2026-11-18) — `HoleChords.Context.frozen`: fixes the fused provider froze while the car drove on,
 the same position under exact-zero readings after a fix reading v, closer to it than any stop from v allows
 (v^2 / 16 m, less the two accuracies; v less its speed accuracy). Its pairs rest; a **Hole chord** leaving it is measured
-from the run's first fix (owner's trip 24: four minutes frozen after a 20.5 m/s fix).
+from the run's first fix (field trip 24: four minutes frozen after a 20.5 m/s fix).
 
 **Interruption** (since 2026-11-18) — a `segment` step of two or more (`core/TrackSegments.kt`
 `INTERRUPTION_SEGMENT_STEP`, `isInterruption`): the resume of a completed trip, a service restart on a trip already
@@ -463,8 +463,8 @@ segment, whose Doppler readings all read under 0.5 m/s (fewer than half of them 
 0.5-2.5 m/s, straight (chord at least 0.7 of the path), past twice their combined accuracy, without a step over 0.4 of the
 chord or faster than 2.5 m/s. The positions then override the Doppler: its fixes are never **Doppler-still** nor part of a
 **Long stillness**, their readings are no velocity measurement, and their pairs never rest. The fused provider walks its
-fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's climbing-gym visits); an exact 0 is its own
-standstill assertion, which the positions do not override (indoor sweeps of 25-90 m at home read 0 at every fix).
+fixes indoors at 0.6-1.1 m/s under a 0.06-0.15 m/s Doppler (the owner's indoor venue visits); an exact 0 is its own
+standstill assertion, which the positions do not override (indoor sweeps of 25-90 m during a long indoor stay read 0 at every fix).
 
 **Coherent walk** (since 2026-11-15) — `stats/smoothing/CoherentWalks.kt`: a short walk under the fused provider's
 uncertain readings (exact zeros included), marked like a **Position walk**. A seed is a 10 s window (5 fixes or more) whose
@@ -482,7 +482,7 @@ speed.
 **Coasting speed** (since 2026-11-01) — `stats/smoothing/CoastingSpeed.kt`: 120 s or more of confident Doppler readings
 (at least 0.5 m/s, over their own speed accuracy) whose fixes stay within max(10 m, 1.5x their median accuracy) of their mean
 while the speed integrates 5 times that extent. The mirror of a position walk: the readings become zero-velocity updates
-(`RunInputs.coasting`) and the pairs rest. The fused provider coasted 20 minutes at home on the owner's 2026-10-30 night.
+(`RunInputs.coasting`) and the pairs rest. The fused provider coasted 20 minutes during a long indoor stay on the owner's 2026-10-30 night.
 
 **Start jump** (since 2026-11-11) — `stats/smoothing/StartJumps.kt`: in the first 30 s of a segment that starts where
 the previous one ended, after 5 or more fixes with a speed reading, a step whose two ends read a confident move, over

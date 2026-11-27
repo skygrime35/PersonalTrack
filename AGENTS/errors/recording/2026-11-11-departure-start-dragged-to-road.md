@@ -26,7 +26,7 @@ and the robust reweighting kept the side with the most fixes, the hundreds of th
   departure was right, but the bench's trip starts moved (a holdout 1 Hz walk whose first fixes are the wrong side, drawn
   still 49 -> 123 m, rendered cross p95 13 -> 41 m; the synthetic run-end jumps of a stop +0.2 / +1.0 % distance).
   Restricted to a segment that starts where the previous one ended (a departure from a known stop): a night segment at
-  home opening on one network fix 144 m off, then GNSS fixes, was cut there and credited 41 m (and 60 m at 06:34 on two
+  home opening on one network fix 144 m off, then GNSS fixes, was cut there and credited 41 m (and 60 m on two
   fixes without speed). Restricted further to a start of 5 or more fixes all with a speed reading. Last, the bench's
   FLP-like car driving away under a frozen still Doppler (readings of 0 bound nothing) was cut and lost 2 points of
   moving time (-1.74 -> -3.74 %): both ends of the step must read a confident move.

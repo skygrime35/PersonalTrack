@@ -44,7 +44,7 @@ class FixPipeline(
      * anchor at a segment's start lets the purge go back to it). Detection restarts from the next fix, with a fresh pause
      * delay and purge anchor. A switch off while paused means "record from now": the held fixes are dropped (their logged
      * fate stays `held`), none is released, and the next fix opens the new segment; releasing them stored 10-70 min of
-     * past stillness per switch (trip 14: 3 phantom segments, about 1.9 km and 35 min at home).
+     * past stillness per switch (trip 14: 3 phantom segments, about 1.9 km and 35 min during a long indoor stay).
      */
     var autoPauseEnabled: Boolean = true
         set(value) {

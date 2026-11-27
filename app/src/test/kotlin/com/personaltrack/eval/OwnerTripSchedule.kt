@@ -4,7 +4,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import java.time.Instant
 
 /**
- * The recording settings in force along an owner trip, for the recorder replay ([OwnerTripReplay]): from each entry's
+ * The recording settings in force along an field trip, for the recorder replay ([OwnerTripReplay]): from each entry's
  * [Entry.fromTs] on, the user interval, auto-pause and ultra-precision. A GPX carries none of them, so they come from a
  * file the owner's account fixes ([parse]) or are inferred from the stored cadence and stops ([OwnerTripScheduleInference]).
  */
