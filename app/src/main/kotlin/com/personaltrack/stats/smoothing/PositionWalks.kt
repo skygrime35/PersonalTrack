@@ -12,22 +12,22 @@ import kotlin.math.hypot
  * ([SmoothedTotals.restingPairs]).
  *
  * Indoors the fused provider can walk its fixes along a smooth path at 0.6-1.1 m/s while its Doppler reads 0.06-0.15 m/s
- * (the owner's walks into a climbing gym, 2026-10-13 and 2026-10-21, 15-30 m over 20-35 s at a 3.0-4.1 m accuracy). The
- * zero-velocity update and the stop collapse cut that walk and parked the stop 15-20 m off the locker the fixes reached.
+ * (the owner's walks into an indoor venue, 2026-10-13 and 2026-10-21, 15-30 m over 20-35 s at a 3.0-4.1 m accuracy). The
+ * zero-velocity update and the stop collapse cut that walk and parked the stop 15-20 m off the stop point the fixes reached.
  *
- * A window is a walk when all of these hold (the five owner trips, 29 679 windows of 20 s whose readings all read still:
- * the 64 inside the gym walks pass every test; 84 others pass, in four episodes of 11-14 m under a nonzero Doppler, in a
- * shop and in the gym where the phone may have been carried; the drift around them does not):
+ * A window is a walk when all of these hold (the five field trips, 29 679 windows of 20 s whose readings all read still:
+ * the 64 inside the indoor walk-ins pass every test; 84 others pass, in four episodes of 11-14 m under a nonzero Doppler, in a
+ * short visit and in the venue where the phone may have been carried; the drift around them does not):
  * - a net displacement (chord) of at least [MIN_SPEED_MPS] over its span: the other windows stay under 0.21 m/s at p95 and
  *   0.44 m/s at p99, the walks read 0.60-1.11 m/s; the same 0.5 m/s as the long stillness's drift guard
  *   ([SmoothingModel.LONG_STILL_MAX_DRIFT_METERS] per minute), over a third of the time;
  * - at most [SmoothingModel.WALK_MAX_SPEED_MPS]: faster, the fixes are not a walk the Doppler missed;
  * - a chord at least [MIN_STRAIGHTNESS] of the path between the fixes (walks 0.89-0.98), no single step over
  *   [MAX_STEP_SHARE] of the chord (walks at most 0.11) nor faster than the walking ceiling over at least a second: a
- *   straight walk, not a scribble nor a run of jumps (the 2026-10-19 home evening at 3 s jumped 9-15 m between clusters);
+ *   straight walk, not a scribble nor a run of jumps (the 2026-10-19 indoor evening at 3 s jumped 9-15 m between clusters);
  * - a chord past [NOISE_SIGMAS] times the combined accuracy of its two ends (8.5 m at 3 m; the walks reach 1.9 times that at the median);
  * - fewer than half of its readings exactly 0: the provider reports exactly 0 when it asserts a standstill (the
- *   2026-10-13 home evening read 0 at every fix while its fixes swept 25-90 m at 1.3-4.5 m/s; the gym's 5 886 readings
+ *   2026-10-13 indoor evening read 0 at every fix while its fixes swept 25-90 m at 1.3-4.5 m/s; the venue's 5 886 readings
  *   held none), and the positions do not override that;
  * - one segment, no step longer than [SmoothingModel.MAX_GAP_MILLIS], at least [MIN_FIXES] fixes (4 let random 7 s scatter
  *   of the bench's harsh dense indoor stop pass now and then).
@@ -40,7 +40,7 @@ import kotlin.math.hypot
  * At least [FAST_MIN_STEPS] consecutive steps, each longer than [FAST_STEP_ACCURACY_FACTOR] times the accuracy of its two
  * fixes, every fix at [FAST_MAX_ACCURACY_METERS] or better and reading under
  * [SmoothingModel.LOW_SPEED_LINEARIZATION_MPS], each fix farther from the first one than the previous: those fixes are
- * marked too. On the six owner trips that run is the only one (at 4 m it would miss the 4.5 m step; nothing else qualifies
+ * marked too. On the six field trips that run is the only one (at 4 m it would miss the 4.5 m step; nothing else qualifies
  * at 5 m).
  *
  * **Under uncertain readings, exact zeros included** (since 2026-11-15): [CoherentWalks], a walk whose fixes pass the

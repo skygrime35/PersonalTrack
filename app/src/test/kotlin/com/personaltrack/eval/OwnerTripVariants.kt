@@ -4,7 +4,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import kotlin.math.abs
 
 /**
- * The settings variants of one owner trip for the regression matrix ([OwnerTripMatrix]): the trip's own recorded
+ * The settings variants of one field trip for the regression matrix ([OwnerTripMatrix]): the trip's own recorded
  * schedule (`ref`), then every forced setting its delivered fixes can stand for, each with auto-pause on (`-ap`) and off
  * (`-noap`): a user interval of [FORCED_INTERVALS_SECONDS] (`3s`, `7s`, `12s`), the fixes [resample]d to it, and
  * ultra-precision (`ultra`, the fixes as delivered).

@@ -34,7 +34,7 @@ case "$input" in
 esac
 started=$(date +%s)
 if [[ -n "${GRADLE_LOCK:-}" ]]; then flock "$GRADLE_LOCK" "${gradle[@]}"; else "${gradle[@]}"; fi
-echo "owner trip: replay done in $(( $(date +%s) - started )) s"
+echo "field trip: replay done in $(( $(date +%s) - started )) s"
 [[ -f "$out/replay/metrics.json" ]] || { echo "no metrics.json: the replay did not run" >&2; exit 1; }
 
 if [[ ! -x "$venv/bin/python" ]]; then
@@ -42,4 +42,4 @@ if [[ ! -x "$venv/bin/python" ]]; then
 fi
 "$venv/bin/python" "$repo/scripts/eval/owner_trip.py" "$out" \
     --tile-cache "${OWNER_TILES:-/home/ubuntu/data/owner-trips/tile-cache}" --render "${OWNER_RENDER:-offsets}"
-echo "owner trip: $out"
+echo "field trip: $out"

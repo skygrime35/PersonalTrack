@@ -59,8 +59,8 @@ internal fun AboutSection(context: Context) {
             modifier = Modifier.padding(top = 4.dp),
         )
 
-        // Map data: centralized on-map attribution (see TrackMap.kt / AGENTS.md) — this section is
-        // the credit's only home, so it must stay accurate.
+        // Map data: full credits; the maps also show them through MapLibre's "i" button (see TrackMap.kt).
+        // Keep this list in step with the styles and modes that exist.
         Text(
             stringResource(R.string.settings_map_data_title),
             style = MaterialTheme.typography.bodyLarge,

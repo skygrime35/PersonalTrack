@@ -49,7 +49,7 @@ in metres (`map/LineSimplifier.kt`, iterative, chunked every 1024 vertices so th
 linear), both ends of every segment change kept, the tolerance raised 1.5x only while the vertex cap
 is exceeded. Trip detail and split/crop preview: 0.5 m, cap 16 000; global map lines above 200 000
 points: 2 m; SPEED/ALTITUDE above 15 000 pairs: runs of similar value merged with their line
-simplified at 0.5 m (`map/ColoredRuns.kt`). Owner trip after: 1074 drawn vertices, max 0.50 m from the
+simplified at 0.5 m (`map/ColoredRuns.kt`). Field trip after: 1074 drawn vertices, max 0.50 m from the
 full line (before: 3046, 28.6 m). Synthetic 8 h urban drive (27 781 points): 12 504 vertices, 0.50 m
 (stride: 42.7 m). Bench metric added: `rendered_*` (`eval/RenderedLineMetrics.kt`, bench.md). Commit:
 see `git log -- app/src/main/kotlin/com/personaltrack/map/RenderedLine.kt`.

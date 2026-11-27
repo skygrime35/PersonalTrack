@@ -113,7 +113,7 @@ class AutoPauseToggleTest {
     @Test
     fun `on during a walk back towards a stale stop stores the walk, off stores no held fix`() {
         val pipeline = FixPipeline()
-        // Paused at home, then auto-pause off: recorded from the next fix only.
+        // Paused during a long indoor stay, then auto-pause off: recorded from the next fix only.
         pipeline.stillUntil(1_400_000L)
         pipeline.autoPauseEnabled = false
         assertEquals(1, pipeline.feed(fix(1.0, 1_403_000L), 3_000L).stored.size)
@@ -126,7 +126,7 @@ class AutoPauseToggleTest {
             pipeline.feed(fix(east, ts, speed = 1.0f), 3_000L)
         }
         // On during the walk back, 42 m out, at 1.2 m/s by the positions while the Doppler reads 0.4 m/s, towards the old
-        // stop, then home again. (A walk back at under 0.5 m/s by the positions too is purged at the next pause like any
+        // stop, then back again. (A walk back at under 0.5 m/s by the positions too is purged at the next pause like any
         // such creep: the detector's own limit, not the switch's.)
         val back = ArrayList<Long>()
         east = 42.0
@@ -142,8 +142,8 @@ class AutoPauseToggleTest {
             back += ts
             assertFalse(pipeline.feed(fix(east, ts, speed = 0.4f), 3_000L).autoPaused)
         }
-        val home = (1..80).map { pipeline.feed(fix(east + it % 3, ts + it * 3_000L, speed = 0.05f), 3_000L) }
-        assertTrue("the stop at home pauses", home.any { it.pauseAnchorTs != null })
+        val stay = (1..80).map { pipeline.feed(fix(east + it % 3, ts + it * 3_000L, speed = 0.05f), 3_000L) }
+        assertTrue("the stop during a long indoor stay pauses", stay.any { it.pauseAnchorTs != null })
         val stored = db.map { it.ts }.toSet()
         assertTrue("the walk back is stored and survives the purge", back.all { it in stored })
     }

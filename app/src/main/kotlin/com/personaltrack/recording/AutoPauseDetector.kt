@@ -31,7 +31,7 @@ import com.personaltrack.core.Geo
  * **Resuming from a pause is stricter than re-anchoring** (since 2026-10-15). Indoors the fused provider
  * sometimes reads a burst of 2-4 m/s for 2-3 fixes with the positions jumping 15-45 m, then exact zeros
  * while the positions drift back; at a 3 s interval the 2-fix Doppler streak lasted 6 s and one fix past
- * twice the radius re-anchored, so a real trip resumed three times at home and stored its indoor wander.
+ * twice the radius re-anchored, so a real trip resumed three times during a long indoor stay and stored its indoor wander.
  * While paused, movement must therefore be *confirmed over [RESUME_CONFIRM_MILLIS]*: a Doppler streak of
  * at least [PAUSED_DOPPLER_RESUME_STREAK] fixes lasting that long, or a drift streak (consecutive fixes
  * past the radius, none reading a still Doppler of its own or by the median) lasting that long with at
@@ -41,8 +41,8 @@ import com.personaltrack.core.Geo
  * Before the pause the reactive rules stay: they only re-anchor, i.e. postpone a pause, and a stricter
  * re-anchor would pause stop-and-go traffic between short moves.
  *
- * **A paused departure must be sustained and the positions must confirm it** (since 2026-11-01). Asleep at home, the
- * owner's phone read Doppler bursts of 1-4 m/s at a confident speed accuracy for 9-30 s while its fused positions moved
+ * **A paused departure must be sustained and the positions must confirm it** (since 2026-11-01). During a long stationary night, the
+ * test phone read Doppler bursts of 1-4 m/s at a confident speed accuracy for 9-30 s while its fused positions moved
  * with them (the provider integrates its own velocity, so speed and positions agree over such a burst) by 30-90 m at an
  * indoor accuracy of 15-50 m, then stopped or jumped back: 44 resumes over two nights. The confirmation therefore lasts
  * [RESUME_CONFIRM_MILLIS] (30 s: the bursts end sooner, a real departure goes on), and a Doppler resume also needs the
@@ -52,16 +52,16 @@ import com.personaltrack.core.Geo
  * displacement test, over the last [REANCHOR_WINDOW_MILLIS], gates the Doppler re-anchor before a pause: 1-5 s bursts every minute or two kept an unpaused detector from ever pausing at 1 Hz. The
  * drift paths keep their own position evidence.
  *
- * **A walk the positions show re-anchors before a pause** (since the final wave of 2026-11-01). Walking into a climbing gym,
- * the owner's phone read 0.06-0.15 m/s while its fixes walked on 15-30 m ([RecentFixes.walksNow], the smoother's
+ * **A walk the positions show re-anchors before a pause** (since the final wave of 2026-11-01). Walking into an indoor venue,
+ * the test phone read 0.06-0.15 m/s while its fixes walked on 15-30 m ([RecentFixes.walksNow], the smoother's
  * `PositionWalks` test): the still Doppler vetoed every drift path, the detector paused 2 minutes after the walk's start and
- * purged the walk to the locker that came 70 s later. Such a window now re-anchors like any movement, so the pause comes
+ * purged the walk to the stop point that came 70 s later. Such a window now re-anchors like any movement, so the pause comes
  * 2 minutes after the walk ends and keeps it. While paused it does not resume (a confirmed departure still decides).
  *
  * **While paused, a Doppler reading within its own accuracy is no evidence of movement** (since 2026-10-20).
  * Indoors the provider also reads bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, past the 8 s confirmation,
  * each with a speed accuracy of 2.7-7.6 m/s, i.e. at or above the speed it qualifies; a real trip resumed
- * four times at home on them. A paused fix whose `speedMps <= speedAccuracyMps` ([onFix]'s speedAccuracyMps;
+ * four times during a long indoor stay on them. A paused fix whose `speedMps <= speedAccuracyMps` ([onFix]'s speedAccuracyMps;
  * nothing changes when it is null) is *uncertain*: it does not count toward the Doppler streak (neither does
  * it break it), within twice the radius it vetoes the drift streak like a still reading, and past twice the
  * radius it still counts toward the drift streak: a walker leaving a building under a large rounded speed

@@ -49,7 +49,7 @@ class AutoPauseDetectorTest {
         assertFalse(detector.onFix(45.0, 5.01, 219_000L))
     }
 
-    // --- Paused: a provider glitch does not resume (2026-10-15 owner trip, 3 s interval) -----------------
+    // --- Paused: a provider glitch does not resume (2026-10-15 field trip, 3 s interval) -----------------
 
     private fun pausedAt3s(): Long {
         var ts = 0L
@@ -120,7 +120,7 @@ class AutoPauseDetectorTest {
         assertEquals(List(13) { true } + false, paused)
     }
 
-    // --- Paused: a Doppler reading within its own accuracy is no evidence (2026-10-19 owner trip, 3 s) -------
+    // --- Paused: a Doppler reading within its own accuracy is no evidence (2026-10-19 field trip, 3 s) -------
 
     @Test
     fun `a burst whose speed accuracy exceeds its speed does not resume a pause, without it it does`() {

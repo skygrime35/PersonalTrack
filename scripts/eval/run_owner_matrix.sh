@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Owner-trip regression matrix, one command: build a worktree, replay every owner trip under every settings variant its
+# Owner-trip regression matrix, one command: build a worktree, replay every field trip under every settings variant its
 # fixes allow (OwnerTripMatrixTest, one JVM, cells in parallel), then judge each cell (revised stop criterion and ground
 # truth) and tabulate (scripts/eval/owner_matrix.py). Private data: the exports, the ground truth and every output stay
 # under /home/ubuntu/data/owner-trips/ (never in the repository); only aggregates go into commits and reports.

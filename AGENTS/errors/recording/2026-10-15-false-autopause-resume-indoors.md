@@ -10,8 +10,8 @@ last_seen: 2026-11-01
 ## Symptom
 Owner's preprod trip of 2026-10-15 (0.25.1, a fix every 3 s, auto-pause on, fused provider; private
 analysis, aggregates only): eight segments where three trips and stops were expected. Three of them
-(127 fixes, 116 m of smoothed scribble) started at home while the phone lay still, two more were short
-blips (in a shop, and at home before the recording stopped). Each resumed the pause on a provider glitch:
+(127 fixes, 116 m of smoothed scribble) started during a long indoor stay while the phone lay still, two more were short
+blips (in an indoor venue, and during a long indoor stay before the recording stopped). Each resumed the pause on a provider glitch:
 2-3 fixes reading 2-4 m/s (with a pessimistic speed accuracy of 2.7-4.1 m/s) while the positions jumped
 15-45 m, then exact zeros as the positions drifted back; or a drift past the radius on fixes whose own
 Doppler read 0. After a resume, everything until the next pause (2 min later) was stored, and since 0.25
@@ -59,7 +59,7 @@ own reading under 0.5 m/s, or the median) with at least 2 past twice the radius.
 reactive rules stay (they only postpone a pause; stricter, they would pause stop-and-go traffic).
 `FixPipeline.departure` starts at the last held fix within the radius at or before the first fix of the
 confirming streak (`departureStartMillis`). Bench: the new FLP glitch stop (3 s, auto-pause on) 3 -> 2
-segments, 62.9 -> 2.2 m drawn while still, distance +7.1 -> +1.7 %; hard constraints held. Owner trip
+segments, 62.9 -> 2.2 m drawn while still, distance +7.1 -> +1.7 %; hard constraints held. Field trip
 replay: 8 -> 3 segments, every false resume gone, both real departures kept (joins 11.6 and 12.6 m from
 the stop). Tests: `AutoPauseDetectorTest`, `FixPipelineTest`.
 
@@ -68,8 +68,8 @@ neutral for the Doppler streak, vetoes the drift streak within twice the radius,
 drift streak that must then last `UNCERTAIN_RESUME_CONFIRM_MILLIS` (16 s); a Doppler departure starts at the
 first fix of its run of readings over 1 m/s. `FixPipeline` passes `speedAccuracyMps`. Bench: new burst stop 5
 -> 2 segments, 131 -> 3.7 m drawn while still; guards (slow car pull-away, walker under a large accuracy) keep
-their resume and departure; real cells identical. Owner trip 2026-10-19 replay: 8 -> 4 segments, the four
-home resumes gone. Tests: `AutoPauseDetectorTest`, `PausedResumeScenarioTest`.
+their resume and departure; real cells identical. Field trip 2026-10-19 replay: 8 -> 4 segments, the four
+indoor resumes gone. Tests: `AutoPauseDetectorTest`, `PausedResumeScenarioTest`.
 
 2026-11-01 (second recurrence): the paused confirmation lasts 30 s (exact-zero walking dips up to 12 s neutral); a Doppler
 resume also needs the fixes moved past max(15 m, twice their median accuracy) since its run began, at a median accuracy of
@@ -80,11 +80,11 @@ fix without speed as at the stop. Bench: 3 s night 7 -> 2 segments (+134.5 -> +0
 `NightScenarioTest`, `PausedResumeScenarioTest`.
 
 ## Recurrences
-- 2026-10-19 (owner's preprod trip, 0.25.2, 3 s, auto-pause on): four false resumes at home past the 8 s
+- 2026-10-19 (owner's preprod trip, 0.25.2, 3 s, auto-pause on): four false resumes during a long indoor stay past the 8 s
   confirmation, on bursts of 4-5 fixes at 1.0-2.4 m/s lasting 9-15 s whose reported speed accuracy (2.7-7.6
   m/s) was at or above the speed; 8 stored segments where 4 were expected. Attempts and fix below (dated
   2026-10-20).
-- 2026-10-22 -> 2026-10-30 (owner's 9-day preprod trip, 0.25.10, 3 s then ultra 1 Hz, auto-pause on): asleep at home through
+- 2026-10-22 -> 2026-10-30 (owner's 9-day preprod trip, 0.25.10, 3 s then ultra 1 Hz, auto-pause on): stationary through
   two nights, 44 resumes, 44 segments, 10.5 km and 130 min of moving time. Bursts of 1-4 m/s for 9-30 s with a confident
   speed accuracy (0.2-1.0 m/s), the fused positions moving with them 30-90 m at a 15-50 m accuracy; at 1 Hz, 1-5 s bursts
   every minute or two re-anchored an unpaused detector so it never paused (27-minute segments). Tried first: the

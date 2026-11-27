@@ -6,7 +6,7 @@ import kotlin.math.max
 
 /**
  * Out-and-back excursions entered by a jump the Doppler cannot explain. At a signal loss the fused provider can throw its
- * fixes 59-180 m away and back within 20 s while reporting speeds of 11-16 m/s that match them (the owner's car, parked,
+ * fixes 59-180 m away and back within 20 s while reporting speeds of 11-16 m/s that match them (a parked car,
  * 2026-10-30): the readings agree with the excursion, so neither the reweighting nor [IsolatedFixes] (a run too short to
  * smooth, joins over 100 m) removed it, and the line drew 95 m out and back.
  *

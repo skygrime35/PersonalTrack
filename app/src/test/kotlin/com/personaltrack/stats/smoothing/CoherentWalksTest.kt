@@ -61,8 +61,8 @@ class CoherentWalksTest {
         { bearing -> Fix(this.east, north, (0.6 + 0.3 * sin(east)).toFloat(), 2.0f, bearing.toFloat()) }
     }
 
-    /** 2026-11-15: still at home, a 20 m walk out to the car (the provider's velocity sees it), 40 s at the car, the walk
-     *  back under exact zeros, still at home again. */
+    /** 2026-11-15: still during a long indoor stay, a 20 m walk out to the car (the provider's velocity sees it), 40 s at the car, the walk
+     *  back under exact zeros, still during a long indoor stay again. */
     private fun backAndForth(readingsOut: (Double) -> Fix.(Double) -> Fix = seen) =
         points(still(90, 0.0) + walk(0.0, 20.0, readingsOut) + still(40, 20.0) + walk(20.0, 0.0) + still(90, 0.0))
 
@@ -72,8 +72,8 @@ class CoherentWalksTest {
         val marks = PositionWalks.of(track)
         assertTrue("walk out", (93..103).all { marks[it] })
         assertTrue("walk back", (147..152).all { marks[it] })
-        assertFalse("home before", marks[40])
-        assertFalse("home after", marks[track.size - 20])
+        assertFalse("before the walk", marks[40])
+        assertFalse("after the walk", marks[track.size - 20])
         val totals = SmoothedTotals.of(track)
         assertTrue("distance ${totals.distanceMeters}", totals.distanceMeters in 30.0..50.0)
     }
@@ -87,7 +87,7 @@ class CoherentWalksTest {
 
     @Test
     fun `a night burst whose readings follow it under a poor speed accuracy rests`() {
-        // 2026-11-02 05:32 at home, asleep: 1.4-1.5 m/s along the fixes' own displacement, but at a 2.9-3.3 m/s accuracy.
+        // 2026-11-02 during a stationary night: 1.4-1.5 m/s along the fixes' own displacement, but at a 2.9-3.3 m/s accuracy.
         val burst: (Double) -> Fix.(Double) -> Fix = { _ -> { bearing -> Fix(east, north, 1.45f, 3.1f, bearing.toFloat(), 4f) } }
         val track = backAndForth(readingsOut = burst)
         assertFalse(PositionWalks.of(track).any { it })

@@ -113,7 +113,7 @@ skipped unless `-Powner.gpx` is given (`app/build.gradle.kts` forwards `-Powner.
 the repository. `scripts/eval/owner_trip.py` computes the revised stop criterion (`criterion.json`, `criterion.md`) and
 renders every drawn offset over 15 m on an OpenStreetMap background (tiles by z/x/y, cached in
 `/home/ubuntu/data/owner-trips/tile-cache`; venv `/home/ubuntu/data/owner-trips/venv`, created with `uv` if missing).
-Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Owner trips".
+Privacy rules and the criterion: `DOCS/research/tracking-precision-2/bench.md`, "Field trips".
 
 Given a preprod trip archive (trip detail > "export with field log": `trip.gpx` + `fieldlog.ndjson` + `manifest.json`;
 `-Powner.fieldlog`), the recorder replays every fix the phone delivered (not only the stored ones) under the settings
@@ -175,48 +175,34 @@ Refused on `main`. Run it on `develop`.
 ## Deploy
 
 ```bash
-scripts/deploy.sh preprod  [--allow-branch] [--allow-unpushed] [--no-curl] [--dry-run]
-scripts/deploy.sh prod     [--allow-unpushed] [--no-curl] [--dry-run]
-scripts/deploy.sh rollback [--dry-run]
+scripts/deploy.sh preprod  [--allow-branch] [--allow-unpushed] [--dry-run]
+scripts/deploy.sh prod     [--allow-unpushed] [--dry-run]
+scripts/deploy.sh rollback [--to vX.Y.Z] [--dry-run]
 ```
 
 `preprod`: from a clean `develop` matching `origin/develop`. `prod`: from the release worktree, a
-clean `main` matching `origin/main`, containing `develop` and holding `keystore.properties` — it creates and pushes the tag `vX.Y.Z` itself, so never
-tag by hand. `rollback` is production-only (preprod has no rollback by design).
+clean `main` matching `origin/main`, containing `develop` and holding `keystore.properties`; it
+creates and pushes the tag `vX.Y.Z` itself, so never tag by hand. Both publish through `gh release
+create` (preprod: a pre-release `vX.Y.Z-preprod.<versionCode>`; prod: the latest release, notes from
+`CHANGELOG.md`). `rollback` is production-only (preprod has no rollback by design): it re-marks the
+previous release as latest.
 
 `--allow-branch` (preprod only) skips the branch guard and `--allow-unpushed` the remote check:
-both exist to test the script, not to deploy. `--no-curl` skips the post-publish probe.
-`PT_SRV_ROOT=/tmp/srv` retargets the served root for a local rehearsal.
+both exist to test the script, not to deploy. `--dry-run` stops before any build, tag or GitHub
+write. Needs `gh auth status` green.
 
-## Environments
-
-```bash
-# which commit is actually served (basic auth on both pages)
-curl -fsS -u '<user>:<pass>' https://preprod-personaltrack.51-178-48-244.nip.io/version.json
-curl -fsS -u '<user>:<pass>' https://personaltrack.51-178-48-244.nip.io/version.json
-
-# compare with the branch
-git rev-parse --short develop
-git rev-parse --short main
-```
-
-A `401` means the credentials are missing, not that the environment is down.
-
-## Containers (host)
-
-Compose project `personaltrack`, two nginx services, files served from
-`/srv/personaltrack/{prod,preprod}/public/`.
+## Releases
 
 ```bash
-cd /home/ubuntu/projects/PersonalTrack/deploy
-docker compose -p personaltrack ps
-docker compose -p personaltrack logs --tail 50 preprod
-docker compose -p personaltrack up -d
-docker compose -p personaltrack restart preprod
+gh release list --limit 10                       # releases and pre-releases
+gh release view vX.Y.Z                           # notes and assets of one release
+gh release view vX.Y.Z --json targetCommitish    # which commit it was cut from
+git rev-parse main develop                       # compare with the branches
+gh release edit vX.Y.Z --latest                  # manual rollback target
+gh release delete <tag> --cleanup-tag            # remove a stale pre-release and its tag
 ```
 
-Shared host: never a global `docker system|volume|container prune`, never another project's
-containers or vhosts. Safe: `docker image prune -f`.
+The host-side download pages are decommissioned: runbook in `AGENTS/DEPLOYMENT.md` § 8.
 
 ## Git worktrees
 

@@ -5,9 +5,9 @@ real departures of a trip for its ground-truth file.
 A trip's ground truth is a private JSON file, <truth-dir>/<trip>.json (never in the repository), holding what the owner
 knows and the analyses established; every list is optional, times are ISO-8601 UTC:
 
-    {"still":      [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: asleep"}],
+    {"still":      [{"label": "...", "from": "...Z", "to": "...Z", "source": "field: stationary"}],
      "departures": [{"label": "...", "at": "...Z", "source": "..."}],
-     "walk_ins":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: walks to the locker"}],
+     "walk_ins":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "owner: walk to the stop point"}],
      "unjudged":   [{"label": "...", "from": "...Z", "to": "...Z", "source": "analysis: uncertain resume"}]}
 
 Checks, on a cell's recorder replay (replay/recorder_pairs.csv: what the finalized totals credit each stored pair;

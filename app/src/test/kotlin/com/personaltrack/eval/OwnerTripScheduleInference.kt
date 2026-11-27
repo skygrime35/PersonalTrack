@@ -5,7 +5,7 @@ import com.personaltrack.data.db.TrackPointEntity
 import java.time.Instant
 
 /**
- * Infers an owner trip's recording settings ([OwnerTripSchedule]) from what the recorder stored, when no schedule file
+ * Infers an field trip's recording settings ([OwnerTripSchedule]) from what the recorder stored, when no schedule file
  * is given. Heuristic, reported with its evidence ([Result.evidence]) so the reader can check it.
  *
  * - **Cadence** (interval and ultra-precision): each stored pair inside a segment and at most [MAX_PAIR_MILLIS] apart

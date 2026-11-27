@@ -5,8 +5,8 @@ import kotlin.math.sin
 
 /**
  * FLP-like scenarios (bench scenario addition of 2026-11-01, night) from the owner's ninth preprod trip (0.25.10, 9 days,
- * 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only, no real coordinate). Owner's ground truth: asleep at
- * home through two nights, yet the recorder resumed 44 times and stored 26 segments there.
+ * 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only, no real coordinate). Field ground truth: stationary
+ * through two nights, yet the recorder resumed 44 times and stored 26 segments there.
  *
  * - **Coherent bursts at 3 s**: a 40 min indoor stop (auto-pause on) where the provider reads bursts of 1.4-3.5 m/s under a
  *   confident speed accuracy (0.5-1.3 m/s) for 18-30 s while its positions move with them (it integrates its own velocity)

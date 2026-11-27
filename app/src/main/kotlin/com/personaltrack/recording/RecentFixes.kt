@@ -58,7 +58,7 @@ internal class RecentFixes {
 
     /**
      * True when the latest fix ends a walk the positions show under a still Doppler ([PositionWalks], the smoother's own
-     * test, over its [PositionWalks.WINDOW_MILLIS] window): the owner's walks into a climbing gym read 0.06-0.15 m/s while
+     * test, over its [PositionWalks.WINDOW_MILLIS] window): the owner's walks into an indoor venue read 0.06-0.15 m/s while
      * the fixes walked 15-30 m. Needs [PositionWalks.MIN_FIXES] fixes in the window: never at 7 s or 12 s.
      */
     fun walksNow(): Boolean {

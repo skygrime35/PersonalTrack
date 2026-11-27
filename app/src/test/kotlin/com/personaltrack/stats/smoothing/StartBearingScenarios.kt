@@ -34,7 +34,7 @@ internal object StartBearingScenarios {
         )
     }
 
-    /** The owner trip's start as edits of the drawn indoor fixes (offsets in metres, accuracy, Doppler, speed accuracy). */
+    /** The field trip's start as edits of the drawn indoor fixes (offsets in metres, accuracy, Doppler, speed accuracy). */
     private val startJitter =
         listOf(
             FixEdit(0, 0.0, 0.0, accuracy = 23.0, noSpeed = true),
@@ -78,7 +78,7 @@ internal object StartBearingScenarios {
         )
     }
 
-    /** The owner trip's walking arrival: a fix without speed reading 90.0, then three keeping it with the trip's speeds,
+    /** The field trip's walking arrival: a fix without speed reading 90.0, then three keeping it with the trip's speeds,
      *  speed accuracies and accuracies (a 2.7 m/s reading among them). */
     private fun arrivalChain(second: Int): List<FixEdit> =
         listOf(
@@ -88,7 +88,7 @@ internal object StartBearingScenarios {
             FixEdit(second + 9, 0.0, 0.0, accuracy = 9.6, speed = 2.7, speedAccuracy = 0.25, bearing = PLACEHOLDER_BEARING),
         )
 
-    /** The owner trip's walking departure: a 90.0 bearing on the first fix with a speed (1.6 m/s, 3.8 m), here opened by a
+    /** The field trip's walking departure: a 90.0 bearing on the first fix with a speed (1.6 m/s, 3.8 m), here opened by a
      *  fix without speed, then one more fix keeping it. */
     private fun departureChain(second: Int): List<FixEdit> =
         listOf(

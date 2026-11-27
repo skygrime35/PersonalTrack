@@ -18,7 +18,7 @@ detail (the only GPX export path), trip 19's GPX: the stored trip opens.
 
 ## Location
 `ui/map/GlobalMapViewModel.kt` (`loadHistorical`/`snapshotFrom` up to 0.27.3): Java heap exhaustion, not a recording
-bug. The 0.27.3 capture (`CrashCapture`, owner's field logs of 2026-11-12 10:15, two `crash` records) retraced with the
+bug. The 0.27.3 capture (`CrashCapture`, owner's field logs of 2026-11-12, two `crash` records) retraced with the
 build's R8 mapping: `java.lang.OutOfMemoryError: Failed to allocate a 32 byte allocation ... target footprint 268435456,
 growth limit 268435456; <1% of heap free after GC` on the main thread in
 `androidx.compose.runtime.snapshots.SnapshotIdSet.clear` < `takeNewGlobalSnapshot` < `advanceGlobalSnapshot` <

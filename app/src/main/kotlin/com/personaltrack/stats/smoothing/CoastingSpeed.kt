@@ -11,7 +11,7 @@ import kotlin.math.max
  * fixes are still ([RunInputs.coasting]: a zero-velocity reading, hence Doppler-still), and their pairs rest
  * ([SmoothedTotals.restingPairs]), so they draw no curve and count no distance nor moving time.
  *
- * Asleep at home, the owner's phone coasted for 20 minutes at 1.33 m/s decaying to 1.02 m/s under a speed accuracy of
+ * During a long stationary night, the test phone coasted for 20 minutes at 1.33 m/s decaying to 1.02 m/s under a speed accuracy of
  * 0.03-0.06 m/s, its course turning round a circle of about 10 m radius, while its fixes stayed within 24 m at a 31-45 m
  * accuracy (2026-10-30, 1.5 km of speed counted, 20 minutes of moving time). A window is such a coast when:
  * - its fixes stay within max([EXTENT_FLOOR_METERS], [EXTENT_ACCURACY_FACTOR] times their median accuracy) of their mean
@@ -19,7 +19,7 @@ import kotlin.math.max
  *   sweeps 15-18 m, past 10 m and 1.5 x 4 m: the laps count);
  * - the speed integrates at least [PATH_FACTOR] times that extent (the coast: 137 m over 2 minutes within 14 m);
  * - one segment, no step longer than [SmoothingModel.MAX_GAP_MILLIS].
- * On the six owner trips it marks 155 fixes, all inside that night's coast, and nothing else.
+ * On the six field trips it marks 155 fixes, all inside that night's coast, and nothing else.
  */
 internal object CoastingSpeed {
     const val WINDOW_MILLIS = 120_000L

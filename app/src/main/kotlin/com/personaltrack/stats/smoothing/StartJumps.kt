@@ -16,7 +16,7 @@ import kotlin.math.max
  * The cut: the step from `points[index - 1]` to `points[index]` lies within [START_MILLIS] of the first fix of a segment
  * that starts where the segment before it ended (within max([JOIN_MIN_METERS], the hypot of the two accuracies): the
  * receiver leaves a stop it was seen at, so the start fixes are the trusted side) after [MIN_START_FIXES] or more fixes
- * all carrying a speed reading (at home at night a segment opening on one or two network fixes 30-140 m off jumped back
+ * all carrying a speed reading (during a long indoor stay at night a segment opening on one or two network fixes 30-140 m off jumped back
  * to the GNSS fixes: cut there, the bad start was drawn and the jump counted), both ends of the step read a confident
  * move (a frozen still Doppler bounds nothing: the bench's FLP-like car driving away under readings of 0 lost 2 points of
  * moving time when cut), and the step is longer than [MIN_JUMP_METERS] and than the faster of the two readings over the

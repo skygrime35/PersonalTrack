@@ -199,7 +199,7 @@ _(empty)_
   2026-10-14: `RunInputs.longStill` collapses a 60 s stillness to a point; `SmoothedTotals.restingPairs`
   removes a stop's pairs from distance and moving time; `TrackPointProcessor.segmentGapMillis` floors the
   segment gap at 15 s; `improvement-loop.md`, "Indoor stillness"; ADR 0006 addendum). FLP indoor stops
-  drawn while still 210 -> 15 m and 1094 -> 19 m, distance error mean 82 -> 0.42 %; owner trip still drawn 1,152 -> 194 m,
+  drawn while still 210 -> 15 m and 1094 -> 19 m, distance error mean 82 -> 0.42 %; field trip still drawn 1,152 -> 194 m,
   distance 28.53 -> 27.48 km (reference 27.22-27.52), moving time 46.9 -> 44.6 min (reference
   42.2-43.9, a residue stays). The live-distance side effect is closed too (2026-10-14, step 6 of the
   same pass): a step inside a long stillness is a resting pair (`SmoothedTrack.longStillStep`), so the
@@ -217,8 +217,8 @@ _(empty)_
   2026-10-21** (`improvement-loop.md`, "An indoor start and a placeholder bearing", step 1b): pairs up to 15 s apart
   whose two readings are an exact 0 m/s under a speed accuracy of 1 m/s or more (the fused provider's indoor signature)
   counted as still pairs of the 15 s resting run: every bench case identical (no bench trace holds such a reading,
-  the FLP-like walk's dips report the profile's accuracy), owner trips -9 m and -9 s on one trip; rejected as
-  unmeasured where it could hurt (2-3 such zeros per owner trip fall inside movement). The indoor start that
+  the FLP-like walk's dips report the profile's accuracy), field trips -9 m and -9 s on one trip; rejected as
+  unmeasured where it could hurt (2-3 such zeros per field trip fall inside movement). The indoor start that
   motivated it is handled by the purge instead (`StationaryPurgeAnchor`, segment that never left its first point).
   Needs a walk model whose dips carry the provider's rounded speed accuracy. **Day trip, 2026-10-21**
   (`improvement-loop.md`, "Moving time, dense drift and a pull-away", item 1): moving time is now cadence-independent
@@ -227,7 +227,7 @@ _(empty)_
   real drives at 1-3 s 0.1-0.3 points closer, the owner's day trip 74.2 -> 72.9 min); applied to distance too it cost the
   held-out walks (HOLDOUT 1.0023), so distance keeps the dense rule. Uncertain zeros rejected again on a measured case:
   the 3 s indoor-stop scenario lost its walk out (distance -0.2 -> -2.4 %), and on the day trip exact zeros under a
-  1-3.8 m/s speed accuracy also fall inside real walking (an arrival, a walk out of a shop). Open: the day trip still
+  1-3.8 m/s speed accuracy also fall inside real walking (an arrival, a walk out of a building). Open: the day trip still
   measures 72.7 min against a Doppler "either" reference of 71.8 min; the difference is the Doppler dips the positions
   crossed at travel speed (a reference counting them reads 72.8 min), which the app counts as moving on purpose.
 
@@ -261,13 +261,13 @@ _(empty)_
   weights for a lasting offset changed nothing, items 3a-3b). Needs a bearing-bias estimate per stream window, or a
   reweighting that does not turn a persistent position residual against the positions.
 
-- [ ] **Network and refused fixes at 12 s** (2026-11-10, ADR 0006 addendum; owner trip 18): fixed, a paused departure
+- [ ] **Network and refused fixes at 12 s** (2026-11-10, ADR 0006 addendum; field trip 18): fixed, a paused departure
   across a fix refused at the ceiling, segments shredded at a stop on network fixes, coarse network fixes amid a drive.
   **Open**: a moving recorder still breaks a segment at a hole made of refused fixes (stored-to-stored rule; since
   2026-11-18 such a hole over 60 s counts its chord when crossed while moving, `HoleChords`); a coarse fix at a segment's last GNSS fix (no reading after it in the
-  segment) stays drawn where reported (trip 18 23:22:51, 37 m); the departure's 38 s refused pair is drawn straight and
+  segment) stays drawn where reported (trip 18, 37 m); the departure's 38 s refused pair is drawn straight and
   the criterion lists it as a hole. Owner answers (2026-11-11, ADR 0006 addendum): D3 fixed (`StartJumps`); D5 and D6
-  not defects once looked at (the "180 m in the destination stop" window held a real 140 m walk, the bar credits 35 m in
+  not defects once looked at (the "180 m in the destination stop" window held a real 140 m walk, the first indoor stay credits 35 m in
   one GNSS burst reading a confident 1-1.3 m/s; the arrival's 230 m under exact zeros is the car's approach into the car
   park). Left: the start jump's exit is a straight join (it crosses a building corner on trip 18), and a start jump at a
   trip's first fixes or at a segment starting away from the last stop is still arbitrated by the reweighting.
@@ -275,10 +275,10 @@ _(empty)_
 - [ ] **Short walks under exact zeros** (2026-11-15, `CoherentWalks`, ADR 0006 addendum; owner principle: a smooth,
   logical trajectory is a real move). Fixed when the provider's velocity sees part of the walk (trip 22 walk to the car and
   back 0 -> 50 m). **Open**: a walk wholly under exact zeros (no reading at 0.3 m/s or more along it) still rests, and so
-  do the moves around the door after it (trip 22 10:01:05-10:02:27): on this phone the positions alone are the night
-  drift's signature (15-50 m smooth walks at 1-2.4 m/s while asleep, 15 m per hour in the still windows once exact zeros
+  do the moves around the door after it (trip 22): on this phone the positions alone are the night
+  drift's signature (15-50 m smooth walks at 1-2.4 m/s during stationary nights, 15 m per hour in the still windows once exact zeros
   are allowed). The seed's speed-accuracy bound (2.5 m/s) separates one real walk (1.8-2.7 m/s) from two night bursts of
-  agreeing readings (2.9-3.3 m/s, one drawn 62-81 m without it): a thin margin fitted on one phone. Needs more field logs with short real walks next to home, and another witness
+  agreeing readings (2.9-3.3 m/s, one drawn 62-81 m without it): a thin margin fitted on one phone. Needs more field logs with short real walks next to a stay point, and another witness
   (step counter, activity recognition: a new sensor, owner decision).
 - [ ] **Bearing accuracy is not stored** (2026-11-15, ADR 0006 addendum, item 2): the field log records it (15-95 deg on a
   1 Hz walk), Room does not, so the smoother cannot weight a Doppler bearing by it. Adding it is a schema change (Room
@@ -290,26 +290,26 @@ _(empty)_
   e.g. 45-90 deg accuracies on chain openers elsewhere) is taken as a confident direction.
 
 - [ ] **A still phone with auto-pause off, at 3-12 s** (2026-11-09, `StillStops`, ADR 0006 addendum): fixed for the bulk
-  (home 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per
+  (stationary 160-230 -> about 30 m per hour, 3-4 -> 0.4-0.5 min per hour; night jumps of 130-210 m gone). **Open**: the 30 m per
   hour left (stop edges, GNSS bursts between still runs whose readings are not uncertain zeros), the 3 s FLP-like indoor
   stop's walk out under zeros resting its first fixes (moving time -0.8 -> -3.5 %), and the CPU cost (+14 % per fix at
-  1 Hz), and a walk leg ending in a stop under readings below 0.5 m/s rests at 7-12 s (10-13 gym locker leg credited
+  1 Hz), and a walk leg ending in a stop under readings below 0.5 m/s rests at 7-12 s (10-13 indoor venue stop point leg credited
   4.4 -> 0 m; the approach trim needs a confident moving reading before it). A loop-bridging rule (two stops 5 minutes
   apart at most, returning, readings within 1.5x their speed accuracy, reach under max(30 m, 4x accuracy)) took 13-25 %
-  of the home residual in a probe but needs the live tail to un-count pairs frozen before the return (ADR 0006 addendum,
+  of the stationary residual in a probe but needs the live tail to un-count pairs frozen before the return (ADR 0006 addendum,
   "Verified before merge"). Needs more 0.26.x field logs with auto-pause off.
 
 - [ ] **Short moves between two pauses are not recorded since the 30 s confirmation** (2026-11-01, `improvement-loop.md`,
-  "Nights at home, departures and arrivals", item 1; partly fixed in the final wave, "Final wave"): a paused departure is
+  "Long stationary nights, departures and arrivals", item 1; partly fixed in the final wave, "Final wave"): a paused departure is
   confirmed over 30 s. **Fixed**: the release now starts where the movement began (`DepartureStart`: the stop's last still
-  reading when the positions confirm, and a walk to the car before a wait under 2 minutes); 10-28 15:59 credited 0.42 ->
+  reading when the positions confirm, and a walk to the car before a wait under 2 minutes); 10-28 credited 0.42 ->
   0.97, six departure checks of the owner matrix FAIL -> PASS. **Open, decided**: a move alone that ends within 30 s (six of
   11-34 m on the 9-day trip) still never resumes: at 1 Hz the night bursts read 5-12 m of accuracy and draw 10-38 m chords
   in 6-14 s, only their speed accuracy (0.38-0.95 against 0.21-0.30 m/s) separates them, on one phone; a short first move
-  before a wait whose reach stays under 15 m (10-27 21:56, 10-28 17:31: delay 104-134 s, distance credited in full).
-  **Open, limits**: 10-30 21:45 parking manoeuvres at 7 s (readings and positions out of phase for 3.5 minutes: none
-  credited; at 3 s now credited 1.17); 10-28 15:59 at 7 s / 12 s (0.47 / 0.61) and 10-21 16:58 at 12 s (0.73): the walk's
-  runs are too sparse to confirm; 10-15 16:35 at 12 s (readings within their speed accuracy). Needs more field trips at
+  before a wait whose reach stays under 15 m (10-27, 10-28: delay 104-134 s, distance credited in full).
+  **Open, limits**: 10-30 parking manoeuvres at 7 s (readings and positions out of phase for 3.5 minutes: none
+  credited; at 3 s now credited 1.17); 10-28 at 7 s / 12 s (0.47 / 0.61) and 10-21 at 12 s (0.73): the walk's
+  runs are too sparse to confirm; 10-15 at 12 s (readings within their speed accuracy). Needs more field trips at
   7 s / 12 s (the owner records at 3 s and ultra).
 
 - [ ] **Auto-pause switched during a recording** (2026-11-08, record
@@ -317,13 +317,13 @@ _(empty)_
   and every switch restarts the detector (field logs of trips 14-16: switch-off releases 9 831 / 4 888 / 0 fixes -> 0,
   instant pauses after a switch-on 22 / 11 / 0 -> 0). **Open, limits**: the 2 minutes after a switch-on are stored like
   a recording's start (a 12 s night jump of 160 m kept on trip 15); a departure not yet confirmed at a switch-off loses
-  its held start (30 s at most); a walk back under a 0.4 m/s Doppler at about 0.25 m/s (trip 14, from the shop) still
+  its held start (30 s at most); a walk back under a 0.4 m/s Doppler at about 0.25 m/s (trip 14) still
   pauses 2 minutes after the switch-on and its last 76 s stay held. Needs more 0.26.x field logs with the random mode.
 
 - [ ] **Nights at 7 s and 12 s with auto-pause** (2026-11-01, final wave): night 1 at 12 s stores 3 segments (419 m, 7 min),
   night 2 at 7 s one (140 m, 1.1 min): a 12 s cadence samples four bursts in a row and none of their dips, a 30 s streak of
   four readings. Six fixes at least per confirming streak emptied night 1 at 12 s but lost two real walk departures at 12 s
-  (10-15 15:06, 10-27 22:22): rejected. Same 3 s and ultra nights: empty.
+  (10-15, 10-27): rejected. Same 3 s and ultra nights: empty.
 
 - [ ] **Moving time at 7 s and 12 s** (2026-11-01, final wave, item 4): against the trip's dense cell, the sparse cells of
   10-13 count +3-5 % (post-stop drift on still pairs 2.2 -> 2.4-3.2 min, stop edges 1.1 -> 3.6-5.1 min); against the cells'
@@ -332,15 +332,15 @@ _(empty)_
   0.3 m/s: none; a stop edge by readings: half) fixed 10-13 and cost 10-15, 10-21 day and 10-22 2-4 points: rejected. Needs
   a sparse-cadence moving-time reference built from a dense recording of the same trip, not from the sparse cell itself.
 
-- [ ] **The gym walk-in at 7 s and 12 s** (2026-11-01, final wave, items 2 and 3): 3-5 fixes that zigzag (chord / path
-  0.33-0.6): no `PositionWalks` window, so with auto-pause the walk to the locker is cut (0 of 3-5 fixes stored) and
+- [ ] **The indoor walk-in at 7 s and 12 s** (2026-11-01, final wave, items 2 and 3): 3-5 fixes that zigzag (chord / path
+  0.33-0.6): no `PositionWalks` window, so with auto-pause the walk to the stop point is cut (0 of 3-5 fixes stored) and
   without it the walk is drawn 18-21 m off its fixes, collapsed into the stop. Fixed at 3 s and ultra (re-anchor on a
   position walk). A sparse window of 3-4 fixes let the bench's harsh 7 s dense stop pass (2026-10-21): left.
 
 - [ ] **A long indoor stop collapses to the mean of its drift** (2026-10-21, `improvement-loop.md`, "A walk under a still
-  Doppler"): the walk into a climbing gym is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse
-  to one point, 15-20 m from where the fixes sit at some moments (10-13 15:57 19.7 m, 10-21 16:45 18.3 m), the same as at
-  home. Short carries inside the stop (11-14 m, under a nonzero Doppler) are now drawn and counted, which splits the stop;
+  Doppler"): the walk into an indoor venue is now drawn (`PositionWalks`), but 20-35 minutes of indoor drift still collapse
+  to one point, 15-20 m from where the fixes sit at some moments (10-13 19.7 m, 10-21 18.3 m), the same as at
+  a long indoor stay. Short carries inside the stop (11-14 m, under a nonzero Doppler) are now drawn and counted, which splits the stop;
   whether each was a real carry or slow drift is unknown. Needs a ground-truth stop (phone left at a known spot for an hour)
   before any change to the collapse point (arrival point vs mean).
 

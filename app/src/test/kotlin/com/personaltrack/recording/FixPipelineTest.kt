@@ -121,7 +121,7 @@ class FixPipelineTest {
     @Test
     fun `a departure never starts at a fix still at the stop before a hole`() {
         (0..60).forEach { pipeline.onFix(fix(0.0, it * 3_000L, speed = 0.05f), 3_000L) }
-        // Paused; the provider then falls silent for 5 minutes (a phone asleep overnight), and the departure follows
+        // Paused; the provider then falls silent for 5 minutes (a phone left still overnight), and the departure follows
         // the hole at once: the last paused fix before it, still at the stop, must not be stored as a segment of its own.
         val afterHole = 180_000L + 300_000L
         val outcomes = (0 until 12).map { pipeline.onFix(fix(4.0 * it, afterHole + it * 3_000L, speed = 1.3f), 3_000L) }
@@ -164,7 +164,7 @@ class FixPipelineTest {
         assertEquals((0 until 12).map { 138_000L + it * 3_000L }, resumed.stored.map { it.point.ts })
     }
 
-    // --- Service restart on a recording trip (probable restart on the 2026-10-19 owner trip) -------------
+    // --- Service restart on a recording trip (probable restart on the 2026-10-19 field trip) -------------
 
     private val lastStored = fix(0.0, 1_000_000L, speed = 0f).toPoint(4).copy(tripId = 1L)
 

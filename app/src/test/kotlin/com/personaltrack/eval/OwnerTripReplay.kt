@@ -20,7 +20,7 @@ import com.personaltrack.stats.smoothing.SmoothedTotals
 import java.io.File
 
 /**
- * One owner trip (a PersonalTrack GPX export, [OwnerTripGpx]) through today's code, two ways:
+ * One field trip (a PersonalTrack GPX export, [OwnerTripGpx]) through today's code, two ways:
  *
  * - **stored**: the points as the export holds them, presented the way the app shows an existing trip now
  *   ([TrackPresenter], [RobustTrackSmoother], [SmoothedTotals] / [TripFinalizer], [LiveSmoothedTotals] appended point by

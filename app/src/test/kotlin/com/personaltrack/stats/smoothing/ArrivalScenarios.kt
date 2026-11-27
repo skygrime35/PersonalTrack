@@ -9,7 +9,7 @@ package com.personaltrack.stats.smoothing
  *   trip's drive of 2026-10-23: the line held at the car park and cut 79 m).
  * - **Garbage Doppler bursts indoors** (3 s, auto-pause on): the 2026-10-20 burst stop with readings of 5.8-8.3 m/s under a
  *   speed accuracy of 5.0-7.0 m/s (above the accuracy, under twice it) while the positions jump 60-240 m, each burst
- *   followed by exact zeros under a 4.5 m/s accuracy (the trip's 2026-10-27 early morning at home).
+ *   followed by exact zeros under a 4.5 m/s accuracy (the trip's 2026-10-27 early morning during a long indoor stay).
  * - **False fast fixes at a signal loss** (1 Hz, auto-pause off): a car parked after a drive, whose fixes then jump 59 m, 15 m
  *   and 110 m away and 177 m back within 20 s under readings of 11-16 m/s, two of them after 7 s holes (the trip's arrival of
  *   2026-10-30).

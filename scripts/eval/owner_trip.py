@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Revised stop criterion of an owner trip, from the outputs of OwnerTripReplayTest (scripts/eval/run_owner_trip.sh).
+"""Revised stop criterion of an field trip, from the outputs of OwnerTripReplayTest (scripts/eval/run_owner_trip.sh).
 
 Reads <out>/replay/ (input.csv, <path>_stored.csv or stored_smoothed.csv, metrics.json) and writes <out>/criterion.json,
 <out>/criterion.md (aggregates only, no coordinate) and, unless --render none, <out>/images/ (owner_trip_render.py).
 
 The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precision-2/improvement-loop.md and bench.md,
-"Owner trips"), judged on the recorder replay and reported for the stored trip as well:
+"Field trips"), judged on the recorder replay and reported for the stored trip as well:
 1. no false resume / phantom segment: every segment after the first (each one opened by a resume or a break) shows
    travel (3 readings >= 0.5 m/s, or its fixes reach max(30 m, 2x their median accuracy) from its first one); the first
    segment is the start, often a lone fix before the first pause; a segment opened by auto-pause switched off (the first
@@ -21,7 +21,7 @@ The criterion (owner-approved, revised 2026-10-21; DOCS/research/tracking-precis
 4. moving time within +-3 % of the Doppler reference over the replay's spans: a pair moves when either end reads
    >= 0.5 m/s, a reading within its own speed accuracy only when a confident moving reading (over its accuracy) of the
    span lies within 30 s (since 2026-11-10: indoors 1.2-2.4 m/s under 4-5 m/s alone made 30 min of reference movement at
-   home on trip 18; dropping every such reading also dropped 2.4 min of a 12 s cell's slow walks between confident ones), plus crossed dips (a run of >= 2 readings < 0.5 m/s or none, bracketed within 30 s by moving readings whose
+   a long indoor stay on trip 18; dropping every such reading also dropped 2.4 min of a 12 s cell's slow walks between confident ones), plus crossed dips (a run of >= 2 readings < 0.5 m/s or none, bracketed within 30 s by moving readings whose
    raw chord implies >= 0.5 m/s and exceeds hypot(acc_a, acc_b)), plus walk pairs (both ends inside a walk the positions
    show, PositionWalks: a Doppler-still walk the reference cannot see);
 5. drawn offsets > 15 m and > 3x accuracy are listed (one image each) for visual review: they fail the trip only when an
@@ -186,7 +186,7 @@ def gaps(p: dict, s: dict, key: np.ndarray) -> list:
 
     Missing travel: a contiguous run of input fixes of one input segment outside every replay span whose Doppler
     distance reaches GAP_DOPPLER_M and whose fixes reach GAP_REACH_M from its first one. The recorder replay drops what
-    today's auto-pause no longer resumes for (moves around a home or an office, 5-90 m of Doppler, under 50 m of reach on
+    today's auto-pause no longer resumes for (moves around a building, 5-90 m of Doppler, under 50 m of reach on
     the five 2026-10 trips): an improvement, not a gap."""
     out = []
     sp = np.nan_to_num(p["speed_mps"], nan=0.0)
@@ -317,12 +317,12 @@ def evaluate(out: Path, path: str, exempt_windows=()) -> dict:
 
 
 def pct(v) -> str:
-    """A signed percentage, or n/a when its reference is zero (a cell or a trip without travel, a night at home)."""
+    """A signed percentage, or n/a when its reference is zero (a cell or a trip without travel, a night during a long indoor stay)."""
     return "n/a" if v is None else f"{v:+.2f}"
 
 
 def report(res: dict, metrics: dict) -> str:
-    lines = [f"# Owner trip criterion: {metrics.get('trip')}", "",
+    lines = [f"# Field trip criterion: {metrics.get('trip')}", "",
              f"{metrics['points']} points, {metrics['gpx_segments']} GPX segments; schedule {metrics['schedule_source']}:", ""]
     lines += [f"- {e}" for e in metrics["schedule"]]
     for r in res.values():

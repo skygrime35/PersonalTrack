@@ -19,10 +19,10 @@ import java.io.File
  */
 class OwnerTripReplayTest {
     @Test
-    fun `replays an owner trip when asked to`() {
+    fun `replays an field trip when asked to`() {
         val gpx = System.getProperty("owner.gpx")?.takeIf { it.isNotBlank() }
         val fieldLogFile = System.getProperty("owner.fieldlog")?.takeIf { it.isNotBlank() }?.let(::File)
-        assumeTrue("owner trip not requested (-Powner.gpx or -Powner.fieldlog)", gpx != null || fieldLogFile != null)
+        assumeTrue("field trip not requested (-Powner.gpx or -Powner.fieldlog)", gpx != null || fieldLogFile != null)
         val fieldLog = fieldLogFile?.let { FieldLogTrip.read(it) }
         val input = File(gpx ?: fieldLogFile!!.path)
         val out = File(System.getProperty("owner.out")?.takeIf { it.isNotBlank() } ?: (input.path.substringBeforeLast('.') + "-replay"))
@@ -44,8 +44,8 @@ class OwnerTripReplayTest {
             }
         val comparison = fieldLog?.let { FieldLogComparison(it, schedule) }
         val metrics = OwnerTripReplay(trip, schedule, evidence, out, fieldLog = comparison).run()
-        println("owner trip ${trip.name}: ${trip.points.size} points, ${trip.segments} segments, schedule ${schedule.source} -> $out")
-        println("owner trip recorder: ${metrics["recorder"]}")
-        metrics["fieldlog"]?.let { println("owner trip field log: $it") }
+        println("field trip ${trip.name}: ${trip.points.size} points, ${trip.segments} segments, schedule ${schedule.source} -> $out")
+        println("field trip recorder: ${metrics["recorder"]}")
+        metrics["fieldlog"]?.let { println("field trip field log: $it") }
     }
 }

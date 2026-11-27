@@ -19,7 +19,7 @@ The second research round (`DOCS/research/tracking-precision-2/state-of-the-art.
 `apps-in-practice.md`) is unanimous: well-regarded recorders take the fused provider's fixes and
 filter nothing destructively at record time; hard gates create chords and lost corners; the gain
 comes after the fact, from forward-backward smoothing with Doppler velocity and robust (Huber,
-Cauchy) weights instead of rejection. The owner's constraints: 0.18.0 is the reference he trusts,
+Cauchy) weights instead of rejection. The owner's constraints: 0.18.0 is the reference the owner trusts,
 and battery use must not grow.
 
 ## Decision
@@ -318,7 +318,7 @@ constant 3 m accuracy, Doppler near 0.07 m/s) showed three defects, fixed on the
    per 60 s gets a pure zero-velocity update and a process noise of 1e-5 m/s^2, so the stop is one point.
 2. **Resting pairs** (`SmoothedTotals.restingPairs`): dense pairs with a still Doppler inside a run of 15 s
    or more contribute neither distance nor moving time. The run length, not the Doppler alone, is the
-   discriminator: exact-zero Doppler also occurs while still (458 of 741 zeros in the owner trip) and a
+   discriminator: exact-zero Doppler also occurs while still (458 of 741 zeros in the field trip) and a
    walker's dips last at most 11 s. A step between two points of one long stillness
    (`SmoothedTrack.longStillStep`) is resting too, whatever its interval: each live tail window collapses
    a stop to its own mean, and without it the shift between two windows counted on the stop's sparse
@@ -328,7 +328,7 @@ constant 3 m accuracy, Doppler near 0.07 m/s) showed three defects, fixed on the
    indoor drops of 7 s no longer shred the GPX.
 
 Rejected: distance only on moving pairs (broke slow real walks), the slow-walk moving time (again), and
-extra manoeuvre noise at walking reversals. Owner trip (aggregates): still drawn 1,152 -> 194 m, distance
+extra manoeuvre noise at walking reversals. Field trip (aggregates): still drawn 1,152 -> 194 m, distance
 28.53 -> 27.48 km, moving time 46.9 -> 44.6 min, recorder segments 13 -> 5.
 
 ## Addendum (2026-10-15): a 3 s trip with auto-pause on a fused provider
@@ -343,7 +343,7 @@ stays printed, so earlier runs remain comparable).
 1. **A paused detector resumes only on movement confirmed over 8 s** (`AutoPauseDetector`,
    `RESUME_CONFIRM_MILLIS`). Indoors the provider read 2-3 fixes at 2-4 m/s while the positions jumped
    15-45 m, then exact zeros: the reactive rules (two fixes over 1 m/s, one fix past twice the radius)
-   resumed three times at home and stored the indoor wander (127 fixes, 116 m of scribble, a segment break
+   resumed three times during a long indoor stay and stored the indoor wander (127 fixes, 116 m of scribble, a segment break
    each). Once paused, a resume needs at least 3 fixes over 1 m/s, or fixes past the radius that no still
    Doppler vetoes (the fix's own reading, not only the median) with 2 past twice it, either streak lasting
    8 s: a duration, the same at every interval. Before a pause the reactive rules stay, since they only
@@ -352,7 +352,7 @@ stays printed, so earlier runs remain comparable).
    taking longer, a walker leaving round a bend could be back inside the radius meanwhile, and the bench's
    walks lost their start (TUNING walk 1 s corner mean +6 %, rejected first version). Bench: glitch stop
    drawn while still 62.9 -> 2.2 m, distance +7.1 -> +1.7 %; decision 0.9951 (1 s and 7 s cells 0.9997),
-   HOLDOUT 1.0003 (one frozen-position A52 case, flagged in the log); owner trip replay 8 -> 3 segments,
+   HOLDOUT 1.0003 (one frozen-position A52 case, flagged in the log); field trip replay 8 -> 3 segments,
    real departures kept 11.6 and 12.6 m from the stop. Rejected: releasing from the last still held fix
    when none lies within the radius (real walkers read under 0.5 m/s as they set off).
 2. **A stop-edge pair counts half its time** (`SmoothedTotals.pairMovingMillis`, `STOP_EDGE_MOVING_MPS`,
@@ -368,7 +368,7 @@ stays printed, so earlier runs remain comparable).
 3. **The speed accuracy stays as reported.** The fused provider reports two kinds (a continuous
    0.1-0.4 m/s and a 0.1-rounded 0.4-4.1 m/s that overstates the Doppler's measured scatter of 0.41 m/s
    about 3.7 times); capping the rounded kind at the 1.0 m/s fallback left every TUNING cell identical,
-   worsened the held-out walks a little (HOLDOUT 1.0002) and moved the owner's trip both ways: rejected.
+   worsened the held-out walks a little (HOLDOUT 1.0002) and moved the field trip both ways: rejected.
 4. **Reversal hooks stay** (`TODO.md` §8): a velocity reset (velocity variance alone on one step) at a
    Doppler dip between opposite bearings, or at a start from rest, gave no clean bench win (FLP-like walk
    at 3 s heading jitter +5 to +150 %, FLP-like drive at 3 s 1.054, real walks 1.001-1.002) and did not
@@ -379,7 +379,7 @@ Not changed: the request, priority and sensors (battery unchanged), the composit
 ## Addendum (2026-10-20): paused resumes, the Doppler accuracy and a restarted service
 
 The owner's third preprod trip (0.25.2, 3 s, auto-pause on; private analysis, aggregates only) still resumed
-four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than the 8 s confirmation of
+four times during a long indoor stay: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than the 8 s confirmation of
 2026-10-15, each reporting a speed accuracy of 2.7-7.6 m/s, at or above the speed. Same bench protocol
 (`improvement-loop.md`, "Paused resumes and the speed accuracy"), after a scenario addition (`bench.md`,
 2026-10-20: an indoor stop with four such bursts, and two guards).
@@ -394,7 +394,7 @@ four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than 
    included, so a car pulling away under a rounded accuracy keeps its first metres. Before a pause nothing
    changes (the reactive re-anchor only postpones a pause). Bench: burst stop 5 -> 2 segments, drawn while
    still 131 -> 3.7 m, distance +13.1 -> -1.3 %; every real cell identical (TUNING and HOLDOUT 1.0000),
-   decision 0.9958; owner trip 8 -> 4 segments, distance +2.3 -> -0.4 % against the Doppler, moving time
+   decision 0.9958; field trip 8 -> 4 segments, distance +2.3 -> -0.4 % against the Doppler, moving time
    back within its references. Rejected first version: an uncertain reading vetoing the drift everywhere and
    breaking the Doppler streak, which held a walker under a lasting large accuracy paused, and cut the start
    of a slow pull-away.
@@ -402,7 +402,7 @@ four times at home: bursts of 4-5 fixes at 1.0-2.4 m/s over 9-15 s, longer than 
 2. **A restarted recording service starts paused at a stop** (`FixPipeline.resumeAfterRestart`, called by
    `RecordingService.beginRecording` except on a user's resume). A fresh detector after a sticky restart
    stored two minutes of jitter before pausing, and the purge left a phantom segment of a few points with a
-   dashed join on each side (owner trip 2026-10-19: a 4-fix segment 38 min after the previous one, its first
+   dashed join on each side (field trip 2026-10-19: a 4-fix segment 38 min after the previous one, its first
    fix without speed). When the first fix comes `RESTART_PAUSED_GAP_MILLIS` (120 s, the pause delay) or more
    after the trip's last stored point, the detector starts paused, anchored at that point; a departure then
    resumes and is stored from the stop as after any pause. Not bench-scored (the bench replays one
@@ -426,19 +426,19 @@ stop, two eastward-drive guards).
 1. **A segment that never left its first point is purged back to it** (`StationaryPurgeAnchor`). The purge keeps
    everything up to the last point the smoothed line shows moving; indoors the fused provider reads exactly 0 m/s under a
    0.1-rounded speed accuracy of about 2.4 m/s, the zero-velocity update is weak, the line follows 15-20 m jumps, and a
-   recording started at home kept 23 fixes of jitter (27.5 m, 41 s of moving time). When the detector's anchor is the
+   recording started during a long indoor stay kept 23 fixes of jitter (27.5 m, 41 s of moving time). When the detector's anchor is the
    current segment's first point, every later point lies within twice the drift radius of it and no Doppler reading is
    over 1 m/s and over its own speed accuracy, the purge goes back to the anchor. Only at a segment's first point: at any
    anchor the same test ate 2-3 m of real approach at real arrivals (analysis variant C2). Bench: indoor start drawn while
    still 29.3 -> 4.0 m, distance +7.1 -> +1.2 %; one real drive starting at rest loses its start jitter (drawn while still
-   8.0 -> 2.2 m at 3 s); decision 0.9987, HOLDOUT 1.0000. Owner trips: 10-21 distance +2.1 -> +1.8 % against the Doppler,
+   8.0 -> 2.2 m at 3 s); decision 0.9987, HOLDOUT 1.0000. Field trips: 10-21 distance +2.1 -> +1.8 % against the Doppler,
    moving time 12.05 -> 11.37 min (references 10.66-11.55); 10-19 loses its 3-fix indoor start; 10-13 and 10-15
    unchanged. Rejected: counting a pair of exact-zero readings under a speed accuracy of 1 m/s or more as a resting pair at
-   any cadence (no bench trace holds one, 9 m on one owner trip; `TODO.md` §8).
+   any cadence (no bench trace holds one, 9 m on one field trip; `TODO.md` §8).
 
 2. **The fused provider's placeholder bearing is no bearing** (`stats/smoothing/FakeBearing`, read by `RunInputs` and the
    raw copy of a short run). A bearing of exactly 90.0 whose chain of exact 90.0 bearings goes back to a fix without speed
-   or to the first fix of a segment after another is used as no bearing: the fix is a speed-only reading. On the owner trip
+   or to the first fix of a segment after another is used as no bearing: the fix is a speed-only reading. On the field trip
    16 of 224 bearings read exactly 90.0 (26 deg median off the chord heading, 1 deg for the others); too few to break the
    stream verdict ([BearingConsistency], 0 rejected of 88), they steered 7-11 m hooks at walking stop edges. A 90.0 reached
    from another bearing is kept (an integer-rounded real eastward heading); no chord test overrides the signature, the
@@ -447,7 +447,7 @@ stop, two eastward-drive guards).
    Bench (scenario calibrated on the owner's arrival speeds and accuracies first, its first version drawing no hook):
    placeholder walk cross max 6.9 -> 3.2 m, heading jitter 10.3 -> 2.3 deg; the eastward-drive guard whose genuine
    heading reads exactly 90.0 after a fix without speed is unchanged to 0.001 deg; every real cell identical; decision
-   0.9986, HOLDOUT 1.0000. Owner trips: 10-21 hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m (arrival, departure, car park),
+   0.9986, HOLDOUT 1.0000. Field trips: 10-21 hooks 10.8 / 7.0 / 3.2 -> 6.8 / 5.2 / 1.6 m (arrival, departure, car park),
    distance -3 m; the other three trips draw identically.
 
 Not changed: the request, priority and sensors, the composite score, the stored data.
@@ -494,34 +494,34 @@ Rejected as well: dropping the still readings the fixes contradict at a departur
 the trip the line still ran 12-13 m beside the fixes once the Doppler read 1.2-2.4 m/s, the walking-regime balance of item
 3 at 1 Hz (`TODO.md` §8). Rejected: uncertain zeros (exact zeros under a speed accuracy of 1 m/s or more) as still pairs of the resting run at any
 interval, now measured: the 3 s indoor stop's walk out rests (distance -0.2 -> -2.4 %), and the day trip reads such zeros
-inside real walking. Owner trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting
+inside real walking. Field trips (moving time against the references): day 77.11 -> 72.73 min (67.36-71.79; 72.80 counting
 the dips the positions crossed), 10-13 44.60 -> 42.78 (40.66-41.94; 42.57), 10-15 35.62 -> 34.72 (32.24-36.27), 10-19 35.43
 -> 35.26 (35.46-38.49), 10-21 night 11.37 unchanged (10.66-11.55); distances within 0.2 points of before.
 
 ## Addendum (2026-10-21): a walk the positions show overrides a still Doppler
 
-The revised stop criterion failed the 10-13 trip and the 10-21 day trip at one place, a climbing gym: indoors the fused fixes
+The revised stop criterion failed the 10-13 trip and the 10-21 day trip at one place, an indoor venue: indoors the fused fixes
 walked 15-30 m at 0.6-1.1 m/s while the Doppler read 0.06-0.15 m/s, and the Doppler-still hold and the long stillness cut the
-walk and parked the stop 15-20 m off the locker (owner's ground truth: he walks in and leaves the phone in a locker). The
+walk and parked the stop 15-20 m off the stop point (field ground truth: the phone is carried in and left at one spot). The
 Doppler was the only witness of stillness the smoother trusted; the positions now get a veto when their evidence is
 unambiguous (`PositionWalks`): over 20 s and 5 fixes of still readings (fewer than half exactly 0), a net 0.5-2.5 m/s, a chord
 at least 0.7 of the path and twice the ends' combined accuracy, no step over 0.4 of the chord or the walking ceiling. Those
 fixes are never Doppler-still nor long-still, their readings are dropped (walking regime kept), their pairs never rest.
 
-An exact 0 is not overridden: the provider reports it when it asserts a standstill, and the 10-13 home evening read 0 at
+An exact 0 is not overridden: the provider reports it when it asserts a standstill, and the 10-13 indoor evening read 0 at
 every fix while its positions swept 25-90 m at up to 4.5 m/s. Thresholds from the five trips (`improvement-loop.md`, "A
-walk under a still Doppler"): the gym walks read 0.60-1.11 m/s over 20 s, the still windows elsewhere 0.21 m/s at p95 and
-0.44 at p99. Bench: decision 0.9924, HOLDOUT 1.0000, every real case identical; the synthetic locker walk at 1 s distance
--19.5 -> +2.9 %, corner mean 8.7 -> 4.4 m. Owner trips: both pass the fifth item, every drawn point outside the gym visits and
-one shop visit unchanged; moving time +1.5 / +1.6 min where the walks now count (the Doppler reference cannot see them).
+walk under a still Doppler"): the indoor walk-ins read 0.60-1.11 m/s over 20 s, the still windows elsewhere 0.21 m/s at p95 and
+0.44 at p99. Bench: decision 0.9924, HOLDOUT 1.0000, every real case identical; the synthetic indoor walk-in at 1 s distance
+-19.5 -> +2.9 %, corner mean 8.7 -> 4.4 m. Field trips: both pass the fifth item, every drawn point outside the indoor visits and
+one short visit unchanged; moving time +1.5 / +1.6 min where the walks now count (the Doppler reference cannot see them).
 Accepted cost: a carry of 11-14 m in a stop (four on the trips) is drawn and counted, and a long indoor stop still collapses
 to the mean of its drift, which can lie 15-20 m from where the fixes sit at a given moment.
 
-## Addendum (2026-11-01): nights at home, departures and arrivals
+## Addendum (2026-11-01): long stationary nights, departures and arrivals
 
 The owner's ninth preprod trip (0.25.10, 9 days, 3 s then ultra 1 Hz, auto-pause on; private analysis, aggregates only)
-resumed 44 times at home over two nights while he slept (owner's ground truth): 44 segments, 10.5 km and 130 minutes of
-moving time stored there. Same bench protocol (`improvement-loop.md`, "Nights at home, departures and arrivals"), after a
+resumed 44 times during a long indoor stay over two nights during a long stationary period (field ground truth): 44 segments, 10.5 km and 130 minutes of
+moving time stored there. Same bench protocol (`improvement-loop.md`, "Long stationary nights, departures and arrivals"), after a
 scenario addition (`bench.md`, 2026-11-01).
 
 1. **A paused departure must be sustained, and its positions must confirm it** (`AutoPauseDetector`, `RecentFixes`).
@@ -539,18 +539,18 @@ scenario addition (`bench.md`, 2026-11-01).
    the trace and totals are unchanged since the held fixes are stored.
    Bench: decision 0.9951 (TUNING 1.0000; 1 s and 7 s cells 0.9976), HOLDOUT 0.9998, every real cell within 0.6 %; 3 s night
    7 -> 2 segments, distance +134.5 -> +0.6 %; 1 Hz night pauses (distance +12.7 -> -2.9 %); garbage bursts 5 -> 2 segments,
-   +143.6 -> -0.7 %. Owner trips: both nights 44 segments, 10.5 km, 130 min -> nothing; the five older trips unchanged except
+   +143.6 -> -0.7 %. Field trips: both nights 44 segments, 10.5 km, 130 min -> nothing; the five older trips unchanged except
    10-21 day (a walker's departure starts 15 s and 14 m later); 9-day trip 91 -> 36 segments, moving time against the reference
    -4.2 -> -1.8 %, distance +0.6 -> +1.6 %. Cost: a move between two pauses that ends within 30 s and 30 m (six short walks of
    11-34 m on the 9-day trip) is no longer stored, and the walk before a drive is cut when its Doppler dips under 1 m/s without
    reaching exact 0 (`TODO.md` §8). Rejected: the speed-and-bearing integral test (see above); extending the departure back over
    moving fixes within the radius (TUNING walk 1 s heading jitter +16 %, hard constraint).
 
-2. **A speed the positions deny is no movement** (`stats/smoothing/CoastingSpeed`, the mirror of `PositionWalks`). At 06:25
+2. **A speed the positions deny is no movement** (`stats/smoothing/CoastingSpeed`, the mirror of `PositionWalks`). At one point
    the phone coasted 20 minutes at 1.33 -> 1.02 m/s under a 0.03-0.06 m/s speed accuracy while its fixes stayed within 24 m
    at a 31-45 m accuracy. Over 2 minutes or more of confident readings (at least 0.5 m/s, over their own accuracy), fixes
    within max(10 m, 1.5x their median accuracy) of their mean while the speed integrates 5 times that extent: the readings
-   become zero-velocity updates (`RunInputs.coasting`, hence Doppler-still) and the pairs rest. On the six owner trips it marks
+   become zero-velocity updates (`RunInputs.coasting`, hence Doppler-still) and the pairs rest. On the six field trips it marks
    155 fixes, all in that coast; laps of a 30 m circle at 3-4 m sweep past the extent and keep their distance. Bench: decision
    0.9903 against step 1 (every real cell 1.0000), coasting stop +198.3 -> -1.2 %, moving time +302 -> -3.6 %; laps
    identical. Owner 9-day trip as stored: -1.11 km, -18.7 min (the coast); the recorder replay no longer reaches it after 1.
@@ -560,7 +560,7 @@ scenario addition (`bench.md`, 2026-11-01).
    stepped 14-27 m every 3 s; the zero-velocity update held the line at the car park and cut 79 m. Three or more consecutive
    steps, each over 3x the accuracy of its two fixes at 5 m or better, under still readings, each farther from the run's first
    fix: those readings are dropped like a position walk's, and the regime follows the fixes' own speed (`ProcessNoise`). On
-   the six owner trips only that run qualifies. Bench: decision 0.9942 against step 2 (every real cell 1.0000), the frozen
+   the six field trips only that run qualifies. Bench: decision 0.9942 against step 2 (every real cell 1.0000), the frozen
    drive-away distance -5.5 -> -0.6 %, moving time -12.8 -> -1.7 %, zigzag 10.8 -> 1.2 %; guards identical.
 
 4. **A jump the receiver's own speed cannot make, out and back, is no fix** (`stats/smoothing/KinematicJumps`). At a signal
@@ -568,11 +568,11 @@ scenario addition (`bench.md`, 2026-11-01).
    matched them, so neither the reweighting nor `IsolatedFixes` caught them. A step over max(30 m, 3x accuracy) implying more
    than 3x both readings, followed within 5 fixes and 30 s by a fix back within half the jump: the excursion's fixes start at
    the smallest weight, and its readings (and the first fix back's) are dropped when they also read over 3x the speed before
-   the jump. On the six owner trips that gate fires once (seg 86). Bench: decision 0.9925 against step 3 (TUNING and HOLDOUT
+   the jump. On the six field trips that gate fires once (seg 86). Bench: decision 0.9925 against step 3 (TUNING and HOLDOUT
    1.0000), signal-loss arrival distance +14.6 -> +0.6 %, still drawn 200 -> 9 m; the harsh 1 Hz car cell 1.022 (its
    multipath excursions now weigh less; distance error 0.12 -> 0.15 %). Rejected without a bench run: a reading within twice
    its accuracy as uncertain for resumes (item 4 of the analysis): after step 1 it changes no night (the garbage resume of
-   10-27 05:43 is already gone) and delays the 10-15 16:36 walk departure by 75 s (its readings 1.3 m/s under 1.1).
+   10-27 is already gone) and delays the 10-15 walk departure by 75 s (its readings 1.3 m/s under 1.1).
 
 5. **A short hole at a stop is no segment break** (`TrackPointProcessor.isStillHole`). A 15.2 s hole at a car park, just over
    the 15 s floor, opened a segment of five still network fixes (a phantom with a dashed join on each side). A gap of up to 60 s
@@ -596,15 +596,15 @@ Last pass before production (`improvement-loop.md`, "Final wave"; owner matrix `
    moving, reach max(15 m, 2x median accuracy) at a median accuracy of 20 m or better). A move alone, under 30 s, still
    never resumes: at 1 Hz the night bursts read 5-12 m of accuracy and 10-38 m chords in 6-14 s; only their speed accuracy
    (0.38-0.95 m/s against 0.21-0.30 for the real short walks, one phone) separates them, too thin a margin. Owner matrix:
-   six departure checks FAIL -> PASS (10-28 15:59 credited 0.42 -> 0.97, 10-28 20:51 at 3 levels, 10-13 16:33 at 3 s),
+   six departure checks FAIL -> PASS (10-28 credited 0.42 -> 0.97, 10-28 at 3 levels, 10-13 at 3 s),
    no regression. Bench: decision 1.0006 (TUNING 0.9993), hard constraints OK; HOLDOUT 1.0004, accepted against the
    protocol's letter because the two held-out cases that moved now draw their departure from its true start (largest
    truth gap 11.8 -> 0.2 m on a 1 Hz drive, 14.0 -> 2.6 m on a 7 s walk; a synthetic walk's release now starts at the
    truth's own start, 640 s instead of 652 s), the composite scoring the start hook that comes with it.
 2. **A walk the positions show re-anchors the auto-pause detector before a pause** (`RecentFixes.walksNow`, the
-   `PositionWalks` test over the last 20 s). Walking into the gym under a 0.06-0.15 m/s Doppler, every drift path was
-   vetoed, the detector paused 2 minutes after the walk began and purged the walk to the locker. Owner matrix: the 10-13
-   walk to the locker stored at 3 s and ultra with auto-pause (0 -> 12 and 49 fixes); bench identical. At 7 s and 12 s the
+   `PositionWalks` test over the last 20 s). Walking into the venue under a 0.06-0.15 m/s Doppler, every drift path was
+   vetoed, the detector paused 2 minutes after the walk began and purged the walk to the stop point. Owner matrix: the 10-13
+   walk to the stop point stored at 3 s and ultra with auto-pause (0 -> 12 and 49 fixes); bench identical. At 7 s and 12 s the
    walk is 3-5 zigzagging fixes (chord / path 0.33-0.6): no position test sees it, a limit.
 3. **Criterion** (`scripts/eval/owner_trip.py`): a gap inside a ground-truth still or unjudged window is exempt (the
    9-day trip's reference cell passes items 1-4); an out-and-back whose legs the receiver's readings cover (1.25x the
@@ -614,8 +614,8 @@ Last pass before production (`improvement-loop.md`, "Final wave"; owner matrix `
 Rejected: moving time judged on the readings at 7 s and 12 s (a pair whose readings both read still and whose raw chord is
 under 0.3 m/s counts nothing, a stop edge by readings counts half): 10-13 at 7 s / 12 s +3.0-4.4 -> -1.3 to +0.5 %, but
 10-15, 10-21 day and 10-22 lost 2-4 points (-2.8 -> -6.7 % at 7 s), the cells' own Doppler references counting a stop edge
-whole. Six fixes at least in a paused confirming streak: 12 s night 1 empty and the 10-21 16:58 departure credited, but two
-real walk departures at 12 s lost (10-15 15:06, 10-27 22:22).
+whole. Six fixes at least in a paused confirming streak: 12 s night 1 empty and the 10-21 departure credited, but two
+real walk departures at 12 s lost (10-15, 10-27).
 
 Not changed: the request, priority and sensors, the composite score, the 30 s confirmation.
 
@@ -626,30 +626,30 @@ which no GPX export could show. Two defects of `FixPipeline` followed, both fixe
 (record `AGENTS/errors/recording/2026-11-08-autopause-switch-releases-held-fixes.md`):
 
 1. **Off while paused records from now** (owner decision, final). It used to read as a departure: the whole held buffer
-   (up to 600 fixes, 10-70 minutes of stillness) was released, phantom segments at home. The switch now drops the held
+   (up to 600 fixes, 10-70 minutes of stillness) was released, phantom segments during a long indoor stay. The switch now drops the held
    fixes (their logged fate stays `held`), the next fix resumes with nothing released and opens the new segment.
 2. **Every switch restarts the detector** (`AutoPauseDetector.reset`). Off, the detector is not fed; switched back on, it
    judged the next fix against an anchor hours old and paused at once (22 of 23 pauses on trip 14, one mid-walk), with
    that anchor as the purge's input. Detection now restarts from the next fix: a fresh anchor, pause delay and purge
    anchor, as at the start of a recording, so nothing before the switch is purged.
 
-Field-log replay against the 0.26.0 app: trip 14 5.180 -> 3.391 km and 92.4 -> 60.2 min (at home but for a 100 m walk),
+Field-log replay against the 0.26.0 app: trip 14 5.180 -> 3.391 km and 92.4 -> 60.2 min (stationary but for a 100 m walk),
 trip 15 3.197 -> 3.110 km and 48.7 -> 46.5 min, trip 16 (no switch while paused) identical; switch-off releases 9 831 /
 4 888 / 0 fixes -> 0, instant pauses after a switch-on 22 / 11 / 0 -> 0. Every divergence lies at a switch-off resume or
 within 167 s after a switch-on. Costs, accepted: the 2 minutes after a switch-on are stored like a recording's first 2
 minutes (a 12 s night jump of 160 m on trip 15 is kept, as it would be at a trip start); a departure not yet confirmed when
 auto-pause is switched off loses its held start (at most the 30 s confirmation); a walk the detector reads as stillness
-(trip 14, the walk back from the shop at about 0.25 m/s under a 0.4 m/s Doppler) still pauses 2 minutes after the switch.
+(trip 14, a walk back at about 0.25 m/s under a 0.4 m/s Doppler) still pauses 2 minutes after the switch.
 Not changed: the detector's rules, the purge, `DepartureStart`, the restart seed (`resumeAfterRestart`: a switch after a
 restart behaves as above; a switch before the first fix only decides whether the seed applies).
 
 ## Addendum (2026-11-09): a still phone at any cadence, and night jumps
 
 Owner-confirmed on the 0.26.0 field logs (trips 14-16, random settings mode; private analysis, aggregates only): with
-auto-pause off a phone lying still counted distance and moving time and drew 10-60 m loops (periods matrix, at home:
-180 / 163 / 226 m and 3.2 / 2.9 / 3.7 min per hour at 3 / 7 / 12 s, 85 m and 1.3 min at 1 Hz), and asleep the parked
+auto-pause off a phone lying still counted distance and moving time and drew 10-60 m loops (periods matrix, during a long indoor stay:
+180 / 163 / 226 m and 3.2 / 2.9 / 3.7 min per hour at 3 / 7 / 12 s, 85 m and 1.3 min at 1 Hz), and during a stationary night the parked
 position jumped 130-210 m for 15-136 s under exact-zero readings and came back (5 episodes in 80 h). Causes: the long
-stillness needs every reading under 0.5 m/s and a drift under 30 m a minute, resting pairs need 1 Hz; at home the fused
+stillness needs every reading under 0.5 m/s and a drift under 30 m a minute, resting pairs need 1 Hz; during a long indoor stay the fused
 provider reads exact zeros under a 1.8-6 m/s speed accuracy while its fixes sweep 30-200 m (GNSS bursts at 6-17 m
 alternating with network fixes without speed every 20 s, each one cutting the run), or 0.2-0.3 m/s within its accuracy
 while the fixes loop within 15 m. `KinematicJumps` (5 fixes, 30 s, readings matching the jump) never applied.
@@ -673,30 +673,30 @@ Bench (`20261109T003947Z-sj-v11` against `20261108T230802Z-base-0.26.0-8481233`)
 0.9997), TUNING and HOLDOUT 1.0000 to four decimals, hard constraints OK; walk-flp 1 s 0.993, 3 s 0.996 (indoor stop
 with a 40 m sweep cross p95 12.7 -> 4.9 m, drawn while still 40 -> 9 m; the 3 s indoor stop with uncertain zeros moving
 time -0.8 -> -3.5 %, its walk out's first fixes now rest). Runtime per fix +14 % at 1 Hz (TUNING 473 -> 538 us).
-Owner periods matrix, at home, auto-pause off (m per hour / moving min per hour): 3 s 180 -> 28 / 3.22 -> 0.50, 7 s
-163 -> 28 / 2.88 -> 0.39, 12 s 226 -> 33 / 3.72 -> 0.50, 1 Hz 85 -> 29 / 1.34 -> 0.40; the shop walk, the trip 15 walk
-and the trip 16 drive within 10 % of before. Night window Mon 02:05-02:46 (trip 14 as recorded): drawn 136 m reaching
-160 m from home -> 0 m within 24 m, credited 124 m -> 0. Costs: what remains at home (about 30 m/h) is the stops' edges and
+Owner periods matrix, during a long indoor stay, auto-pause off (m per hour / moving min per hour): 3 s 180 -> 28 / 3.22 -> 0.50, 7 s
+163 -> 28 / 2.88 -> 0.39, 12 s 226 -> 33 / 3.72 -> 0.50, 1 Hz 85 -> 29 / 1.34 -> 0.40; the short outing, the trip 15 walk
+and the trip 16 drive within 10 % of before. A night window (trip 14 as recorded): drawn 136 m reaching
+160 m from the stay point -> 0 m within 24 m, credited 124 m -> 0. Costs: what remains during a long indoor stay (about 30 m/h) is the stops' edges and
 GNSS bursts between still runs; auto-pause on stays at 1-1.5 m/h.
 
-Verified before merge (2026-11-09; private review, aggregates only). Every moving-time drop on the older owner trips
-(matrix `still-jumps` against `autopause-toggle-truth1108`, 14 of 51 cells flagged, all auto-pause off or the 0.26.0 home
+Verified before merge (2026-11-09; private review, aggregates only). Every moving-time drop on the older field trips
+(matrix `still-jumps` against `autopause-toggle-truth1108`, 14 of 51 cells flagged, all auto-pause off or the 0.26.0 stationary
 trips) was traced pair by pair: the pairs that lost time with a confident moving reading at either end (0.5 m/s or more
-and over its speed accuracy) away from home total 0.20 min per cell at most; the rest carry no such reading and lie at
-home (10-19 at 3-12 s: 2.5-3.4 min, the old recorder's false resumes, indoor readings of 1.2-2.4 m/s under a 4-5 m/s speed
-accuracy that the Doppler reference counts; 10-22 nights: 4.4-13.8 min) or in stops away (gym changing room 1.0-3.5 min,
+and over its speed accuracy) away from the stay point total 0.20 min per cell at most; the rest carry no such reading and lie in
+a long indoor stay (10-19 at 3-12 s: 2.5-3.4 min, the old recorder's false resumes, indoor readings of 1.2-2.4 m/s under a 4-5 m/s speed
+accuracy that the Doppler reference counts; 10-22 nights: 4.4-13.8 min) or in stops away (indoor changing area 1.0-3.5 min,
 a 4-minute indoor stop), so the flipped items (10-22 12 s -1.5 -> -4.7 %, 10-19 3 s +1.7 -> -5.7 %) are reference
 artefacts. Periods matrix (`periods-still-jumps`, 161 of 902 cells flagged): 156 lie wholly outside the owner's travel
-(truth: home, nights, the trip 16 building, the trip 15 walk's 23-minute stay); over all cells the travel moving time
+(truth: long indoor stays, nights, the trip 16 building, the trip 15 walk's 23-minute stay); over all cells the travel moving time
 moves 277.97 -> 275.94 min (-0.7 %) and its distance 278.80 -> 278.71 km, against 726 min and 41.6 km removed where the
 truth is still. Real cost, accepted: the walk leg that ends in a stop rests when its Doppler reads under 0.5 m/s and no
-confident moving reading precedes it (the approach trim needs one): the 10-13 gym walk to the locker at 7 s / 12 s
+confident moving reading precedes it (the approach trim needs one): the 10-13 indoor walk-in to the stop point at 7 s / 12 s
 (credited 4.4 -> 0 m of a 16 m leg, part 1 at 7 s 15.5 -> 9.4 of 31 m; those walk-in checks already failed, 3 s and 1 Hz
 unchanged), 3-12 s at the start or end of a walk into a building or out of a parked car (t15 walk 3 s -0.31 min, t16
 drive -0.17 to -0.40 min of 20, 7-18 m of 25.5 km). Rejected after a probe (not implemented): bridging two stops at most
 5 minutes apart that the fixes return between (within max(15 m, 2x accuracy), readings under 0.5 m/s or within 1.5x their
-speed accuracy, reach within max(30 m, 4x median accuracy)); it took the trip 15 Friday table loop and 13-25 % of the
-home residual (3 / 7 / 12 s: 391 / 255 / 623 of 1 536 / 1 986 / 2 666 m) without touching travel, but a loop is known only
+speed accuracy, reach within max(30 m, 4x median accuracy)); it took the trip 15 indoor table loop and 13-25 % of the
+stationary residual (3 / 7 / 12 s: 391 / 255 / 623 of 1 536 / 1 986 / 2 666 m) without touching travel, but a loop is known only
 at its return while the live tail freezes pairs after 60 s (live would keep what stored drops, or the tail would need
 5 minutes of context per fix), and its bounds were fitted on one episode.
 
@@ -716,7 +716,7 @@ defects at a sparse cadence, all around fused fixes without a speed reading (net
 2. **A side without a speed reading reads still at a stop hole** (`TrackPointProcessor.isStillHole`, record
    `.../2026-11-10-segments-shredded-at-network-stop.md`). The still-hole bridge (2026-11-01) required a still Doppler on
    both sides; network fixes have none, so with auto-pause off every 16-54 s hole at a stop broke the segment (13 breaks in
-   40 minutes at the destination, 2-3 at home). The join within the larger accuracy and the 60 s limit are now the whole
+   40 minutes at the destination, 2-3 during a long indoor stay). The join within the larger accuracy and the 60 s limit are now the whole
    test on such a side; a side reading movement still breaks (the drive's breaks read 5.6-21 m/s). Trip 18: 29 -> 16
    segments, phantoms 11 -> 0; destination window 10 -> 2 segments, 543 -> 180 m, 7.42 -> 2.59 min.
 3. **Coarse fixes** (`stats/smoothing/CoarseFixes`, read time only; record `.../2026-11-10-network-fix-needle-while-driving.md`):
@@ -728,10 +728,10 @@ defects at a sparse cadence, all around fused fixes without a speed reading (net
    Never applied without moving GNSS fixes on both sides (indoors, network-only stretches, stops). Trip 18: a 100 m fix
    625 m off the road drawn raw (a 600 m spike on a ring road) is now on its neighbours' line, the needle window's
    distance 3 215 -> 2 503 m; the other one moved 64 m toward the road. The recorder ceiling is unchanged. The remaining
-   criterion needle at 23:22 is a motorway interchange loop sampled at 12 s (looked at): GNSS fixes on the ramps.
-4. **Criterion** (`scripts/eval/owner_trip.py`, `bench.md` "Owner trips"): a segment opened by auto-pause switched off
+   criterion needle is a motorway interchange loop sampled at 12 s (looked at): GNSS fixes on the ramps.
+4. **Criterion** (`scripts/eval/owner_trip.py`, `bench.md` "Field trips"): a segment opened by auto-pause switched off
    is exempt from item 1 (`phantom_exempt`); the moving-time reference no longer counts a reading within its own speed
-   accuracy unless a confident moving reading lies within 30 s (trip 18: 30 minutes of reference movement at home,
+   accuracy unless a confident moving reading lies within 30 s (trip 18: 30 minutes of reference movement during a long indoor stay,
    reference 64.93 -> 33.57 min; dropping every such reading also dropped 2.4 min of slow walks on a 12 s cell). Earlier
    labels were re-judged on copies before every comparison.
 
@@ -742,7 +742,7 @@ Owner matrix (`wave-0272` against `develop-0.27.1`, both judged with the new cri
 identical (and identical to `still-jumps` re-judged), the trip 18 GPX cells improved (`ref` 26 -> 16 segments, phantoms
 9 -> 0, moving +13.0 -> +0.5 %, distance +9.5 -> +3.5 %; 12 s without auto-pause phantoms 10 -> 5); one flag, `ref` gaps
 0 -> 1, the departure's 38 s refused pair (1). Ground truth 298 of 348 both. Periods matrix (`periods-wave-0272` against
-`periods-develop-0.27.1` and `periods-still-jumps` re-judged): 902 cells, no regression; two home cells at trip 14 lose
+`periods-develop-0.27.1` and `periods-still-jumps` re-judged): 902 cells, no regression; two stationary cells at trip 14 lose
 their last 11-39 m. The criterion change alone (re-judging `still-jumps`) flags 5 of 51 cells and 42 of 902 periods
 cells: moving-time errors moving with the reference (10-19 7 s / 12 s and 10-21 night 3 s / 7 s without auto-pause go
 over +3 %: indoor readings the old reference counted), none a recorder change.
@@ -761,20 +761,19 @@ not reproduced as defects once looked at.
    ends of the step reading a confident move, the step over 30 m and over the faster reading times the step plus the
    hypot of the two accuracies, the next fixes (2 or more, up to 5 within 30 s, in the run) staying farther than half the
    jump. Each side is smoothed alone and joined straight. Trip 18: the departure is drawn from where the car stood, the
-   exit as a 43 m join (window 20:43:50-20:45:10 local credited 192 -> 250 m, moving time unchanged); trip total 16.514 ->
+   exit as a 43 m join (the window credited 192 -> 250 m, moving time unchanged); trip total 16.514 ->
    16.573 km. Rejected on the way: the cut at any segment or run start (a HOLDOUT 1 Hz walk's start drawn on the wrong
    side, still drawn 49 -> 123 m, rendered cross p95 13 -> 41 m; synthetic run-end jumps +0.2 / +1.0 % distance); without
-   the readings requirement (owner trip 14: segments at home opening on one or two network fixes 30-140 m off cut there,
+   the readings requirement (field trip 14: segments during a long indoor stay opening on one or two network fixes 30-140 m off cut there,
    41 m and 60 m credited at night); a frozen still Doppler as a bound (the bench's FLP-like car driving away under zeros,
    moving time -1.74 -> -3.74 %). Demoting only the jump fix was not taken: the fixes after it agree with it.
-2. **The bar on network fixes** (trip 18, 3 s / 12 s, auto-pause off): not a defect of the current recorder. The 180 m
-   and 2.6 minutes reported against wave 0.27.2 are the window from the bar to the end of the GNSS stay, which holds the
+2. **The indoor stay on network fixes** (trip 18, 3 s / 12 s, auto-pause off): not a defect of the current recorder. The 180 m
+   and 2.6 minutes reported against wave 0.27.2 are the window from the indoor stay to the end of the GNSS stay, which holds the
    real 140 m walk between the two buildings; over the owner's still windows the replay credits 35 m and 0.65 min in the
-   bar (one GNSS burst whose readings say 1.0-1.3 m/s over a 0.2-0.6 m/s accuracy, which no still rule may override) and
-   6 m and 0.14 min in the second building, the network fixes already resting. No alternative quiet window was added.
+   first stay (one GNSS burst whose readings say 1.0-1.3 m/s over a 0.2-0.6 m/s accuracy, which no still rule may override) and
+   6 m and 0.14 min in the second stay, the network fixes already resting. No alternative quiet window was added.
 3. **The arrival under exact zeros** (trip 18, 12 s, auto-pause on): not a defect either. The 230 m and 1.2 minutes kept
-   by the purge after 23:23:55 local are the car's approach into the car park (north along the avenue, then west along the
-   street to the car park, looked at on the map), under readings of exactly 0 with a 2-3.3 m/s accuracy; the 12 m
+   by the purge after the window are the car's approach into the car park (looked at on the map), under readings of exactly 0 with a 2-3.3 m/s accuracy; the 12 m
    "real" figure was the Doppler integral of those zeros. Purging back to the detector's anchor across uncertain zeros
    would delete that approach. `StationaryPurgeAnchor` is unchanged; the ground truth marks that window unjudged.
 
@@ -782,8 +781,8 @@ Bench (`20261111T115330Z-sj4` against `20261111T104330Z-base-0.27.1-04d4ccc`): e
 bench trace has a segment resuming from a stop with such a jump). Owner replays of the five field-log archives: trips
 14-17 identical; trip 18 as above, the one changed pair. Owner matrix (`sj4` against `wave-0272` re-judged with the new
 trip 18 ground truth): 54 cells, no regression, only the trip 18 `ref` cell changes (15.270 -> 15.329 km); ground truth
-327 of 390 both (the trip 18 failures are the same on both sides: a segment opened in the bar after a 72 s hole with
-auto-pause off, the walk from the parked car drawn up to 170 m off on network fixes, the walk home never resumed). Periods matrix (`periods-sj4` against `periods-wave-0272`): 902 cells identical.
+327 of 390 both (the trip 18 failures are the same on both sides: a segment opened in the indoor stay after a 72 s hole with
+auto-pause off, the walk from the parked car drawn up to 170 m off on network fixes, the walk back never resumed). Periods matrix (`periods-sj4` against `periods-wave-0272`): 902 cells identical.
 
 ## Addendum (2026-11-15): the owner's principle, short coherent walks under exact zeros, and a 1 Hz walk's shape
 
@@ -794,10 +793,10 @@ what the stored fields can tell apart.
 
 1. **Short walks under exact zeros** (`stats/smoothing/CoherentWalks`, read time only; record
    `AGENTS/errors/recording/2026-11-15-short-walks-swallowed-by-asserted-stop.md`). Trip 22 (0.28.0 field log, ultra 1 Hz,
-   auto-pause off), 09:59-10:02 local: the owner walked 20 m between home and his car and back while the fused provider read
+   auto-pause off), the window: a 20 m walk out to a car and back took place while the fused provider read
    exactly 0 under a 1.2-2.7 m/s speed accuracy (0.4-0.96 m/s within it on the way out) and 2-3.5 m fixes stepped 1.5-2 m a
    second. The window was one asserted stop (`StillStops`) and `PositionWalks` refuses exact zeros: drawn and credited 0 m.
-   The positions alone cannot separate it from this phone's sleeping nights: the provider walks its fixes indoors 15-50 m
+   The positions alone cannot separate it from this phone's stationary nights: the provider walks its fixes indoors 15-50 m
    along straight 1-2 m steps at 1-2.4 m/s under the same exact zeros and 3-4 m accuracies. Measured on the field logs of
    trips 14-22: the `PositionWalks` position tests with exact zeros allowed mark 15 m per hour inside the owner's still
    windows (3-6 m per hour with a median accuracy cap of 3-3.5 m, which also halves the real walk), several hundred metres
@@ -805,21 +804,21 @@ what the stored fields can tell apart.
    per night trip) and vertical accuracy do not separate either. What the drift lacks is the provider's velocity seeing the
    move, mostly: a seed is a 10 s window (5 fixes or more) passing the position tests whose readings all read under 0.5 m/s
    or within their accuracy and half of which read 0.3 m/s or more under a speed accuracy of 2.5 m/s or better with a real
-   bearing within 45 deg of the chord. Without the accuracy bound the periods matrix drew a 62-81 m walk at 05:32 on a
-   sleeping night (trip 14, readings of 1.4-1.5 m/s along the fixes' own path under a 2.9-3.3 m/s accuracy); the walk's
+   bearing within 45 deg of the chord. Without the accuracy bound the periods matrix drew a 62-81 m walk on a
+   stationary night (trip 14, readings of 1.4-1.5 m/s along the fixes' own path under a 2.9-3.3 m/s accuracy); the walk's
    agreeing readings read 1.8-2.7 m/s (2.3 at the median). A 20 s window passing
    the position tests under such readings (exact zeros allowed) joins when it follows a marked fix within 60 s, forward only
    (the live tail never revises a decision). Marked fixes are position-walk fixes (no stop, pairs never rest), but keep their
    readings as measurements: dropping them, as a position walk does, cost a held-out 1 Hz walk 1.2 deg of heading jitter.
-   Trip 22 window 09:59:20-10:02:27: drawn and credited 0 -> 50 m, moving 0 -> 0.56 min (the walk out to the car and back;
-   the moves around the door after 10:01:05 stay rested); trip 22 total 52.342 -> 52.393 km, 47.16 -> 47.75 min. Every other
-   field-log replay identical (the 2026-11-01 evening walk, seeded at a 2.9-3.3 m/s accuracy, is left as it was). Limits
+   Trip 22 walk window: drawn and credited 0 -> 50 m, moving 0 -> 0.56 min (the walk out to the car and back;
+   the moves around the door afterwards stay rested); trip 22 total 52.342 -> 52.393 km, 47.16 -> 47.75 min. Every other
+   field-log replay identical (an evening walk, seeded at a 2.9-3.3 m/s accuracy, is left as it was). Limits
    (`TODO.md` §8): the accuracy bound separates one real walk from two drift bursts, a thin margin fitted on this phone;
    a walk wholly under exact zeros, with no confident-enough reading seeing it, still rests (the positions alone are the
    night drift's signature).
-2. **The 1 Hz walk of 2026-11-12 13:58-14:00 local** (trip 21, not changed). The smoothed line runs 8-16 m beside the raw
+2. **The 1 Hz walk of 2026-11-12** (trip 21, not changed). The smoothed line runs 8-16 m beside the raw
    fixes (7-14 m accuracy) under confident 1.2-1.4 m/s readings (0.2 m/s accuracy) whose bearings follow the fixes' own
-   heading. Over 13:58:50-13:59:33 the offset is a translation: mean 10.9 m, shape residual once it is removed 2.3 m RMS
+   heading. Over the walk the offset is a translation: mean 10.9 m, shape residual once it is removed 2.3 m RMS
    (5.0 m max); the smoothed shape is the Doppler's, the same as the fixes' (the provider integrates its velocity into its
    positions), placed by the stop before and the robust fit. That is the requested "keep the relative motion, correct the
    placement"; the smoother does not over-smooth there (raw path 56 m, smoothed 49 m, the difference the fixes' sub-second
@@ -833,17 +832,17 @@ OnePlus 1 s: heading jitter 14.68 -> 15.17 deg on one, 7.38 -> 7.28 on another) 
 other metric unchanged; the 3 s FLP-like indoor-stop walk out distance -7.52 -> -7.21 %.
 
 Owner replays of the eight field-log archives (trips 14-18, 20-22): identical but trip 22 (+51 m, +0.59 min, the walk).
-Home rates (pairs within 80 m of home, per setting) unchanged outside that walk. Owner matrix (`cm-v4` against `cm-base`,
+Stationary rates (pairs within 80 m of the stay point, per setting) unchanged outside that walk. Owner matrix (`cm-v4` against `cm-base`,
 develop 270dcdf): 60 cells, no regression. Periods matrix (`periods-v4` against `periods-base`, trips 14-18, 21, 22): 1414
 cells, 4 flagged: three are the trip 22 walk's own cells (moving time against a Doppler reference that cannot see it), one
-a 3 s resample at home (trip 14, 11:37 local) where the base already counted 60 m of a burst reading 1.2-1.75 m/s, +4.5 m.
+a 3 s resample during a long indoor stay (trip 14) where the base already counted 60 m of a burst reading 1.2-1.75 m/s, +4.5 m.
 
 ## Addendum (2026-11-18): a departure drawn across a building, the placeholder bearing's drift
 
 Owner's trip 25 (0.29.1 field log, 3 s, auto-pause on, ultra off; private analysis, aggregates only; record
 `AGENTS/errors/recording/2026-11-18-departure-drawn-across-building-placeholder-bearing.md`). Leaving a car park, the car
-drove about 80 m north, then east along the street (the owner drew the path); the drawn departure went east first and
-then north 28 m beside its fixes, across a building, 47 m off at worst. Distance and moving time were not at stake.
+drove about 80 m north, then turned (the owner drew the path); the drawn departure took the wrong first leg and
+then went 28 m beside its fixes, across a building, 47 m off at worst. Distance and moving time were not at stake.
 
 **Cause.** The first two moving fixes read 6 and 5.5 m/s (speed accuracy 0.25-0.29 m/s) at 90.3 and 95.3 deg, the
 provider's heading filter starting from its east prior: the field log gives them bearing accuracies of 180 and 73.5 deg.
@@ -873,9 +872,9 @@ FLP-like indoor-stop walk at 3 s, corner mean 5.25 -> 5.45 m; the eastward place
 constraints OK. Owner matrix (`cpx-v1` against `cpx-base`, develop e50c484): 70 cells, ground truth 327 of 390 both, 6
 better (10-21 night 12 s moving time FAIL -> PASS), one flag: trip 25 at 7 s, moving -0.29 -> -1.70 % (still a pass; the
 parked pair above). Periods matrix (`cpx-periods-v1` against `cpx-periods-base`, trips 14-18, 21, 22, 24, 25): 1478 cells, 5
-flagged, all explained: the same trip 25 parked pair at 7 s (2), a phantom burst at home at 07:29 local on trip 15 whose
+flagged, all explained: the same trip 25 parked pair at 7 s (2), a phantom burst during a long indoor stay on trip 15 whose
 readings were the placeholder chain 90.00-90.89 under a 180 deg accuracy (now resting, -3 s, -2 m), and two 7 s resamples
-of trip 18 periods where an exact 90.00 reading after a fix without bearing is no longer a direction (+7 m on a home
+of trip 18 periods where an exact 90.00 reading after a fix without bearing is no longer a direction (+7 m on a stationary
 drift excursion; -6 s and -5 m at the start of a walk on network-grade fixes, its reference cell unchanged).
 
 ## Addendum (2026-11-18): a hole crossed while moving counts its chord
@@ -884,7 +883,7 @@ drift excursion; -6 s and -5 m at the start of a walk on network-grade fixes, it
 the straight line between the last point before the hole and the first point after it counts as distance; the join stays
 dashed (`DashedJoins`, 60 s / 300 m, unchanged) to show the path there is unknown. This reverses the 2026-10-12 and
 2026-11-10 choices that kept a hole over 60 s at zero (TODO §8 "A hole over 60 s drops its straight-line distance even
-when the app never stopped", closed). Motivating case: the owner's trip 24 (16 November, 12 s, auto-pause off): the
+when the app never stopped", closed). Motivating case: the field trip 24 (mid-November, 12 s, auto-pause off): the
 fused provider froze its position for minutes while the car drove on, the fixes in between refused at the ceiling or
 frozen; about 4.7 km of road between the stored fixes was credited 0 km.
 
@@ -922,7 +921,7 @@ totals agree (`HoleChordsTest`).
 
 **Moving time.** A credited hole counts its span, at most twice its chord over the fastest confident reading within 30 s
 on either side of it (`TRAVEL_CHORD_FACTOR`; the fastest, not the last: a car braking into the hole reads slow last): on
-the owner's trip 18 a car drove the last 270 m into a car park and parked inside a 5 minute
+the field trip 18 a car drove the last 270 m into a car park and parked inside a 5 minute
 hole; the span alone counted 5.25 minutes of moving time where the car moved about a minute (now 45 s at its 12 m/s
 approach). Twice leaves a winding walk its time (the synthetic walk's chord is 0.63 of its readings across its silence).
 After a frozen run the whole span counts, from the run's opener: the frozen minutes were a drive (a stop there is

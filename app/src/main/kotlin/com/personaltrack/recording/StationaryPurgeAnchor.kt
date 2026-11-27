@@ -25,7 +25,7 @@ import com.personaltrack.stats.smoothing.SmoothedTotals
  * 3. **A segment that never left its start** ([isJitterOnly], since 2026-10-21). Protection 2 fails where
  *    the smoothed line follows the jitter: indoors the fused provider reads exactly 0 m/s under a
  *    0.1-rounded speed accuracy of about 2.4 m/s, so the zero-velocity update is weak, and the positions
- *    jumping 15-20 m read as motion (owner trip 2026-10-21: a recording started at home kept 23 fixes,
+ *    jumping 15-20 m read as motion (field trip 2026-10-21: a recording started during a long indoor stay kept 23 fixes,
  *    27.5 m and 41 s of moving time). When the anchor is the current segment's first point, no later point
  *    left the anchor's drift band and no Doppler reading was confidently over the resume speed, nothing in
  *    the segment ever moved: the purge goes back to the anchor. Only at a segment's start: elsewhere the

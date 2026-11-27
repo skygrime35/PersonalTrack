@@ -242,9 +242,9 @@ internal class RunInputs(capacity: Int) {
 
     /**
      * Makes every [stillStop] fix (but a [positionWalk]) part of a long stillness, its position variance floored at the
-     * median of the run's stop fixes: inside a stop no fix is surer of the place than the stop's typical one, and at home
+     * median of the run's stop fixes: inside a stop no fix is surer of the place than the stop's typical one, and during a long indoor stay
      * a GNSS fix reporting 1 m every 2 minutes, 52 m from the 17-26 m network fixes around it, otherwise pinned the stop on
-     * itself (owner trip 15, 12 s).
+     * itself (field trip 15, 12 s).
      */
     private fun markStops() {
         val variances = (0 until length).filter { stillStop[it] && !positionWalk[it] }.map { positionVariance[it] }.sorted()

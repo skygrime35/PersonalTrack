@@ -7,40 +7,37 @@ A personal, fully offline GPS tracking app for Android — record your movements
 - Heatmap and per-trip map view, plus stats (distance, duration, records, rhythms, exploration)
 - GPX import/export and full local backup/restore — all data stays on-device, no account, no cloud
 
-## Install on your phone
+## Install
 
-Two builds are published, both behind the same basic auth:
+Download the APK from the [Releases page](https://github.com/skygrime35/PersonalTrack/releases):
 
-| Basic auth | Value |
-|---|---|
-| User | `romain` |
-| Password | `Ptrack-2026-preprod` |
+- **Latest release** (`PersonalTrack X.Y.Z`): the stable build, `personaltrack-X.Y.Z.apk`. Install this one if you just want to use the app. Its `.sha256` asset lets you check the download (`sha256sum -c personaltrack-X.Y.Z.apk.sha256`).
+- **Pre-releases** (`vX.Y.Z-preprod.<n>`): preproduction builds of the next version, `personaltrack-preprod-X.Y.Z.apk`. They install as a separate app, **PersonalTrack Preprod**, **beside** the stable one with their own empty data, so trying one never touches your real history.
 
-WARNING **Security**: these credentials are in plaintext in the README by the owner's explicit
-decision (**private** repository, single user, download page only). To rotate: on the host,
-`printf 'romain:%s\n' "$(openssl passwd -apr1 '<new>')" | sudo tee /etc/nginx/htpasswd-personaltrack`
-(`htpasswd` is not installed there), then update this table. Git history keeps old values.
+Then:
 
-
-| | Page | App on the phone |
-|---|---|---|
-| Production | `https://personaltrack.51-178-48-244.nip.io` | PersonalTrack |
-| Preproduction | `https://preprod-personaltrack.51-178-48-244.nip.io` | PersonalTrack Preprod |
-
-They have different application ids, so **they install side by side** and keep entirely separate
-data. The preprod app is where a new version is tried before it is promoted; the production app
-is the one that holds your real history. Install production if you just want to use the app.
-
-1. Open the page on the phone and download the APK.
-2. Android will refuse to install an APK from outside the Play Store until you allow it: when prompted, enable **install from this source** (or **unknown sources** for your browser/file manager) and confirm the install.
-3. On first launch, grant permissions:
+1. Open the APK on the phone. Android refuses APKs from outside the Play Store until you allow it: when prompted, enable **install from this source** (or **unknown sources** for your browser/file manager) and confirm the install.
+2. On first launch, grant permissions:
    - Location: choose **Allow all the time** (not just "while using the app") — the recording service needs it to keep tracking with the screen off.
    - Notifications: allow them — the foreground recording notification (duration + distance) is how Android keeps the service alive.
-4. Disable battery optimization for the app (Settings → Apps → PersonalTrack → Battery → Unrestricted, or equivalent on your OEM's skin). Some manufacturers (Xiaomi, Samsung, etc.) aggressively kill background services otherwise, which would cut recordings short.
+3. Disable battery optimization for the app (Settings → Apps → PersonalTrack → Battery → Unrestricted, or equivalent on your OEM's skin). Some manufacturers (Xiaomi, Samsung, etc.) aggressively kill background services otherwise, which would cut recordings short.
    The **Make recording reliable** card at the top of Settings walks through these steps (and, on Xiaomi/Redmi/POCO, Autostart and battery saver) and shows what is still to do; lock the app in the recent apps screen too.
-5. Add the tile to your Quick Settings panel: open the panel, tap the pencil/edit icon, then drag the PersonalTrack tile into your active tiles. Both apps publish a tile — while testing the preprod build, keep only the one you mean to use.
+4. Add the tile to your Quick Settings panel: open the panel, tap the pencil/edit icon, then drag the PersonalTrack tile into your active tiles. Both apps publish a tile — while testing the preprod build, keep only the one you mean to use.
 
-Each page also serves `version.json`, which says exactly which commit it is offering.
+Requires Android 10 (API 29) or newer.
+
+## Privacy
+
+Everything the app records (tracks, waypoints, photos, stats) stays on your phone: no account, no backend, no analytics, no cloud sync. The only network traffic is map tiles, from exactly four endpoints:
+
+| Endpoint | Used for |
+|---|---|
+| OpenFreeMap (`tiles.openfreemap.org`) | Base map styles and vector tiles |
+| AWS elevation-tiles-prod (`s3.amazonaws.com/elevation-tiles-prod`) | Terrarium DEM tiles for the 3D hillshade |
+| Esri World Imagery (`server.arcgisonline.com`) | Satellite map mode only |
+| Géoplateforme (`data.geopf.fr`) | IGN map mode only |
+
+Downloaded offline areas need no network at all.
 
 ## Build from source
 
@@ -84,10 +81,10 @@ Then:
 ## Branch flow
 
 - `main` is production, `develop` is preproduction; work happens on a `<type>/<task>` branch in its own git worktree created from `develop`.
-- The branch is merged into `develop` (`--no-ff`), then `scripts/deploy.sh preprod` publishes the preprod APK and page.
+- The branch is merged into `develop` (`--no-ff`), then `scripts/deploy.sh preprod` builds the preprod APK and publishes it as a GitHub pre-release.
 - The build is installed on the phone as the preprod app and used for real — that manual pass is the project's only end-to-end test.
-- Promotion follows `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`: merge `develop` into `main`, push, then `scripts/deploy.sh prod` (which creates and pushes the `vX.Y.Z` tag itself).
-- Nothing deploys on push: both deploys are explicit script runs, and `scripts/deploy.sh rollback` restores the previous production APK.
+- Promotion follows `AGENTS/PRE_MAIN_MERGE_CHECKLIST.md`: merge `develop` into `main`, push, then `scripts/deploy.sh prod` (which creates and pushes the `vX.Y.Z` tag itself and publishes the GitHub Release).
+- Nothing deploys on push: both deploys are explicit script runs, and `scripts/deploy.sh rollback` re-marks the previous release as latest. Builds and signing happen on the maintainer's machine; the keystore is never published.
 
 Versions are bumped by `scripts/bump.sh X.Y.Z`, which also promotes the `## [Unreleased]` section of `CHANGELOG.md`.
 
@@ -113,12 +110,12 @@ Detail: `AGENTS/ARCHITECTURE.md`. Domain vocabulary: `AGENTS/GLOSSARY.md`.
 - Offline maps use MapLibre's `OfflineManager` for the base map and a standalone tile store for the DEM, for both predefined packs and custom bbox areas.
 - Local persistence via **Room** (trips, points, waypoints, waypoint media, offline areas) and **DataStore** (settings/preferences).
 - No network calls except map tiles — no backend, no analytics, no account. Everything the app produces (tracks, photos, stats) stays in local storage.
-- Attribution (OpenStreetMap/ODbL, Mapzen/Tilezen) is centralized in Settings > About.
-
-## Hosting
-
-Both download pages are static sites served by nginx (`deploy/docker-compose.yml`, compose project `personaltrack`), bound to `127.0.0.1:6401` (production) and `127.0.0.1:6403` (preproduction) and exposed through nginx vhosts with basic auth. Served files live outside the git checkout, under `/srv/personaltrack/{prod,preprod}/public/`. The pages only serve the APK and installation notes — they have no access to and never receive any of the app's data. Detail: `AGENTS/DEPLOYMENT.md`.
+- Map attribution (OpenStreetMap/ODbL, OpenMapTiles, Mapzen/Tilezen, Esri, IGN Géoplateforme) is shown on every map through MapLibre's attribution button, following the active style, and listed in full in Settings > About.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Attribution
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), basemap by [OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org), map engine [MapLibre Native](https://maplibre.org), terrain tiles by Mapzen/Tilezen (SRTM/NASA/USGS, GMTED, ETOPO1 and others) via AWS Open Data, satellite imagery by Esri, Maxar and Earthstar Geographics, Plan IGN © IGN — Géoplateforme.

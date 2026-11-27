@@ -20,7 +20,7 @@ internal object DayTripScenarios {
     /**
      * At 3 s with auto-pause off: a 3-minute indoor stop whose Doppler reads exact zeros under a 0.1-rounded speed accuracy of
      * 3.1-6.4 m/s, interrupted by two runs of fixes without speed at 17-52 m (network fixes scattered 6-20 m), then a walk out
-     * whose first three fixes still read exact zeros under that accuracy (the day trip's 16:55 shop visit: 3 min of moving
+     * whose first three fixes still read exact zeros under that accuracy (the day trip's short indoor visit: 3 min of moving
      * time and 84 m counted while standing, a 24 m scribble).
      */
     fun scenarios3s(): List<Scenario> = listOf(networkFixStop())

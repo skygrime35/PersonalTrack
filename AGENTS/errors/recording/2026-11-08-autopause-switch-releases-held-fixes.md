@@ -1,5 +1,5 @@
 ---
-symptom: "auto-pause switched off while paused stores 10-70 min of past stillness (resume rel up to 600), phantom segments at home; switched back on, auto-pause engages on the very first fix (anchor hours old) and can purge back to a segment start"
+symptom: "auto-pause switched off while paused stores 10-70 min of past stillness (resume rel up to 600), phantom segments during a long indoor stay; switched back on, auto-pause engages on the very first fix (anchor hours old) and can purge back to a segment start"
 domain: recording
 status: fixed
 first_seen: 2026-11-08
@@ -8,13 +8,13 @@ last_seen: 2026-11-08
 # Auto-pause setting switch releases held fixes and pauses on a stale anchor
 
 ## Symptom
-Owner's 0.26.0 preprod field logs with the random settings mode (trips 14, 15, 16; aggregates only). Trip 14 (at home but
-for a 100 m walk to a shop): 23 pauses, 22 of them engaged on the first fix after auto-pause was switched on, and every
+Owner's 0.26.0 preprod field logs with the random settings mode (trips 14, 15, 16; aggregates only). Trip 14 (during a long indoor stay but
+for a 100 m walk): 23 pauses, 22 of them engaged on the first fix after auto-pause was switched on, and every
 one of the 23 resumes was the switch off, releasing 9 831 held fixes in all (up to `MAX_HELD_FIXES` = 600 at once): three
-phantom segments of stillness at home, about 1.8 km and 32 min of the trip's 5.2 km and 92 min. Trip 15: 11 instant pauses,
-4 888 fixes released by switch-off; one instant pause mid-walk (Thu 11-05 11:13:05, segment break, resumed 33 s later).
-Trip 14 Sun 11-01 22:44:27: switched on during the walk back from the shop, it paused at once on the anchor of 15:30:31,
-42 m out; the return leg stayed held, then was evicted from the held buffer before the switch off at 00:12:17.
+phantom segments of stillness during a long indoor stay, about 1.8 km and 32 min of the trip's 5.2 km and 92 min. Trip 15: 11 instant pauses,
+4 888 fixes released by switch-off; one instant pause mid-walk (11-05, segment break, resumed 33 s later).
+Trip 14 (11-01): switched on during a walk back, it paused at once on an anchor 42 m out; the return leg stayed
+held, then was evicted from the held buffer before the switch off.
 
 ## Location
 `recording/FixPipeline.kt` (`autoPauseEnabled`, `onFix`, `departure`), `recording/AutoPauseDetector.kt` (`reset`).
@@ -40,7 +40,7 @@ switch-off resume. The comparison now also checks the released counts (`release_
 did not show. The criterion's phantom count on trip 14 reads 3 -> 6: every one is stillness stored while auto-pause was
 off (0-45 m counted each), which the switch-on pauses used to merge into a neighbouring segment; recording it is what
 auto-pause off means. Remaining limit: a walk back the detector reads as stillness (Doppler <= 0.4 m/s, positions about 0.25 m/s)
-still pauses 2 minutes after the switch-on and is purged or held like any such creep (22:45:49-22:47:05 of the shop walk).
+still pauses 2 minutes after the switch-on and is purged or held like any such creep (a short outing's walk).
 
 ## Recurrences
 

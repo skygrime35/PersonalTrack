@@ -9,25 +9,19 @@ deploy:
   trigger: manual                   # no CI deploy: a human runs the script on the host
   command: "bash scripts/deploy.sh prod"
   preconditions: "main clean and equal to origin/main, develop an ancestor of HEAD, tag vX.Y.Z absent or already on HEAD"
-  rollback: "bash scripts/deploy.sh rollback — prod only; restores personaltrack.apk and version.json from the .rollback copies (file swap, no git operation). Preprod has no rollback by design."
-  artifact: "app/build/outputs/apk/release/app-release.apk -> /srv/personaltrack/prod/public/personaltrack.apk"
+  rollback: "bash scripts/deploy.sh rollback — prod only; re-marks the previous GitHub Release as latest and demotes the bad one to a pre-release. Preprod has no rollback by design."
+  artifact: "app/build/outputs/apk/release/app-release.apk -> GitHub Release vX.Y.Z asset personaltrack-X.Y.Z.apk"
   no_auto_on_push: true             # merging into main ships NOTHING by itself; deploy is a separate act
 
 environments:
   prod:
     branch: main
-    url: https://personaltrack.51-178-48-244.nip.io
-    host: local                     # this machine IS the host (shared VPS 51.178.48.244)
-    container: personaltrack-web
-    port: 6401
-    public_dir: /srv/personaltrack/prod/public
+    url: https://github.com/skygrime35/PersonalTrack/releases/latest
+    host: local                     # this machine builds and signs; the release is published with gh
   preprod:
     branch: develop
-    url: https://preprod-personaltrack.51-178-48-244.nip.io
+    url: https://github.com/skygrime35/PersonalTrack/releases
     host: local
-    container: personaltrack-preprod
-    port: 6403
-    public_dir: /srv/personaltrack/preprod/public
 
 version_endpoint: /version.json     # {"env","version","versionCode","sha","date"} written by deploy.sh
 sha_compare: prefix                 # served sha is a short SHA: compare full[:len(served)]
@@ -48,7 +42,7 @@ changelog:
   language: en
 
 quirks:
-  - "Both download pages sit behind nginx basic auth: any curl of / or /version.json needs credentials (the skill must not read a 401 as a dead environment)."
+  - "Distribution is GitHub Releases (ADR 0008): verify a release with `gh release view <tag>`, there is no served page."
   - "Shared host: this VPS runs other projects' containers and vhosts. Never a global docker prune, never touch another project's vhost. Target the compose project personaltrack."
   - "Never raise the Gradle memory settings in gradle.properties to make a build pass: the frugal values are deliberate on this 11 GB shared host (AGENTS.md, absolute guardrail)."
   - "No instrumented tests and no device E2E: the real gate is a manual pass on the phone with the preprod app installed. A green suite here proves lint + JVM units only."

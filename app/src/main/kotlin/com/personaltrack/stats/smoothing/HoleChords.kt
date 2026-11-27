@@ -26,7 +26,7 @@ import kotlin.math.hypot
  *    the hole, or after it in the same segment, or a frozen run before it. Both sides still is a stop with a gap in it.
  *
  * **Frozen runs.** The fused provider can freeze while the car drives on: the same position repeated under exact-zero
- * readings, often with a good claimed accuracy (owner's trip 24, 16 November: four minutes frozen after a fix reading
+ * readings, often with a good claimed accuracy (field trip 24, 16 November: four minutes frozen after a fix reading
  * 20.5 m/s). A stop there is physically impossible: a fix reading v (less its speed accuracy) cannot be followed by a still
  * reading closer than v^2 / (2 x [MAX_DECELERATION_MPS2]), less the two accuracies. Such a pair opens a run (when the
  * opener's own speed is confirmed by the pair into it), which every next still or speedless fix within max(15 m, twice the
@@ -47,7 +47,7 @@ internal object HoleChords {
 
     /**
      * Moving time of a hole is at most this many times its chord over the faster confident reading beside it: a car that
-     * drives 270 m into a car park and stops inside a 5 minute hole (owner's trip 18) moved about a minute, not five. Two
+     * drives 270 m into a car park and stops inside a 5 minute hole (field trip 18) moved about a minute, not five. Two
      * leaves a winding path its length (the synthetic walk's chord is 0.63 of its 1.3 m/s readings across its silence).
      */
     const val TRAVEL_CHORD_FACTOR = 2.0

@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A walk the positions show under a still Doppler re-anchors the auto-pause detector before a pause (the gym walk-in). */
+/** A walk the positions show under a still Doppler re-anchors the auto-pause detector before a pause (the indoor walk-in). */
 class WalkReanchorTest {
     private val metersPerLonDegree = 78_710.0
 
